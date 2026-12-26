@@ -94,7 +94,9 @@ test("a run's thoughts: each once, with its words when kept; among its steps in 
     { id: 2, ms: 300, at: "2026-01-01T10:00:20Z" },
   ], "one with no words has neither text nor cut; one with no number is not a thought");
   assert.deepEqual(course(activity).map((item) => "step" in item ? `${item.step.label} ${item.step.status}` : `thought ${item.thought.id}`),
-    ["thought 1", "Read done", "thought 2"], "a step stands where it began, at its latest status; a question to the user is no step");
+    ["thought 1", "Read done"], "a step stands where it began, at its latest status; a question to the user is no step; a thought of under a second has no line");
+  const lasting = (ms: number) => course([event(1, "run.thought", { thought: 1, ms, text: "Now run the tests." }), event(2, "run.step", { step: "s1", tool: "bash", status: "done" })]).length;
+  assert.deepEqual([999, 1000, 0].map(lasting), [1, 2, 1], "a second is long enough, with or without words");
   assert.deepEqual(thoughts([event(1, "run.thought", { thought: 1, ms: 5, text: "", cut: 9 })]).map(({ text, cut }) => [text, cut]), [[undefined, undefined]], "empty words are no words, and nothing was cut from them");
   assert.deepEqual(course([event(1, "run.step", { step: "s1", tool: "read", status: "done" })]).length, 1, "a run that did not think has its steps as before");
 });

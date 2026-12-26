@@ -10,9 +10,10 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { LiveUpdate, RunDoing } from "@zirma/protocol";
 
-/** A thought as it is being written: which of the run's thoughts it is (the number its record will have), and its
- * words so far. */
-export interface LiveThought { thought: number; text: string }
+/** A thought as it is being written: which of the run's thoughts it is (the number its record will have), its
+ * words so far, and when this window first heard of it (a development session shows it once it has been written for
+ * a while, turnFacts.ts `THOUGHT_LINE_MS`). */
+export interface LiveThought { thought: number; text: string; since: number }
 
 /** How long a finished reply's last words are kept, for whoever is still showing them. */
 const KEEP_MS = 60_000;
@@ -38,7 +39,7 @@ export interface LiveReplies {
   onWriting(listener: () => void): () => void;
 }
 
-export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
+export function createLiveReplies(keepMs: number = KEEP_MS, now: () => number = Date.now): LiveReplies {
   const texts = new Map<string, string>();
   const doings = new Map<string, RunDoing>();
   const thoughts = new Map<string, LiveThought>();
@@ -67,7 +68,7 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
         else if (typeof add === "string" && had?.thought === thought && at === had.text.length) next = had.text + add;
         else return;
         if (had?.thought === thought && had.text === next) return;
-        thoughts.set(update.runId, { thought, text: next });
+        thoughts.set(update.runId, { thought, text: next, since: had?.thought === thought ? had.since : now() });
         told(update.runId);
         return;
       }

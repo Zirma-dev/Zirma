@@ -135,7 +135,13 @@ export function thoughts(activity: CoreEvent[]): Thought[] {
   return [...byId.values()];
 }
 
-/** What a run did, in the order it did it: each step where it began, each thought where it ended. */
+/** A development session gives no line to a thought shorter than this (docs/design/thinking.md 4.2). With real
+ * models half a session's thoughts took under a second: one sentence saying what the step right under it shows. A
+ * chat's one line a turn still counts them and shows their words. */
+export const THOUGHT_LINE_MS = 1000;
+
+/** What a run did, as a development session lists it, in the order it did it: each step where it began, each thought
+ * of `THOUGHT_LINE_MS` or longer where it ended. */
 export type Did = { step: Step } | { thought: Thought };
 export function course(activity: CoreEvent[]): Did[] {
   const stepOf = new Map(steps(activity).map((step) => [step.id, step]));
@@ -147,7 +153,7 @@ export function course(activity: CoreEvent[]): Did[] {
       if (step && stepOf.delete(id)) did.push({ step });
     } else if (event.kind === "run.thought") {
       const id = Number(event.payload.thought), thought = thoughtBy.get(id);
-      if (thought && thoughtBy.delete(id)) did.push({ thought });
+      if (thought && thoughtBy.delete(id) && thought.ms >= THOUGHT_LINE_MS) did.push({ thought });
     }
   }
   return did;

@@ -1,7 +1,7 @@
 /** After building the UI, run `node packages/ui/e2e/thinking.e2e.mjs` with Chrome installed (SHOTS=<dir> to keep
  * screenshots). What the model thought, as one line that opens (docs/design/thinking.md §4): in a development session
- * one line a thought, in order among the steps (and inside their fold when they are many); on the Chats page and in
- * the panel one line a turn, over the reply. Shut, open, being written and with no words; the words as plain text;
+ * one line a thought that took a second or more, in order among the steps (and inside their fold when they are
+ * many); on the Chats page and in the panel one line a turn, over the reply, for all of them. Shut, open, being written and with no words; the words as plain text;
  * the line at the top while its words scroll by. In Chinese and English, wide and narrow; nothing lies over anything
  * else and nothing runs off the side. The panel's turn goes through a real node, from an engine that thinks. */
 import assert from "node:assert/strict";
@@ -110,7 +110,8 @@ for (const locale of ["en", "zh"]) for (const width of [1280, 420]) {
   test(`Code (${locale}, ${width}): one line a thought among the steps; shut, open, with no words; its line stays at the top`, async (t) => {
     const page = await newPage(t), shot = shots(page, "code");
     const activity = {
-      r1: [thought("r1", 1, 12_000, long(zh), 3200), read("r1", "form", zh), read("r1", "session", zh), thought("r1", 2, 3400, short(zh)), command("r1", "test"), wordless("r1", 3, 5200), read("r1", "again", zh)],
+      // Two of its thoughts took under a second (one sentence before a step, and one with no words): they have no line.
+      r1: [thought("r1", 1, 12_000, long(zh), 3200), read("r1", "form", zh), read("r1", "session", zh), thought("r1", 2, 3400, short(zh)), thought("r1", 3, 600, zh ? "现在跑测试。" : "Now run the tests."), command("r1", "test"), wordless("r1", 4, 5200), wordless("r1", 5, 200), read("r1", "again", zh)],
       // Seven steps fold under one line; the two thoughts among them go in with them and are not counted.
       r2: [thought("r2", 1, 61_000, long(zh)), ...Array.from({ length: 4 }, (_, index) => read("r2", `part-${index}`, zh)), thought("r2", 2, 2000, short(zh)), ...Array.from({ length: 3 }, (_, index) => read("r2", `more-${index}`, zh))],
     };
@@ -118,7 +119,7 @@ for (const locale of ["en", "zh"]) for (const width of [1280, 420]) {
     const first = page.locator("#run-r1");
     await first.locator(".thought").first().waitFor();
 
-    // In order, each on a line of its own; all shut; the one with no words is a line that is not a control.
+    // In order, each that took a second or more on a line of its own; all shut; the one with no words is a line that is not a control.
     assert.deepEqual(await first.locator(".steps > li").evaluateAll((all) => all.map((li) => li.querySelector(".thought")?.tagName ?? "step")), ["DETAILS", "step", "step", "DETAILS", "step", "P", "step"]);
     assert.deepEqual((await first.locator(".thought").allTextContents()).map((text) => text.trim()), zh ? ["想了 12 秒", "想了 3.4 秒", "想了 5.2 秒"] : ["Thought for 12s", "Thought for 3.4s", "Thought for 5.2s"]);
     assert.equal(await page.locator(".thought[open], .thought-words").count(), 0, "all shut");
@@ -188,10 +189,13 @@ for (const locale of ["en", "zh"]) for (const width of [1280, 420]) {
     assert.equal((await page.locator(".working-label").textContent()).trim(), zh ? "在想" : "Thinking");
     assert.equal(await steps.count(), 2);
 
-    // Its first words: the line is the last of what the turn did, in the working line's place, shut.
+    // Its first words: for a second nothing changes, since a thought that short gets no line. Then the line is the
+    // last of what the turn did, in the working line's place, shut.
+    const heard = Date.now();
     stream = [...stream, live({ thinking: { thought: 2, text: begun } })];
     const line = steps.nth(2).locator(".thought");
     await line.waitFor();
+    assert.ok(Date.now() - heard >= 950, "it waited a second for its line");
     assert.equal((await line.locator(".working-label").textContent()).trim(), zh ? "在想" : "Thinking");
     assert.match(await line.locator(".elapsed").textContent(), /^\d+s$/);
     assert.equal(await page.locator(".working").count(), 0, "one line says it, not two");
@@ -226,6 +230,7 @@ for (const locale of ["en", "zh"]) for (const width of [1280, 420]) {
     const page = await newPage(t), shot = shots(page, "chat");
     const conversation = chat(zh);
     const activity = {
+      // The third took under a second: a chat's line counts it all the same.
       r1: [thought("r1", 1, 12_000, long(zh)), read("r1", "calendar", zh), thought("r1", 2, 9000, short(zh)), thought("r1", 3, 300)],
       r2: [read("r2", "calendar", zh)],
       r3: [thought("r3", 1, 5200)],

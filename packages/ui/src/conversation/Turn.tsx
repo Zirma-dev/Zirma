@@ -1,6 +1,6 @@
 /** One turn of a conversation: the message, its reply as it is written, the steps it took and what it thought, what
  * it changed and what it spent; with the versions of the last one, and a message still on its way. */
-import { memo, useLayoutEffect, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useState } from "react";
 import type { CoreEvent, FileInfo, Run } from "@zirma/protocol";
 import { runIs } from "@zirma/protocol";
 import { useLiveDoing, useLiveText, useLiveThinking } from "../live.ts";
@@ -25,7 +25,7 @@ import type { SentTurn } from "./sentTurn.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { useNow } from "../shell/useNow.ts";
 import { HandOffCard } from "./HandOff.tsx";
-import { compact, course, dollars, handOffs, num, phase, shownViews, spent, spentLines, steps, thoughts, took, type Did, type Step } from "./turnFacts.ts";
+import { compact, course, dollars, handOffs, num, phase, shownViews, spent, spentLines, steps, thoughts, took, THOUGHT_LINE_MS, type Did, type Step } from "./turnFacts.ts";
 import { PERMISSION_ANSWER, Request } from "./Request.tsx";
 import { useAction } from "../shell/useAction.ts";
 import { Fold } from "./Fold.tsx";
@@ -52,8 +52,22 @@ function CommandStep({ step }: { step: Step }) {
 /** More steps than this, and a turn's steps fold under one line once it is done: its reply is what is read then. */
 const STEPS_SHOWN = 6;
 
-/** What a turn did, one a line and in order: its steps, and among them each of its thoughts, the one being written
- * last (under the number its record will have, so the line stays the same one when the record comes). Many steps fold
+/** Whether `since` is `ms` or more ago; it comes to be so by itself, with no one telling. */
+function useAfter(since: number | undefined, ms: number): boolean {
+  const [, again] = useState(0);
+  useEffect(() => {
+    if (since === undefined) return;
+    const left = since + ms - Date.now();
+    if (left <= 0) return;
+    const timer = window.setTimeout(() => again((count) => count + 1), left);
+    return () => window.clearTimeout(timer);
+  }, [since, ms]);
+  return since !== undefined && Date.now() - since >= ms;
+}
+
+/** What a turn did, one a line and in order: its steps, and among them each of its thoughts that took a while
+ * (`course`), the one being written last (under the number its record will have, so the line stays the same one
+ * when the record comes). Many steps fold
  * under a line that counts them (and those that did not go through; thoughts are not counted): open while the turn
  * works, shut once it is done, and as the reader leaves it after that. */
 function Steps({ did, writing, working }: { did: Did[]; writing?: Writing; working: boolean }) {
@@ -133,8 +147,12 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   const liveThought = useLiveThinking(working ? run.id : undefined, working);
   useLayoutEffect(() => { if (liveThought) onGrow(); }, [liveThought, onGrow]);
   const unrecorded = liveThought && !runThoughts.some((thought) => thought.id >= liveThought.thought) ? liveThought : undefined;
-  const standsIn = !!unrecorded && !!thinking && !run.request;
-  const writing: Writing | undefined = unrecorded && { id: unrecorded.thought, text: unrecorded.text, ...(standsIn ? { elapsed: sinceStart } : {}) };
+  // A development session gives a thought a line only when it took a while (`THOUGHT_LINE_MS`), so the one being
+  // written waits as long for its own; until then the working line goes on saying 「在想」.
+  const longEnough = useAfter(unrecorded?.since, THOUGHT_LINE_MS);
+  const shown = slim || longEnough ? unrecorded : undefined;
+  const standsIn = !!shown && !!thinking && !run.request;
+  const writing: Writing | undefined = shown && { id: shown.thought, text: shown.text, ...(standsIn ? { elapsed: sinceStart } : {}) };
 
   const model = typeof usage?.payload.model === "string" ? usage.payload.model : null;
   const mark = modelMark(model);
