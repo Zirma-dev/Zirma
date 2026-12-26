@@ -1,14 +1,14 @@
-/** Inside a theme (docs/design/desk.md §17.1, §17.4): its side is the same whatever is open, and the middle has one thing
+/** Inside a goal (docs/design/desk.md §17.1, §17.4): its side is the same whatever is open, and the middle has one item
  * or two. One rule: a press fills the middle; dragged in, or 「放在旁边」, makes two. Each of the two has a ×, and the other
- * then has the middle. What is dragged in is the theme's first. Two kept under a name are a workbench: opened again with
+ * then has the middle. What is dragged in is the goal's first. Two kept under a name are a workbench: opened again with
  * the same two, changed by dragging another into it, left by a press in the side, all of it undone from the line at the
  * foot. A question about a page is answered beside it, and what had that place comes back when the conversation is closed;
  * a question on the overview is the main thread's. What is out comes back after a reload, kept as a workbench or not, and
  * each page where it was read; words are saved before a page is left. The seam between two is dragged to share the width
- * (§16.16). A narrow window folds the side away, and a middle too narrow for two shows the one in use, both named. A phone
+ * (§17.4). A narrow window folds the side away, and a middle too narrow for two shows the one in use, both named. A phone
  * has none of it. In Chinese and English, light and dark; no words overlap.
- * A real home node on a throwaway world, a stand-in for the model (goalWorld.mjs). A web page beside another thing is
- * looked at by workbench-web.e2e.mjs. Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
+ * A real home node on a throwaway world, a stand-in for the model (goalWorld.mjs). A web page beside another item is
+ * looked at by goal-web.e2e.mjs. Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { goalWorld } from "./goalWorld.mjs";
@@ -27,12 +27,12 @@ const SAID = {
 };
 /** The bar at the foot of the sheet in use. */
 const field = (page) => page.locator(".dk-sheet[data-use] > .dk-ask .ask-form [role=combobox]");
-/** The places a thing held over the middle can go, left first. */
+/** The places an item held over the middle can go, left first. */
 const zones = (page) => page.locator(".dk-zone").evaluateAll((all) => all.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((one) => one.querySelector("b").textContent));
 
 for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
   test(`Opening (${locale}, 1180px, ${colorScheme}): a press fills the middle, 「放在旁边」 makes two, × leaves the other, ‹ › go back; the side stays the same`, { concurrency: true }, async (t) => {
-    const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "theme" });
+    const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "middle" });
     const { page, w, goal, shows, press, sheet } = world, said = SAID[locale];
     await world.go();
     await page.locator(".ov-card").first().waitFor();
@@ -150,7 +150,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
   });
 
   test(`Dragged in (${locale}, 1280px, ${colorScheme}): to either side, in place of one, an address and a file from elsewhere; the links in another order; a new page; one taken out and brought back`, { concurrency: true }, async (t) => {
-    const world = await goalWorld(t, { locale, width: 1280, colorScheme, shots: "theme" });
+    const world = await goalWorld(t, { locale, width: 1280, colorScheme, shots: "middle" });
     const { page, w, goal, row, sheet, shows } = world, said = SAID[locale], mid = page.locator(".dk-mid");
     await world.go(`${goal}/p/${w.derive}`);
     await shows([`${w.derive}:use`]);
@@ -170,7 +170,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await world.drag(row(w.derive), mid, [0.5, 0.4], async () => assert.deepEqual(await zones(page), []));
     await shows([`${w.papers}:use`, w.derive]);
 
-    // An address dragged in from elsewhere is the theme's first, and in Links; a file becomes a page of its folder.
+    // An address dragged in from elsewhere is the goal's first, and in Links; a file becomes a page of its folder.
     await world.press(w.derive);
     await shows([`${w.derive}:use`]);
     await world.dropFrom(".dk-mid", { url: "https://dropped.example.com/b" }, ["dragenter"]);
@@ -182,10 +182,10 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await world.dropFrom(`.gl-group[aria-label="${w.notes}"] .gl-group-h`, { files: [["scores.csv", "text/csv", "a,b\n1,2\n"]] });
     await world.becomes(async () => (await world.group(w.notes)).includes("scores"), true);
     assert.ok(world.there(world.inFolder("scores")));
-    // Another order for the links, in the theme's own list.
+    // Another order for the links, in the goal's own list.
     await world.drag(row(w.links[1]), row(w.links[0]), [0.4, 0.2]);
     await world.becomes(async () => (await world.group(w.linksIn)).map((one) => one.split(":")[0]), [w.links[1], w.links[0], "dropped.example.com"]);
-    await world.becomes(async () => { const { kept } = await world.things(); return kept.filter((one) => one.kind === "web").map((one) => one.url); }, ["https://blog.example.org/in-pictures", "https://course.example.edu/zero-to-hero", "https://dropped.example.com/b"]);
+    await world.becomes(async () => { const { kept } = await world.items(); return kept.filter((one) => one.kind === "web").map((one) => one.url); }, ["https://blog.example.org/in-pictures", "https://course.example.edu/zero-to-hero", "https://dropped.example.com/b"]);
 
     // The notes' ＋: a new page is open to write, alone, and one left untouched is not kept.
     await page.locator(`.gl-group[aria-label="${w.notes}"] .gl-group-h .nt-ib`).last().click();
@@ -199,7 +199,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     // (Its row goes a moment after its file, and the rows under it move up: not under a pointer on its way to one.)
     await world.becomes(async () => (await world.group(w.notes)).some((one) => one.startsWith(w.untitled)), false);
 
-    // Taken out of the theme: only no longer listed; the page is where it was, and it comes back to its place.
+    // Taken out of the goal: only no longer listed; the page is where it was, and it comes back to its place.
     const before = await world.group(w.linksIn);
     await world.menu(row(w.links[0]));
     await world.choose(said.take);
@@ -211,13 +211,13 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
   });
 
   test(`Kept as a workbench (${locale}, 1180px, ${colorScheme}): named in the top bar, opened from the overview, changed by dragging another in, left by a press; undone each time`, { concurrency: true }, async (t) => {
-    const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "theme" });
+    const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "middle" });
     const { page, w, goal, row, sheet, shows, press } = world, said = SAID[locale];
     const benches = async () => (await world.benches()).map((one) => [one.name, ...one.items.map((item) => item.page?.split("/").at(-1) ?? item.kind)]);
     const seeded = await benches();
     await world.go(`${goal}/p/${w.derive}`);
     await shows([`${w.derive}:use`]);
-    assert.equal(await page.locator(".gl-top-keep").count(), 0, "one thing is no workbench");
+    assert.equal(await page.locator(".gl-top-keep").count(), 0, "one item is no workbench");
     await world.drag(row(w.symbols), page.locator(".dk-mid"), [0.75, 0.4]);
     await shows([w.derive, `${w.symbols}:use`]);
     // The name is asked where it will stand, with one in it already; Esc lets it be.
@@ -271,8 +271,8 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     assert.deepEqual(world.broke, []);
   });
 
-  test(`Asked (${locale}, 1180px, ${colorScheme}): about a page, the answer is beside it and what had the place comes back; on the overview it is the main thread's; the theme's conversations are under its name`, { concurrency: true }, async (t) => {
-    const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "theme" });
+  test(`Asked (${locale}, 1180px, ${colorScheme}): about a page, the answer is beside it and what had the place comes back; on the overview it is the main thread's; the goal's conversations are under its name`, { concurrency: true }, async (t) => {
+    const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "middle" });
     const { page, w, goal, sheet, shows, press } = world, said = SAID[locale];
     await world.go(`${goal}/d/first`);
     await shows([`${w.derive}:use`, w.outside]);
@@ -287,8 +287,8 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     assert.deepEqual([first.context.open.id, first.context.open.title, first.context.things], [world.inFolder(w.derive), w.derive, "note"]);
     assert.ok(first.context.summary.includes(w.outside), `what is beside it is named: ${first.context.summary}`);
     // The answer beside the page asked under, which stays where it stood with what was typed in it.
-    const talk = page.locator(".dk-sheet.dk-talk");
-    await talk.locator(".conversation").getByText(w.reply).waitFor();
+    const chat = page.locator(".dk-sheet.dk-talk");
+    await chat.locator(".conversation").getByText(w.reply).waitFor();
     await shows([w.derive, `${w.ask}:use`], "the conversation in use beside it");
     assert.ok((await sheet(w.derive).locator(".nt-doc").textContent()).includes(said.typed));
     assert.equal(await page.locator(".gl-top-keep").count(), 0, "a page and what was asked about it is no workbench to keep");
@@ -298,7 +298,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await field(page).fill(w.askMore);
     await field(page).press("Enter");
     assert.equal((await world.question(2)).thread, first.thread);
-    await talk.locator(".dk-close").click();
+    await chat.locator(".dk-close").click();
     await shows([`${w.derive}:use`, w.outside], "closed: what was beside before is back");
     assert.deepEqual(await world.top(), [w.name, w.benches.first], "still that workbench");
 
@@ -312,7 +312,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     const main = await world.question(3);
     assert.notEqual(main.thread, first.thread);
     await world.becomes(world.item, `${goal}/t/main`);
-    await talk.locator(".conversation").getByText(w.reply).waitFor();
+    await chat.locator(".conversation").getByText(w.reply).waitFor();
     await shows([`${w.main}:use`]);
     assert.deepEqual(await world.lit(), [`${w.main}:current`]);
     await world.tidy("the main thread");
@@ -320,32 +320,32 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await field(page).fill(w.ask);
     await field(page).press("Enter");
     assert.equal((await world.question(4)).thread, main.thread);
-    // Under its name: the theme's other conversations, the page's among them; and starting over.
-    await talk.locator(".talk-head-title").click();
+    // Under its name: the goal's other conversations, the page's among them; and starting over.
+    await chat.locator(".talk-head-title").click();
     await page.locator("[role=menu], .talks-menu").first().waitFor();
-    await world.tidy("the theme's conversations");
-    await world.shot("6-talks");
+    await world.tidy("the goal's conversations");
+    await world.shot("6-chats");
     await page.getByRole("menuitem", { name: w.ask }).or(page.getByRole("menuitemradio", { name: w.ask })).first().click();
     await shows([`${w.ask}:use`], "another conversation, in its place");
     await press(w.main);
     await shows([`${w.main}:use`]);
-    await talk.locator(".talk-head-title").click();
+    await chat.locator(".talk-head-title").click();
     await page.getByText(said.again, { exact: true }).click();
     await page.locator(".dk-talk-blank").waitFor();
     await field(page).fill(w.askMore);
     await field(page).press("Enter");
     const anew = await world.question(5);
     assert.ok(![main.thread, first.thread].includes(anew.thread), "a new main thread");
-    await talk.locator(".conversation").getByText(w.reply).waitFor();
+    await chat.locator(".conversation").getByText(w.reply).waitFor();
     await shows([`${w.main}:use`]);
     await page.reload();
-    await talk.locator(".conversation").getByText(w.askMore).first().waitFor();
+    await chat.locator(".conversation").getByText(w.askMore).first().waitFor();
     await shows([`${w.main}:use`], "the same after a reload");
     assert.deepEqual(world.broke, []);
   });
 
   test(`As it was left (${locale}, 1180px, ${colorScheme}): two that were never kept are back after a reload; a page deleted leaves; words are saved before a page is left, and one that cannot be saved stays`, { concurrency: true }, async (t) => {
-    const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "theme" });
+    const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "middle" });
     const { page, w, goal, row, sheet, shows, press } = world, said = SAID[locale];
     await world.go(`${goal}/p/${w.week}`);
     await shows([`${w.week}:use`]);
@@ -404,7 +404,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
   });
 
   test(`Narrow (${locale}, 880px, then under 820, ${colorScheme}): the side is a drawer; a middle too narrow for two shows the one in use, both named`, { concurrency: true }, async (t) => {
-    const world = await goalWorld(t, { locale, width: 880, colorScheme, shots: "theme" });
+    const world = await goalWorld(t, { locale, width: 880, colorScheme, shots: "middle" });
     const { page, w, goal, shows, press } = world, said = SAID[locale];
     await world.go(`${goal}/p/${w.derive}`);
     await shows([`${w.derive}:use`]);
@@ -443,7 +443,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
 }
 
 test("The seam between two (zh, 1180px): dragged to share the width, drawn to two thirds, kept, and set back by a double press", { concurrency: true }, async (t) => {
-  const world = await goalWorld(t, { locale: "zh", width: 1180, shots: "bench" });
+  const world = await goalWorld(t, { locale: "zh", width: 1180, shots: "middle" });
   const { page, w, goal, shows } = world;
   await world.go(`${goal}/p/${w.derive}`);
   await shows([`${w.derive}:use`]);
@@ -504,7 +504,7 @@ test("The seam between two (zh, 1180px): dragged to share the width, drawn to tw
 
 for (const [locale, width] of [["zh", 1180], ["en", 760]]) {
   test(`A page opens where it was read and written (${locale}, ${width}px): after the overview and after a reload`, { concurrency: true }, async (t) => {
-    const world = await goalWorld(t, { locale, width, shots: "bench" });
+    const world = await goalWorld(t, { locale, width, shots: "middle" });
     const { page, w, goal } = world, long = locale === "zh" ? "长讲义" : "Long lecture";
     const para = (n) => (locale === "zh" ? `第 ${n} 段：${w.sentence}` : `Part ${n}: ${w.sentence}`);
     await world.op("note.create", { parent: world.folder, title: long, body: `${Array.from({ length: 80 }, (_, n) => para(n + 1)).join("\n\n")}\n` });

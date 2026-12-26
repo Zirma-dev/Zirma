@@ -1,4 +1,4 @@
-/** A theme's main thread (docs/design/desk.md §4, §4.1, §10.1, §17.3). A theme made blank, its big picture and its plan
+/** A goal's main thread (docs/design/desk.md §4, §4.1, §10.1, §17.3). A goal made blank, its big picture and its plan
  * pages not there, with only its plan written by hand: its own address opens its overview, and nothing is asked of a
  * model until the user asks. A question on the overview is said in the main thread, a page of its own, and Zirma is told
  * so (with the plan as it stands, the big picture as none); asked again from the overview, or in it, it goes on with the
@@ -25,7 +25,7 @@ const WORDS = {
     draft1: "想弄明白大模型为什么能工作，不只是会用它。\n\n做到能把注意力讲给别人听，算好。\n\n不追新论文，先把原论文和它背后的基础弄扎实。\n\n每周留两个晚上，一次读一节。",
     change: "加一句：能自己写一个小的", draft2: "想弄明白大模型为什么能工作，不只是会用它。\n\n做到两件事算好：能把注意力讲给别人听；能自己写一个小的。",
     changeSay: "世界观哪里要改？说一句…", revisePrefix: "修改你之前的提议", agreed: "世界观定下了", undo: "撤销",
-    over: "总览", main: "主线", newTalk: "重新开始", askNew: "换个话题：先读哪篇？", replyNew: "先读原论文。", askAgain: "那之后呢？", replyAgain: "再写一个小的。",
+    over: "总览", main: "主线", newChat: "重新开始", askNew: "换个话题：先读哪篇？", replyNew: "先读原论文。", askAgain: "那之后呢？", replyAgain: "再写一个小的。",
   },
   en: {
     root: "Goals", name: "Transformers", sentence: "Explain attention by March", picture: "Big picture", plan: "Plan", planText: "## Basics\n- Linear algebra once over",
@@ -33,7 +33,7 @@ const WORDS = {
     draft1: "I want to see why large models work, not only use them.\n\nGood: I can explain attention to someone.\n\nNo chasing new papers. The original paper and the basics under it first.\n\nTwo evenings a week, one part at a time.",
     change: "Add: I can write a small one", draft2: "I want to see why large models work, not only use them.\n\nGood: I can explain attention, and write a small one.",
     changeSay: "What should change in the big picture? Say it…", revisePrefix: "Change your earlier proposal", agreed: "Big picture agreed", undo: "Undo",
-    over: "Overview", main: "Main thread", newTalk: "Start over", askNew: "Another thing: which paper first?", replyNew: "The original paper.", askAgain: "And after that?", replyAgain: "Write a small one.",
+    over: "Overview", main: "Main thread", newChat: "Start over", askNew: "Another thing: which paper first?", replyNew: "The original paper.", askAgain: "And after that?", replyAgain: "Write a small one.",
   },
 };
 
@@ -79,7 +79,7 @@ const untidy = (page) => page.evaluate(() => {
 });
 const TIDY = { overlaps: [], outside: [], sideways: false };
 
-/** A throwaway world with one blank thing whose plan is written by hand, and a stand-in for the model that answers a
+/** A throwaway world with one blank goal whose plan is written by hand, and a stand-in for the model that answers a
  * question, drafts the big picture when asked for one, and writes it again when asked to change it. It keeps what each
  * turn was told and which conversation it was in. */
 async function open(t, locale, width, height = 820) {
@@ -99,10 +99,10 @@ async function open(t, locale, width, height = 820) {
     return { reply: w.reply1 };
   } } });
   updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
-  const thing = (await op("goal.create", { name: w.name, sentence: w.sentence })).id;
+  const goal = (await op("goal.create", { name: w.name, sentence: w.sentence })).id;
   const folder = `${w.root}/${w.name}`;
   // Only the plan written, by hand.
-  const { page: plan } = await op("goal.page", { id: thing, which: "route" });
+  const { page: plan } = await op("goal.page", { id: goal, which: "route" });
   const { library, id: libraryId } = notes.library(home.world);
   const read = library.read(plan);
   assert.ok(savePage(home.world, library, libraryId, { library: libraryId, id: plan, base: read.fp, text: `${read.text.trimEnd()}\n${w.planText}\n` }).ok);
@@ -114,12 +114,12 @@ async function open(t, locale, width, height = 820) {
   const broke = [];
   page.on("pageerror", (error) => broke.push(error.message));
   return {
-    page, base, w, broke, thing, folder, asked,
+    page, base, w, broke, goal, folder, asked,
     /** The bar under the overview, while that is what shows. */
     field: page.locator("main.page > .ask .ask-form [role=combobox]"),
     /** The main thread, open in the middle, and the bar at its foot. */
-    talk: page.locator(".dk-sheet.dk-talk"),
-    talkField: page.locator(".dk-sheet.dk-talk > .dk-ask .ask-form [role=combobox]"),
+    chat: page.locator(".dk-sheet.dk-talk"),
+    chatField: page.locator(".dk-sheet.dk-talk > .dk-ask .ask-form [role=combobox]"),
     item: () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item")),
     /** A page of the folder as its file says, without its properties; empty while there is none. */
     file: (name) => { const path = join(dataDir, "Notes", `${folder}/${name}.md`); return existsSync(path) ? readFileSync(path, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "") : ""; },
@@ -145,8 +145,8 @@ async function until(check, message) {
 for (const locale of ["zh", "en"]) {
   for (const width of [1180, 760]) {
     test(`The main thread (${locale}, ${width}px): asked on the overview, gone on with from there; a draft changed, agreed and taken back under its turn; 「重新开始」 begins a new one`, async (t) => {
-      const desk = await open(t, locale, width);
-      const { page, base, w, broke, thing, folder, field, talk, talkField, got } = desk;
+      const world = await open(t, locale, width);
+      const { page, base, w, broke, goal, folder, field, chat, chatField, got } = world;
       const tidy = async (message) => assert.deepEqual(await untidy(page), TIDY, message);
       /** A row at the top of the side, its overview or its main thread, pressed: out of the drawer where it is one. */
       const press = async (name) => {
@@ -159,15 +159,15 @@ for (const locale of ["zh", "en"]) {
 
       // Its own address opens its overview, though neither page of the main thread has words yet: no interview, nothing
       // asked of a model.
-      await page.goto(`${base}/#p=goal.home&item=${thing}`);
+      await page.goto(`${base}/#p=goal.home&item=${goal}`);
       await page.locator(".ov").waitFor();
-      assert.equal(await desk.item(), thing);
+      assert.equal(await world.item(), goal);
       await field.waitFor();
-      assert.equal(desk.asked.length, 0);
+      assert.equal(world.asked.length, 0);
       await tidy("the overview");
-      await desk.shot("1-overview");
+      await world.shot("1-overview");
 
-      // A question on the overview: about the thing (its cover is what is open), the main thread, with the plan as it stands
+      // A question on the overview: about the goal (the overview's page is what is open), the main thread, with the plan as it stands
       // and no big picture, and no interview asked for.
       await field.fill(w.ask1);
       await field.press("Enter");
@@ -177,83 +177,83 @@ for (const locale of ["zh", "en"]) {
       assert.match(first.instructions, /The method, as it stands:\n## /);
       assert.match(first.instructions, /The big picture: none\./);
       assert.match(first.instructions, /Do not interview them/);
-      await talk.locator(".conversation").getByText(w.reply1).waitFor();
+      await chat.locator(".conversation").getByText(w.reply1).waitFor();
 
       // Asked again on the overview: it goes on with the same conversation, which fills the middle with both turns.
-      assert.equal(await desk.item(), `${thing}/t/main`);
+      assert.equal(await world.item(), `${goal}/t/main`);
       await press(w.over);
       await field.fill(w.askPicture);
       await field.press("Enter");
       const second = await got(2);
       assert.equal(second.thread, first.thread, "the same conversation");
       assert.match(second.instructions, /main thread/);
-      await talk.locator(".conversation").getByText(w.ask1).waitFor();
+      await chat.locator(".conversation").getByText(w.ask1).waitFor();
 
       // The draft of the big picture, under the turn that wrote it; the page not written.
-      const draft = talk.locator(".th-draft");
+      const draft = chat.locator(".th-draft");
       await draft.waitFor();
       assert.equal(await draft.locator(".th-draft-head b").textContent(), w.picture);
-      assert.equal(desk.file(w.picture).trim(), "");
+      assert.equal(world.file(w.picture).trim(), "");
       // A long draft shows its start until opened.
       await draft.locator(".th-more").click();
       assert.equal(await draft.getAttribute("data-open"), "true");
       await tidy("a draft, open");
-      await desk.shot("2-draft");
+      await world.shot("2-draft");
 
       // 「改一下」: the draft goes in the bar, which asks what should change; the turn that writes it again shows only
       // what was said, and the new draft takes the old one's place.
       await draft.locator(".nt-btn", { hasText: locale === "zh" ? "改一下" : "Change it" }).click();
-      await until(async () => (await talkField.getAttribute("placeholder")) === w.changeSay, "the bar asks what should change");
+      await until(async () => (await chatField.getAttribute("placeholder")) === w.changeSay, "the bar asks what should change");
       await tidy("a draft in the bar");
-      await talkField.fill(w.change);
-      await talkField.press("Enter");
+      await chatField.fill(w.change);
+      await chatField.press("Enter");
       const third = await got(3);
       assert.ok(third.goal.startsWith(w.revisePrefix));
       assert.equal(third.thread, first.thread);
-      await talk.locator(".said", { hasText: w.change }).waitFor();
-      await until(async () => !(await talk.locator(".said").allTextContents()).some((one) => one.includes(w.revisePrefix)), "the turn shows only what was said");
-      await until(async () => (await talk.locator(".th-draft").count()) === 1 && (await talk.locator(".th-draft .th-draft-body").textContent()).includes(w.draft2.split("\n\n")[1].slice(0, 12)), "the new draft took the old one's place");
+      await chat.locator(".said", { hasText: w.change }).waitFor();
+      await until(async () => !(await chat.locator(".said").allTextContents()).some((one) => one.includes(w.revisePrefix)), "the turn shows only what was said");
+      await until(async () => (await chat.locator(".th-draft").count()) === 1 && (await chat.locator(".th-draft .th-draft-body").textContent()).includes(w.draft2.split("\n\n")[1].slice(0, 12)), "the new draft took the old one's place");
 
       // 「定下」: the page is written; the draft is one line; the line at the foot takes it back.
-      await talk.locator(".th-draft .nt-pri").click();
-      await talk.locator(".th-receipt").waitFor();
-      assert.ok((await talk.locator(".th-receipt span").textContent()).startsWith(w.agreed));
-      await talk.locator(".th-draft").waitFor({ state: "detached" });
-      await until(() => desk.file(w.picture).trim() === w.draft2, "the big picture is written");
+      await chat.locator(".th-draft .nt-pri").click();
+      await chat.locator(".th-receipt").waitFor();
+      assert.ok((await chat.locator(".th-receipt span").textContent()).startsWith(w.agreed));
+      await chat.locator(".th-draft").waitFor({ state: "detached" });
+      await until(() => world.file(w.picture).trim() === w.draft2, "the big picture is written");
       await tidy("agreed");
-      await desk.shot("3-agreed");
+      await world.shot("3-agreed");
       const told = page.locator(".tell", { hasText: w.agreed });
       await told.waitFor();
       await told.getByRole("button", { name: w.undo }).click();
-      await until(() => !desk.file(w.picture).includes(w.draft2.split("\n\n")[1].slice(0, 12)), "taken back");
+      await until(() => !world.file(w.picture).includes(w.draft2.split("\n\n")[1].slice(0, 12)), "taken back");
       // The plan the user wrote is as it was.
-      assert.ok(desk.file(w.plan).includes(w.planText), desk.file(w.plan));
+      assert.ok(world.file(w.plan).includes(w.planText), world.file(w.plan));
 
       // 「重新开始」, under its name: nothing is said in it yet, and the next question begins a new one, the main thread
       // from then on. The one before is in the same list, by its first question.
-      await talk.locator(".talk-head-pick").click();
-      await page.locator(".talks-menu").getByRole("menuitem", { name: w.newTalk }).click();
-      await talk.locator(".dk-talk-blank").waitFor();
-      assert.equal(await talk.locator(".talk-head-title").textContent(), w.main);
+      await chat.locator(".talk-head-pick").click();
+      await page.locator(".talks-menu").getByRole("menuitem", { name: w.newChat }).click();
+      await chat.locator(".dk-talk-blank").waitFor();
+      assert.equal(await chat.locator(".talk-head-title").textContent(), w.main);
       await tidy("nothing said in it yet");
-      await desk.shot("4-anew");
-      await talkField.fill(w.askNew);
-      await talkField.press("Enter");
+      await world.shot("4-anew");
+      await chatField.fill(w.askNew);
+      await chatField.press("Enter");
       const fourth = await got(4);
       assert.notEqual(fourth.thread, first.thread, "a new conversation");
       assert.match(fourth.instructions, /main thread/);
-      await talk.locator(".conversation").getByText(w.replyNew).waitFor();
+      await chat.locator(".conversation").getByText(w.replyNew).waitFor();
       await press(w.over);
       await field.fill(w.askAgain);
       await field.press("Enter");
       const fifth = await got(5);
       assert.equal(fifth.thread, fourth.thread, "it goes on with the new one");
-      await talk.locator(".conversation").getByText(w.replyAgain).waitFor();
+      await chat.locator(".conversation").getByText(w.replyAgain).waitFor();
       await tidy("the new main thread");
-      await talk.locator(".talk-head-pick").click();
+      await chat.locator(".talk-head-pick").click();
       await page.locator(".talks-menu").getByText(w.ask1).click();
-      await talk.locator(".conversation").getByText(w.reply1).waitFor();
-      assert.equal(await desk.item(), `${thing}/t/${first.thread}`, "the one before, by its own address");
+      await chat.locator(".conversation").getByText(w.reply1).waitFor();
+      assert.equal(await world.item(), `${goal}/t/${first.thread}`, "the one before, by its own address");
       assert.deepEqual(broke, []);
     });
   }

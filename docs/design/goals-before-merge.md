@@ -1,6 +1,6 @@
 # 目标模式合回主线之前要整理的事
 
-> 状态：**v0.5 · 2026-12-25 · 第 1、1.1、2、3、5 节已批，第 4 节没批；第 0 节的修复合并了，第 1 节的后端改名合并了（#509），界面改名做了**。起因是 2026-12-25 对 `feat/goals`（`618fe420`）做的一次代码评估，你看过以后说「其他的继续改」。能直接改的已经改了（第 0 节）；这份文档写的是要先定下做法才能动手的四件事，和一件不做的事。
+> 状态：**v0.6 · 2026-12-26 · 第 1、1.1、2、3、5 节已批，第 4 节没批；第 0 节的修复合并了，第 1 节的后端改名（#509）和界面改名（#511）合并了，浏览器测试改名做了**。起因是 2026-12-25 对 `feat/goals`（`618fe420`）做的一次代码评估，你看过以后说「其他的继续改」。能直接改的已经改了（第 0 节）；这份文档写的是要先定下做法才能动手的四件事，和一件不做的事。
 >
 > | 节 | 2026-12-25 定的 |
 > | --- | --- |
@@ -114,11 +114,28 @@
 - **`covers`、`coverPages`**：总览页加上各工作台的页，笔记的列表不列这一组。这个名字是笔记编辑器的参数（`Notes` 的 `covers`），等第 2 节拆笔记页时一起改。笔记编辑器自己的 `thingOf`、`things` 两个参数、`scope.home`，和它里面两句提到目标文件的注释（`usePageMoves.ts` 说 `onDesk.ts`，`Connect.tsx` 说 `TalkSheet.tsx`）也留到那时。
 - **壳和协议里的名字**：`ThingConversation`、`TalkHead`、`PageTalk`、`holdTalks`、`saveTalk`、图标名 `desk`、页面定义里的 `things: "note"`。它们是各页共用的，要改得在主线上改。
 - **普通英语**：注释里的 "one thing done"、"keeps its sheet" 这类话。
-- **浏览器测试的文件名**：第三个 PR。
+- **浏览器测试的文件名**：第三个 PR，见下面。
 
 另外两处不存在任何地方的字跟着改了：拖动时用的类型 `application/x-zirma-thing` 改成 `…-item`，挑东西的卡片里对话这一类从 `"talk"` 改成 `"chat"`。
 
 注释里引的旧章节：界面代码和它的测试里有十几处引 workbench.md 第 3 节和第 16 节各小节，改成了 desk.md 第 17.1、17.4、17.5 节，或者删掉。`bench-where.test.ts` 引的 workbench.md 5.3（笔记里组件的规格）留着。desk.md 第 16 节和 workbench.md 是备查的旧稿，里面的旧文件名没动，只把 desk.md 里一个会断的相对链接指到了 `middle.ts`。
+
+**浏览器测试改名做了（2026-12-26，分支 `feat/goals-names-e2e`）。** 只改文件名、变量名、注释和测试的标题；测什么、怎么测没动。界面改名合并了（#511）。
+
+| 原来 | 现在 | 看的是什么 |
+| --- | --- | --- |
+| `workbench-shelf` | `goal-shelf` | 书架上的文件夹 |
+| `workbench-side` | `goal-shelf-side` | 书架的侧栏：搜索、分组、最近 |
+| `workbench-overview` | `goal-overview` | 总览 |
+| `workbench-cover` | `goal-overview-in-notes` | 总览那一页在笔记里 |
+| `workbench-desk` | `goal-middle` | 中间的一样或两样 |
+| `workbench-pages` | `goal-benches` | 工作台存成文件夹里的页 |
+| `workbench-line` | `goal-ask` | 提问条 |
+| `workbench-web` | `goal-web` | 网页 |
+| `workbench-phone` | `goal-phone` | 手机 |
+| `workbench-sure` | `goal-nothing-lost` | 主节点慢、断线时不丢东西 |
+
+`goal-start`、`goal-thread`、`goalWorld.mjs` 名字没变，里面的旧词一起换了。测试里引 workbench.md 第 16 节的地方改成了 desk.md 第 17 节。没改的：CSS 类名、设备上存的键、协议字段、图标名 `desk`，和测试里假装是用户写的那些话。
 
 ### 1.1 总览页搬到「总览.md」（2026-12-25 批了）
 
@@ -241,7 +258,7 @@ export interface OpResponse { result: unknown; replayed: boolean; cursor?: numbe
 | --- | --- | --- | --- |
 | 1 | 第 0 节的三个修复 | `feat/goals` | 合并了（#495、#496） |
 | 2 | 操作的回答带 `cursor`（第 3 节的主节点部分） | `zirma` | 批了；和别的都不冲突，可以先做 |
-| 3 | 词汇（第 1 节），三个改名 PR | `feat/goals` | 后端合并了（#509）；界面做了；浏览器测试的文件名还没做 |
+| 3 | 词汇（第 1 节），三个改名 PR | `feat/goals` | 后端（#509）和界面（#511）合并了；浏览器测试的文件名做了 |
 | 4 | 总览页搬到「总览.md」（1.1） | `feat/goals` | 批了；排在后端改名之后，先核那三件事 |
 | 5 | 笔记页拆三块（第 2 节的 1–3 步） | `zirma` | 批了；定一个别人不改 `Notes.tsx` 的时间 |
 | 6 | 同步；目标模式改用三块；五处定时换掉 | `feat/goals` | — |
