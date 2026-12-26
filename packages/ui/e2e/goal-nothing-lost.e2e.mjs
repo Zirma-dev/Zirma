@@ -1,4 +1,4 @@
-/** Nothing done in a theme is lost or done elsewhere than where it was meant (docs/design/desk.md §17.4), when the home
+/** Nothing done in a goal is lost or done elsewhere than where it was meant (docs/design/desk.md §17.4), when the home
  * node is slow, a request fails, or the user is quicker than an answer: a page's name still being saved, a file still
  * being read in, a sentence and a to-do that cannot be kept, a folder still being put in its place, a drag given up with
  * Esc, a question not sent yet, a fold made in another window. And where the cursor is once a menu, or a name's field, is
@@ -71,7 +71,7 @@ test("What cannot be kept (en, 1180px): the sentence is there to be tried again;
   await field.fill("Hand it in");
   await field.press("Enter");
   await world.becomes(named, 1);
-  await world.becomes(() => field.inputValue(), "Hand it in", "it is not on the theme yet: the words stay");
+  await world.becomes(() => field.inputValue(), "Hand it in", "it is not on the goal yet: the words stay");
   await page.unroute("**/api/ops/goal.attach");
   await field.press("Enter");
   await world.becomes(async () => { const { mine } = (await (await fetch(`${world.base}/api/queries/goal.hands`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: world.goal } }) })).json()).result; return mine.filter((one) => one.title === "Hand it in").length; }, 1);

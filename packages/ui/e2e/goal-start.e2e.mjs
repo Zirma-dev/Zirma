@@ -1,4 +1,4 @@
-/** How a theme begins (docs/design/desk.md §17.3). A new one asks only its name and opens on its main thread, where a line
+/** How a goal begins (docs/design/desk.md §17.3). A new one asks only its name and opens on its main thread, where a line
  * the page wrote asks what it is for and the bar has the cursor; something dragged there is taken in and nothing opens.
  * What the user says goes to the top of the overview as they wrote it, and can be taken back from under the turn; under
  * it also what Zirma found in their notes and links, each taken with its ＋; a to-do told outright, and a list to choose
@@ -78,16 +78,16 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
   const page = await context.newPage(), broke = [];
   page.setDefaultTimeout(6000);
   page.on("pageerror", (error) => broke.push(error.message));
-  const talk = page.locator(".dk-sheet.dk-talk"), field = talk.locator(".dk-ask .ask-form [role=combobox]");
+  const chat = page.locator(".dk-sheet.dk-talk"), field = chat.locator(".dk-ask .ask-form [role=combobox]");
   let nth = 0;
   return {
-    home, base, op, page, w, broke, talk, field,
+    home, base, op, page, w, broke, chat, field,
     item: () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item")),
-    /** The theme as the home node has it. */
+    /** The goal as the home node has it. */
     goal: async () => (await (await fetch(`${base}/api/state`)).json()).modules.goal.goals[0],
     kept: async (id) => (await (await fetch(`${base}/api/queries/goal.items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id } }) })).json()).result.kept,
     todos: () => listTodos(home.world).map((todo) => todo.title).toSorted(),
-    async say(words) { await field.fill(words); await field.press("Enter"); await talk.locator(".said", { hasText: words }).waitFor(); },
+    async say(words) { await field.fill(words); await field.press("Enter"); await chat.locator(".said", { hasText: words }).waitFor(); },
     /** An automation run now. */
     async run(id, requestId) {
       const ran = await fetch(`${base}/api/automations/${id}/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId }) });
@@ -105,14 +105,14 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
       assert.deepEqual(await untidy(page), TIDY, name);
       if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `goal-start-${locale}-${width}${colorScheme === "dark" ? "-dark" : ""}${answers ? "" : "-none"}-${++nth}.png`) });
     },
-    /** The card for a new theme, its name written and sent; on its main thread then, with the page's line and the cursor in
+    /** The card for a new goal, its name written and sent; on its main thread then, with the page's line and the cursor in
      * the bar. */
     async begin() {
       await page.goto(`${base}/#p=goal.home&item=new`);
       await page.locator(".gl-card input").fill(w.name);
       await page.locator(".gl-card input").press("Enter");
-      await talk.locator(".dk-talk-blank").getByText(w.first).waitFor();
-      assert.ok((await talk.locator(".dk-talk-blank").textContent()).includes(w.drop));
+      await chat.locator(".dk-talk-blank").getByText(w.first).waitFor();
+      assert.ok((await chat.locator(".dk-talk-blank").textContent()).includes(w.drop));
       assert.match(await this.item(), /\/t\/main$/);
       await until(() => field.evaluate((element) => element === document.activeElement), "the cursor is in the bar");
       return (await this.goal()).id;
@@ -121,128 +121,128 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
 }
 
 for (const { locale, width, colorScheme } of [{ locale: "zh", width: 1180 }, { locale: "en", width: 1180, colorScheme: "dark" }, { locale: "zh", width: 760 }, { locale: "en", width: 900 }]) {
-  test(`A theme begins (${locale}, ${width}px): asked what it is for, the words kept, what they have found, to-dos and results under their turns`, async (t) => {
-    const theme = await open(t, { locale, width, colorScheme }), { page, w, talk, op, home } = theme;
-    const id = await theme.begin();
-    await theme.tidy("the line");
+  test(`A goal begins (${locale}, ${width}px): asked what it is for, the words kept, what they have found, to-dos and results under their turns`, async (t) => {
+    const world = await open(t, { locale, width, colorScheme }), { page, w, chat, op, home } = world;
+    const id = await world.begin();
+    await world.tidy("the line");
 
-    // Something let go there is the theme's, and the thread stays where it is.
+    // Something let go there is the goal's, and the thread stays where it is.
     const come = await page.evaluateHandle((url) => { const data = new DataTransfer(); data.setData("text/uri-list", url); data.setData("text/plain", url); return data; }, COURSE);
-    await talk.dispatchEvent("dragenter", { dataTransfer: come });
+    await chat.dispatchEvent("dragenter", { dataTransfer: come });
     const zone = page.locator(".dk-zone");
     await zone.waitFor();
     assert.deepEqual(await zone.allTextContents(), [w.keep]);
-    await theme.tidy("something held over it");
+    await world.tidy("something held over it");
     await zone.dispatchEvent("drop", { dataTransfer: come });
-    await until(async () => (await theme.kept(id)).length === 1, "it was taken in");
-    assert.match(await theme.item(), /\/t\/main$/);
+    await until(async () => (await world.kept(id)).length === 1, "it was taken in");
+    assert.match(await world.item(), /\/t\/main$/);
 
-    // What it is for: at the top of the overview, as written; found: one is the theme's already, so only the other shows.
-    await theme.say(w.say);
-    await talk.getByText(w.worded).waitFor();
-    assert.equal((await theme.goal()).sentence, w.kept);
-    const found = talk.locator(".th-found li");
+    // What it is for: at the top of the overview, as written; found: one is the goal's already, so only the other shows.
+    await world.say(w.say);
+    await chat.getByText(w.worded).waitFor();
+    assert.equal((await world.goal()).sentence, w.kept);
+    const found = chat.locator(".th-found li");
     assert.deepEqual(await found.locator(".th-found-name > span:nth-of-type(2)").allTextContents(), [w.derive]);
-    assert.equal(await talk.locator(".receipts li").count(), 0, "said under the turn, not listed as well");
-    await theme.tidy("kept and found");
+    assert.equal(await chat.locator(".receipts li").count(), 0, "said under the turn, not listed as well");
+    await world.tidy("kept and found");
     await found.first().locator(".th-found-take").click();
-    await until(async () => (await theme.kept(id)).length === 2, "taken with its ＋");
+    await until(async () => (await world.kept(id)).length === 2, "taken with its ＋");
     assert.equal(await found.first().locator(".th-found-take").getAttribute("aria-pressed"), "true");
     await found.first().locator(".th-found-take").click();
-    await until(async () => (await theme.kept(id)).length === 1, "and put back");
+    await until(async () => (await world.kept(id)).length === 1, "and put back");
 
     // Taken back: the line goes, and the overview asks again.
-    await talk.locator(".th-receipt", { hasText: w.worded }).getByRole("button", { name: w.undo }).click();
-    await until(async () => (await theme.goal()).sentence === "", "taken back");
-    await talk.getByText(w.worded).waitFor({ state: "detached" });
+    await chat.locator(".th-receipt", { hasText: w.worded }).getByRole("button", { name: w.undo }).click();
+    await until(async () => (await world.goal()).sentence === "", "taken back");
+    await chat.getByText(w.worded).waitFor({ state: "detached" });
 
     // A to-do told outright is on the list; taken back, it is off it and its line is gone.
-    await theme.say(w.tell);
-    const told = talk.locator(".th-receipt", { hasText: w.told });
+    await world.say(w.tell);
+    const told = chat.locator(".th-receipt", { hasText: w.told });
     await told.waitFor();
-    assert.deepEqual(theme.todos(), [w.lecture]);
-    await theme.tidy("told outright");
+    assert.deepEqual(world.todos(), [w.lecture]);
+    await world.tidy("told outright");
     await told.getByRole("button", { name: w.undo }).click();
     await told.waitFor({ state: "detached" });
-    assert.deepEqual(theme.todos(), []);
+    assert.deepEqual(world.todos(), []);
 
     // A list to choose from: nothing on it is the user's until they say yes, without what they unticked.
-    await theme.say(w.ask);
-    const list = talk.locator(".th-next");
+    await world.say(w.ask);
+    const list = chat.locator(".th-next");
     await list.waitFor();
     assert.deepEqual(await list.locator("[role=checkbox] > span").allTextContents(), w.list);
-    assert.deepEqual(theme.todos(), []);
+    assert.deepEqual(world.todos(), []);
     await list.getByRole("checkbox", { name: w.list[2] }).click();
     assert.equal(await list.getByRole("checkbox", { name: w.list[2] }).getAttribute("aria-checked"), "false");
-    await theme.tidy("a list to choose from");
+    await world.tidy("a list to choose from");
     await list.locator(".nt-pri").click();
-    await talk.locator(".th-receipt", { hasText: w.set }).waitFor();
+    await chat.locator(".th-receipt", { hasText: w.set }).waitFor();
     assert.equal(await list.count(), 0);
-    assert.deepEqual(theme.todos(), w.list.slice(0, 2).toSorted());
-    await theme.tidy("agreed");
+    assert.deepEqual(world.todos(), w.list.slice(0, 2).toSorted());
+    await world.tidy("agreed");
     await page.locator(".tell").getByRole("button", { name: w.takeBack }).click();
-    await until(() => theme.todos().length === 0, "taken back together");
+    await until(() => world.todos().length === 0, "taken back together");
 
-    // An automation of the theme's comes back while the overview shows: a dot in the side, and a line in the thread.
+    // An automation of the goal's comes back while the overview shows: a dot in the side, and a line in the thread.
     const rule = createAutomation(home.world, { name: w.auto, goal: "x", schedule: { at: "09:00", days: [1] } });
     await op("goal.attach", { id, part: `automation:${rule.id}` });
-    await theme.press(w.over);
-    await theme.run(rule.id, "run-now");
+    await world.press(w.over);
+    await world.run(rule.id, "run-now");
     const dot = page.locator(`.gl-nav [aria-label="${w.fresh}"]`);
     await dot.waitFor({ state: "attached" });
     await page.waitForTimeout(400);
-    await theme.tidy("a dot in the side");
-    await theme.press(w.main);
-    const result = talk.locator(".th-result");
+    await world.tidy("a dot in the side");
+    await world.press(w.main);
+    const result = chat.locator(".th-result");
     await result.waitFor();
     assert.equal(await result.locator("b").textContent(), w.auto);
     assert.equal(await result.locator("span").textContent(), w.came);
     assert.equal(await dot.count(), 0, "seen");
-    await theme.tidy("a result");
+    await world.tidy("a result");
     // Run again with the thread in view: the line is the newer one's, and nothing pops up to say the same.
     const was = await result.getAttribute("data-notice-item"), cards = page.locator(".says");
     if (await cards.count()) await cards.getByRole("button", { name: w.close }).click();
     await cards.waitFor({ state: "detached" });
-    await theme.run(rule.id, "run-again");
+    await world.run(rule.id, "run-again");
     await until(async () => (await result.count()) === 1 && (await result.getAttribute("data-notice-item")) !== was, "the line is the newer one's");
     await page.waitForTimeout(500);
     assert.equal(await cards.count(), 0, "in view: no card about it");
     await result.click();
-    await until(async () => /\/t\/(?!main$)/.test(await theme.item()), "the result opens in its own conversation");
-    await talk.getByText(w.came).first().waitFor();
-    assert.deepEqual(theme.broke, []);
+    await until(async () => /\/t\/(?!main$)/.test(await world.item()), "the result opens in its own conversation");
+    await chat.getByText(w.came).first().waitFor();
+    assert.deepEqual(world.broke, []);
   });
 }
 
 for (const { locale, width } of [{ locale: "zh", width: 1180 }, { locale: "en", width: 760 }]) {
-  test(`With no model (${locale}, ${width}px) a theme begins too: the words go up by hand, and what has them in it is listed`, async (t) => {
-    const theme = await open(t, { locale, width, answers: false }), { w, talk } = theme;
-    const id = await theme.begin();
+  test(`With no model (${locale}, ${width}px) a goal begins too: the words go up by hand, and what has them in it is listed`, async (t) => {
+    const world = await open(t, { locale, width, answers: false }), { w, chat } = world;
+    const id = await world.begin();
     // An automation came to nothing before anything was said: its line is there, and stays once something is.
-    const rule = createAutomation(theme.home.world, { name: w.auto, goal: "x", schedule: { at: "09:00", days: [1] } });
-    await theme.op("goal.attach", { id, part: `automation:${rule.id}` });
-    await theme.run(rule.id, "run-now");
-    const result = talk.locator(".th-result");
-    await talk.locator(".dk-talk-blank .th-result").waitFor();
+    const rule = createAutomation(world.home.world, { name: w.auto, goal: "x", schedule: { at: "09:00", days: [1] } });
+    await world.op("goal.attach", { id, part: `automation:${rule.id}` });
+    await world.run(rule.id, "run-now");
+    const result = chat.locator(".th-result");
+    await chat.locator(".dk-talk-blank .th-result").waitFor();
     assert.deepEqual([await result.locator("b").textContent(), await result.locator("span").textContent()], [w.auto, w.failed]);
-    await theme.tidy("a result in the empty thread");
-    await theme.say(w.say);
-    await talk.getByText(w.letter).waitFor();
+    await world.tidy("a result in the empty thread");
+    await world.say(w.say);
+    await chat.getByText(w.letter).waitFor();
     assert.equal(await result.count(), 1, "still there");
-    const found = talk.locator(".th-found li");
+    const found = chat.locator(".th-found li");
     assert.ok((await found.locator(".th-found-name > span:nth-of-type(2)").allTextContents()).includes(w.link));
-    assert.ok(!(await talk.locator(".th-found").textContent()).includes(w.other));
-    await theme.tidy("by the letter");
-    await talk.getByRole("button", { name: w.putWord }).click();
-    await talk.getByText(w.worded).waitFor();
-    assert.equal((await theme.goal()).sentence, w.say);
+    assert.ok(!(await chat.locator(".th-found").textContent()).includes(w.other));
+    await world.tidy("by the letter");
+    await chat.getByRole("button", { name: w.putWord }).click();
+    await chat.getByText(w.worded).waitFor();
+    assert.equal((await world.goal()).sentence, w.say);
     await found.filter({ hasText: w.link }).locator(".th-found-take").click();
-    await until(async () => (await theme.kept(id)).length === 1, "taken with its ＋");
+    await until(async () => (await world.kept(id)).length === 1, "taken with its ＋");
     assert.ok((await found.count()) >= 1, "the list stays as it is");
-    await theme.tidy("taken");
-    await talk.locator(".th-receipt", { hasText: w.worded }).getByRole("button", { name: w.undo }).click();
-    await talk.getByRole("button", { name: w.putWord }).waitFor();
-    assert.equal((await theme.goal()).sentence, "");
-    assert.deepEqual(theme.broke, []);
+    await world.tidy("taken");
+    await chat.locator(".th-receipt", { hasText: w.worded }).getByRole("button", { name: w.undo }).click();
+    await chat.getByRole("button", { name: w.putWord }).waitFor();
+    assert.equal((await world.goal()).sentence, "");
+    assert.deepEqual(world.broke, []);
   });
 }

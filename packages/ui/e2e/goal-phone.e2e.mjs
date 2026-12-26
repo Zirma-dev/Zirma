@@ -1,9 +1,9 @@
-/** An open theme on a phone (docs/design/desk.md §17.9): its overview in one column, on a touch screen at 390px and at
- * 320px. The user's sentence, the to-dos, what is at hand, and under 链接 what the theme has from elsewhere that is not at
- * hand: a phone has no side to list it. There is no desk, so there are no workbenches: a page opens on the notes' own
- * page, a link in the user's own browser. The theme's card opens by its name. A question in the bar goes to the theme's
- * main thread. Nothing overlaps or leaves the page, in Chinese and English. A real home node on a throwaway world, with a
- * stand-in for the model (goalWorld.mjs). Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
+/** An open goal on a phone (docs/design/desk.md §17.9): its overview in one column, on a touch screen at 390px and at
+ * 320px. The user's sentence, the to-dos, what is at hand, and under 链接 what the goal has from elsewhere that is not at
+ * hand: a phone has no side to list it. There is no middle for two, so there are no workbenches: a page opens on the
+ * notes' own page, a link in the user's own browser. The goal's card opens by its name. A question in the bar goes to the
+ * goal's main thread. Nothing overlaps or leaves the page, in Chinese and English. A real home node on a throwaway world,
+ * with a stand-in for the model (goalWorld.mjs). Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { goalWorld } from "./goalWorld.mjs";
@@ -15,15 +15,15 @@ const SAID = {
 const NEW = "https://notes.example.net/a-new-one";
 
 for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "dark"]]) {
-  test(`A theme on a phone (${locale}, ${width}px, ${colorScheme}): its overview, used by touch`, { concurrency: true }, async (t) => {
+  test(`A goal on a phone (${locale}, ${width}px, ${colorScheme}): its overview, used by touch`, { concurrency: true }, async (t) => {
     const world = await goalWorld(t, { locale, width, height: 780, colorScheme, phone: true, shots: "phone" });
     const { page, w, goal, becomes } = world, said = SAID[locale];
     const links = page.locator(`section[aria-label="${said.links}"]`), names = () => links.locator(".ov-hand-main > span").allTextContents();
-    const hand = async () => (await world.things()).hand.length;
+    const hand = async () => (await world.items()).hand.length;
     await world.go();
     await page.locator(".ov-todo").first().waitFor();
-    // The theme's name, the sentence, the to-dos; at hand what is at hand, and under 链接 the one that is not. No picture
-    // of a workbench, no desk, no side.
+    // The goal's name, the sentence, the to-dos; at hand what is at hand, and under 链接 the one that is not. No picture
+    // of a workbench, no side.
     assert.equal(await page.locator(".dk-chip b").textContent(), w.name);
     assert.equal(await page.locator(".ov-head h1").textContent(), w.sentence);
     assert.deepEqual((await world.todos()).slice(0, 5), w.todos.slice(0, 5));
@@ -52,7 +52,7 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
     await more(w.links[1]).tap();
     await page.locator("[role=menuitem]").last().tap();
     await becomes(names, [w.links[1]]);
-    // One more: what Links has is offered, an address typed is kept there and is the theme's.
+    // One more: what Links has is offered, an address typed is kept there and is the goal's.
     await page.getByRole("button", { name: said.add }).tap();
     await page.locator(".gl-pick-row", { hasText: w.links[2] }).waitFor();
     await world.tidy("adding a link");
@@ -76,19 +76,19 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
     await world.go();
     await page.locator(".ov").waitFor();
 
-    // Asked in the bar: it is asked of the theme, in its main thread.
+    // Asked in the bar: it is asked of the goal, in its main thread.
     await page.locator(".dock-zirma").tap();
     await page.locator(".ask-form [role=combobox]").last().fill(w.ask);
     await page.keyboard.press("Enter");
     await becomes(async () => world.asked.length, 1);
-    assert.deepEqual([world.asked[0].goal, world.asked[0].context.view, world.asked[0].context.open.id], [w.ask, "goal.home", world.inFolder(w.cover)]);
+    assert.deepEqual([world.asked[0].goal, world.asked[0].context.view, world.asked[0].context.open.id], [w.ask, "goal.home", world.inFolder(w.overviewPage)]);
     await world.go();
     await page.locator(".ov").waitFor();
 
-    // The theme's own card, by its name.
+    // The goal's own card, by its name.
     await page.locator(".dk-chip").tap();
     await page.locator(".gl-card").getByText(said.why).waitFor();
-    await world.tidy("the theme's card");
+    await world.tidy("the goal's card");
     assert.deepEqual(world.broke, []);
   });
 }

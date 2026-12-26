@@ -1,5 +1,5 @@
 /** The shelf (docs/design/desk.md §17.1): its rows and where a folder goes among them, and the views 「最近」 goes back to.
- * (Its search: e2e/workbench-side.e2e.mjs.) */
+ * (Its search: e2e/goal-shelf-side.e2e.mjs.) */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { GoalBench, GoalSummary } from "@zirma/module-goals/types";

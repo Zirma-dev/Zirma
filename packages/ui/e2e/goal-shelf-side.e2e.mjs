@@ -1,8 +1,8 @@
-/** The shelf and its side (docs/design/desk.md §17.1, first half): the search over themes, workbenches, notes and links;
- * every theme, those put away, and the views lately open, gone back to in one press as they were left; the folders in the
+/** The shelf and its side (docs/design/desk.md §17.1, first half): the search over goals, workbenches, notes and links;
+ * every goal, those put away, and the views lately open, gone back to in one press as they were left; the folders in the
  * groups the user makes, dragged from one to another; a folder put away and put back with all it had. In both languages,
- * wide, narrow and dark, on a real home node over a throwaway world with five themes; no model is asked, no site reached.
- * (What a folder looks like and opens on: workbench-shelf.e2e.mjs.)
+ * wide, narrow and dark, on a real home node over a throwaway world with five goals; no model is asked, no site reached.
+ * (What a folder looks like and opens on: goal-shelf.e2e.mjs.)
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ import { untidy } from "./goalWorld.mjs";
 
 const WORDS = {
   zh: {
-    root: "目标", cover: "工作台", goalPage: "目标", title: "目标", find: "搜索", all: "全部主题", away: "已归档", recent: "最近", settings: "设置", more: "更多", overview: "总览", beside: "放在旁边",
+    root: "目标", overviewPage: "工作台", goalPage: "目标", title: "目标", find: "搜索", all: "全部主题", away: "已归档", recent: "最近", settings: "设置", more: "更多", overview: "总览", beside: "放在旁边",
     names: ["机器学习", "学数据库", "读《城市与人》", "写一篇随笔", "摄影练习"], groups: ["在学", "在做"], fresh: "以后", again: "慢慢来",
     derive: "反向传播的推导", symbols: "符号表", loss: "损失函数笔记", street: "第二章 街道", bench: "推导逻辑回归", link: "从零写神经网络", auto: "每周找一篇新论文",
     archive: "归档", back: "放回去", archived: "「机器学习」归档了，停了 1 个自动任务", returned: "「机器学习」放回去了，1 个自动任务接着做", none: "还没有归档的。",
@@ -26,7 +26,7 @@ const WORDS = {
     book: "写一本小书", make: "新的主题「写一本小书」",
   },
   en: {
-    root: "Goals", cover: "Workbench", goalPage: "Goal", title: "Goals", find: "Search", all: "All folders", away: "Archived", recent: "Recent", settings: "Settings", more: "More", overview: "Overview", beside: "Put beside",
+    root: "Goals", overviewPage: "Workbench", goalPage: "Goal", title: "Goals", find: "Search", all: "All folders", away: "Archived", recent: "Recent", settings: "Settings", more: "More", overview: "Overview", beside: "Put beside",
     names: ["Machine learning", "Databases", "Reading “Cities and people”", "An essay", "Photography"], groups: ["Learning", "Making"], fresh: "Later", again: "No hurry",
     derive: "Deriving backpropagation", symbols: "Symbols", loss: "Notes on loss functions", street: "Chapter two, streets", bench: "Derive logistic regression", link: "Networks from scratch", auto: "A new paper every week",
     archive: "Archive", back: "Put back", archived: "Archived “Machine learning”; 1 automation stopped", returned: "“Machine learning” is back; 1 automation goes on", none: "Nothing archived yet.",
@@ -38,11 +38,11 @@ const SITE = "https://course.example.edu/zero-to-hero";
 const TIDY = { overlaps: [], outside: [], sideways: false };
 const only = (name) => new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 
-/** Five themes, in two groups when `grouped` (the last in none): the first with three notes, a link, an automation and a
+/** Five goals, in two groups when `grouped` (the last in none): the first with three notes, a link, an automation and a
  * workbench of two of its notes; the third with a note. And a window on them. */
 async function open(t, { locale, width, height = 820, colorScheme = "light", grouped = true, touch = false }) {
   const browser = await chrome(t);
-  const { dataDir, serve } = throwawayWorld(t, "workbench-side");
+  const { dataDir, serve } = throwawayWorld(t, "goal-shelf-side");
   const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
   const links = createLinksModule({ fetcher: async (url) => ({ url }), icons: async () => null, covers: async () => null });
   const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }), links: (world) => listClips(world) });
@@ -53,7 +53,7 @@ async function open(t, { locale, width, height = 820, colorScheme = "light", gro
   for (const name of w.groups) if (grouped) await op("goal.group_make", { name });
   for (const [n, name] of w.names.entries()) {
     ids.push((await op("goal.create", { name, ...(grouped && n < 4 ? { group: w.groups[n < 3 ? 0 : 1] } : {}) })).id);
-    if (n < 4) await op("note.icon", { id: `${folder(n)}/${w.cover}`, icon: ["flask", "code", "book", "leaf"][n] });
+    if (n < 4) await op("note.icon", { id: `${folder(n)}/${w.overviewPage}`, icon: ["flask", "code", "book", "leaf"][n] });
   }
   await op("goal.place", { ids });
   for (const title of [w.derive, w.symbols, w.loss]) await op("note.create", { parent: folder(0), title, body: title === w.derive ? Array.from({ length: 60 }, (_, n) => `${title} ${n + 1}\n`).join("\n") : `${title}\n` });
@@ -158,7 +158,7 @@ for (const locale of ["zh", "en"]) {
     await app.back();
     assert.deepEqual(await app.recent(), []);
 
-    // Its workbench opened; then, in another theme, a note by itself; then two notes of the first with no name.
+    // Its workbench opened; then, in another goal, a note by itself; then two notes of the first with no name.
     await app.folder(w.names[0]).click();
     await app.page.locator(".ov-card-main", { hasText: w.bench }).click();
     await app.becomes(app.middle, [w.derive, w.symbols]);
@@ -186,7 +186,7 @@ for (const locale of ["zh", "en"]) {
     await app.becomes(read, 30);
     await app.back();
     assert.deepEqual(await app.recent(), [`${w.derive}|${w.names[0]}`, `${w.street}|${w.names[2]}`, `${w.bench}|${w.names[0]}`]);
-    // Each by the icon of what it is: two things, a note, a workbench.
+    // Each by the icon of what it is: two items, a note, a workbench.
     assert.deepEqual(await app.page.locator(`.gl-group[aria-label="${w.recent}"] .gl-mark`).evaluateAll((all) => all.map((mark) => mark.querySelector("svg")?.dataset.icon ?? "page")), ["desk", "page", "desk"]);
     // A workbench goes by its folder's colour wherever it is named: here, in the search, in the bar over it.
     const hue = await app.folder(w.names[0]).getAttribute("data-k"), hues = (at) => app.page.locator(`${at} .gl-mark:has([data-icon="desk"], [data-icon="home"])`).evaluateAll((all) => all.map((mark) => mark.dataset.k));
@@ -212,11 +212,11 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await app.page.locator(".gl-top-bench").textContent(), w.bench);
     assert.deepEqual([await hues(".gl-top"), await hues(".gl-nav")], [[hue], [hue]], "and the overview's icon with it");
     await app.back();
-    assert.deepEqual(await app.recent(), [`${w.bench}|${w.names[0]}`, `${w.street}|${w.names[2]}`], "the latest first; a theme has one with no name, and what is opened after it takes its place");
+    assert.deepEqual(await app.recent(), [`${w.bench}|${w.names[0]}`, `${w.street}|${w.names[2]}`], "the latest first; a goal has one with no name, and what is opened after it takes its place");
     assert.deepEqual(broke, []);
   });
 
-  test(`The tree in the shelf's side (${locale}, 1180px): every theme in its group and its workbenches under it, folded until unfolded; each row leads to what it names`, async (t) => {
+  test(`The tree in the shelf's side (${locale}, 1180px): every goal in its group and its workbenches under it, folded until unfolded; each row leads to what it names`, async (t) => {
     const world = await open(t, { locale, width: 1180, height: 560 }), { w, ids, op, broke } = world;
     let app = await world.window();
     await app.page.locator(".gl-folder").first().waitFor();
@@ -257,7 +257,7 @@ for (const locale of ["zh", "en"]) {
     await app.press(w.groups[1]);
     await app.becomes(app.item, null);
     await app.becomes(there, true);
-    // A theme: its overview. A workbench: straight to its two.
+    // A goal: its overview. A workbench: straight to its two.
     await app.press(essay);
     await app.page.locator(".ov").waitFor();
     await app.back();
@@ -269,13 +269,13 @@ for (const locale of ["zh", "en"]) {
     assert.equal((await app.recent())[0], `${w.bench}|${w.names[0]}`);
     await app.tidy("the tree with 最近 under it");
     await app.shot("11-tree-recent");
-    // Put away, a theme leaves the tree with what was under it.
+    // Put away, a goal leaves the tree with what was under it.
     await op("goal.archive", { id: ids[0] });
     await app.becomes(async () => (await app.rows()).slice(1, 6), [photos, w.groups[0], w.names[1], w.names[2], w.groups[1]]);
     assert.deepEqual(broke, []);
   });
 
-  test(`The shelf's search (${locale}, 1180px): themes, workbenches, notes and links by name, straight there; a new one by a name nothing has`, async (t) => {
+  test(`The shelf's search (${locale}, 1180px): goals, workbenches, notes and links by name, straight there; a new one by a name nothing has`, async (t) => {
     const world = await open(t, { locale, width: 1180 }), { w, ids, broke, op } = world;
     await op("goal.archive", { id: ids[1] });
     const app = await world.window(), { page } = app;
@@ -291,11 +291,11 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(await app.rows(), [`${w.bench}|${w.names[0]}`]);
     await field.fill(w.link);
     await app.becomes(app.rows, [`${w.link}|${w.names[0]}`]);
-    // One put away says so, and is found all the same. Every word typed counts, in any order; the cover is no note.
+    // One put away says so, and is found all the same. Every word typed counts, in any order; the overview's page is no note.
     await field.fill(w.names[1]);
     assert.deepEqual(await app.rows(), [`${w.names[1]}|${w.away}`]);
-    await field.fill(w.cover);
-    assert.ok(!(await app.rows()).some((row) => row.startsWith(w.cover)));
+    await field.fill(w.overviewPage);
+    assert.ok(!(await app.rows()).some((row) => row.startsWith(w.overviewPage)));
     await field.fill(locale === "zh" ? "推导" : "deriv");
     assert.deepEqual(await app.rows(), [`${w.bench}|${w.names[0]}`, `${w.derive}|${w.names[0]}`]);
     await app.tidy("what it found");
@@ -308,12 +308,12 @@ for (const locale of ["zh", "en"]) {
     await page.keyboard.press("ArrowUp");
     await field.press("Enter");
     await app.becomes(app.middle, [w.derive, w.symbols], "a workbench opens as it is");
-    // In a theme ⌘K brings the search over the page: what was open lately and every theme, then what is typed.
+    // In a goal ⌘K brings the search over the page: what was open lately and every goal, then what is typed.
     await app.still();
     await page.keyboard.press("ControlOrMeta+k");
     await page.locator(".gl-finder .nt-node").first().waitFor();
     assert.deepEqual(await app.rows(".gl-finder"), [`${w.bench}|${w.names[0]}`, w.names[4], w.names[0], w.names[2], w.names[3]], "as they stand on the shelf");
-    await app.tidy("the search over a theme");
+    await app.tidy("the search over a goal");
     await app.shot("4-finder");
     await page.locator(".gl-finder input").fill(w.street);
     await page.locator(".gl-finder input").press("Enter");
@@ -325,7 +325,7 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await field.inputValue(), "");
     assert.equal((await app.rows())[0], `${w.all}|current`);
 
-    // A name nothing has: the one row makes a theme with it.
+    // A name nothing has: the one row makes a goal with it.
     await field.fill(w.book);
     assert.deepEqual(await app.rows(), [w.make]);
     await field.press("Enter");

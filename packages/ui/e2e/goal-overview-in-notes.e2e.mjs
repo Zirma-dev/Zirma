@@ -1,10 +1,10 @@
-/** A goal's folder has a cover (docs/design/desk.md §17.4): the page 工作台 of the notes, whose `zirma` blocks say what the
- * theme has. Nothing draws it: the folder opens on its overview (§17.2), its side with the links written on the cover
+/** The overview's page in the notes (docs/design/desk.md §17.2, §17.7): 工作台 in a goal's folder, whose `zirma` blocks say
+ * what the goal has. Nothing draws it: the folder opens on its overview, its side with the links written on that page
  * (rows Zirma found and the user has not kept are left out). The notes list nothing of the folder (the tree, Recent). The
- * cover opened in the notes all the same, by its address, is that page and nothing more, with a line that says whose it is
- * and leads to the overview. A folder with no cover opens like any other. Nothing overlaps or leaves the page, in Chinese
- * and English. A real home node on a throwaway world; no model is asked. Run with Chrome installed and ZIRMA_UI_DIR
- * pointing at a Vite build. */
+ * page opened in the notes all the same, by its address, is that page and nothing more, with a line that says whose it is
+ * and leads to the overview. A folder without it opens like any other. Nothing overlaps or leaves the page, in Chinese and
+ * English. A real home node on a throwaway world; no model is asked. Run with Chrome installed and ZIRMA_UI_DIR pointing
+ * at a Vite build. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,12 +16,12 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    sentence: "三月前拿到一个后端的 offer，能接着做自己想做的方向", name: "求职", folder: "目标/求职", bench: "工作台", jots: "速记",
-    door: "题库", door2: "面经汇总", found: "Zirma 找到的", deskOf: "「求职」的总览", toDesk: "去总览", root: "目标", loose: "读书笔记",
+    sentence: "三月前拿到一个后端的 offer，能接着做自己想做的方向", name: "求职", folder: "目标/求职", overviewPage: "工作台", jots: "速记",
+    door: "题库", door2: "面经汇总", found: "Zirma 找到的", overviewOf: "「求职」的总览", toOverview: "去总览", root: "目标", loose: "读书笔记",
   },
   en: {
-    sentence: "Land a backend offer by March, in a direction I want to keep working in", name: "Job search", folder: "Goals/Job search", bench: "Workbench", jots: "Quick notes",
-    door: "Problems", door2: "Interview notes", found: "Found by Zirma", deskOf: "The overview of “Job search”", toDesk: "Open the overview", root: "Goals", loose: "Reading notes",
+    sentence: "Land a backend offer by March, in a direction I want to keep working in", name: "Job search", folder: "Goals/Job search", overviewPage: "Workbench", jots: "Quick notes",
+    door: "Problems", door2: "Interview notes", found: "Found by Zirma", overviewOf: "The overview of “Job search”", toOverview: "Open the overview", root: "Goals", loose: "Reading notes",
   },
 };
 
@@ -63,9 +63,9 @@ const untidy = (page) => page.evaluate(() => {
 const TIDY = { overlaps: 0, outside: 0, sideways: false };
 
 for (const locale of ["zh", "en"]) {
-  test(`A goal's cover (${locale}, 1440px): nothing draws it; the theme's side has its links; the notes list nothing of the folder; opened in the notes it leads to the overview`, async (t) => {
+  test(`The overview's page in the notes (${locale}, 1440px): nothing draws it; the goal's side has its links; the notes list nothing of the folder; opened in the notes it leads to the overview`, async (t) => {
     const browser = await chrome(t);
-    const { dataDir, serve } = throwawayWorld(t, "workbench-cover-desk");
+    const { dataDir, serve } = throwawayWorld(t, "goal-overview-in-notes");
     const root = join(dataDir, "Notes");
     const notes = createNotesModule({ defaultRoot: root });
     const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }) });
@@ -74,12 +74,12 @@ for (const locale of ["zh", "en"]) {
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     const goal = await op("goal.create", { sentence: w.sentence, name: w.name });
     await op("note.create", { parent: null, title: w.loose });
-    // The cover as the user left it: two web links of their own (one kept at the top), one Zirma found that they have
+    // The overview's page as the user left it: two web links of their own (one kept at the top), one Zirma found that they have
     // not kept, and a quick note.
-    const cover = `${w.folder}/${w.bench}`;
-    const detail = (await (await fetch(`${base}/api/queries/note.page`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: cover } }) })).json()).result;
+    const overview = `${w.folder}/${w.overviewPage}`;
+    const detail = (await (await fetch(`${base}/api/queries/note.page`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: overview } }) })).json()).result;
     const text = `\`\`\`zirma\nwidget: todos\nsize: main\n\`\`\`\n\n\`\`\`zirma\nwidget: links\n- ${w.door} | https://leetcode.com/problemset | pin\n- ${w.door2} | https://forum.example.net/interviews\n- ${w.found} | https://blog.example.org/found | found\n\`\`\`\n\n\`\`\`zirma\nwidget: note\npage: ${w.jots}\n\`\`\`\n`;
-    const saved = await fetch(`${base}/api/notes/save`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ library: detail.library, id: cover, base: detail.fp, text }) });
+    const saved = await fetch(`${base}/api/notes/save`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ library: detail.library, id: overview, base: detail.fp, text }) });
     assert.equal(saved.status, 200);
 
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: locale === "en" ? "en-US" : "zh-CN" });
@@ -91,7 +91,7 @@ for (const locale of ["zh", "en"]) {
     const rows = () => page.locator(".gl-group").nth(1).locator(".gl-row .nt-name").allTextContents();
     const kept = [w.door, w.door2];
 
-    // The folder opens on its overview: no component of the cover, no cover page; its side has the cover's own web links
+    // The folder opens on its overview: no component of its page, nor the page; its side has that page's own web links
     // in their order, and not the one Zirma found; the one kept at the top is at hand.
     await page.goto(`${base}/#p=goal.home&item=${goal.id}`);
     await page.locator(".ov-hand-main").first().waitFor();
@@ -105,17 +105,17 @@ for (const locale of ["zh", "en"]) {
     await page.goto(`${base}/#p=note.list`);
     await page.locator(".nt-recent .nt-row-name", { hasText: w.loose }).waitFor();
     const tree = await names(".nt-side .nt-node-main");
-    assert.ok(tree.includes(w.loose) && ![w.root, w.name, w.jots, w.bench].some((own) => tree.includes(own)), tree.join(", "));
+    assert.ok(tree.includes(w.loose) && ![w.root, w.name, w.jots, w.overviewPage].some((own) => tree.includes(own)), tree.join(", "));
 
-    // Opened by its address all the same, the cover is the page it is written as; one line says whose it is, and leads
+    // Opened by its address all the same, it is the page it is written as; one line says whose it is, and leads
     // to the folder's overview.
-    await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(cover)}`);
+    await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(overview)}`);
     await page.locator(".notes .nt-doc pre[data-lang=zirma]").first().waitFor();
     assert.equal(await page.locator(".notes .nt-doc pre[data-lang=zirma]").count(), 3);
     assert.equal(await page.locator(".notes .bw, .notes [data-bench]").count(), 0);
-    assert.equal(await page.locator(".nt-desk-of span").textContent(), w.deskOf);
+    assert.equal(await page.locator(".nt-desk-of span").textContent(), w.overviewOf);
     assert.deepEqual(await untidy(page), TIDY);
-    await page.locator(".nt-desk-of button", { hasText: w.toDesk }).click();
+    await page.locator(".nt-desk-of button", { hasText: w.toOverview }).click();
     await page.locator(".ov-hand-main").first().waitFor();
     assert.equal(await page.locator(".gl-top h1").textContent(), w.name);
     assert.equal(await page.locator(".ov-head h1").textContent(), w.sentence);
@@ -124,18 +124,18 @@ for (const locale of ["zh", "en"]) {
   });
 }
 
-test("A folder with no cover opens on its overview; in the notes a zirma block is a code block, and only a goal's cover leads to a desk", async (t) => {
+test("A folder without the overview's page opens on its overview; in the notes a zirma block is a code block, and only a goal's own page leads to a goal", async (t) => {
   const browser = await chrome(t);
-  const { dataDir, serve } = throwawayWorld(t, "workbench-none");
+  const { dataDir, serve } = throwawayWorld(t, "goal-overview-none");
   const root = join(dataDir, "Notes");
   const notes = createNotesModule({ defaultRoot: root });
   const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }) });
   const { home, base, op } = await serve({ modules: [todoModule, notes, goals] });
   updateSettings(home.world, { locale: "en", firstRunAt: new Date().toISOString() });
   const goal = await op("goal.create", { sentence: "Run three times a week", name: "Running" });
-  // As a folder made before goals had covers: its cover goes to the trash, as the user would delete it.
+  // As a folder made before goals had an overview's page: it goes to the trash, as the user would delete it.
   await op("note.delete", { id: "Goals/Running/Workbench" });
-  // Two pages that are no goal's: one with components written in it, one that only has a cover's name.
+  // Two pages that are no goal's: one with components written in it, one that only has the overview's page's name.
   const write = async (title, text) => {
     const made = await op("note.create", { parent: null, title });
     const detail = (await (await fetch(`${base}/api/queries/note.page`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: made.id } }) })).json()).result;
@@ -150,7 +150,7 @@ test("A folder with no cover opens on its overview; in the notes a zirma block i
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   await page.goto(`${base}/#p=goal.home&item=${goal.id}`);
-  // The folder opens on its overview all the same, with nothing listed, on a desk and on a phone.
+  // The folder opens on its overview all the same, with nothing listed, on a wide window and on a phone.
   await page.locator(".ov-todo-add").waitFor();
   assert.equal(await page.locator(".ov-card, .ov-hand-main, .gl-group .gl-row").count(), 0);
   await page.setViewportSize({ width: 390, height: 800 });
@@ -165,7 +165,7 @@ test("A folder with no cover opens on its overview; in the notes a zirma block i
   assert.deepEqual(await doc.locator("> *").evaluateAll((all) => all.filter((one) => one.textContent.trim()).map((one) => one.tagName)), ["P", "PRE", "PRE", "P"]);
   assert.equal(await page.locator(".notes .bw, .notes .nt-widget, .nt-desk-of").count(), 0);
   assert.deepEqual(await doc.locator("pre[data-lang=zirma]").allTextContents(), ["widget: doors\n- https://example.com/a", "widget: timeline\nuntil: 2027-03-01"]);
-  // A page that has a cover's name but is in no goal's folder is a page like any other: listed, and leading nowhere.
+  // A page that has that name but is in no goal's folder is a page like any other: listed, and leading nowhere.
   await page.goto(`${base}/#p=note.list&item=Workbench`);
   await page.locator(".notes .nt-doc pre[data-lang=zirma]").waitFor();
   assert.equal(await page.locator(".nt-desk-of, .notes .bw").count(), 0);

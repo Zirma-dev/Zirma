@@ -1,11 +1,11 @@
-/** A theme's overview (docs/design/desk.md §17.1, §17.2): what opening its folder shows first where there is a desk (760px
+/** A goal's overview (docs/design/desk.md §17.1, §17.2): what opening its folder shows first on a wide window (760px
  * and up). Its icon and the user's sentence, both changed in place; then only what the side does not say: 接着做, a picture
  * for each workbench in the order it is dragged to, renamed and let go from its ···, the archived ones folded; 接下来, the
- * theme's own to-dos, the todo list's own, at most five until unfolded, none waited on, a day past as quiet as any; 手边,
- * the notes and links the user put there, from the ＋, dragged from the side, or from a row's menu. An empty theme draws
+ * goal's own to-dos, the todo list's own, at most five until unfolded, none waited on, a day past as quiet as any; 手边,
+ * the notes and links the user put there, from the ＋, dragged from the side, or from a row's menu. An empty goal draws
  * no more than the names. What cannot be read says so and is tried again.
- * A folder's address opens it even while the page's list of things does not have it yet: one deleted from its card and
- * brought back by the line at the foot. The cover's own components are a phone's alone: workbench-cover.e2e.mjs.
+ * A folder's address opens it even while the page's list of goals does not have it yet: one deleted from its card and
+ * brought back by the line at the foot. Its page in the notes: goal-overview-in-notes.e2e.mjs.
  * In Chinese and English, light and dark, wide, on a tablet and at 760px; no words overlap.
  * A real home node on a throwaway world (goalWorld.mjs). Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite
  * build. */
@@ -45,7 +45,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
       return [Math.abs((Math.min(...icons) - box.top) - (box.bottom - Math.max(...feet))) <= 1, Math.max(...icons) - Math.min(...icons) < .5];
     })), [[true, true], [true, true]]);
     assert.deepEqual(await row(w.main).locator("svg").evaluateAll((all) => all.map((one) => one.dataset.icon)), ["zirma"], "the main thread goes by Zirma's own small mark");
-    assert.equal(await page.locator(".bw, .nt-doc, .dk-sheet, .ov .read-failed").count(), 0, "no component of the cover, no page of the notes");
+    assert.equal(await page.locator(".bw, .nt-doc, .dk-sheet, .ov .read-failed").count(), 0, "no component of its page, no page of the notes");
     await world.tidy("the overview");
     await world.shot("1-overview");
 
@@ -58,7 +58,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await page.locator("textarea.ov-for").fill(said.sentence);
     await page.keyboard.press("Enter");
     await world.becomes(() => page.locator(".ov-head h1").textContent(), said.sentence);
-    await world.becomes(async () => world.file(world.inFolder(locale === "zh" ? "目标" : "Goal")).includes(said.sentence), true, "in the theme's own page");
+    await world.becomes(async () => world.file(world.inFolder(locale === "zh" ? "目标" : "Goal")).includes(said.sentence), true, "in the goal's own page");
     // Its icon, which the top bar has too: chosen twice, for the notes tell of a page changed only once in a while.
     await page.locator(".ov-face").click();
     await page.locator(".gl-icons").waitFor();
@@ -141,7 +141,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await world.becomes(world.hand, before.filter((one) => one !== w.derive));
     await world.told(said.taken(w.derive), true);
     await world.becomes(world.hand, before);
-    await world.becomes(async () => (await world.things()).hand.length, 6);
+    await world.becomes(async () => (await world.items()).hand.length, 6);
     // A tile pressed opens it, alone. (A link, here, in the user's own browser.)
     await world.tile(w.links[0]).locator(".ov-hand-main").click();
     await world.becomes(async () => world.opened.length, 1);
@@ -151,7 +151,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
   });
 }
 
-test("A theme just made (en): two names and a line to write on, a link pasted at the side, a first to-do", { concurrency: true }, async (t) => {
+test("A goal just made (en): two names and a line to write on, a link pasted at the side, a first to-do", { concurrency: true }, async (t) => {
   const world = await goalWorld(t, { locale: "en", width: 1440, shots: "overview" });
   const { page, w } = world, said = SAID.en;
   const other = (await world.op("goal.create", { name: "Running" })).id;
@@ -239,7 +239,7 @@ for (const [locale, colorScheme] of [["zh", "dark"], ["en", "light"]]) {
     assert.deepEqual(world.broke, []);
   });
 
-  test(`The overview on a tablet (${locale}, 1024px, touch): with no pointer to rest on a thing, what can be done with it is there to press`, { concurrency: true }, async (t) => {
+  test(`The overview on a tablet (${locale}, 1024px, touch): with no pointer to rest on an item, what can be done with it is there to press`, { concurrency: true }, async (t) => {
     const world = await goalWorld(t, { locale, width: 1024, touch: true, shots: "overview" });
     const { page, w } = world;
     await world.go();

@@ -1,8 +1,8 @@
-/** One theme to try goal mode on (docs/design/desk.md §17), for workbench-overview, workbench-desk and workbench-phone.e2e.mjs: a
- * real home node on a throwaway world, with a theme whose folder has five notes (one with a page under it); a note taken
- * from outside it and two links; three things at hand; seven to-dos of the user's and one waited on; and three
- * workbenches, the last one archived. A stand-in answers for the model and keeps what each question came with; no site is
- * reached. With it, the ways to press, drag and read that they need. */
+/** One goal to try goal mode on (docs/design/desk.md §17), for the goal-*.e2e.mjs tests: a real home node on a throwaway
+ * world, with a goal whose folder has five notes (one with a page under it); a note taken from outside it and two links;
+ * three items at hand; seven to-dos of the user's and one waited on; and three workbenches, the last one archived. A
+ * stand-in answers for the model and keeps what each question came with; no site is reached. With it, the ways to press,
+ * drag and read that they need. */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,12 +15,12 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 export const WORDS = {
   zh: {
-    root: "目标", cover: "工作台", name: "学机器学习", sentence: "能自己推一遍，再从零写出来", untitled: "无标题", overview: "总览", main: "主线", notes: "笔记", linksIn: "链接",
+    root: "目标", overviewPage: "工作台", name: "学机器学习", sentence: "能自己推一遍，再从零写出来", untitled: "无标题", overview: "总览", main: "主线", notes: "笔记", linksIn: "链接",
     derive: "反向传播的推导", loss: "损失函数笔记", papers: "要读的论文", symbols: "符号表", week: "第三周小结", draft: "草稿", outside: "链式法则", links: ["从零写神经网络", "可视化解释", "第九讲 讲义"],
     benches: { first: "推一遍反向传播", second: "对着符号表看损失", third: "期中复习" }, todos: ["把第三行接着推完", "读完第九讲的讲义", "用数值检查一遍梯度", "整理这周的问题", "挑一个小数据集", "写一个最小的训练循环", "画出损失曲线"], waiting: "等助教回邮件", ask: "这里还差什么？", askMore: "那先补哪个？", reply: "还差一个例子。",
   },
   en: {
-    root: "Goals", cover: "Workbench", name: "Machine learning", sentence: "Derive it by hand, then write it from scratch", untitled: "Untitled", overview: "Overview", main: "Main thread", notes: "Notes", linksIn: "Links",
+    root: "Goals", overviewPage: "Workbench", name: "Machine learning", sentence: "Derive it by hand, then write it from scratch", untitled: "Untitled", overview: "Overview", main: "Main thread", notes: "Notes", linksIn: "Links",
     derive: "Deriving backpropagation", loss: "Notes on loss functions", papers: "Papers to read", symbols: "Symbols", week: "Week three in short", draft: "Rough work", outside: "Chain rule", links: ["Networks from scratch", "Seen in pictures", "Lecture nine"],
     benches: { first: "Derive backpropagation", second: "Losses beside the symbols", third: "Midterm review" }, todos: ["Finish the third line of the derivation", "Read the notes of lecture nine", "Check the gradients by number", "Sort this week's questions", "Pick a small data set", "Write the smallest training loop", "Plot the loss"], waiting: "Wait for the assistant's mail", ask: "What is missing here?", askMore: "Which one first?", reply: "An example.",
   },
@@ -132,15 +132,15 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
     there: (id) => existsSync(join(dataDir, "Notes", `${id}.md`)),
     clips: () => listClips(home.world).map((clip) => clip.url),
     /** The overview's own page in the notes: its lists' rows, as they are written. */
-    kept: () => world.file(inFolder(w.cover)).split("\n").filter((line) => line.startsWith("- ")).map((line) => line.slice(2)),
+    kept: () => world.file(inFolder(w.overviewPage)).split("\n").filter((line) => line.startsWith("- ")).map((line) => line.slice(2)),
     /** A row of the side: a page in the tree, one from elsewhere, or a link. */
     row: (name) => tab.locator(".gl-nav .nt-node").filter({ has: tab.locator(".nt-name", { hasText: only(name) }) }),
     /** A row pressed. */
     press: (name) => world.row(name).locator(".nt-node-main").click(),
     /** A row's ···, or a picture's or a tile's: its menu open. */
     async menu(of) { await of.hover(); await of.locator(":scope > [aria-haspopup=menu]").click(); await tab.locator("[role=menuitem]").first().waitFor(); },
-    /** The theme's two lists, and its workbenches, as the home node has them. */
-    things: async () => (await (await fetch(`${base}/api/queries/goal.items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: goal } }) })).json()).result,
+    /** The goal's two lists, and its workbenches, as the home node has them. */
+    items: async () => (await (await fetch(`${base}/api/queries/goal.items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: goal } }) })).json()).result,
     benches: async () => (await (await fetch(`${base}/api/state`)).json()).modules.goal.goals.find((one) => one.id === goal).benches,
     /** 接着做: the names of the pictures, 上次 among them; and one of them. */
     pictures: () => tab.locator(".ov-card-main > b").allTextContents(),
@@ -150,7 +150,7 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
     todo: (name) => tab.locator(".ov-todo").filter({ has: tab.locator(".ov-todo-name", { hasText: only(name) }) }),
     hand: () => tab.locator(".ov-hand-main > span").allTextContents(),
     tile: (name) => tab.locator(".ov-hand").filter({ has: tab.locator(".ov-hand-main > span", { hasText: only(name) }) }),
-    /** What the top bar says: the theme, and the workbench open in it. */
+    /** What the top bar says: the goal, and the workbench open in it. */
     top: () => tab.locator(".gl-top .topbar-title > span:last-child, .gl-top-bench > span:last-child").allTextContents(),
     /** What the middle shows, left then right, `:use` on the one in use: a page by its title, a web page and a
      * conversation by the name in their heads. */
