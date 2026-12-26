@@ -326,7 +326,7 @@ button.talk-head-pick[aria-expanded="true"] { background: var(--wash); }
    bubble, Zirma's side plain text, nothing about the model. While it works, the line says what it is doing; the
    list of steps and the cost of the turn are for the Code page. */
 .conversation[data-slim] .said { padding: 6px 12px; border-radius: 14px; background: var(--wash); box-shadow: none; color: var(--copy); }
-.conversation[data-slim] :is(.turn-dot, .run-meta > .meta-part, .steps, .steps-fold) { display: none; }
+.conversation[data-slim] :is(.turn-dot, .run-meta > .meta-part) { display: none; }
 .conversation[data-slim] .reply { padding: 0; border-radius: 0; background: none; box-shadow: none; }
 /* What Zirma says beside a page is lighter than the page itself: its words in the softer ink, its headings and bold
    words still in the full one, so the emphasis stands out and the page stays the main thing. */
@@ -509,7 +509,7 @@ button.talk-head-pick[aria-expanded="true"] { background: var(--wash); }
 .working { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: .875rem; }
 .working-label { background: linear-gradient(90deg, var(--muted) 0 35%, var(--ink) 50%, var(--muted) 65% 100%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2.2s linear infinite; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-.working .elapsed { font: .75rem var(--mono); font-variant-numeric: tabular-nums; }
+.working .elapsed, .thought .elapsed { font: .75rem var(--mono); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .working-label { animation: none; color: var(--copy); } .reply-text.live :is(p, .md-h, span)::after { animation: none; } }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--alf); animation: breathe 1.6s ease-in-out infinite; }
 .receipts { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-left: 2px solid var(--alf); background: var(--alf-soft); border-radius: 0 8px 8px 0; font-size: .8125rem; color: var(--copy); }
@@ -1129,9 +1129,10 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
    `--stick`: how far under the list's top edge a head stops (on the paper its words clear the fade the turns go out in,
    and what scrolls by above it is as good as gone there); a sticky
    offset counts from inside the list's padding (`--turns-top`), so `--stick-top` takes that off.
-   `--stick-bg`: what the turns lie on, so what scrolls by does not show through a head. */
+   `--stick-bg`: what the turns lie on (a reply's bubble; the paper itself where replies have none), so what scrolls
+   by does not show through a head. */
 .turns { --stick: 0px; --stick-top: calc(var(--stick) - var(--turns-top)); --stick-bg: var(--bubble); }
-.talk-paper .turns { --stick: var(--s-6); }
+.talk-paper .turns { --stick: var(--s-6); --stick-bg: var(--bg); }
 .dev-session .turns { --stick-bg: var(--bg); }
 .fold { scroll-margin-top: calc(var(--stick) + var(--s-8)); }
 .fold > summary { cursor: pointer; list-style: none; }
@@ -1149,6 +1150,20 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .steps-fold .step-output { scroll-margin-top: calc(var(--stick) + var(--steps-head) + var(--s-8)); }
 .steps-fold .step-output[open] > summary { top: calc(var(--stick-top) + var(--steps-head)); }
 .step-output pre { margin: 4px 0 6px 16px; padding: 8px 10px; border-radius: 8px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-soft); font: .6875rem/1.5 var(--mono); color: var(--copy); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What the model thought (conversation/Thought.tsx): one line, as quiet as a step's; open, its words under it as
+   plain text, a size under the reply. Its line stays at the top as any fold's does, under the steps' line when the
+   steps are folded. A thought with no words is the line alone. */
+.thought { margin: 0; font-size: .8125rem; color: var(--muted); }
+.thought > summary, p.thought { display: flex; align-items: center; gap: var(--s-6); min-height: var(--s-24); }
+.thought > summary > svg { flex: none; width: 12px; height: 12px; transition: transform 160ms var(--ease); }
+.thought[open] > summary > svg { transform: rotate(180deg); }
+.thought > summary:focus-visible { outline-offset: -2px; border-radius: 4px; }
+@media (hover: hover) { .thought > summary:hover { color: var(--ink); } }
+.thought-words { margin: 0 0 var(--s-6) var(--s-12); line-height: 1.6; color: var(--copy); white-space: pre-wrap; overflow-wrap: anywhere; }
+.thought-words + .thought-words { margin-top: 1.6em; }
+.thought-cut { display: block; margin-bottom: var(--s-6); color: var(--muted); }
+.steps-fold .thought { scroll-margin-top: calc(var(--stick) + var(--steps-head) + var(--s-8)); }
+.steps-fold .thought[open] > summary { top: calc(var(--stick-top) + var(--steps-head)); }
 .dev-commands { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .dev-commands li { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .dev-commands code { flex: 1; min-width: 0; font: .75rem var(--mono); color: var(--copy); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -123,6 +123,7 @@ test("a thought being written is kept apart from the reply: the whole once, then
 
   live.end("r1");
   assert.equal(live.thinking("r1"), undefined, "gone when the run ends");
+  assert.deepEqual(live.thinking("r1", true), { thought: 2, text: "Rewritten" }, "still given to whoever shows the run as working: its record is on its way");
   live.apply({ runId: "r2", conversationId: "c1", thinking: { thought: 1, at: 4, add: "late" } });
   assert.equal(live.thinking("r2"), undefined, "an addition to a thought this window never had the start of");
 });
