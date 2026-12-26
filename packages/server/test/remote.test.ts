@@ -16,11 +16,13 @@ const DNS = "mini.tail1234.ts.net";
 const OWNER = "owner@example.com";
 const engine: EnginePort = { submit: () => Promise.reject(new Error("no engine")) };
 
-/** A machine's Tailscale: logged in, with something else already served on :443. */
+/** A machine's Tailscale: logged in, with something else already served on :443. `machine.up = false`: not ready yet. */
 function fakeTailscale(served: Record<string, string> = { [`${DNS}:443`]: "http://127.0.0.1:30141" }) {
   const calls: string[] = [];
+  const machine = { up: true };
   const run: Runner = async (args) => {
     calls.push(args.join(" "));
+    if (args[0] === "status" && !machine.up) return JSON.stringify({ BackendState: "Starting", Self: { DNSName: "" } });
     if (args[0] === "status") return JSON.stringify({ BackendState: "Running", Self: { DNSName: `${DNS}.`, UserID: 7 }, User: { 7: { LoginName: OWNER } } });
     if (args.join(" ") === "serve status --json") {
       return JSON.stringify({ Web: Object.fromEntries(Object.entries(served).map(([key, proxy]) => [key, { Handlers: { "/": { Proxy: proxy } } }])) });
@@ -29,7 +31,7 @@ function fakeTailscale(served: Record<string, string> = { [`${DNS}:443`]: "http:
     if (args[0] === "serve" && args[2] === "off") { delete served[`${DNS}:${args[1].split("=")[1]}`]; return ""; }
     throw new Error(`unexpected: ${args.join(" ")}`);
   };
-  return { run, served, calls };
+  return { run, served, calls, machine };
 }
 
 interface Reply { status: number; headers: IncomingHttpHeaders; body: Record<string, unknown> }
@@ -130,6 +132,66 @@ test("a port already served by something else is left alone and reported", async
     assert.equal(tailscale.served[`${DNS}:4443`], "http://127.0.0.1:9999");
     assert.ok(!tailscale.calls.some((call) => call.startsWith("serve --bg")));
   } finally { close(); }
+});
+
+test("a home node that started before Tailscale was ready lets devices in once it is, without being asked", async (t) => {
+  const { remote, tailscale, ingress, close } = await setUp();
+  /** Enough turns for a look (the fake CLI's answers are already-settled promises) to finish. */
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const looks = () => tailscale.calls.filter((call) => call === "status --json").length;
+  try {
+    await remote.setEnabled(true);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    // As at login: both start in the same second, and Serve's entry is gone too.
+    tailscale.machine.up = false;
+    delete tailscale.served[`${DNS}:4443`];
+    await remote.restore();
+    assert.equal(remote.url, null);
+    assert.equal((await ask(ingress, "/api/state", { headers: viaServe() })).status, 403);
+
+    // It looks again, waiting longer each time.
+    for (const wait of [5_000, 10_000, 20_000, 40_000, 60_000, 60_000]) {
+      const before = looks();
+      t.mock.timers.tick(wait - 1);
+      await settle();
+      assert.equal(looks(), before);
+      t.mock.timers.tick(1);
+      await settle();
+      assert.equal(looks(), before + 1);
+    }
+
+    tailscale.machine.up = true;
+    t.mock.timers.tick(60_000);
+    await settle();
+    assert.equal(remote.url, `https://${DNS}:4443`);
+    assert.equal(tailscale.served[`${DNS}:4443`], `http://127.0.0.1:${ingress}`);
+    // Known by its name again: refused only for not being paired.
+    const reply = await ask(ingress, "/api/state", { headers: viaServe() });
+    assert.equal(reply.status, 401);
+    assert.equal(reply.body.code, "unpaired");
+
+    // Found: it stops looking.
+    const found = looks();
+    t.mock.timers.tick(10 * 60_000);
+    await settle();
+    assert.equal(looks(), found);
+  } finally { remote.close(); close(); }
+});
+
+test("Tailscale is not looked for again while remote access is off", async (t) => {
+  const { remote, tailscale, close } = await setUp();
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  try {
+    await remote.setEnabled(true);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    tailscale.machine.up = false;
+    await remote.restore();
+    await remote.setEnabled(false);
+    const calls = tailscale.calls.length;
+    t.mock.timers.tick(10 * 60_000);
+    await settle();
+    assert.equal(tailscale.calls.length, calls);
+  } finally { remote.close(); close(); }
 });
 
 test("a device pairs with a one-time code, then reaches everything but credentials and other devices", async () => {

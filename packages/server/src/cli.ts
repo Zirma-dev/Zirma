@@ -164,7 +164,7 @@ if (command === "serve") {
     home.kick();
     ingress.listen(ingressPort, "127.0.0.1", () => {
       log(`ingress for other devices on http://127.0.0.1:${ingressPort}`);
-      remote.restore().then(() => { if (remote.url) log(`other devices: ${remote.url}`); }, (error: Error) => log(`remote access: ${error.message}`));
+      void remote.restore();
     });
   });
   ingress.on("error", (error: NodeJS.ErrnoException) => log(`ingress port ${ingressPort} unavailable (${error.code ?? error.message}); other devices cannot connect`));
@@ -176,6 +176,7 @@ if (command === "serve") {
     google.close();
     models.close();
     mcp.close();
+    remote.close();
     server.close();
     server.closeAllConnections();
     ingress.close();
