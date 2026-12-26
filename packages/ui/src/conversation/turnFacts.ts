@@ -1,6 +1,7 @@
 /** What a turn's record says, read without drawing: whether its run is still going, what it spent (tokens, cache,
- * cost) and in what words, where its reply stands (the dot beside it and its one working line), and its steps (one a
- * tool call, a command with how it ended). Turn.tsx and SessionBar.tsx draw them. */
+ * cost) and in what words, where its reply stands (the dot beside it and its one working line), its steps (one a
+ * tool call, a command with how it ended) and its thoughts (how long each took, and its words when kept). Turn.tsx
+ * and SessionBar.tsx draw them. */
 import type { CoreEvent, HandOff, Run, RunDoing } from "@zirma/protocol";
 import { t } from "../i18n/index.ts";
 
@@ -37,7 +38,8 @@ export function doingLabel(doing: RunDoing | undefined, live: string | undefined
   return t(doing?.kind === "waiting" ? "run.waiting" : "run.thinking");
 }
 
-export function phase(run: Run, live: string | undefined, runSteps: Array<{ label: string; about: string; status: string; command: boolean }>, held: boolean, doing?: RunDoing): { dot: Phase; label: string | null } {
+/** `thinking`: the working line says the model is thinking (a thought being written then stands in its place). */
+export function phase(run: Run, live: string | undefined, runSteps: Array<{ label: string; about: string; status: string; command: boolean }>, held: boolean, doing?: RunDoing): { dot: Phase; label: string | null; thinking?: true } {
   if (run.request) return { dot: "waiting", label: null };
   switch (run.state) {
     // Held: the turn before it waits on the user, so this one starts when they answer, not by itself.
@@ -46,7 +48,9 @@ export function phase(run: Run, live: string | undefined, runSteps: Array<{ labe
     case "running": {
       const step = runSteps.findLast((candidate) => candidate.status === "started");
       if (step) return { dot: "busy", label: step.command ? step.about : step.label };
-      return { dot: "busy", label: doingLabel(doing, live) };
+      const label = doingLabel(doing, live);
+      const thinking = label !== null && doing?.kind !== "waiting" && !(doing?.kind === "tool" && doing.label !== "Ask");
+      return { dot: "busy", label, ...(thinking ? { thinking } : {}) };
     }
     case "failed": case "interrupted": return { dot: "failed", label: null };
     default: return { dot: "idle", label: null };
@@ -104,4 +108,60 @@ export function steps(activity: CoreEvent[]): Step[] {
     });
   }
   return [...byStep.values()].filter((step) => step.label !== "Ask");
+}
+
+/** One of a run's thoughts as it was recorded (`run.thought`, docs/design/thinking.md §4.5): its number within the
+ * run, how long it took, when it ended, and its words when there are any (`cut`: how many characters before them
+ * were not kept). No words: the model handed none over, or they were dropped after `THOUGHT_DAYS`. */
+export interface Thought { id: number; ms: number; at: string; text?: string; cut?: number }
+
+/** How long a thought's words are kept (core upkeep.ts `OUTPUT_DAYS`). */
+export const THOUGHT_DAYS = 30;
+
+function thoughtOf(event: CoreEvent): Thought | null {
+  const id = event.payload.thought;
+  if (event.kind !== "run.thought" || typeof id !== "number" || !Number.isInteger(id)) return null;
+  const { text, cut } = event.payload;
+  return { id, ms: num(event.payload.ms), at: event.at, ...(typeof text === "string" && text ? { text, ...(typeof cut === "number" && cut > 0 ? { cut } : {}) } : {}) };
+}
+
+/** A run's thoughts, each once, in the order they ended. */
+export function thoughts(activity: CoreEvent[]): Thought[] {
+  const byId = new Map<number, Thought>();
+  for (const event of activity) {
+    const thought = thoughtOf(event);
+    if (thought) byId.set(thought.id, thought);
+  }
+  return [...byId.values()];
+}
+
+/** A development session gives no line to a thought shorter than this (docs/design/thinking.md 4.2). With real
+ * models half a session's thoughts took under a second: one sentence saying what the step right under it shows. A
+ * chat's one line a turn still counts them and shows their words. */
+export const THOUGHT_LINE_MS = 1000;
+
+/** What a run did, as a development session lists it, in the order it did it: each step where it began, each thought
+ * of `THOUGHT_LINE_MS` or longer where it ended. */
+export type Did = { step: Step } | { thought: Thought };
+export function course(activity: CoreEvent[]): Did[] {
+  const stepOf = new Map(steps(activity).map((step) => [step.id, step]));
+  const thoughtBy = new Map(thoughts(activity).map((thought) => [thought.id, thought]));
+  const did: Did[] = [];
+  for (const event of activity) {
+    if (event.kind === "run.step") {
+      const id = String(event.payload.step), step = stepOf.get(id);
+      if (step && stepOf.delete(id)) did.push({ step });
+    } else if (event.kind === "run.thought") {
+      const id = Number(event.payload.thought), thought = thoughtBy.get(id);
+      if (thought && thoughtBy.delete(id) && thought.ms >= THOUGHT_LINE_MS) did.push({ thought });
+    }
+  }
+  return did;
+}
+
+/** 「想了 12 秒」: how long thinking took, written as a step's time is (`took`), in the language's own words. */
+export function thoughtFor(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return t("run.thought", { s: ms < 9950 ? (ms / 1000).toFixed(1) : seconds });
+  return t("run.thoughtMin", { m: Math.floor(seconds / 60), s: seconds % 60 });
 }

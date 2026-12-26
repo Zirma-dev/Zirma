@@ -414,7 +414,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           {runs.map((run, index) => (
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
               files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sentNow} held={!!waitingOn && waitingOn.id !== run.id}
-              versions={index === runs.length - 1 ? lastVersions : undefined} links={links}
+              versions={index === runs.length - 1 ? lastVersions : undefined} links={links} slim={slim}
               pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} />
           ))}
           {sentNow && <SentTurnView sent={sentNow} />}

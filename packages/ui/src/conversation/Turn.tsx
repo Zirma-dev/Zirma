@@ -1,9 +1,9 @@
-/** One turn of a conversation: the message, its reply as it is written, the steps it took, what it changed and what
- * it spent; with the versions of the last one, and a message still on its way. */
-import { memo, useLayoutEffect, useState } from "react";
+/** One turn of a conversation: the message, its reply as it is written, the steps it took and what it thought, what
+ * it changed and what it spent; with the versions of the last one, and a message still on its way. */
+import { memo, useEffect, useLayoutEffect, useState } from "react";
 import type { CoreEvent, FileInfo, Run } from "@zirma/protocol";
 import { runIs } from "@zirma/protocol";
-import { useLiveDoing, useLiveText } from "../live.ts";
+import { useLiveDoing, useLiveText, useLiveThinking } from "../live.ts";
 import { useClient } from "../client.tsx";
 import { pointTurn } from "../shell/turnHover.ts";
 import { Logo, modelMark } from "../brand/Logo.tsx";
@@ -25,10 +25,11 @@ import type { SentTurn } from "./sentTurn.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { useNow } from "../shell/useNow.ts";
 import { HandOffCard } from "./HandOff.tsx";
-import { compact, dollars, handOffs, num, phase, shownViews, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
+import { compact, course, dollars, handOffs, num, phase, shownViews, spent, spentLines, steps, thoughts, took, THOUGHT_LINE_MS, type Did, type Step } from "./turnFacts.ts";
 import { PERMISSION_ANSWER, Request } from "./Request.tsx";
 import { useAction } from "../shell/useAction.ts";
 import { Fold } from "./Fold.tsx";
+import { ThoughtLine, type Writing } from "./Thought.tsx";
 
 /** A command as a step: the command itself, how it ended, and what it printed, folded away. */
 function CommandStep({ step }: { step: Step }) {
@@ -51,13 +52,34 @@ function CommandStep({ step }: { step: Step }) {
 /** More steps than this, and a turn's steps fold under one line once it is done: its reply is what is read then. */
 const STEPS_SHOWN = 6;
 
-/** A turn's steps, one a line. Many of them fold under a line that counts them (and those that did not go through):
- * open while the turn works, shut once it is done, and as the reader leaves it after that. */
-function Steps({ steps, working }: { steps: Step[]; working: boolean }) {
+/** Whether `since` is `ms` or more ago; it comes to be so by itself, with no one telling. */
+function useAfter(since: number | undefined, ms: number): boolean {
+  const [, again] = useState(0);
+  useEffect(() => {
+    if (since === undefined) return;
+    const left = since + ms - Date.now();
+    if (left <= 0) return;
+    const timer = window.setTimeout(() => again((count) => count + 1), left);
+    return () => window.clearTimeout(timer);
+  }, [since, ms]);
+  return since !== undefined && Date.now() - since >= ms;
+}
+
+/** What a turn did, one a line and in order: its steps, and among them each of its thoughts that took a while
+ * (`course`), the one being written last (under the number its record will have, so the line stays the same one
+ * when the record comes). Many steps fold
+ * under a line that counts them (and those that did not go through; thoughts are not counted): open while the turn
+ * works, shut once it is done, and as the reader leaves it after that. */
+function Steps({ did, writing, working }: { did: Did[]; writing?: Writing; working: boolean }) {
+  const steps = did.flatMap((item) => "step" in item ? [item.step] : []);
+  // One list, so that the thought being written and its record, under the same key, are the same line.
+  const lines: Array<Did | { writing: Writing }> = writing ? [...did, { writing }] : did;
   const list = (
     <ol className="steps" aria-label={t("run.steps")}>
-      {steps.map((step) => step.command ? <CommandStep key={step.id} step={step} /> : (
-        <li key={step.id} data-status={step.status}><span aria-hidden="true">{STEP_MARK[step.status] ?? "·"}</span> {step.label}{step.about ? `：${step.about}` : ""}</li>
+      {lines.map((item) => "writing" in item ? <li key={`thought ${item.writing.id}`}><ThoughtLine thoughts={[]} writing={item.writing} /></li>
+        : "thought" in item ? <li key={`thought ${item.thought.id}`}><ThoughtLine thoughts={[item.thought]} /></li>
+        : item.step.command ? <CommandStep key={item.step.id} step={item.step} /> : (
+        <li key={item.step.id} data-status={item.step.status}><span aria-hidden="true">{STEP_MARK[item.step.status] ?? "·"}</span> {item.step.label}{item.step.about ? `：${item.step.about}` : ""}</li>
       ))}
     </ol>
   );
@@ -84,8 +106,9 @@ export interface TurnLinks { open(module: string, view: string): void; title(key
 /** One turn. It follows its own reply as it is written (live.ts), so a word arriving redraws this turn and no other;
  * `onGrow` says the reply got longer, for the list to keep its end in view. */
 
-/** `pause`: the time over the turn, when the talk paused before it (notes-agent.md §3.1b). */
-export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, links, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; links?: TurnLinks; onGrow(): void }) {
+/** `pause`: the time over the turn, when the talk paused before it (notes-agent.md §3.1b).
+ * `slim`: a chat, which does not list its steps: what the turn thought is one line over the reply. */
+export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, links, slim, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; links?: TurnLinks; slim?: boolean; onGrow(): void }) {
   const api = useClient();
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
@@ -115,8 +138,21 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   const working = runIs(run.state, "going");
   const now = useNow(1000, working);
   const doing = useLiveDoing(working ? run.id : undefined);
-  const { dot, label } = phase(run, live, runSteps, held, doing);
+  const { dot, label, thinking } = phase(run, live, runSteps, held, doing);
   const elapsed = working ? Math.max(0, now - Date.parse(run.createdAt)) : num(usage?.payload.durationMs) || Math.max(0, Date.parse(run.updatedAt) - Date.parse(run.createdAt));
+  const sinceStart = took(elapsed).replace(/\.\d/, "");
+  // The thought being written, until its record is here: it stands in for the working line while that line would
+  // only say 「在想」, and takes its time.
+  const runThoughts = thoughts(activity);
+  const liveThought = useLiveThinking(working ? run.id : undefined, working);
+  useLayoutEffect(() => { if (liveThought) onGrow(); }, [liveThought, onGrow]);
+  const unrecorded = liveThought && !runThoughts.some((thought) => thought.id >= liveThought.thought) ? liveThought : undefined;
+  // A development session gives a thought a line only when it took a while (`THOUGHT_LINE_MS`), so the one being
+  // written waits as long for its own; until then the working line goes on saying 「在想」.
+  const longEnough = useAfter(unrecorded?.since, THOUGHT_LINE_MS);
+  const shown = slim || longEnough ? unrecorded : undefined;
+  const standsIn = !!shown && !!thinking && !run.request;
+  const writing: Writing | undefined = shown && { id: shown.thought, text: shown.text, ...(standsIn ? { elapsed: sinceStart } : {}) };
 
   const model = typeof usage?.payload.model === "string" ? usage.payload.model : null;
   const mark = modelMark(model);
@@ -145,13 +181,14 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
         <span className="turn-dot" data-phase={dot} data-latest={latest || undefined} aria-hidden="true" />
         <div className="reply-col">
           <div className="reply" data-state={run.state} data-notice-item={outcome ? `result:${run.id}` : undefined}>
-            {runSteps.length > 0 && <Steps steps={runSteps} working={working} />}
+            {slim ? (runThoughts.length > 0 || writing) && <ThoughtLine thoughts={runThoughts} writing={writing} />
+              : (runSteps.length > 0 || runThoughts.length > 0 || writing) && <Steps did={course(activity)} writing={writing} working={working} />}
             {answers.map((event) => (
               <p className="answered small" key={event.id}>{String(event.payload.question)} → {event.payload.kind === "permission" ? t(PERMISSION_ANSWER[String(event.payload.answer)] ?? "run.denied") : String(event.payload.answer)}</p>
             ))}
             {run.request && <Request key={run.request.id} run={run} request={run.request} />}
-            {working && !run.request && (label || !live) && (
-              <p className="working" role="status"><span className="working-label">{label ?? t("run.writing")}</span>{!(held && run.state === "queued") && <span className="elapsed">{took(elapsed).replace(/\.\d/, "")}</span>}</p>
+            {working && !run.request && (label || !live) && !standsIn && (
+              <p className="working" role="status"><span className="working-label">{label ?? t("run.writing")}</span>{!(held && run.state === "queued") && <span className="elapsed">{sinceStart}</span>}</p>
             )}
             {live && !outcome && <Markdown className="reply-text live" text={live} />}
             {outcome?.reply && <ConversationReply text={outcome.reply} conversationId={run.conversationId} runId={run.id} unread={unread} />}
