@@ -21,6 +21,9 @@ const PAIRING_TRIES = 5;
 /** No 0/O, 1/I: read off a screen and typed on a phone. */
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const STATUS_TTL_MS = 30_000;
+/** While Tailscale is not ready, it is looked for again: first after this long, then twice as long each time. */
+const LOOK_FIRST_MS = 5_000;
+const LOOK_MAX_MS = 60_000;
 
 export const DEVICE_COOKIE = "zirma_device";
 /** What the device cookie was called before the renames, newest first (Isocline, Alfred): still read, and replaced
@@ -60,6 +63,8 @@ export class RemoteAccess {
   #statusAt = 0;
   #serving = false;
   #error: string | undefined;
+  #look: NodeJS.Timeout | undefined;
+  #lookMs = LOOK_FIRST_MS;
   #pairing: { code: string; expiresAt: number; tries: number } | null = null;
 
   constructor(options: RemoteOptions) {
@@ -84,15 +89,21 @@ export class RemoteAccess {
     if (force || Date.now() - this.#statusAt > STATUS_TTL_MS) {
       this.#status = await this.#options.tailscale.status();
       this.#statusAt = Date.now();
+      this.#lookAgain();
     }
     return this.#status;
   }
 
-  /** At start: if the user left it on, make sure Serve still points here (the user may have reset it). */
+  /** At start, and once Tailscale is ready if it was not then: if the user left it on, make sure Serve still points
+   * here (the user may have reset it). */
   async restore(): Promise<void> {
     await this.refreshStatus(true);
-    if (this.#config.enabled) await this.#ensure();
+    if (!this.#config.enabled) return;
+    await this.#ensure();
+    if (this.url) this.#options.log?.(`other devices: ${this.url}`);
   }
+
+  close(): void { clearTimeout(this.#look); }
 
   async describe(): Promise<Extract<RemoteResponse, { local: true }>> {
     const tailscale = await this.refreshStatus(true);
@@ -163,6 +174,17 @@ export class RemoteAccess {
     this.events.emit("revoked", id);
     this.#options.log?.(`revoked ${device.name}`);
     return device;
+  }
+
+  /** Tailscale and Zirma both start at login, and either may be first. Until Tailscale has said this machine's name the
+   * ingress refuses every device (its Host check), so while remote access is on, it is asked until it has. */
+  #lookAgain(): void {
+    clearTimeout(this.#look);
+    if (!this.#config.enabled || !this.#status.installed || this.#status.dnsName) { this.#lookMs = LOOK_FIRST_MS; return; }
+    if (this.#lookMs === LOOK_FIRST_MS) this.#options.log?.("remote access: Tailscale is not ready; other devices cannot connect until it is");
+    this.#look = setTimeout(() => void this.restore(), this.#lookMs);
+    this.#look.unref();
+    this.#lookMs = Math.min(this.#lookMs * 2, LOOK_MAX_MS);
   }
 
   async #check(): Promise<void> {
