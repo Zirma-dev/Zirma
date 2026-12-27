@@ -15,13 +15,13 @@ import {
 } from "../src/markdown/index.ts";
 
 test("a zirma block that says `widget:` first is a component; its settings, rows and size are read", () => {
-  const widget = readWidget("widget: doors\nsize: main\n- LeetCode | https://leetcode.com/problemset/\n- 计划.md\n")!;
+  const widget = readWidget("widget: doors\nsize: main\n- LeetCode | https://leetcode.com/problemset/\n- Plan.md\n")!;
   assert.equal(widget.kind, "doors");
   assert.equal(widget.size, "main");
-  assert.deepEqual(rowsOf(widget), ["LeetCode | https://leetcode.com/problemset/", "计划.md"]);
-  assert.equal(readWidget("widget: timeline\nsource: 计划.md\nuntil: 2027-03-01")!.size, "small");
-  assert.equal(propOf(readWidget("widget: timeline\nSource:  计划.md ")!, "source"), "计划.md");
-  assert.equal(readWidget("Widget： note\npage： 速记")!.kind, "note", "a full-width colon is a colon");
+  assert.deepEqual(rowsOf(widget), ["LeetCode | https://leetcode.com/problemset/", "Plan.md"]);
+  assert.equal(readWidget("widget: timeline\nsource: Plan.md\nuntil: 2027-03-01")!.size, "small");
+  assert.equal(propOf(readWidget("widget: timeline\nSource:  Plan.md ")!, "source"), "Plan.md");
+  assert.equal(readWidget("Widget： note\npage： Quick notes")!.kind, "note", "a full-width colon is a colon");
   assert.equal(readWidget("widget: note\nsize: strip")!.size, "strip");
   assert.equal(readWidget("widget: note\nsize: huge")!.size, "small");
   // Not a component: nothing said, something else said first, a name that is not one.
@@ -40,18 +40,18 @@ test("a block is written back as it was; other rows change only the rows", () =>
   assert.equal(writeWidget(withRows(widget, ["A | https://a.example", "B | https://b.example", "C"])), "widget: doors\n# the user's own line\nsize: main\n\n- A | https://a.example\n- B | https://b.example\n- C\n\n");
   assert.equal(writeWidget(withRows(widget, [])), "widget: doors\n# the user's own line\nsize: main\n\n\n");
   // The first row of a component that had none goes after what it says, before its empty lines.
-  assert.equal(writeWidget(withRows(readWidget("widget: doors\n")!, ["计划.md"])), "widget: doors\n- 计划.md\n");
+  assert.equal(writeWidget(withRows(readWidget("widget: doors\n")!, ["Plan.md"])), "widget: doors\n- Plan.md\n");
   assert.equal(writeWidget(withRows(readWidget("widget: doors")!, ["a\nb", "  "])), "widget: doors\n- a b");
-  assert.equal(newWidget("note", { props: { page: "速记" } }), "widget: note\npage: 速记");
+  assert.equal(newWidget("note", { props: { page: "Quick notes" } }), "widget: note\npage: Quick notes");
   assert.equal(newWidget("todos", { size: "main" }), "widget: todos\nsize: main");
 });
 
 test("a cover's text is plain Markdown, and reads back as its components", () => {
-  const text = benchText([newWidget("todos", { size: "main" }), newWidget("doors"), newWidget("note", { props: { page: "速记" } })]);
-  assert.equal(text, "```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: doors\n```\n\n```zirma\nwidget: note\npage: 速记\n```\n");
+  const text = benchText([newWidget("todos", { size: "main" }), newWidget("doors"), newWidget("note", { props: { page: "Quick notes" } })]);
+  assert.equal(text, "```zirma\nwidget: todos\nsize: main\n```\n\n```zirma\nwidget: doors\n```\n\n```zirma\nwidget: note\npage: Quick notes\n```\n");
   assert.deepEqual(parsePage(text).blocks.map((source) => widgetOf(source.block)?.kind), ["todos", "doors", "note"]);
   assert.ok(isBenchName("工作台") && isBenchName("Workbench") && isBenchName(" workbench "));
-  assert.ok(!isBenchName("工作台 2") && !isBenchName("Desk"));
+  assert.ok(!isBenchName("Workbench 2") && !isBenchName("Desk"));
 });
 
 test("three places: one strip, one main component, the rest small in the page's order", () => {
@@ -99,9 +99,9 @@ function arranged(blocks: readonly string[], act: BenchAct): string[] | null {
 }
 
 test("arranging a bench: the main one, taken off and put back, added, moved; only the page's blocks change", () => {
-  const bench = ["widget: todos\nsize: main", "about this desk", "widget: doors\n- A | https://a.example", "widget: note\npage: 速记", "widget: timeline"];
+  const bench = ["widget: todos\nsize: main", "about this desk", "widget: doors\n- A | https://a.example", "widget: note\npage: Quick notes", "widget: timeline"];
   // Another is the main one: it says so, and the one that did no longer does.
-  assert.deepEqual(arranged(bench, { do: "main", at: 3 }), ["widget: todos", "about this desk", "widget: doors\n- A | https://a.example", "widget: note\npage: 速记\nsize: main", "widget: timeline"]);
+  assert.deepEqual(arranged(bench, { do: "main", at: 3 }), ["widget: todos", "about this desk", "widget: doors\n- A | https://a.example", "widget: note\npage: Quick notes\nsize: main", "widget: timeline"]);
   assert.equal(arranged(bench, { do: "main", at: 0 }), null, "it is already");
   assert.equal(arranged(bench, { do: "main", at: 1 }), null, "the page's words are not a component");
   // With none asking, the first is the main one; another made main is the only one that says so.
@@ -109,7 +109,7 @@ test("arranging a bench: the main one, taken off and put back, added, moved; onl
   // Taken off: one that says something of its own (rows, a setting) is kept, hidden; one that says only its name is
   // gone from the page (what it reads stays in the folder).
   assert.deepEqual(arranged(bench, { do: "off", at: 2 }), [bench[0], bench[1], "widget: doors\nhidden: yes\n- A | https://a.example", bench[3], bench[4]]);
-  assert.deepEqual(arranged(bench, { do: "off", at: 3 }), [bench[0], bench[1], bench[2], "widget: note\npage: 速记\nhidden: yes", bench[4]]);
+  assert.deepEqual(arranged(bench, { do: "off", at: 3 }), [bench[0], bench[1], bench[2], "widget: note\npage: Quick notes\nhidden: yes", bench[4]]);
   assert.deepEqual(arranged(bench, { do: "off", at: 4 }), bench.slice(0, 4));
   assert.deepEqual(arranged(["widget: doors\nsize: main\n- A | https://a.example", "widget: note"], { do: "off", at: 0 }), ["widget: doors\nhidden: yes\n- A | https://a.example", "widget: note"], "put back, it is a small one");
   // The last one laid out stays: a bench is never left with nothing on it.
@@ -118,7 +118,7 @@ test("arranging a bench: the main one, taken off and put back, added, moved; onl
   assert.deepEqual(arranged(["widget: note", "widget: doors\nhidden: yes\n- A"], { do: "back", at: 1 }), ["widget: note", "widget: doors\n- A"]);
   assert.equal(arranged(bench, { do: "back", at: 2 }), null, "it is on the bench");
   // Added after the others; words that are not a component are not added.
-  assert.deepEqual(arranged(bench, { do: "add", text: "widget: note\npage: 想法" }), [...bench, "widget: note\npage: 想法"]);
+  assert.deepEqual(arranged(bench, { do: "add", text: "widget: note\npage: Ideas" }), [...bench, "widget: note\npage: Ideas"]);
   assert.equal(arranged(bench, { do: "add", text: "just words" }), null);
   // One place up or down among the small ones (2, 3, 4 here); the main one and the page's words stay.
   assert.deepEqual(arranged(bench, { do: "step", at: 3, by: -1 }), [bench[0], bench[1], bench[3], bench[2], bench[4]]);
@@ -140,16 +140,16 @@ test("arranging a bench: the main one, taken off and put back, added, moved; onl
 });
 
 test("a bench's shape is how it is laid out, without what is on it", () => {
-  const cover = "---\ncreated: 2026-01-01\n---\n我的桌子。\n\n" + benchText([
-    "widget: doors\n- LeetCode | https://leetcode.com/problemset/\n- 计划",
+  const cover = "---\ncreated: 2026-01-01\n---\nMy desk.\n\n" + benchText([
+    "widget: doors\n- LeetCode | https://leetcode.com/problemset/\n- Plan",
     "widget: todos\n# mine\nsize: main",
-    "widget: note\npage: 速记\nhidden: yes",
-    "widget: note\nsize: main\npage: 想法",
-    "widget: timeline\nsize: strip\nsource: 计划",
+    "widget: note\npage: Quick notes\nhidden: yes",
+    "widget: note\nsize: main\npage: Ideas",
+    "widget: timeline\nsize: strip\nsource: Plan",
   ]);
   const shape = benchShape(parsePage(cover).blocks.map((source) => widgetOf(source.block)));
   // No door's address, no words of the page, not the one taken off; the second that asked to be main is small.
-  assert.equal(shape, benchText(["widget: doors", "widget: todos\nsize: main", "widget: note\npage: 想法", "widget: timeline\nsize: strip\nsource: 计划"]));
+  assert.equal(shape, benchText(["widget: doors", "widget: todos\nsize: main", "widget: note\npage: Ideas", "widget: timeline\nsize: strip\nsource: Plan"]));
   // A bench with none asking: the one that is the main one says so in the shape.
   assert.equal(benchShape([readWidget("widget: note"), readWidget("widget: doors\n- A")]), benchText(["widget: note\nsize: main", "widget: doors"]));
 });
@@ -157,18 +157,18 @@ test("a bench's shape is how it is laid out, without what is on it", () => {
 test("a door is a row: a name and where it leads, a web address or a page", () => {
   assert.deepEqual(readDoor("LeetCode | https://leetcode.com/problemset/"), { name: "LeetCode", to: { kind: "web", url: "https://leetcode.com/problemset/" } });
   assert.deepEqual(readDoor("https://example.com/a?b=1"), { name: "", to: { kind: "web", url: "https://example.com/a?b=1" } });
-  assert.deepEqual(readDoor("课程 | example.com/course"), { name: "课程", to: { kind: "web", url: "https://example.com/course" } });
+  assert.deepEqual(readDoor("Course | example.com/course"), { name: "Course", to: { kind: "web", url: "https://example.com/course" } });
   assert.deepEqual(readDoor("<https://example.com>"), { name: "", to: { kind: "web", url: "https://example.com" } });
-  assert.deepEqual(readDoor("计划.md"), { name: "", to: { kind: "page", target: "计划" } });
-  assert.deepEqual(readDoor("我的计划 | [[计划]]"), { name: "我的计划", to: { kind: "page", target: "计划" } });
-  assert.deepEqual(readDoor("[[计划|怎么走]]"), { name: "", to: { kind: "page", target: "计划" } });
-  assert.deepEqual(readDoor("题目表"), { name: "", to: { kind: "page", target: "题目表" } });
+  assert.deepEqual(readDoor("Plan.md"), { name: "", to: { kind: "page", target: "Plan" } });
+  assert.deepEqual(readDoor("My plan | [[Plan]]"), { name: "My plan", to: { kind: "page", target: "Plan" } });
+  assert.deepEqual(readDoor("[[Plan|the way]]"), { name: "", to: { kind: "page", target: "Plan" } });
+  assert.deepEqual(readDoor("Questions"), { name: "", to: { kind: "page", target: "Questions" } });
   // Leads nowhere: nothing after the bar, or an address that is not the web's.
-  assert.equal(readDoor("名字 | "), null);
+  assert.equal(readDoor("Name | "), null);
   assert.equal(readDoor("x | javascript:alert(1)"), null);
   assert.equal(doorTo("file:///etc/passwd"), null);
   // Written as a row any reader of the file understands, and read back the same.
-  for (const door of [{ name: "A | B", to: { kind: "web", url: "https://a.example" } }, { name: "", to: { kind: "page", target: "目标/学习/计划" } }] as const) {
+  for (const door of [{ name: "A | B", to: { kind: "web", url: "https://a.example" } }, { name: "", to: { kind: "page", target: "Goals/Study/Plan" } }] as const) {
     const back = readDoor(writeDoor(door))!;
     assert.deepEqual(back.to, door.to);
     assert.equal(back.name, door.name.replace(" | ", " "));
@@ -176,15 +176,15 @@ test("a door is a row: a name and where it leads, a web address or a page", () =
 });
 
 /** Names a file can have from another app: with a mark a link reads as its own, or with white space at an end. */
-const MARKED = ["C# 入门", "x^2", "a|b", "题目[1", "题目]1", "[[草稿]]", "#标签", "a | pin", "a | found | why", "100% #1", "a%23b#c", "课/C# 入门", "C#/讲义", "计划 ", "a#b.md"];
+const MARKED = ["C# basics", "x^2", "a|b", "Question[1", "Question]1", "[[Draft]]", "#tag", "a | pin", "a | found | why", "100% #1", "a%23b#c", "Course/C# basics", "C#/Handouts", "Plan ", "a#b.md"];
 
 test("a row leads to a page whose name has a mark of a link's in it: #, ^, |, [ or ]", () => {
   for (const target of MARKED) {
     const to = { kind: "page" as const, target };
     assert.deepEqual(doorTo(writeDoor({ name: "", to })), to, target);
-    assert.deepEqual(readDoor(writeDoor({ name: "我的", to })), { name: "我的", to }, target);
+    assert.deepEqual(readDoor(writeDoor({ name: "Mine", to })), { name: "Mine", to }, target);
     // With each mark a link's row can have after it, too.
-    for (const link of [{ name: "", to, pin: false }, { name: "我的", to, pin: true }, { name: "", to, pin: false, found: "因为 | 它" }]) {
+    for (const link of [{ name: "", to, pin: false }, { name: "Mine", to, pin: true }, { name: "", to, pin: false, found: "because | it" }]) {
       const back = readLink(writeLink(link))!;
       assert.deepEqual({ ...back, found: undefined }, { ...link, found: undefined }, target);
       assert.equal(back.found === undefined, link.found === undefined, target);
@@ -204,26 +204,26 @@ test("a page's name with a % in it is written and read as it is", () => {
 test("a row from before leads where it led, whatever marks are in it", () => {
   const page = (target: string) => ({ kind: "page", target });
   for (const [row, to] of [
-    ["计划.md", page("计划")], ["目标/学习/计划.MD", page("目标/学习/计划")], ["[[计划#目标|怎么走]]", page("计划")], ["题目表", page("题目表")],
+    ["Plan.md", page("Plan")], ["Goals/Study/Plan.MD", page("Goals/Study/Plan")], ["[[Plan#Goal|the way]]", page("Plan")], ["Questions", page("Questions")],
     // A name a link takes apart was read as the page before the mark, or after the bar; it still is.
-    ["C# 入门.md", page("C")], ["x^2.md", page("x")], ["a|b.md", page("b")], ["题目[1].md", null],
+    ["C# basics.md", page("C")], ["x^2.md", page("x")], ["a|b.md", page("b")], ["Question[1].md", null],
     // Letters that look like an address's are the name's own.
-    ["100%23.md", page("100%23")], ["C%23 入门.md", page("C%23 入门")], ["page/C%23.md", page("page/C%23")],
+    ["100%23.md", page("100%23")], ["C%23 basics.md", page("C%23 basics")], ["page/C%23.md", page("page/C%23")],
   ] as const) assert.deepEqual(readDoor(row)?.to ?? null, to, row);
   // An address that is not one of ours, or says no page, leads nowhere.
   for (const row of ["zirma://page/", "zirma://page/50%", "zirma://pages/a", "[[zirma://nowhere]].md"]) assert.equal(readDoor(row), null, row);
 });
 
 test("quick notes go under their day, at the end of the page; the user's own lines stay", () => {
-  assert.equal(appendJot("", " 链式法则从后往前乘 \n", "2026-12-06"), "## 2026-12-06\n\n链式法则从后往前乘\n");
-  assert.equal(appendJot("---\ncreated: 2026-12-01\n---\n", "一", "2026-12-06"), "---\ncreated: 2026-12-01\n---\n## 2026-12-06\n\n一\n");
-  const day = "---\nicon: bulb\n---\n我自己写的一行。\n\n## 2026-12-06\n\n一\n";
-  assert.equal(appendJot(day, "二\n\n\n\n三", "2026-12-06"), `${day}\n二\n\n三\n`);
-  assert.equal(appendJot(day, "明天的", "2026-12-07"), `${day}\n## 2026-12-07\n\n明天的\n`);
+  assert.equal(appendJot("", " The chain rule multiplies from the back \n", "2026-12-06"), "## 2026-12-06\n\nThe chain rule multiplies from the back\n");
+  assert.equal(appendJot("---\ncreated: 2026-12-01\n---\n", "one", "2026-12-06"), "---\ncreated: 2026-12-01\n---\n## 2026-12-06\n\none\n");
+  const day = "---\nicon: bulb\n---\nA line I wrote.\n\n## 2026-12-06\n\none\n";
+  assert.equal(appendJot(day, "two\n\n\n\nthree", "2026-12-06"), `${day}\ntwo\n\nthree\n`);
+  assert.equal(appendJot(day, "For tomorrow", "2026-12-07"), `${day}\n## 2026-12-07\n\nFor tomorrow\n`);
   assert.equal(appendJot(day, "  \n ", "2026-12-06"), null);
   assert.equal(jotWords("a  \r\n\r\n\r\n\r\nb\n"), "a\n\nb");
-  assert.deepEqual(lastJot(`${day}\n二\n三\n`), { day: "2026-12-06", words: "二\n三" });
-  assert.deepEqual(lastJot("没有日子的一页\n"), { day: null, words: "没有日子的一页" });
+  assert.deepEqual(lastJot(`${day}\ntwo\nthree\n`), { day: "2026-12-06", words: "two\nthree" });
+  assert.deepEqual(lastJot("A page with no date\n"), { day: null, words: "A page with no date" });
   assert.equal(lastJot("---\ncreated: 2026-12-01\n---\n"), null);
   assert.equal(lastJot("## 2026-12-06\n\n"), null);
 });
@@ -241,17 +241,17 @@ function setup(t: TestContext) {
 test("the first quick note makes its page; later ones are saves of the user's, never over a page changed elsewhere", (t) => {
   const { world, library, id } = setup(t);
   const jot = (page: string, text: string, today = "2026-12-06") => jotOnPage(world, library, id, { id: page, text, today });
-  assert.deepEqual(jot("目标/学习/速记", "第一笔"), { ok: true, id: "目标/学习/速记", made: true });
-  assert.equal(library.read("目标/学习/速记")!.text, "---\ncreated: 2026-12-06\n---\n## 2026-12-06\n\n第一笔\n");
-  assert.deepEqual(jot("目标/学习/速记", "第二笔"), { ok: true, id: "目标/学习/速记", made: false });
-  assert.deepEqual(jot("目标/学习/速记", "第三笔", "2026-12-07"), { ok: true, id: "目标/学习/速记", made: false });
-  assert.equal(library.read("目标/学习/速记")!.text, "---\ncreated: 2026-12-06\n---\n## 2026-12-06\n\n第一笔\n\n第二笔\n\n## 2026-12-07\n\n第三笔\n");
+  assert.deepEqual(jot("Goals/Study/Quick notes", "First note"), { ok: true, id: "Goals/Study/Quick notes", made: true });
+  assert.equal(library.read("Goals/Study/Quick notes")!.text, "---\ncreated: 2026-12-06\n---\n## 2026-12-06\n\nFirst note\n");
+  assert.deepEqual(jot("Goals/Study/Quick notes", "Second note"), { ok: true, id: "Goals/Study/Quick notes", made: false });
+  assert.deepEqual(jot("Goals/Study/Quick notes", "Third note", "2026-12-07"), { ok: true, id: "Goals/Study/Quick notes", made: false });
+  assert.equal(library.read("Goals/Study/Quick notes")!.text, "---\ncreated: 2026-12-06\n---\n## 2026-12-06\n\nFirst note\n\nSecond note\n\n## 2026-12-07\n\nThird note\n");
   // They are the user's own writing: made, then edited, in the page's history.
-  assert.deepEqual(listHistory(world, "目标/学习/速记").map((entry) => [entry.kind, entry.actor]).reverse().slice(0, 2), [["create", "user"], ["edit", "user"]]);
+  assert.deepEqual(listHistory(world, "Goals/Study/Quick notes").map((entry) => [entry.kind, entry.actor]).reverse().slice(0, 2), [["create", "user"], ["edit", "user"]]);
   // Nothing to note, one of Zirma's pages, a name no file can have: refused, nothing written.
-  assert.deepEqual(jot("目标/学习/速记", "  "), { ok: false, reason: "empty" });
+  assert.deepEqual(jot("Goals/Study/Quick notes", "  "), { ok: false, reason: "empty" });
   assert.deepEqual(jot("zirma_notes/x", "words"), { ok: false, reason: "zirma" });
-  assert.deepEqual(jot("目标//速记", "words"), { ok: false, reason: "bad_name" });
+  assert.deepEqual(jot("Goals//Quick notes", "words"), { ok: false, reason: "bad_name" });
   // A name is kept as a file can have it, the same each time.
   assert.deepEqual(jot("a/b: c", "one"), { ok: true, id: `a/${safeName("b: c")}`, made: true });
   assert.deepEqual(jot("a/b: c", "two"), { ok: true, id: "a/b c", made: false });
@@ -262,13 +262,13 @@ test("POST /api/notes/jot keeps a quick note, and refuses with the notes' own re
   const route = module.routes!.find((one) => one.path === "/api/notes/jot")!;
   let told = 0;
   const call = async (body: unknown) => route.handle({ world, body, query: new URLSearchParams(), changed: () => { told += 1; }, log: () => {}, web: { on: false }, startJob: () => "" } as never);
-  const kept = await call({ id: "速记", text: "一笔" }) as { status: number; json: { ok: boolean; id?: string } };
+  const kept = await call({ id: "Quick notes", text: "A note" }) as { status: number; json: { ok: boolean; id?: string } };
   assert.equal(kept.status, 200);
-  assert.equal(kept.json.id, "速记");
-  assert.match(library.read("速记")!.text, /\n一笔\n$/);
+  assert.equal(kept.json.id, "Quick notes");
+  assert.match(library.read("Quick notes")!.text, /\nA note\n$/);
   assert.equal(told, 1);
   // A page of Zirma's is not the user's to write: refused, its reason kept for the page to say, nothing written.
-  await assert.rejects(call({ id: "zirma_notes/x", text: "一笔" }), { name: "Refused", code: "no_permission", detail: { reason: "zirma" } });
+  await assert.rejects(call({ id: "zirma_notes/x", text: "A note" }), { name: "Refused", code: "no_permission", detail: { reason: "zirma" } });
   assert.equal(library.read("zirma_notes/x"), null);
   assert.equal(told, 1);
 });
@@ -281,13 +281,13 @@ test("a link is a row: a name and an address, a mark after one kept at the top, 
   assert.deepEqual(readLink("https://example.com/a | found | it walks through eviction | step by step"), { name: "", to: { kind: "web", url: "https://example.com/a" }, pin: false, found: "it walks through eviction | step by step" });
   assert.deepEqual(readLink("A name | https://example.com/a | found"), { name: "A name", to: { kind: "web", url: "https://example.com/a" }, pin: false, found: "" });
   // A page of the notes (a door that led to one) is still a row; a row that leads nowhere is none.
-  assert.deepEqual(readLink("计划.md"), { name: "", to: { kind: "page", target: "计划" }, pin: false });
+  assert.deepEqual(readLink("Plan.md"), { name: "", to: { kind: "page", target: "Plan" }, pin: false });
   assert.equal(readLink("mailto:someone"), null);
   assert.equal(readLink("   "), null);
   // An address with a bar in it is all address; written back, the bar cannot be taken for a mark.
   assert.deepEqual(readLink("https://example.com/css?family=A|B"), { name: "", to: { kind: "web", url: "https://example.com/css?family=A|B" }, pin: false });
   assert.equal(writeLink({ name: "", to: { kind: "web", url: "https://example.com/css?family=A|B" }, pin: true }), "https://example.com/css?family=A%7CB | pin");
-  for (const row of ["https://example.com/a", "Problem bank | https://problems.example.com/all | pin", "https://example.com/a | found | why it was found", "A name | https://example.com/a | found", "计划.md"]) {
+  for (const row of ["https://example.com/a", "Problem bank | https://problems.example.com/all | pin", "https://example.com/a | found | why it was found", "A name | https://example.com/a | found", "Plan.md"]) {
     assert.equal(writeLink(readLink(row)!), row, row);
   }
   assert.equal(writeLink({ name: "a | b\nc", to: { kind: "web", url: "https://example.com" }, pin: false }), "a b c | https://example.com");
@@ -307,18 +307,18 @@ test("a row can lead to a conversation, by its address", () => {
 });
 
 test("a doors block of before reads as links with nothing in it changed; its first change writes it as one", () => {
-  const text = "widget: doors\n# mine\nsize: main\n- LeetCode | https://leetcode.com/problemset/\n- 计划.md\n- pin | https://example.com/pin\n- nowhere:\n";
+  const text = "widget: doors\n# mine\nsize: main\n- LeetCode | https://leetcode.com/problemset/\n- Plan.md\n- pin | https://example.com/pin\n- nowhere:\n";
   const doors = readWidget(text)!;
   // A door to a site is a link kept at the top; a door to a page is a page. A door named "pin" is not a mark.
   assert.deepEqual(linksOf(doors), [
     { at: 0, link: { name: "LeetCode", to: { kind: "web", url: "https://leetcode.com/problemset/" }, pin: true } },
-    { at: 1, link: { name: "", to: { kind: "page", target: "计划" }, pin: false } },
+    { at: 1, link: { name: "", to: { kind: "page", target: "Plan" }, pin: false } },
     { at: 2, link: { name: "pin", to: { kind: "web", url: "https://example.com/pin" }, pin: true } },
   ]);
   assert.equal(writeWidget(doors), text, "reading changes nothing");
   // Written as links: its name, and each site marked; every other line where it was, the row that leads nowhere too.
   const links = asLinks(doors);
-  assert.equal(writeWidget(links), "widget: links\n# mine\nsize: main\n- LeetCode | https://leetcode.com/problemset/ | pin\n- 计划.md\n- pin | https://example.com/pin | pin\n- nowhere:\n");
+  assert.equal(writeWidget(links), "widget: links\n# mine\nsize: main\n- LeetCode | https://leetcode.com/problemset/ | pin\n- Plan.md\n- pin | https://example.com/pin | pin\n- nowhere:\n");
   assert.deepEqual(linksOf(links).map((one) => [one.at, one.link.pin]), [[0, true], [1, false], [2, true]], "it reads the same after");
   assert.equal(asLinks(links), links, "a links block is left as it is");
   assert.equal(asLinks(readWidget("widget: note")!).kind, "note");
@@ -339,8 +339,8 @@ test("a link put on a cover goes at the end of its links, a doors block written 
   assert.equal(withLink(page, web("https://A.example.com/"), (a, b) => new URL(a).href === new URL(b).href), null, "one address written two ways");
   assert.equal(withLink("```zirma\nwidget: todos\n```\n", web("https://b.example.com")), "```zirma\nwidget: todos\n```\n\n```zirma\nwidget: links\n- https://b.example.com\n```\n");
   assert.equal(withLink("", web("https://b.example.com")), "```zirma\nwidget: links\n- https://b.example.com\n```\n");
-  const doors = withLink("```zirma\nwidget: doors\n- 题库 | https://a.example.com\n```\n", web("https://b.example.com"));
-  assert.equal(doors, "```zirma\nwidget: links\n- 题库 | https://a.example.com | pin\n- https://b.example.com\n```\n");
+  const doors = withLink("```zirma\nwidget: doors\n- Question bank | https://a.example.com\n```\n", web("https://b.example.com"));
+  assert.equal(doors, "```zirma\nwidget: links\n- Question bank | https://a.example.com | pin\n- https://b.example.com\n```\n");
   assert.equal(withLink("\r\n```zirma\r\nwidget: links\r\n```\r\n", web("https://b.example.com")), "\r\n```zirma\r\nwidget: links\r\n- https://b.example.com\r\n```\r\n", "the page's own line ends");
 });
 
@@ -362,18 +362,18 @@ test("a web page or a page pinned on a cover goes after the pinned rows; unpinne
   assert.equal(b, "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://c.example.com | pin\n- https://b.example.com\n```\n");
   assert.equal(withPin(b, web("https://c.example.com"), true), null, "pinned already");
   // A page of the notes: a row of its own, written as a page.
-  const p = withPin(b, page("错题本"), true)!;
-  assert.equal(p, "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://c.example.com | pin\n- 错题本.md | pin\n- https://b.example.com\n```\n");
-  assert.equal(withPin(p, page("错题本.md".replace(/\.md$/, "")), true), null, "the same page");
+  const p = withPin(b, page("Mistakes"), true)!;
+  assert.equal(p, "Before.\n\n```zirma\nwidget: links\n- https://a.example.com | pin\n- https://c.example.com | pin\n- Mistakes.md | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPin(p, page("Mistakes.md".replace(/\.md$/, "")), true), null, "the same page");
   // Unpinned: the web page stays where it is, unmarked; the page's row goes.
-  assert.equal(withPin(p, web("https://a.example.com"), false), "Before.\n\n```zirma\nwidget: links\n- https://a.example.com\n- https://c.example.com | pin\n- 错题本.md | pin\n- https://b.example.com\n```\n");
-  assert.equal(withPin(p, page("错题本"), false), b);
+  assert.equal(withPin(p, web("https://a.example.com"), false), "Before.\n\n```zirma\nwidget: links\n- https://a.example.com\n- https://c.example.com | pin\n- Mistakes.md | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPin(p, page("Mistakes"), false), b);
   assert.equal(withPin(cover, web("https://b.example.com"), false), null, "not pinned");
   // No links at all: a block made for it; unpinning there is nothing to do.
-  assert.equal(withPin("Words.\n", page("计划"), true), "Words.\n\n```zirma\nwidget: links\n- 计划.md | pin\n```\n");
-  assert.equal(withPin("Words.\n", page("计划"), false), null);
+  assert.equal(withPin("Words.\n", page("Plan"), true), "Words.\n\n```zirma\nwidget: links\n- Plan.md | pin\n```\n");
+  assert.equal(withPin("Words.\n", page("Plan"), false), null);
   // A new order for the pinned: in the slots they had, the unpinned row where it was.
-  assert.equal(withPinOrder(p, [page("错题本"), web("https://a.example.com")]),
-    "Before.\n\n```zirma\nwidget: links\n- 错题本.md | pin\n- https://a.example.com | pin\n- https://c.example.com | pin\n- https://b.example.com\n```\n");
-  assert.equal(withPinOrder(p, [web("https://a.example.com"), web("https://c.example.com"), page("错题本")]), null, "the same order");
+  assert.equal(withPinOrder(p, [page("Mistakes"), web("https://a.example.com")]),
+    "Before.\n\n```zirma\nwidget: links\n- Mistakes.md | pin\n- https://a.example.com | pin\n- https://c.example.com | pin\n- https://b.example.com\n```\n");
+  assert.equal(withPinOrder(p, [web("https://a.example.com"), web("https://c.example.com"), page("Mistakes")]), null, "the same order");
 });

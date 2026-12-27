@@ -241,7 +241,7 @@ export const todoModule = defineModule({
       },
       execute(world, { again, ...params }) {
         try {
-          // A model that did not look at the list first would add what is there already ("月底前把房租交了").
+          // A model that did not look at the list first would add what is there already ("pay the rent before the month ends").
           const twin = again ? undefined : sameTodo(world, params);
           if (twin) return `Not added: the list already has ${formatTodo(twin)}. Tell the user it is there (todo_update changes it). Only if they want a second one, call todo_add again with again: true.`;
           const { todo, open } = addTodo(world, params);

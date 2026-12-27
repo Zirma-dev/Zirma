@@ -35,7 +35,7 @@ function windowName(window: ModelUsageWindow): string {
     : t("models.usage.minutes", { n: minutes });
   return window.scope ? `${window.scope} · ${length}` : length;
 }
-/** "in 3 h", "4 天后": until a window resets. */
+/** "in 3 h", "in 4 days": until a window resets. */
 function untilReset(at: number, now: number): string {
   const minutes = Math.max(1, Math.round((at - now) / 60_000));
   const span = minutes < 60 ? t("models.usage.minutes", { n: minutes })

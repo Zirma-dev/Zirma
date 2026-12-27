@@ -1,8 +1,8 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/notes-put.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-agent.md §3.4 (N5):
- * every answer in Zirma's panel, beside one of the user's pages, offers 「放进这一页」; it goes where the cursor was,
+ * every answer in Zirma's panel, beside one of the user's pages, offers "Put on this page"; it goes where the cursor was,
  * else under the part the question named, else at the end; the user's words stay as they were; it is marked as
- * Zirma's, said in a line at the top of the page with 并进去 / 重新整理 / undo, and undo leaves the page as it was. Nothing overlaps, at a desk's
+ * Zirma's, said in a line at the top of the page with Merge in / Tidy again / undo, and undo leaves the page as it was. Nothing overlaps, at a desk's
  * width, beside a narrow page and on a phone. */
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

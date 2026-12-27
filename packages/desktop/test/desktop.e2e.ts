@@ -104,7 +104,7 @@ try {
   step("A conversation's result is not said: it waits as an unread reply (status-and-speech.md)");
   await app.evaluate(({ BrowserWindow }, port) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith(`:${port}/`))?.hide(), PORT);
   await sleep(800);
-  const first = await (await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "e2e-notify", goal: "加一个待办：给自行车打气，做完告诉我。" }) })).json() as SubmitRunResponse;
+  const first = await (await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "e2e-notify", goal: "Add a todo: pump up the bike tyres, and tell me when it is done." }) })).json() as SubmitRunResponse;
   await waitFor("the run to finish", async () => (await state()).runs.find((run) => run.id === first.run.id)?.state === "completed", 120_000);
   const after = await state();
   assert.equal(after.notices.some((notice) => notice.payload.runId === first.run.id), false, "no notice for a conversation's result");
@@ -112,7 +112,7 @@ try {
   ok("the run finished, nothing was said, and its conversation shows an unread reply");
 
   step("Quitting the app does not stop a run in progress");
-  const second = await (await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "e2e-quit", goal: "加一个待办：周六去取快递" }) })).json() as SubmitRunResponse;
+  const second = await (await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "e2e-quit", goal: "Add a todo: pick up the parcel on Saturday" }) })).json() as SubmitRunResponse;
   await waitFor("the run to start", async () => (await state()).runs.find((run) => run.id === second.run.id)?.state === "running");
   await app.close();
   app = null;

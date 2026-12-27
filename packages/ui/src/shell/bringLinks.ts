@@ -1,4 +1,4 @@
-/** 「从链接里选」 in an input's + (docs/design/notes-links-chats.md §6): links saved in Links, brought to the next message
+/** "From Links" in an input's + (docs/design/notes-links-chats.md §6): links saved in Links, brought to the next message
  * from that input, which Zirma then reads. One set for the window, held for the input it was chosen in, so it shows
  * and goes from there alone. Provided with the card the links are chosen on (pages/note/bringLinks.tsx): the inputs
  * know only this. */

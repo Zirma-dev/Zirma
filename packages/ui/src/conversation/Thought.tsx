@@ -1,6 +1,6 @@
-/** What the model thought, as one line that opens (docs/design/thinking.md §4): 「想了 12 秒」, and under it the
+/** What the model thought, as one line that opens (docs/design/thinking.md §4): "Thought for 12 seconds", and under it the
  * thought's words. A development session has one line a thought, among its steps, for each that took
- * a second or more (turnFacts.ts `THOUGHT_LINE_MS`); a chat has one a turn, over the reply, for all the turn's thoughts. While a thought is being written the line says 「在想」 and its words come as
+ * a second or more (turnFacts.ts `THOUGHT_LINE_MS`); a chat has one a turn, over the reply, for all the turn's thoughts. While a thought is being written the line says "Thinking" and its words come as
  * they are written; once it is recorded the same line says how long it took, and stays open if it was.
  *
  * The words are the model's draft, not Zirma's reply: plain text as it came (no Markdown, no links, since a thought

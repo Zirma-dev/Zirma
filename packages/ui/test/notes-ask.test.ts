@@ -39,28 +39,28 @@ test("the asked words, as the file has them, can be read again after the page wa
 });
 
 test("a translation takes the words' place: in a line, only those words; the rest of the page is as it was", () => {
-  const state = page("先闷蒸 40 秒，让粉里的二氧化碳排出去。\n\n最后轻轻搅拌一下。\n");
-  const range = find(state, "先闷蒸 40 秒");
-  const tr = replaceAsked(state, range, "Bloom for **40 seconds**")!;
-  assert.equal(markdownOf(state.apply(tr)), "Bloom for **40 seconds**，让粉里的二氧化碳排出去。\n\n最后轻轻搅拌一下。\n");
+  const state = page("Bloom for 40 seconds first, to let the gas out of the grounds.\n\nThen stir it gently.\n");
+  const range = find(state, "Bloom for 40 seconds first");
+  const tr = replaceAsked(state, range, "Let it sit for **40 seconds**")!;
+  assert.equal(markdownOf(state.apply(tr)), "Let it sit for **40 seconds**, to let the gas out of the grounds.\n\nThen stir it gently.\n");
   assert.equal(replaceAsked(state, range, "   "), null, "nothing to put");
 });
 
 test("a translation of whole lines takes their place as lines", () => {
-  const state = page("第一行。\n\n第二行。\n\n第三行。\n");
-  const range = { from: find(state, "第一行。").from, to: find(state, "第二行。").to };
-  assert.equal(markdownOf(state.apply(replaceAsked(state, range, "Line one.\n\nLine two.")!)), "Line one.\n\nLine two.\n\n第三行。\n");
+  const state = page("First row.\n\nSecond row.\n\nThird row.\n");
+  const range = { from: find(state, "First row.").from, to: find(state, "Second row.").to };
+  assert.equal(markdownOf(state.apply(replaceAsked(state, range, "Line one.\n\nLine two.")!)), "Line one.\n\nLine two.\n\nThird row.\n");
 });
 
 test("a translation can sit under the words' block, and a kept answer goes in as quote lines", () => {
-  const state = page("- 粗一格研磨。\n- 换成 92 度。\n\n最后。\n");
-  const range = find(state, "粗一格");
+  const state = page("- Grind a notch coarser.\n- Drop to 92 degrees.\n\nLastly.\n");
+  const range = find(state, "a notch coarser");
   // After the list item that holds the words, before the next one.
-  assert.equal(afterAsked(state.doc, range.to), find(state, "粗一格研磨。").to + 1);
+  assert.equal(afterAsked(state.doc, range.to), find(state, "Grind a notch coarser.").to + 1);
   // Under a list item, a line is another item of the list.
-  assert.equal(markdownOf(state.apply(insertAfterAsked(state, range, "Grind one step coarser.")!)), "- 粗一格研磨。\n- Grind one step coarser.\n- 换成 92 度。\n\n最后。\n");
-  const done = page("- [x] 买豆子\n");
-  assert.equal(markdownOf(done.apply(insertAfterAsked(done, find(done, "买豆子"), "Buy beans")!)), "- [x] 买豆子\n- [ ] Buy beans\n", "a to-do's translation is not done");
-  const kept = markdownOf(state.apply(insertAfterAsked(state, find(state, "最后"), "A coarser grind.\n\nLess bitter.", true)!));
-  assert.equal(kept, "- 粗一格研磨。\n- 换成 92 度。\n\n最后。\n\n> A coarser grind.\n\n> Less bitter.\n");
+  assert.equal(markdownOf(state.apply(insertAfterAsked(state, range, "Grind one step coarser.")!)), "- Grind a notch coarser.\n- Grind one step coarser.\n- Drop to 92 degrees.\n\nLastly.\n");
+  const done = page("- [x] Get beans\n");
+  assert.equal(markdownOf(done.apply(insertAfterAsked(done, find(done, "Get beans"), "Buy beans")!)), "- [x] Get beans\n- [ ] Buy beans\n", "a to-do's translation is not done");
+  const kept = markdownOf(state.apply(insertAfterAsked(state, find(state, "Lastly"), "A coarser grind.\n\nLess bitter.", true)!));
+  assert.equal(kept, "- Grind a notch coarser.\n- Drop to 92 degrees.\n\nLastly.\n\n> A coarser grind.\n\n> Less bitter.\n");
 });

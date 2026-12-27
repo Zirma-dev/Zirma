@@ -1,4 +1,4 @@
-/** 「收进链接」 (docs/design/notes-links-chats.md §6): a web address shown as a card in a note, or alone on a line of a
+/** "Save to Links" (docs/design/notes-links-chats.md §6): a web address shown as a card in a note, or alone on a line of a
  * reply, can be kept among the saved links, only when the user presses it; nothing written in one place shows up in
  * another unasked (links-notes.md §5). The Links page's side provides it (pages/link/keep.ts); a note and a
  * conversation know only this. Absent where there are no saved links to keep it in. */

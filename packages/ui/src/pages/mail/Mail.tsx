@@ -3,8 +3,8 @@
  * Under an open mail: draft a reply (Zirma writes one), reply in a line (a few words in the bar under the page, and
  * Zirma writes it out), or write it yourself. A draft is shown where it will go, under the mail it answers, and its
  * text can be changed by hand before it is sent. Zirma's drafts are proposals (they wait on the home node, and show
- * in 通知 too); a draft the user wrote, or took over by editing Zirma's, is kept on this device until it is sent.
- * Nothing goes out without a press on 发送: Zirma's as it stands is the proposal accepted, anything else is the
+ * in Notifications too); a draft the user wrote, or took over by editing Zirma's, is kept on this device until it is sent.
+ * Nothing goes out without a press on Send: Zirma's as it stands is the proposal accepted, anything else is the
  * user's own `mail.send`.
  *
  * The page puts its pieces together and draws the pane; each piece is beside it: which place and message are on

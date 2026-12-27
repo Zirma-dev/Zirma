@@ -1,5 +1,5 @@
-/* 「N 段对话」's list (TalksMenu.tsx): on a thing's overview, on a page of the notes, beside a conversation's name in
-   any of its heads (talk-views.md §2.1 1). Each a name and when; the one open in Zirma's colour; 「新对话」 at the foot.
+/* The list behind "N conversations" (TalksMenu.tsx): on a thing's overview, on a page of the notes, beside a conversation's name in
+   any of its heads (talk-views.md §2.1 1). Each a name and when; the one open in Zirma's colour; "New conversation" at the foot.
    Drawn whole here, not only by the notes' `.nt-menu`, since Zirma's panel opens beside pages without the notes'
    styles. */
 .talks-menu-wrap { position: relative; }

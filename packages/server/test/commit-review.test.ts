@@ -22,7 +22,7 @@ function fixture() {
 test("review shows whole selected files versus HEAD, pins contents, and preserves excluded files and staging", async () => {
   const { root, git, put } = fixture();
   mkdirSync(join(root, "nested"));
-  const name = "空 格.txt";
+  const name = "ø space.txt";
   const folder = join(root, "nested");
   const path = "nested/" + name;
   const selected = [name, "new.bin"], allowed = [...selected, "editor.txt"];

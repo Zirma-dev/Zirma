@@ -10,7 +10,7 @@ import type { PutIn } from "./putIn.ts";
 export interface About {
   /** Which thing it is. The button that attached it stays pressed while this is the one in the bar. */
   key: string;
-  /** A few words in the bar, before the field ("回 Leo"). */
+  /** A few words in the bar, before the field ("Reply to Leo"). */
   label: string;
   placeholder: string;
   /** Likely words, one tap each. */
@@ -20,7 +20,7 @@ export interface About {
   /** It stays in the bar after the words go: a conversation about it goes on (a note's selected words while their
    * answer is open under them, notes-zirma.md 2.6). The page takes it out. */
   stays?: boolean;
-  /** Only its × takes it out of the bar, not Esc or Backspace in an empty field: a conversation's scope (规整), which a
+  /** Only its × takes it out of the bar, not Esc or Backspace in an empty field: a conversation's scope (Connect), which a
    * stray key should not end. */
   sticky?: boolean;
 }
@@ -43,7 +43,7 @@ export interface Door {
 export interface AskPlace {
   /** The place on the page the bar goes into (the foot of the sheet in use); none: under the page, as always. */
   slot?: HTMLElement | null;
-  /** What the empty field says: what a question asked there is about (「问这一页…」). */
+  /** What the empty field says: what a question asked there is about ("Ask about this page…"). */
   hint?: string;
   /** Put after the field, before the bar's own buttons (a web page's eye). */
   extra?: ReactNode;
@@ -101,7 +101,7 @@ export interface PageLine {
    * for them, unless one asks the user something or fails. `by` names the part of the page that says so, where a page
    * has several that show answers (the two sheets of a desk): each part's turns stand until that part changes them. */
   show(runIds: readonly string[], by?: string): void;
-  /** Talks about some pages the user chose (规整, notes-study.md 5.2): a new conversation when `conversation` is null,
+  /** Talks about some pages the user chose (Connect, notes-study.md 5.2): a new conversation when `conversation` is null,
    * else that one; it opens in Zirma's panel. The scope goes with the first message and stays with the conversation.
    * Resolves with the conversation's id. */
   talk(goal: string, how: { conversation: string | null; scope: Scope }): Promise<string>;
@@ -115,17 +115,17 @@ export interface PageLine {
   open(conversationId: string, runId?: string): void;
   /** The conversations about the thing open on this page, listed at its foot (notes-agent.md §3.1). */
   talks: PageTalks;
-  /** The pages this page offers to bring into a question (the 「页」 button in the inputs, notes-agent.md §3.5).
+  /** The pages this page offers to bring into a question (the "Pages" button in the inputs, notes-agent.md §3.5).
    * Answers with what takes this offer back (when the page goes, or offers another). */
   offerPages(offer: PageOffer): () => void;
   /** The pages the next message is about (shell/pagePick.ts). */
   picked: readonly string[];
-  /** Puts these pages in as the next message's (the 规整 row in the notes tree); null takes them out. */
+  /** Puts these pages in as the next message's (the Connect row in the notes tree); null takes them out. */
   pick(ids: readonly string[] | null): void;
   /** Asks for a change to a proposal that is shown on this page, with the thing it is about. Resolves with the id
    * of the run that writes the new version. */
   revise(proposalId: string, text: string, picked: Picked): Promise<string | null>;
-  /** The page takes answers from the panel (「放进这一页」, shell/putIn.ts) while it shows one it can write. Returns
+  /** The page takes answers from the panel ("Put on this page", shell/putIn.ts) while it shows one it can write. Returns
    * how to take that back: only this offer, so a page drawn again does not lose a newer one's. */
   offerPut(offer: PutIn): () => void;
   /** Puts words (in place of what is there) and files in the input, the cursor after them: a way to start an empty

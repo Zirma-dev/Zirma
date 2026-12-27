@@ -1,7 +1,7 @@
 /** Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build: node packages/ui/e2e/links-recent-count.e2e.mjs
- * 「刚收的」 on the Links overview (docs/design/links.md: at most five, the newest first) says how many there are, the
+ * "Just saved" on the Links overview (docs/design/links.md: at most five, the newest first) says how many there are, the
  * number the tree in the sidebar gives it, not how many it lists. With more than five it offers the rest, and that
- * opens 「刚收的」 itself; with five or fewer there is nothing more to offer. */
+ * opens "Just saved" itself; with five or fewer there is nothing more to offer. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
@@ -51,7 +51,7 @@ test("Links: Just saved counts all of them, as the tree does, and offers the res
     // The label's words keep clear of each other and of the page's edge.
     const label = await group.locator(".lk-label").evaluate((row) => ({ fits: row.scrollWidth <= row.clientWidth + 1, right: row.getBoundingClientRect().right, page: document.documentElement.clientWidth }));
     assert.ok(label.fits && label.right <= label.page, "the label fits its row");
-    // The rest: 「刚收的」 itself, all seven.
+    // The rest: "Just saved" itself, all seven.
     const see = group.locator(".lk-see");
     assert.equal((await see.textContent()).trim(), w.all);
     await see.click();

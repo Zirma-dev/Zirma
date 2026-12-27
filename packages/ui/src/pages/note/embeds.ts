@@ -1,4 +1,4 @@
-/** What a page shows that is not words: pictures and files put in it (`![[图.png]]`, `![](a.png)`), links that open
+/** What a page shows that is not words: pictures and files put in it (`![[picture.png]]`, `![](a.png)`), links that open
  * when clicked, links to pages that do not exist yet (dashed), and on each to-do a way to put it on the todo list
  * (research 3.5). The file keeps them as written; this is only how they look and what a click does. */
 import type { Node as PmNode } from "prosemirror-model";
@@ -43,7 +43,7 @@ export interface PageContext {
   chat?: ChatReader;
   /** A conversation's card was clicked: it opens beside the page. Absent where nothing can be opened beside. */
   openChat?(id: string): void;
-  /** 「收进链接」 for a web address on a line of its own (shell/keepLink.ts). Absent where there are no saved links. */
+  /** "Save to Links" for a web address on a line of its own (shell/keepLink.ts). Absent where there are no saved links. */
   keep?: KeepLink;
 }
 
@@ -147,7 +147,7 @@ class WikiView implements NodeView {
       this.dom = fileChip(fileUrl(name, context.page), alias ?? name);
     } else {
       const link = document.createElement("a");
-      // `[[#小标题]]`: a heading of this page, never a page that is missing; it reads as the heading's words.
+      // `[[#heading]]`: a heading of this page, never a page that is missing; it reads as the heading's words.
       link.className = `nt-wiki${embed ? " nt-embed-page" : ""}${!name || context.exists(name) ? "" : " nt-missing"}`;
       link.dataset.target = target;
       link.textContent = alias ?? (name ? target : target.replace(/^#/, ""));

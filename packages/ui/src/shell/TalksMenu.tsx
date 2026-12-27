@@ -1,6 +1,6 @@
-/** 「N 段对话」 and the list it opens, newest first (docs/design/workbench.md §16.17 3 on a thing's overview, §16.18 4
+/** "N conversations" and the list it opens, newest first (docs/design/workbench.md §16.17 3 on a thing's overview, §16.18 4
  * on a page on its desk; talk-views.md §2.1 1 beside a conversation's name): one picked is opened where the place it
- * stands in opens a conversation, and 「新对话」 at the foot, where the place can start one, empties it for the next
+ * stands in opens a conversation, and "New conversation" at the foot, where the place can start one, empties it for the next
  * question. A press elsewhere or Esc shuts the list. The button's look and words are the place's own. */
 import type { ReactNode } from "react";
 import { t } from "../i18n/index.ts";
@@ -18,7 +18,7 @@ export function TalksMenu({ talks, what, className, onFresh, children }: {
   what: string;
   /** The button's class: the place's own look. */
   className: string;
-  /** Starts a new conversation here: 「新对话」 at the list's foot. */
+  /** Starts a new conversation here: "New conversation" at the list's foot. */
   onFresh?(): void;
   children: ReactNode;
 }) {

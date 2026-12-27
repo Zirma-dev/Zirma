@@ -1,6 +1,6 @@
 /** Addresses (docs/design/notes-seams.md §3.1): the one form a web address or a conversation's address takes, so two
  * ways of writing one thing are one. The Links page keeps a link by `webAddress`; the notes count where an address is
- * used (「用在」), draw its card and leave out what a page already names by the same rules. Pages keep the address as
+ * used ("Used in"), draw its card and leave out what a page already names by the same rules. Pages keep the address as
  * it was written: the form is only for telling two apart. Pure, with no dependencies, so every device can use it. */
 
 /** Query parameters that only say where a link was shared from. Anything else is kept: some sites need theirs. */

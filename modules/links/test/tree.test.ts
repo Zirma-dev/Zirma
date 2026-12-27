@@ -94,7 +94,7 @@ const FILE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>
   <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3>
   <DL><p>
-    <DT><H3>刷题与学习</H3>
+    <DT><H3>Practice and learning</H3>
     <DL><p>
       <DT><A HREF="https://leetcode.com/" ADD_DATE="1">LeetCode</A>
       <DT><A HREF="https://www.youtube.com/watch?v=abc123">DP &amp; you</A>
@@ -116,7 +116,7 @@ const FILE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 test("a bookmarks file is read with its folders, and proposed as a tree before anything is written", () => {
   const marks = parseBookmarks(FILE);
   assert.deepEqual(marks.map((mark) => [mark.title, mark.folders.join("/")]), [
-    ["LeetCode", "Bookmarks bar/刷题与学习"], ["DP & you", "Bookmarks bar/刷题与学习"], ["Backend", "Bookmarks bar/刷题与学习/Roadmaps/Deep"],
+    ["LeetCode", "Bookmarks bar/Practice and learning"], ["DP & you", "Bookmarks bar/Practice and learning"], ["Backend", "Bookmarks bar/Practice and learning/Roadmaps/Deep"],
     ["An opening", "Bookmarks bar/Job hunt"], ["Wellfound", "Bookmarks bar/job HUNT"], ["Loose one", ""], ["LeetCode again", ""],
   ], "only web addresses; entities decoded");
   assert.deepEqual(["https://leetcode.com", "https://www.youtube.com/watch?v=abc123", "https://roadmap.sh/backend", "https://jobs.example.com/a/b/c", "https://github.com/a/b"].map(importKind),
@@ -124,12 +124,12 @@ test("a bookmarks file is read with its folders, and proposed as a tree before a
 
   const w = world();
   const existing = ok(ensureTopic(w, { name: "Job Hunt", area: "work" }));
-  const areas = [{ id: "learn", name: "学习" }, { id: "work", name: "工作" }];
+  const areas = [{ id: "learn", name: "Learning" }, { id: "work", name: "Work" }];
   const proposal = proposeImport(marks, listTopics(w), areas);
   assert.equal(proposal.total, 6, "the same address twice counts once");
   assert.deepEqual(proposal.nodes.map((node) => [node.name, node.area ?? "", node.parent ?? "", node.topicId ?? "", node.from.join("+"), node.items.length]), [
-    ["刷题与学习", "learn", "", "", "刷题与学习", 2],
-    ["Deep", "learn", "/刷题与学习", "", "Deep", 1],
+    ["Practice and learning", "learn", "", "", "Practice and learning", 2],
+    ["Deep", "learn", "/practiceandlearning", "", "Deep", 1],
     ["Job Hunt", "work", "", existing.id, "Job hunt+job HUNT", 2],
   ], "browser folders dropped; deep folders folded to two levels; same names merged; the user's own topic matched; area guessed from its name");
   assert.deepEqual(proposal.loose.map((item) => item.title), ["Loose one"]);
@@ -140,31 +140,31 @@ test("an import is written in parts, files what is already there, and can be und
   const tools = runTools(w, [linksModule]);
   const existing = ok(ensureTopic(w, { name: "Job Hunt", area: "work" }));
   const already = ok(saveClip(w, { url: "https://wellfound.com/" })).clip;
-  const proposal = proposeImport(parseBookmarks(FILE), listTopics(w), [{ id: "learn", name: "学习" }]);
+  const proposal = proposeImport(parseBookmarks(FILE), listTopics(w), [{ id: "learn", name: "Learning" }]);
   const entries = importEntries(proposal, listTopics(w));
-  assert.deepEqual(entries.find((entry) => entry.url === "https://roadmap.sh/backend"), { url: "https://roadmap.sh/backend", title: "Backend", kind: "place", path: ["刷题与学习", "Deep"], area: "learn" });
+  assert.deepEqual(entries.find((entry) => entry.url === "https://roadmap.sh/backend"), { url: "https://roadmap.sh/backend", title: "Backend", kind: "place", path: ["Practice and learning", "Deep"], area: "learn" });
 
   const first = ok(importLinks(w, { importId: "imp-1", entries: entries.slice(0, 3) }));
   const second = ok(importLinks(w, { importId: "imp-1", entries: entries.slice(3) }));
   assert.deepEqual([first.added + second.added, second.filed], [5, 1], "Wellfound was already saved: it is filed, not added");
   assert.equal(listClips(w).find((clip) => clip.id === already.id)!.topicId, existing.id);
   const backend = listPlaces(w).find((place) => place.url === "https://roadmap.sh/backend")!;
-  assert.deepEqual([backend.unpinned, path(w, backend.topicId)], [true, "刷题与学习/Deep"]);
+  assert.deepEqual([backend.unpinned, path(w, backend.topicId)], [true, "Practice and learning/Deep"]);
   const video = listClips(w).find((clip) => clip.url.includes("abc123"))!;
   assert.deepEqual([video.state, video.fetch, video.title], ["seen", "done", "DP & you"], "an imported clip is not news");
   assert.equal(listPlaces(w).filter((place) => !place.unpinned).length, 3, "the top row is as it was");
 
   // Zirma sees the tree, and files under a path.
   const call = (name: string, params: Record<string, unknown>) => withCoreContext({ actor: "alfred" }, () => String(tools.find((tool) => tool.name === name)!.execute(params, signal)));
-  assert.match(call("link_list", { tree: true }), /\[learn\]\n {2}- 刷题与学习 \(\S+\) 3\n {4}- Deep \(\S+\) 1/);
-  assert.match(call("link_list", { topic: "刷题与学习/Deep" }), /Places \(1\):\n\S+ {2}Backend \| site \| topic: 刷题与学习\/Deep/);
-  assert.match(call("link_save", { url: "https://example.com/rag", topic: "RAG", under: "刷题与学习" }), /topic: 刷题与学习\/RAG/);
+  assert.match(call("link_list", { tree: true }), /\[learn\]\n {2}- Practice and learning \(\S+\) 3\n {4}- Deep \(\S+\) 1/);
+  assert.match(call("link_list", { topic: "Practice and learning/Deep" }), /Places \(1\):\n\S+ {2}Backend \| site \| topic: Practice and learning\/Deep/);
+  assert.match(call("link_save", { url: "https://example.com/rag", topic: "RAG", under: "Practice and learning" }), /topic: Practice and learning\/RAG/);
   assert.match(call("link_update", { id: backend.id, topic: "Job Hunt" }), /^Updated: Backend \| topic: Job Hunt$/);
 
   // Undo: what it added goes; categories it made go once empty (RAG was made later and holds a clip).
   assert.deepEqual(ok(undoImport(w, "imp-1")), { removed: 5 });
   assert.equal(listClips(w).find((clip) => clip.id === already.id)!.topicId, existing.id, "what it filed stays filed");
-  assert.deepEqual(listTopics(w).map((topic) => topic.name).sort(), ["Job Hunt", "RAG", "刷题与学习"]);
+  assert.deepEqual(listTopics(w).map((topic) => topic.name).sort(), ["Job Hunt", "Practice and learning", "RAG"]);
   assert.throws(() => undoImport(w, "imp-1"), refused("That import can no longer be undone."));
 });
 
@@ -175,7 +175,7 @@ test("a title loses what only repeats where it is", () => {
   assert.equal(tidyTitle("(3) RAG from scratch - YouTube", "https://www.youtube.com/watch?v=x").title, "RAG from scratch");
   assert.equal(tidyTitle("Full Stack Developer Roadmap | roadmap.sh", "https://roadmap.sh/full-stack").title, "Full Stack Developer Roadmap");
   assert.equal(tidyTitle("Machine Learning Specialization - Coursera", "https://www.coursera.org/specializations/ml").title, "Machine Learning Specialization");
-  assert.equal(tidyTitle("如何评价 RAG？ - 知乎", "https://www.zhihu.com/question/1").title, "如何评价 RAG？");
+  assert.equal(tidyTitle("What to make of RAG? - 知乎", "https://www.zhihu.com/question/1").title, "What to make of RAG?");
   assert.equal(tidyTitle("Backend Developer Roadmap: What is Backend Development", "https://roadmap.sh/backend").title, "Backend Developer Roadmap: What is Backend Development", "the page's own words stay");
   assert.equal(tidyTitle("Design - Build - Ship", "https://example.com/x").title, "Design - Build - Ship", "a dash in the title is not a site's name");
 });

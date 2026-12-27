@@ -10,11 +10,11 @@ const said = (kind: string, payload: Record<string, unknown>) =>
 
 test("an automation set up, changed, turned on or off reads as what happened, not as the record's own name", () => {
   const all = () => [
-    said("automation.created", { name: "周报", template: null, enabled: true }), said("automation.updated", { changes: { schedule: [1, 2] } }),
+    said("automation.created", { name: "Weekly report", template: null, enabled: true }), said("automation.updated", { changes: { schedule: [1, 2] } }),
     said("automation.toggled", { enabled: true }), said("automation.toggled", { enabled: false }),
   ];
   setLocale("zh");
-  assert.deepEqual(all(), ["设了自动任务「周报」", "改了自动任务", "开了自动任务", "停了自动任务"]);
+  assert.deepEqual(all(), ["设了自动任务「Weekly report」", "改了自动任务", "开了自动任务", "停了自动任务"]);
   setLocale("en");
-  assert.deepEqual(all(), ["Set up the automation “周报”", "Changed an automation", "Turned an automation on", "Turned an automation off"]);
+  assert.deepEqual(all(), ["Set up the automation “Weekly report”", "Changed an automation", "Turned an automation on", "Turned an automation off"]);
 });

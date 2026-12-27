@@ -205,7 +205,7 @@ for (const from of ["the ask bar", "Zirma's circle"]) test(`on a phone Zirma's s
   const bar = from === "the ask bar";
   if (bar) { await page.locator(".dock-zirma").click(); await page.locator(".ask-form textarea").fill("half a line"); }
   // A conversation page keeps the tabs, so there the sheet comes out of the circle.
-  else { await page.locator('.dock [data-page="core.chat"]').click(); await page.locator('main.page[data-page="core.chat"]').waitFor(); }
+  else { await page.locator(".dock-tabs button").first().click(); await page.locator('[data-sheet="nav"] .side-nav [data-page="core.chat"]').click(); await page.locator('main.page[data-page="core.chat"]').waitFor(); }
   await settled(page.locator(".dock"));
   const at = () => page.evaluate(() => {
     const line = document.querySelector(".dock-line").getBoundingClientRect(), zirma = document.querySelector(".dock-zirma").getBoundingClientRect();

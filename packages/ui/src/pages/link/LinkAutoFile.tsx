@@ -24,7 +24,7 @@ export function useAutoFile(state: AutoFileState | undefined, onError: (problem:
     setCard(false);
     if (!enabled) return;
     remember();
-    // Turned on, it goes through what is already in Not filed first (links-autofile.md §2 【改 2026-12-20】).
+    // Turned on, it goes through what is already in Not filed first (links-autofile.md §2 changed 2026-12-20).
     const after = result as AutoFileState | undefined;
     onSaid(after?.sweeping && after.unsorted ? t("links.auto.turnedOnOld", { n: after.unsorted }) : t("links.auto.turnedOn"));
   });

@@ -159,7 +159,7 @@ export function course(activity: CoreEvent[]): Did[] {
   return did;
 }
 
-/** 「想了 12 秒」: how long thinking took, written as a step's time is (`took`), in the language's own words. */
+/** "Thought for 12 seconds": how long thinking took, written as a step's time is (`took`), in the language's own words. */
 export function thoughtFor(ms: number): string {
   const seconds = Math.round(ms / 1000);
   if (seconds < 60) return t("run.thought", { s: ms < 9950 ? (ms / 1000).toFixed(1) : seconds });

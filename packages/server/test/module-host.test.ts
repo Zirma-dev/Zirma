@@ -181,11 +181,11 @@ test("a note's to-do and its todo are ticked together, whichever the user ticks"
   try {
     const world = home.world;
     const { library, id } = notes.library(world);
-    const unticked = "- [ ] 发许可证对比\n", ticked = "- [x] 发许可证对比\n";
-    writeFileSync(join(root, "周会.md"), unticked);
+    const unticked = "- [ ] Send the licence comparison\n", ticked = "- [x] Send the licence comparison\n";
+    writeFileSync(join(root, "Weekly meeting.md"), unticked);
     indexLibrary(world, library);
-    const [{ ref }] = taskChanges(id, "周会", unticked, ticked);
-    const todo = withCoreContext({ actor: "user" }, () => addFromNote(world, { title: "发许可证对比", source: { kind: "note", ref, label: "周会" } }).todo);
+    const [{ ref }] = taskChanges(id, "Weekly meeting", unticked, ticked);
+    const todo = withCoreContext({ actor: "user" }, () => addFromNote(world, { title: "Send the licence comparison", source: { kind: "note", ref, label: "Weekly meeting" } }).todo);
     const done = () => listTodos(world, { includeDone: true }).find((one) => one.id === todo.id)!.done;
     // The bridge has seen the todo as it was put on the list (a later request than the one that finishes it).
     await afterCommit();
@@ -193,15 +193,15 @@ test("a note's to-do and its todo are ticked together, whichever the user ticks"
     // Finished on the list: the box in the note follows, after the commit that told of it.
     withCoreContext({ actor: "user" }, () => completeTodo(world, { id: todo.id }));
     await afterCommit();
-    assert.equal(readFileSync(join(root, "周会.md"), "utf8"), ticked);
+    assert.equal(readFileSync(join(root, "Weekly meeting.md"), "utf8"), ticked);
     // Unticked in the editor: the todo is open again.
-    notes.saved(world, "周会", ticked, unticked);
+    notes.saved(world, "Weekly meeting", ticked, unticked);
     assert.equal(done(), false);
-    notes.saved(world, "周会", unticked, ticked);
+    notes.saved(world, "Weekly meeting", unticked, ticked);
     assert.equal(done(), true);
     // Without the bridge the notes tell nobody.
     stop();
-    notes.saved(world, "周会", ticked, unticked);
+    notes.saved(world, "Weekly meeting", ticked, unticked);
     assert.equal(done(), true);
   } finally {
     stop();
@@ -215,7 +215,7 @@ test("calendar events become todos through the bridge, from whatever calendar it
   const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const view: CalendarView = {
     today: date,
-    events: [{ id: "e1", account: "me@example.com", calendar: "Mine", title: "交报告", allDay: true, startDate: date, endDate: date }],
+    events: [{ id: "e1", account: "me@example.com", calendar: "Mine", title: "Hand in report", allDay: true, startDate: date, endDate: date }],
     sources: [{ account: "me@example.com", syncedAt: new Date().toISOString() }],
   };
   const { home } = open([todoModule]);
@@ -232,7 +232,7 @@ test("calendar events become todos through the bridge, from whatever calendar it
     assert.equal(listTodos(second.home.world).length, 0, "not before its first look");
     t.mock.timers.tick(3_000);
     const todos = listTodos(second.home.world);
-    assert.deepEqual(todos.map((todo) => [todo.title, todo.source?.kind]), [["交报告", "calendar"]]);
+    assert.deepEqual(todos.map((todo) => [todo.title, todo.source?.kind]), [["Hand in report", "calendar"]]);
   } finally {
     stop();
     second.home.close();

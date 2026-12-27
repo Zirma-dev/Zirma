@@ -30,60 +30,60 @@ const OBSIDIAN = `---
 icon: book
 tags: [reading, 2026]
 aliases:
-  - 读书
+  - reading
 ---
 
-# 读书笔记
+# Reading notes
 
-这本书讲两个系统：[[系统一|快的那个]]和 [[系统二#定义]]。见 ![[封面.png]] 和 ![[附录]]。
+This book is about two systems: [[System one|the fast one]] and [[System two#Definition]]. See ![[cover.png]] and ![[Appendix]].
 
-> [!note] 提示
-> 这一段是 callout，不该被改写。
+> [!note] Tip
+> This part is a callout and should not be rewritten.
 
-- [ ] 读完第一章
-  - [x] 记下要点 **重要**
-    - 第三层 *斜体* 和 \`代码\`
-- [x] 给 [[林晓]] 推荐
+- [ ] Finish chapter one
+  - [x] Write down the points **important**
+    - Third level *italic* and \`code\`
+- [x] Recommend it to [[Mia Lin]]
 
 \`\`\`dataview
 TABLE file.mtime FROM #reading
 \`\`\`
 
-| 章 | 页数 |
+| Chapter | Pages |
 |:--|--:|
-| 一 | 30 |
+| One | 30 |
 
-<details><summary>折叠</summary>
-里面的东西
+<details><summary>Folded</summary>
+what is inside
 </details>
 
-公式 $e^{i\\pi}+1=0$ 在行内，%%这是注释%%，==高亮== 和 #标签 ^block-1
+The formula $e^{i\\pi}+1=0$ is inline, %%this is a comment%%, ==highlighted== and #tag ^block-1
 
 $$
 a_b*c*d
 $$
 
-脚注在这里[^1]。
+A footnote here[^1].
 
-[^1]: 这是脚注的内容。
+[^1]: This is what the footnote says.
 
 [ref]: https://example.com/ref "Title"
 `;
 
 const WINDOWS = "﻿# Title\r\n\r\nFirst line\r\nsecond line of the same paragraph\r\n\r\n* star item\r\n* another\r\n\r\nLast paragraph without a final newline";
 
-const MIXED = `Setext 标题
+const MIXED = `Setext heading
 ==========
 
-1. 第一
-2. 第二
-   1. 嵌套的第一
+1. First
+2. Second
+   1. Nested first
 
-> 引用一行
+> One quoted line
 
 ---
 
-__粗__ 和 _斜_ 写法不同，一样的意思。<br>换行
+__bold__ and _italic_ are written differently, and mean the same.<br>new line
 Trailing hard break
 next line
 
@@ -98,7 +98,7 @@ inside
 
 ***
 
-结束。`;
+The end.`;
 
 const SAMPLES: Record<string, string> = {
   obsidian: OBSIDIAN, windows: WINDOWS, mixed: MIXED,
@@ -154,7 +154,7 @@ test("2. changing one block changes only its lines, and at most a blank line bes
     page.blocks.forEach((source, i) => {
       if (!editable(source.block)) return;
       const blocks = asEditor(text);
-      blocks[i] = { ...withWords(blocks[i], " 加一句 more"), from: i } as EditBlock;
+      blocks[i] = { ...withWords(blocks[i], " one more"), from: i } as EditBlock;
       const result = compose(page, blocks);
       assert.ok(result.ok, `${name} #${i}`);
       const before = page.body.split(/\r?\n/), after = (result.text.startsWith("﻿") ? result.text.slice(1) : result.text).split(/\r?\n/);
@@ -171,14 +171,14 @@ test("2. changing one block changes only its lines, and at most a blank line bes
   }
 });
 
-test("3. a heading turned into words stays two paragraphs (# 甲\\n乙)", () => {
-  const text = "# 甲\n乙\n";
+test("3. a heading turned into words stays two paragraphs (# A\\nB)", () => {
+  const text = "# A\nB\n";
   const blocks = asEditor(text);
-  blocks[0] = { kind: "paragraph", content: [{ t: "text", text: "甲" }], from: 0 };
+  blocks[0] = { kind: "paragraph", content: [{ t: "text", text: "A" }], from: 0 };
   const result = compose(parsePage(text), blocks);
   assert.ok(result.ok);
   assert.deepEqual(readBlocks(result.text).map((block) => block.kind), ["paragraph", "paragraph"]);
-  assert.equal(result.text, "甲\n\n乙\n");
+  assert.equal(result.text, "A\n\nB\n");
 });
 
 test("3a. a line split just before a space is saved: the space that starts the new paragraph is dropped", () => {
@@ -213,13 +213,13 @@ test("3b. random edits (words, kinds, insert, delete, move) read back as the edi
       for (let step = 0; step < 1 + Math.floor(next() * 4); step++) {
         const at = Math.floor(next() * Math.max(1, blocks.length));
         const choice = next();
-        if (choice < 0.3 && blocks[at] && editable(blocks[at])) blocks[at] = { ...withWords(blocks[at], next() < 0.5 ? " *星号* 和 [括号] _下划线_ # 1. -" : " plain"), from: blocks[at].from } as EditBlock;
+        if (choice < 0.3 && blocks[at] && editable(blocks[at])) blocks[at] = { ...withWords(blocks[at], next() < 0.5 ? " *stars* and [brackets] _underscores_ # 1. -" : " plain"), from: blocks[at].from } as EditBlock;
         else if (choice < 0.5 && blocks[at] && editable(blocks[at])) {
           const kind = kinds[Math.floor(next() * kinds.length)];
           const content = (blocks[at] as unknown as { content: Inline[] }).content;
           const from = blocks[at].from;
           blocks[at] = (kind === "heading" ? { kind, level: 2, content, from } : kind === "item" ? { kind, list: "bullet", depth: 0, content, from } : { kind, content, from }) as EditBlock;
-        } else if (choice < 0.7) blocks.splice(at, 0, { kind: "paragraph", content: [{ t: "text", text: `新的一段 ${round}` }] });
+        } else if (choice < 0.7) blocks.splice(at, 0, { kind: "paragraph", content: [{ t: "text", text: `A new paragraph ${round}` }] });
         else if (choice < 0.85 && blocks.length) blocks.splice(at, 1);
         else if (blocks.length > 1) {
           const [moved] = blocks.splice(at, 1);
@@ -238,20 +238,20 @@ test("3b. random edits (words, kinds, insert, delete, move) read back as the edi
 test("4. what the editor cannot draw is kept byte for byte through edits beside it", () => {
   const page = parsePage(OBSIDIAN);
   const blocks = asEditor(OBSIDIAN);
-  const sentence = blocks.findIndex((block) => block.kind === "paragraph" && JSON.stringify(block).includes("公式"));
-  blocks[sentence] = { ...withWords(blocks[sentence], " 改了这一句。"), from: sentence } as EditBlock;
+  const sentence = blocks.findIndex((block) => block.kind === "paragraph" && JSON.stringify(block).includes("formula"));
+  blocks[sentence] = { ...withWords(blocks[sentence], " This sentence changed."), from: sentence } as EditBlock;
   const result = compose(page, blocks);
   assert.ok(result.ok);
-  for (const kept of ["$$\na_b*c*d\n$$", "$e^{i\\pi}+1=0$", "%%这是注释%%", "> [!note] 提示\n> 这一段是 callout，不该被改写。", "| 章 | 页数 |\n|:--|--:|\n| 一 | 30 |", "```dataview", "[^1]: 这是脚注的内容。", "[ref]: https://example.com/ref \"Title\"", "<details><summary>折叠</summary>"]) {
+  for (const kept of ["$$\na_b*c*d\n$$", "$e^{i\\pi}+1=0$", "%%this is a comment%%", "> [!note] Tip\n> This part is a callout and should not be rewritten.", "| Chapter | Pages |\n|:--|--:|\n| One | 30 |", "```dataview", "[^1]: This is what the footnote says.", "[ref]: https://example.com/ref \"Title\"", "<details><summary>Folded</summary>"]) {
     assert.ok(result.text.includes(kept), `kept: ${kept}`);
   }
   // The link with an alias is one piece, and stays as written when the words around it change.
   const link = page.blocks.flatMap((source) => ("content" in source.block ? source.block.content : [])).find((run) => run.t === "wiki" && run.alias);
-  assert.deepEqual(link, { t: "wiki", target: "系统一", alias: "快的那个", raw: "[[系统一|快的那个]]" });
-  const linked = blocks.findIndex((block) => JSON.stringify(block).includes("系统一"));
-  blocks[linked] = { ...withWords(blocks[linked], "（改）"), from: linked } as EditBlock;
+  assert.deepEqual(link, { t: "wiki", target: "System one", alias: "the fast one", raw: "[[System one|the fast one]]" });
+  const linked = blocks.findIndex((block) => JSON.stringify(block).includes("System one"));
+  blocks[linked] = { ...withWords(blocks[linked], " (changed)"), from: linked } as EditBlock;
   const again = compose(page, blocks);
-  assert.ok(again.ok && again.text.includes("[[系统一|快的那个]]和 [[系统二#定义]]") && again.text.includes("![[封面.png]]"));
+  assert.ok(again.ok && again.text.includes("[[System one|the fast one]] and [[System two#Definition]]") && again.text.includes("![[cover.png]]"));
 });
 
 test("4b. words that look like markup are written so they read back as words", () => {
@@ -263,7 +263,7 @@ test("4b. words that look like markup are written so they read back as words", (
     { kind: "heading", level: 2, content: [{ t: "text", text: "C#" }] },
     { kind: "item", list: "task", depth: 0, checked: true, content: [{ t: "text", text: "done" }] },
     { kind: "item", list: "bullet", depth: 1, content: [{ t: "text", text: "nested" }, { t: "text", text: " bold ", marks: ["strong"] }, { t: "text", text: "both", marks: ["strong", "em"] }] },
-    { kind: "paragraph", content: [{ t: "text", text: "see " }, { t: "text", text: "the site", href: "https://example.com/a (b)" }, { t: "text", text: " and " }, { t: "wiki", target: "页", alias: "别名", raw: "[[页|别名]]" }] },
+    { kind: "paragraph", content: [{ t: "text", text: "see " }, { t: "text", text: "the site", href: "https://example.com/a (b)" }, { t: "text", text: " and " }, { t: "wiki", target: "page", alias: "other name", raw: "[[page|other name]]" }] },
     { kind: "code", lang: "js", text: "```\nfence inside\n```" },
     { kind: "quote", content: [{ t: "text", text: "two\nlines" }] },
     { kind: "rule" },
@@ -293,7 +293,7 @@ test("properties: one key changes, nothing else in the file", () => {
 test("6. a page of thousands of lines: read, change one block, write and read back, quickly", () => {
   const parts: string[] = ["---\nicon: doc\n---\n"];
   for (let i = 0; i < 600; i++) {
-    parts.push(`## 第 ${i} 节\n\n这是第 ${i} 段，里面有 **粗体**、[[链接 ${i}]] 和一些中文字。\n\n- 第一项 ${i}\n  - 嵌套 ${i}\n- 第二项\n\n> 引用 ${i}\n\n| a | b |\n|---|---|\n| ${i} | x |\n`);
+    parts.push(`## Section ${i}\n\nThis is paragraph ${i}, with **bold**, [[link ${i}]] and some more words.\n\n- First item ${i}\n  - Nested ${i}\n- Second item\n\n> Quote ${i}\n\n| a | b |\n|---|---|\n| ${i} | x |\n`);
   }
   const text = parts.join("\n");
   const lines = text.split("\n").length;
@@ -303,7 +303,7 @@ test("6. a page of thousands of lines: read, change one block, write and read ba
   const read = performance.now();
   const blocks = page.blocks.map((source, i) => ({ ...source.block, from: i })) as EditBlock[];
   const middle = Math.floor(blocks.length / 2);
-  blocks[middle] = { ...withWords(blocks[middle], " 改"), from: middle } as EditBlock;
+  blocks[middle] = { ...withWords(blocks[middle], " changed"), from: middle } as EditBlock;
   const result = compose(page, blocks);
   const done = performance.now();
   assert.ok(result.ok);
@@ -322,7 +322,7 @@ test("the editor keeps no ids: which block each one was read from is found again
     assert.ok(result.ok && result.text === text, `${name}: unchanged`);
     page.blocks.forEach((source, i) => {
       if (!editable(source.block)) return;
-      const edited = plain.map((block, k) => (k === i ? withWords(block, " 改") : block));
+      const edited = plain.map((block, k) => (k === i ? withWords(block, " changed") : block));
       const again = compose(page, assignSources(page, edited));
       assert.ok(again.ok, `${name} #${i}`);
       const before = page.body.split(/\r?\n/), after = (again.text.startsWith("\uFEFF") ? again.text.slice(1) : again.text).split(/\r?\n/);
@@ -342,20 +342,20 @@ test("the editor keeps no ids: which block each one was read from is found again
 });
 
 test("8. a to-do in a note is known by its words and which of the same words it is", () => {
-  const blocks = readBlocks("- [ ] 联系客户\n- [ ] 写周报\n- [ ]   联系客户  \n- 联系客户\n");
-  assert.equal(taskRef("lib", "周会", blocks, 0), `note:lib:周会#${wordsKey("联系客户")}:0`);
-  assert.equal(taskRef("lib", "周会", blocks, 2), `note:lib:周会#${wordsKey("联系客户")}:1`, "the second one with the same words");
-  assert.equal(taskRef("lib", "周会", blocks, 3), null, "not a to-do");
-  assert.equal(findTask(blocks, wordsKey("联系客户"), 1), 2);
-  assert.equal(findTask(blocks, wordsKey("写周报"), 0), 1);
-  assert.equal(findTask(blocks, wordsKey("改了的字"), 0), -1, "words that changed are not guessed");
+  const blocks = readBlocks("- [ ] Call the client\n- [ ] Write the weekly report\n- [ ]   Call the client  \n- Call the client\n");
+  assert.equal(taskRef("lib", "Weekly meeting", blocks, 0), `note:lib:Weekly meeting#${wordsKey("Call the client")}:0`);
+  assert.equal(taskRef("lib", "Weekly meeting", blocks, 2), `note:lib:Weekly meeting#${wordsKey("Call the client")}:1`, "the second one with the same words");
+  assert.equal(taskRef("lib", "Weekly meeting", blocks, 3), null, "not a to-do");
+  assert.equal(findTask(blocks, wordsKey("Call the client"), 1), 2);
+  assert.equal(findTask(blocks, wordsKey("Write the weekly report"), 0), 1);
+  assert.equal(findTask(blocks, wordsKey("Changed words"), 0), -1, "words that changed are not guessed");
   // Known weakness (research 3.5): a new same-worded to-do above the first shifts which one is "second".
-  const added = readBlocks("- [ ] 联系客户\n- [ ] 联系客户\n- [ ] 写周报\n- [ ] 联系客户\n");
-  assert.equal(findTask(added, wordsKey("联系客户"), 1), 1);
+  const added = readBlocks("- [ ] Call the client\n- [ ] Call the client\n- [ ] Write the weekly report\n- [ ] Call the client\n");
+  assert.equal(findTask(added, wordsKey("Call the client"), 1), 1);
 });
 
 test("a to-do with no words yet is saved: the page reads it back as an empty to-do, not the words `[ ]`", () => {
-  const text = "harder better faster stronger\n\nJust do it\n\n\n学习list\n";
+  const text = "harder better faster stronger\n\nJust do it\n\n\nstudy list\n";
   const page = parsePage(text);
   const empty = (checked: boolean): Block => ({ kind: "item", list: "task", depth: 0, checked, content: [] });
   // Just made with the to-do button, nothing typed: the whole page could not be saved while it was there.
@@ -371,7 +371,7 @@ test("a to-do with no words yet is saved: the page reads it back as an empty to-
   const blocks = asEditor(made.text);
   blocks[blocks.length - 1] = withWords(blocks[blocks.length - 1], "Rust") as EditBlock;
   const words = compose(typed, assignSources(typed, blocks));
-  assert.ok(words.ok && words.text.endsWith("学习list\n\n- [ ] Rust\n"), words.ok ? words.text : words.reason);
+  assert.ok(words.ok && words.text.endsWith("study list\n\n- [ ] Rust\n"), words.ok ? words.text : words.reason);
   // A list item whose words are a box is still words when written by us: escaped, it is not read as a to-do.
   const box: Block = { kind: "item", list: "bullet", depth: 0, content: [{ t: "text", text: "[ ]" }] };
   assertReadsBack(writeBlocks([box]), [box], "a bullet whose words are `[ ]`");
@@ -395,7 +395,7 @@ test("empty lines the editor shows are blank lines in the file, and come back as
 });
 
 test("a table is a block: its cells are words, written back as a GFM table; untouched, byte for byte", () => {
-  const text = "| 豆子 | 水温 |\n|:--|--:|\n| 耶加雪菲 | **94** |\n| 哥伦比亚 | 92 |\n";
+  const text = "| Bean | Water temperature |\n|:--|--:|\n| Yirgacheffe | **94** |\n| Colombia | 92 |\n";
   const page = parsePage(text);
   const [first] = page.blocks;
   assert.equal(first.block.kind, "table");
@@ -403,23 +403,23 @@ test("a table is a block: its cells are words, written back as a GFM table; unto
   assert.deepEqual(table.align, ["left", "right"]);
   assert.deepEqual(table.rows[1][1], [{ t: "text", text: "94", marks: ["strong"] }]);
   assert.ok(compose(page, asEditor(text)).ok && (compose(page, asEditor(text)) as { text: string }).text === text);
-  const edited: EditBlock = { ...table, rows: [...table.rows, [[{ t: "text", text: "新豆 | 有竖线" }], [{ t: "text", text: "93", marks: ["code"] }]]], from: 0 };
+  const edited: EditBlock = { ...table, rows: [...table.rows, [[{ t: "text", text: "New bean | with a pipe" }], [{ t: "text", text: "93", marks: ["code"] }]]], from: 0 };
   const out = compose(page, [edited]);
   assert.ok(out.ok, out.ok ? "" : out.reason);
   // An edited table is laid out in one form (research 3.6); only that table.
-  assert.equal(out.text, "| 豆子 | 水温 |\n| :-- | --: |\n| 耶加雪菲 | **94** |\n| 哥伦比亚 | 92 |\n| 新豆 \\| 有竖线 | `93` |\n");
+  assert.equal(out.text, "| Bean | Water temperature |\n| :-- | --: |\n| Yirgacheffe | **94** |\n| Colombia | 92 |\n| New bean \\| with a pipe | `93` |\n");
   assertReadsBack(out.text, [edited], "a table with a pipe in a cell");
 });
 
 test("a one-paragraph callout is a block: type, title and words; longer callouts stay as written", () => {
-  const text = "> [!tip]- 小提示\n> 先**焖蒸** 30 秒。\n\n> [!note]\n> 第一段\n>\n> 第二段\n";
+  const text = "> [!tip]- A tip\n> Let it **bloom** for 30 seconds.\n\n> [!note]\n> First paragraph\n>\n> Second paragraph\n";
   const page = parsePage(text);
-  assert.deepEqual(page.blocks[0].block, { kind: "callout", type: "tip", fold: "-", title: "小提示", content: [{ t: "text", text: "先" }, { t: "text", text: "焖蒸", marks: ["strong"] }, { t: "text", text: " 30 秒。" }] });
+  assert.deepEqual(page.blocks[0].block, { kind: "callout", type: "tip", fold: "-", title: "A tip", content: [{ t: "text", text: "Let it " }, { t: "text", text: "bloom", marks: ["strong"] }, { t: "text", text: " for 30 seconds." }] });
   assert.equal(page.blocks[1].block.kind, "raw", "two paragraphs: kept as written");
-  const edited = { ...(page.blocks[0].block as Extract<Block, { kind: "callout" }>), title: "新标题", from: 0 } as EditBlock;
+  const edited = { ...(page.blocks[0].block as Extract<Block, { kind: "callout" }>), title: "New title", from: 0 } as EditBlock;
   const out = compose(page, [edited, { ...page.blocks[1].block, from: 1 }]);
   assert.ok(out.ok);
-  assert.equal(out.text, "> [!tip]- 新标题\n> 先**焖蒸** 30 秒。\n\n> [!note]\n> 第一段\n>\n> 第二段\n");
+  assert.equal(out.text, "> [!tip]- New title\n> Let it **bloom** for 30 seconds.\n\n> [!note]\n> First paragraph\n>\n> Second paragraph\n");
   const bare = writeBlocks([{ kind: "callout", type: "warning", fold: "", title: "", content: [] }]);
   assert.equal(bare, "> [!warning]\n");
   assertReadsBack(bare, [{ kind: "callout", type: "warning", fold: "", title: "", content: [] }], "a callout with nothing but its type");
@@ -457,7 +457,7 @@ test("colours and a highlight (notes-links-chats.md §3): read from `<span style
 });
 
 test("only our own two forms are colours: other HTML, other colour names and `a == b` stay as written", () => {
-  for (const kept of ["<span style=\"color:pink\">粉</span>", "<span style=\"color: red\">有空格</span>", "<font color=\"red\">旧写法</font>"]) {
+  for (const kept of ["<span style=\"color:pink\">pink</span>", "<span style=\"color: red\">with a space</span>", "<font color=\"red\">old form</font>"]) {
     const [block] = readBlocks(kept);
     assert.ok(block.kind === "paragraph" && !JSON.stringify(block).includes("\"color\":"), kept);
     assert.ok(block.content.some((run) => run.t === "atom"), kept);
@@ -484,18 +484,18 @@ test("only our own two forms are colours: other HTML, other colour names and `a 
 });
 
 test("a coloured word changed in the editor is saved: the rest of the page is copied, the block reads back with its colour", () => {
-  const text = "# 标题\n\n第一段。\n\n第二段 <span style=\"color:orange\">橙色</span>。\n";
+  const text = "# Heading\n\nFirst paragraph.\n\nSecond paragraph <span style=\"color:orange\">orange</span>.\n";
   const page = parsePage(text);
   const blocks = page.blocks.map((source, i) => ({ ...source.block, from: i }) as EditBlock);
   const second = blocks[2] as Extract<Block, { kind: "paragraph" }> & EditBlock;
-  blocks[2] = { ...second, content: [...second.content, { t: "text", text: "高亮", marks: ["highlight"] }] };
+  blocks[2] = { ...second, content: [...second.content, { t: "text", text: "highlighted", marks: ["highlight"] }] };
   const saved = compose(page, blocks);
   assert.ok(saved.ok);
-  assert.equal(saved.text, "# 标题\n\n第一段。\n\n第二段 <span style=\"color:orange\">橙色</span>。==高亮==\n");
+  assert.equal(saved.text, "# Heading\n\nFirst paragraph.\n\nSecond paragraph <span style=\"color:orange\">orange</span>.==highlighted==\n");
 });
 
 test("a mark or a colour on white space alone, where the words beside it lack it, is dropped, and the block still saves", () => {
-  const page = parsePage("一段。\n");
+  const page = parsePage("A paragraph.\n");
   for (const content of [
     [{ t: "text", text: "a" }, { t: "text", text: " ", marks: ["highlight"] }, { t: "text", text: "b" }],
     [{ t: "text", text: "a" }, { t: "text", text: " ", marks: ["strong"] }, { t: "text", text: "b" }],
@@ -533,19 +533,19 @@ test("a colour that crosses a mark is read as coloured words, so an edit beside 
 });
 
 test("a link to a conversation (notes-links-chats.md §4) is one piece, kept as written through edits beside it", () => {
-  const card = "[年会去哪 \\[定了\\]](zirma://chat/c_123)";
-  const text = `开头一段。\n\n${card}\n\n说起 [那段](zirma://chat/c_9) 的结论。\n`;
+  const card = "[Where to hold the party \\[settled\\]](zirma://chat/c_123)";
+  const text = `An opening paragraph.\n\n${card}\n\nOn what [that talk](zirma://chat/c_9) concluded.\n`;
   const page = parsePage(text);
   assert.deepEqual(page.blocks[1].block, { kind: "paragraph", content: [{ t: "atom", raw: card }] });
   const inSentence = page.blocks[2].block;
-  assert.ok(inSentence.kind === "paragraph" && inSentence.content.some((run) => run.t === "atom" && run.raw === "[那段](zirma://chat/c_9)"));
+  assert.ok(inSentence.kind === "paragraph" && inSentence.content.some((run) => run.t === "atom" && run.raw === "[that talk](zirma://chat/c_9)"));
   const blocks = page.blocks.map((source, i) => ({ ...source.block, from: i }) as EditBlock);
-  blocks[0] = { kind: "paragraph", content: [{ t: "text", text: "改过的开头。" }], from: 0 };
+  blocks[0] = { kind: "paragraph", content: [{ t: "text", text: "A changed opening." }], from: 0 };
   const saved = compose(page, blocks);
   assert.ok(saved.ok);
-  assert.equal(saved.text, `改过的开头。\n\n${card}\n\n说起 [那段](zirma://chat/c_9) 的结论。\n`);
+  assert.equal(saved.text, `A changed opening.\n\n${card}\n\nOn what [that talk](zirma://chat/c_9) concluded.\n`);
   // A web link stays words with a link on them.
-  assert.ok(JSON.stringify(readBlocks("[站](https://example.com)")).includes('"href":"https://example.com"'));
+  assert.ok(JSON.stringify(readBlocks("[site](https://example.com)")).includes('"href":"https://example.com"'));
 });
 
 test("a link a page may not open (a script, a document in its address, a file) is kept as written, never a link", () => {
@@ -589,7 +589,7 @@ test("bold beside quotes and brackets is written inside them (notes-seams.md §3
   ] as const) {
     const block: Block = { kind: "paragraph", content: [...content] };
     assert.equal(blockMarkdown(block), written);
-    const saved = compose(parsePage("一段。\n"), [{ ...block, from: 0 }]);
+    const saved = compose(parsePage("A paragraph.\n"), [{ ...block, from: 0 }]);
     assert.ok(saved.ok, written);
     assert.deepEqual(looks((readBlocks(saved.text)[0] as { content: Inline[] }).content), looks(writableInline(content)), written);
   }
@@ -670,7 +670,7 @@ test("random paragraphs with marks, colours, links and code read back with every
     }
     if (!content.some((run) => run.t === "text" && /\S/.test(run.text))) continue;
     paragraphs++;
-    const saved = compose(parsePage("一段。\n"), [{ kind: "paragraph", content, from: 0 }]);
+    const saved = compose(parsePage("A paragraph.\n"), [{ kind: "paragraph", content, from: 0 }]);
     assert.ok(saved.ok, `refused: ${JSON.stringify(content)}`);
     const back = readBlocks(saved.text);
     assert.equal(back.length, 1, saved.text);

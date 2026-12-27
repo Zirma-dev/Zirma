@@ -407,10 +407,10 @@ test("the request names the categories, the user's corrections and the links, fe
 
   // Categories in no area are listed apart; with no links to file, nothing is said of links.
   removeLink(w, id);
-  importLinks(w, { importId: "imp", entries: [{ url: "https://example.com/job", title: "A job", kind: "clip", path: ["求职", "平台"] }] });
+  importLinks(w, { importId: "imp", entries: [{ url: "https://example.com/job", title: "A job", kind: "clip", path: ["Job search", "Sites"] }] });
   const areas = filePassGoal(w, filePassDue(w, later())!, "zh");
-  assert.match(areas, /in no area yet\..*link_area.*\n- 求职\n\n/);
-  assert.match(areas, /- 求职\/平台 \[area none\] \(1: A job\)/);
+  assert.match(areas, /in no area yet\..*link_area.*\n- Job search\n\n/);
+  assert.match(areas, /- Job search\/Sites \[area none\] \(1: A job\)/);
   assert.doesNotMatch(areas, /<links>|link_file/);
 });
 

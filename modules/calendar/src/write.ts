@@ -11,12 +11,15 @@
  *
  * And a proposal that waits is theirs to adjust: an event Zirma proposed, drawn on the page where it would land, can
  * be dragged to another time before they say yes (`calendar.retime`). The proposal stays a proposal.
+ *
+ * The operations check a change against the mirror and put it together; who then takes it is the account's
+ * `CalendarWriter`. Google's puts it in the outbound queue.
  */
 import { randomInt } from "node:crypto";
 import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { addDays, mapEvent, type GoogleEvent } from "./google.ts";
 import { colourOf, colourSeries, putEvent } from "./mirror.ts";
-import type { CalendarPending, CalendarWhen } from "./types.ts";
+import type { CalendarPending, CalendarWhen, CalendarWritten } from "./types.ts";
 
 const API = "https://www.googleapis.com/calendar/v3";
 const RESPONSES = ["accepted", "declined", "tentative"] as const;
@@ -29,6 +32,7 @@ export interface Repeat { every: "day" | "weekday" | "week" | "month"; until?: s
 /** `eventId`: the id the event will have at Google, chosen when it is proposed, so whoever accepts the proposal can
  * name the event it made (to take it back, docs/design/one-line.md 2.7). Left out, one is chosen when it is queued. */
 export interface AddInput { account: string; calendarId: string; calendar: string; title: string; when: When; location?: string; notes?: string; repeat?: Repeat; eventId?: string }
+type NewEvent = AddInput & { eventId: string };
 export interface MoveInput { account: string; calendarId: string; eventId: string; title: string; etag: string | null; when: When; notify: boolean; attendees: number }
 /** What the user changed of an event, by hand: only what is named is set. `title` is what it was called before. */
 type EditFields = { title?: string; when?: When; location?: string; notes?: string };
@@ -116,14 +120,42 @@ function pendingFor(world: World, account: string, id: string): Outbound[] {
   });
 }
 
-function queue(world: World, action: "add" | "move" | "respond", payload: AddInput | MoveInput | RespondInput): { queued: string } {
-  if ("when" in payload) refuseBadTime(payload.when);
-  const say = SAY[userLocale(world)];
-  const preview = action === "add" ? say.add(payload as AddInput) : action === "move" ? say.move(payload as MoveInput) : say.respond(payload as RespondInput);
-  const afterId = payload.eventId ? pendingFor(world, payload.account, `${payload.calendarId}:${payload.eventId}`).at(-1)?.id : undefined;
-  const outbound = enqueueOutbound(world, { module: "calendar", action, afterId, payload: action === "add" ? { ...payload, eventId: (payload as AddInput).eventId ?? newEventId() } : payload, preview, idempotent: true });
-  return { queued: outbound.id };
+/** The change that made this event, when Zirma did: waiting to go out, or out already. */
+function creationOf(world: World, account: string, id: string): Outbound | undefined {
+  return listOutbound(world, { module: "calendar", action: "add", states: ["queued", "sending", "done"] }).findLast((outbound) => {
+    const made = outbound.payload as NewEvent;
+    return made.account === account && `${made.calendarId}:${made.eventId}` === id;
+  });
 }
+
+/** Takes the changes to one account's events, checked already, to where those events are kept. `quiet`: made by the
+ * user's own hand, so it is told only when it fails; an edit and a removal always are. */
+interface CalendarWriter {
+  add(world: World, input: NewEvent, quiet: boolean): Taken;
+  move(world: World, input: MoveInput): Taken;
+  edit(world: World, input: EditInput): Taken;
+  remove(world: World, input: DeleteInput): Taken;
+}
+type Taken = Pick<CalendarWritten, "queued">;
+
+/** Puts a change in the queue for Google (`deliverCalendar`), behind the earlier ones to the same event. */
+function queue(world: World, action: "add" | "move" | "edit" | "delete" | "respond", payload: NewEvent | MoveInput | EditInput | DeleteInput | RespondInput,
+  preview: string, { quiet = false, afterId }: { quiet?: boolean; afterId?: string } = {}): Taken {
+  const last = pendingFor(world, payload.account, `${payload.calendarId}:${payload.eventId}`).at(-1)?.id;
+  return { queued: enqueueOutbound(world, { module: "calendar", action, afterId: last ?? afterId, payload, preview, idempotent: true, quiet }).id };
+}
+
+const googleWriter: CalendarWriter = {
+  add: (world, input, quiet) => queue(world, "add", input, SAY[userLocale(world)].add(input), { quiet }),
+  move: (world, input) => queue(world, "move", input, SAY[userLocale(world)].move(input)),
+  edit: (world, input) => queue(world, "edit", input, SAY[userLocale(world)].edit(input), { quiet: true }),
+  // A mirror refresh can find an add whose POST is still waiting for a retry, so taking the event back must be
+  // delivered after the last attempt at creating it.
+  remove: (world, input) => queue(world, "delete", input, SAY[userLocale(world)].delete(input),
+    { quiet: true, afterId: creationOf(world, input.account, `${input.calendarId}:${input.eventId}`)?.id }),
+};
+/** Every account is Google's so far. */
+const writerFor = (_account: string): CalendarWriter => googleWriter;
 
 /** The writable calendar entry for this account and id, only when the account itself lets Zirma write. */
 function writableCalendar(world: World, account: string, calendarId: string) {
@@ -137,19 +169,26 @@ export const calendarOps = [
     input: Type.Object({ ...Ids, calendar: Type.String({ maxLength: 120 }), title: Type.String({ minLength: 1, maxLength: 300 }), when: WhenSchema,
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), repeat: Type.Optional(RepeatSchema),
       eventId: Type.Optional(Type.String({ pattern: "^[0-9a-v]{5,64}$" })) }),
-    run: (world, input) => queue(world, "add", input as AddInput),
+    run(world, input) {
+      refuseBadTime(input.when as When);
+      return writerFor(input.account).add(world, { ...(input as AddInput), eventId: input.eventId ?? newEventId() }, false);
+    },
   }),
   defineOp({
     name: "calendar.move",
     input: Type.Object({ ...Ids, eventId: Type.String({ maxLength: 1024 }), title: Type.String({ maxLength: 300 }), etag: Type.Union([Type.String({ maxLength: 200 }), Type.Null()]),
       when: WhenSchema, notify: Type.Boolean(), attendees: Type.Integer({ minimum: 0 }) }),
-    run: (world, input) => queue(world, "move", input as MoveInput),
+    run(world, input) {
+      refuseBadTime(input.when as When);
+      return writerFor(input.account).move(world, input as MoveInput);
+    },
   }),
   defineOp({
     name: "calendar.respond",
     input: Type.Object({ ...Ids, eventId: Type.String({ maxLength: 1024 }), title: Type.String({ maxLength: 300 }),
       response: Type.Union(RESPONSES.map((response) => Type.Literal(response))), at: Type.String({ maxLength: 60 }) }),
-    run: (world, input) => queue(world, "respond", input as RespondInput),
+    // Not a writer's: only an account elsewhere has invitations.
+    run: (world, input) => queue(world, "respond", input as RespondInput, SAY[userLocale(world)].respond(input as RespondInput)),
   }),
   // A proposed event, moved by the user's own hand while the proposal waits (dragged on the calendar page): the step
   // keeps what it adds or moves and takes the new time, its preview is written again, and the summary says so,
@@ -186,27 +225,27 @@ export const calendarOps = [
     name: "calendar.create",
     input: Type.Object({ ...Ids, title: Type.String({ minLength: 1, maxLength: 300 }), when: WhenSchema,
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }),
-    run(world, input): { queued: string; id: string; k?: string } {
+    run(world, input): CalendarWritten {
       const calendar = writableCalendar(world, input.account, input.calendarId);
       if (!calendar) throw notWritable();
       const title = input.title.trim();
       if (!title) throw new Refused("invalid", "An event needs a title", { field: "title" });
       refuseBadTime(input.when as When);
       const location = input.location?.trim(), notes = input.notes?.trim();
-      const payload: AddInput & { eventId: string } = {
+      const payload: NewEvent = {
         account: input.account, calendarId: calendar.id, calendar: calendar.name, title, when: input.when as When,
         ...(location ? { location } : {}), ...(notes ? { notes } : {}), eventId: newEventId(),
       };
-      const outbound = enqueueOutbound(world, { module: "calendar", action: "add", payload, preview: SAY[userLocale(world)].add(payload), idempotent: true, quiet: true });
+      const taken = writerFor(input.account).add(world, payload, true);
       colourSeries(world, input.account, [title]);
-      return { queued: outbound.id, id: `${calendar.id}:${payload.eventId}`, k: colourOf(world, input.account, calendar.id, title) };
+      return { id: `${calendar.id}:${payload.eventId}`, changed: true, ...taken, k: colourOf(world, input.account, calendar.id, title) };
     },
   }),
   defineOp({
     name: "calendar.edit",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), expectedEtag: Type.Optional(Type.String({ maxLength: 500 })), title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }),
-    run(world, input): { queued: string | null; k?: string } {
+    run(world, input): CalendarWritten {
       const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
       if (!row) throw eventGone();
       if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
@@ -228,8 +267,8 @@ export const calendarOps = [
         ...(title && title !== before.title ? { title } : {}), ...(input.when ? { when: input.when as When } : {}),
         ...(input.location !== undefined ? { location: input.location.trim() } : {}), ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}),
       };
-      // Nothing changed is no refusal: there is nothing to send.
-      if (!Object.keys(changes).length) return { queued: null };
+      // Nothing changed is no refusal: there is nothing to write.
+      if (!Object.keys(changes).length) return { id: row.id, changed: false };
       if (changes.when) refuseBadTime(changes.when);
       for (const key of Object.keys(before) as (keyof EditFields)[]) if (!(key in changes)) delete before[key];
       const payload: EditInput = {
@@ -237,39 +276,32 @@ export const calendarOps = [
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, changes,
         notify: row.attendees > 1, attendees: row.attendees,
       };
-      const outbound = enqueueOutbound(world, { module: "calendar", action: "edit", afterId: pending.at(-1)?.id, payload, preview: SAY[userLocale(world)].edit(payload), idempotent: true, quiet: true });
-      if (!changes.title) return { queued: outbound.id };
+      const written = { id: row.id, changed: true, ...writerFor(row.account).edit(world, payload) };
+      if (!changes.title) return written;
       colourSeries(world, row.account, [changes.title]);
-      return { queued: outbound.id, k: colourOf(world, row.account, row.calendar_id, changes.title) };
+      return { ...written, k: colourOf(world, row.account, row.calendar_id, changes.title) };
     },
   }),
   defineOp({
     name: "calendar.delete",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }) }),
-    run(world, input): { queued: string } {
+    run(world, input): CalendarWritten {
       const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
       const locale = userLocale(world);
-      // A mirror refresh can find an add whose POST is still waiting for a retry. In either case the undo
-      // must be delivered after the last attempt at creating this particular event.
-      const creation = listOutbound(world, { module: "calendar", action: "add", states: ["queued", "sending", "done"] }).findLast((outbound) => {
-        const made = outbound.payload as AddInput & { eventId: string };
-        return made.account === input.account && `${made.calendarId}:${made.eventId}` === input.id;
-      });
-      const afterId = pendingFor(world, input.account, input.id).at(-1)?.id ?? creation?.id;
+      const remove = (payload: DeleteInput) => ({ id: input.id, changed: true, ...writerFor(input.account).remove(world, payload) });
       if (!row) {
+        // Added a moment ago and not in the mirror yet: still theirs to take back.
+        const creation = creationOf(world, input.account, input.id);
         if (!creation) throw eventGone();
-        const made = creation.payload as AddInput & { eventId: string };
-        const payload: DeleteInput = { account: made.account, calendarId: made.calendarId, eventId: made.eventId, title: made.title, at: format(made.when, locale), notify: false, attendees: 0 };
-        return { queued: enqueueOutbound(world, { module: "calendar", action: "delete", payload, preview: SAY[locale].delete(payload), idempotent: true, quiet: true, afterId }).id };
+        const made = creation.payload as NewEvent;
+        return remove({ account: made.account, calendarId: made.calendarId, eventId: made.eventId, title: made.title, at: format(made.when, locale), notify: false, attendees: 0 });
       }
       if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
       if (row.organizer_self !== 1) throw notOrganizer();
-      const payload: DeleteInput = {
+      return remove({
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, at: whenWas(row, locale),
         notify: row.attendees > 1, attendees: row.attendees,
-      };
-      const outbound = enqueueOutbound(world, { module: "calendar", action: "delete", payload, preview: SAY[locale].delete(payload), idempotent: true, quiet: true, afterId });
-      return { queued: outbound.id };
+      });
     },
   }),
 ];
@@ -437,7 +469,7 @@ export const calendarWriteTools = [
     execute: () => PROPOSE_ONLY,
     pin(world, params) {
       const when = whenFrom(params, DEFAULT_MINUTES);
-      // A model that did not read the calendar first would add what is there already ("周五下午2点和张伟开会").
+      // A model that did not read the calendar first would add what is there already ("meet Sam on Friday at 2 pm").
       const twin = params.again ? null : sameEvent(world, params.title, when);
       if (twin) throw new Refused("exists", `Not proposed: the calendar already has “${twin.title}” ${twin.at}. If that is the event the user means, propose nothing and tell them it is there. Only if it is another event, call calendar_add again with again: true.`);
       const accounts = world.db.prepare("SELECT account FROM calendar_sources WHERE can_write = 1 ORDER BY account").all().map((row) => row.account as string);

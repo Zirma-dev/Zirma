@@ -1,9 +1,10 @@
 /** Settings, one tab per kind of thing (docs/design/settings-and-connections.md §3.7; the tabs after pi-web's
  * settings panel, github.com/agegr/pi-web, MIT): General, Models, Skills, Connectors, Web, Voice, Accounts, Devices.
  *
- * Paired devices can view subscription usage. Credentials, skills and connectors are managed on the home node. A tab
- * that was opened stays mounted while the page is, so a sign-in that is waiting for the browser is not lost by
- * looking at another tab. The tab last looked at is where the page opens next time, on this device.
+ * Paired devices can choose the default model and view subscription usage. Credentials, skills and connectors are
+ * managed on the home node. A tab that was opened stays mounted while the page is, so a sign-in that is waiting for
+ * the browser is not lost by looking at another tab. The tab last looked at is where the page opens next time, on this
+ * device.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { RemoteResponse, StateResponse } from "@zirma/protocol";
@@ -20,8 +21,8 @@ import { Areas } from "./Areas.tsx";
 import { Preferences } from "./Preferences.tsx";
 import { Reminders } from "./Reminders.tsx";
 import { PagesSetting } from "./PagesSetting.tsx";
+import { PairedModels } from "./ModelDefaults.tsx";
 import { ModelSettings } from "./ModelSettings.tsx";
-import { SubscriptionUsage } from "./SubscriptionUsage.tsx";
 import { Skills } from "./Skills.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
 import { WebSettings } from "./WebSettings.tsx";
@@ -48,7 +49,7 @@ const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
   { id: "devices", icon: "phone" },
 ];
 
-/** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in 笔记. */
+/** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in Notes. */
 /** Which sides of a row that scrolls sideways go on past its edge: `start`, `end`, `both`, or null while everything is
  * in sight. The row's styles fade that side, so a name the edge cuts reads as more to scroll to. Read again when the
  * row is scrolled, when it or one of its `items` changes size (the window, the language), and when there are more or
@@ -129,7 +130,7 @@ export function Settings({ name, saveName, dockOptions, state, parts }: GeneralP
       {pane("voice", <VoiceSettings local={local} assistantName={state.settings.assistantName ?? null} />)}
       {pane("models", local ? <ModelSettings settings={state.settings} /> : remote === null
         ? <p className="quiet" role="status">{t("models.usage.checking")}</p>
-        : <SubscriptionUsage />)}
+        : <PairedModels settings={state.settings} />)}
       {pane("accounts", <><Accounts mailboxes={state.settings.mailboxes} /><BrowserSites /></>)}
       {pane("skills", <Skills />)}
       {pane("connectors", <Connectors />)}

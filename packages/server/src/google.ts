@@ -21,7 +21,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { recordDomainEvent, type World } from "@zirma/core";
+import { recordDomainEvent, userLocale, type Locale, type World } from "@zirma/core";
 import type { ConnectFlow, ConnectionsResponse, GoogleAccount, GoogleCapability, GoogleCheck } from "@zirma/protocol";
 import type { SecretStore } from "./secrets.ts";
 
@@ -86,6 +86,24 @@ const page = (title: string, text: string) => `<!doctype html><meta charset="utf
 <title>${escapeHtml(title)}</title><style>body{font:16px/1.6 -apple-system,"PingFang SC",sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6f3ee;color:#222}
 @media(prefers-color-scheme:dark){body{background:#1b1a19;color:#eee}}main{max-width:420px;padding:24px;text-align:center}h1{font-size:20px;margin:0 0 8px}</style>
 <main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></main>`;
+
+/** What the page the browser comes back to says, in the user's language: its heading, then the line under it. */
+const SAID: Record<Locale, { done: [string, string]; cancelled: [string, string]; refused(error: string): [string, string]; failed: [string, string]; stale: [string, string] }> = {
+  zh: {
+    done: ["Zirma 连上了 Google", "可以关掉这个页面，回到 Zirma。"],
+    cancelled: ["没有连接", "你在 Google 那边取消了。可以关掉这个页面。"],
+    refused: (error) => ["没连上", `Google 返回了错误：${error}`],
+    failed: ["没连上", "换 token 的时候出错了。回到 Zirma 再试一次。"],
+    stale: ["链接不对", "这不是 Zirma 发起的登录，或者已经过期了。回到 Zirma 重新点一次「连接」。"],
+  },
+  en: {
+    done: ["Zirma is connected to Google", "You can close this page and go back to Zirma."],
+    cancelled: ["Not connected", "You cancelled at Google. You can close this page."],
+    refused: (error) => ["Not connected", `Google answered with an error: ${error}`],
+    failed: ["Not connected", "Something went wrong getting the token. Go back to Zirma and try again."],
+    stale: ["This link does not work", "Zirma did not start this sign-in, or it has expired. Go back to Zirma and press Connect again."],
+  },
+};
 
 export interface GoogleConnectionsOptions {
   dataDir: string;
@@ -190,25 +208,26 @@ export class GoogleConnections {
     server.on("request", (req, res) => {
       const callback = new URL(req.url ?? "/", "http://127.0.0.1");
       if (callback.pathname !== "/callback") { res.writeHead(404).end(); return; }
-      const reply = (status: number, title: string, text: string) => {
+      const said = SAID[this.options.world ? userLocale(this.options.world) : "en"];
+      const reply = (status: number, [title, text]: [string, string]) => {
         res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(page(title, text));
       };
-      if (callback.searchParams.get("state") !== state) { reply(400, "链接不对", "这不是 Zirma 发起的登录，或者已经过期了。回到 Zirma 重新点一次「连接」。"); return; }
+      if (callback.searchParams.get("state") !== state) { reply(400, said.stale); return; }
       const error = callback.searchParams.get("error");
       if (error) {
         finish(error === "access_denied" ? { id, status: "cancelled" } : { id, status: "failed", error });
-        reply(200, error === "access_denied" ? "没有连接" : "没连上", error === "access_denied" ? "你在 Google 那边取消了。可以关掉这个页面。" : `Google 返回了错误：${error}`);
+        reply(200, error === "access_denied" ? said.cancelled : said.refused(error));
         return;
       }
       const code = callback.searchParams.get("code") ?? "";
       this.exchange(client, code, verifier, redirectUri, wanted, existing).then(
-        (done) => { finish({ id, status: "done", ...done }); reply(200, "Zirma 连上了 Google", "可以关掉这个页面，回到 Zirma。"); },
+        (done) => { finish({ id, status: "done", ...done }); reply(200, said.done); },
         (failure: unknown) => {
           const message = failure instanceof Error ? failure.message : String(failure);
           this.options.log?.(`google sign-in failed: ${message}`);
           finish({ id, status: "failed", error: message });
-          reply(500, "没连上", "换 token 的时候出错了。回到 Zirma 再试一次。");
+          reply(500, said.failed);
         },
       );
     });

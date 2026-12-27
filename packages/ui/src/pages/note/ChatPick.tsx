@@ -1,4 +1,4 @@
-/** 「对话」 in the + list (docs/design/notes-links-chats.md §4): the everyday conversations, the latest first, to put
+/** "Conversation" in the + list (docs/design/notes-links-chats.md §4): the everyday conversations, the latest first, to put
  * some in the page as their cards (PickCard.tsx), each on a line of its own where the cursor was. */
 import { t } from "../../i18n/index.ts";
 import { chatDay, chatMatches, type PickChat } from "./chats.ts";

@@ -12,7 +12,7 @@ export interface PagePicking extends PagePick {
   /** The page in view offers its pages. Answers with what takes the offer back: only this offer, not one a page
    * mounted since has made. */
   offerPages(offer: PageOffer): () => void;
-  /** Puts these pages in as they are (the 规整 row in the notes tree); null takes them all out. */
+  /** Puts these pages in as they are (the Connect row in the notes tree); null takes them all out. */
   set(ids: readonly string[] | null): void;
 }
 

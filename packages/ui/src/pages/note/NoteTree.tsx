@@ -1,4 +1,4 @@
-/** The notes page's side: 「搜索或新建」, Recent, the user's pages as a tree, the pages Zirma keeps, and 「最近删除」
+/** The notes page's side: "Search or create", Recent, the user's pages as a tree, the pages Zirma keeps, and "Recently deleted"
  * while the trash has something to put back. The user's pages can be dragged into place (notes.md 4.5). */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -32,9 +32,9 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
   marked?: ReadonlySet<string>;
   /** A page of Zirma's it changed just now, not yet looked at: the same dot (notes-interaction.md §3.4). */
   fresh?: string | null;
-  /** Pages chosen to talk about together (规整, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
+  /** Pages chosen to talk about together (Connect, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
   chosen?: ReadonlySet<string>;
-  /** Choosing pages to 规整 (its row on the left): a click on a page picks it, and each page has a box to tick. */
+  /** Choosing pages to Connect (its row on the left): a click on a page picks it, and each page has a box to tick. */
   choosing?: boolean;
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
   /** A right-click on a page, or a finger held on it (HOLD_MS): its menu, where the pointer is. */
@@ -116,7 +116,7 @@ function Tree({ pages, under, depth, at, open, marked, fresh, chosen, choosing, 
   });
 }
 
-/** 规整's part of the side (Connect.tsx): its bar above the tree, the pages chosen in it, and 「和 Zirma 一起看」 from a
+/** Connect's part of the side (Connect.tsx): its bar above the tree, the pages chosen in it, and "Look at it with Zirma" from a
  * page's right-click (notes-interaction.md §4.2): the pages it would bring (the chosen ones with this one, or this one
  * alone), and bringing them into the input. */
 export interface SideConnect {
@@ -124,7 +124,7 @@ export interface SideConnect {
   together?: { pages(id: string): readonly string[]; go(ids: readonly string[]): void };
 }
 
-/** A page's menu in the tree, where it was right-clicked: 「和 Zirma 一起看」. A press elsewhere, Esc or a scroll closes it. */
+/** A page's menu in the tree, where it was right-clicked: "Look at it with Zirma". A press elsewhere, Esc or a scroll closes it. */
 function TreeMenu({ at, pages, go, onClose }: { at: { x: number; y: number }; pages: readonly string[]; go(ids: readonly string[]): void; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState(at);
@@ -153,10 +153,10 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
   deleted: number;
   connect: SideConnect; drag: TreeDrag;
   onOpen(id: string | null): void; onNew(parent: string | null, name?: string): void; onToggle(id: string): void; onDeleted(): void;
-  /** 「从链接导入」 (links-notes.md §2); absent without Links. */
+  /** "Import from Links" (links-notes.md §2); absent without Links. */
   onLinks?(): void;
 }) {
-  // 「搜索或新建」 (notes-interaction.md §4.2): typed words list the pages whose names have them; Enter opens the first,
+  // "Search or create" (notes-interaction.md §4.2): typed words list the pages whose names have them; Enter opens the first,
   // or, when none has them, makes a page of that name.
   const [find, setFind] = useState("");
   const found = pagesNamed(pages, find);

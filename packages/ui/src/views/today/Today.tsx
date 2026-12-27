@@ -120,10 +120,10 @@ function Way({ children }: { children(onError: (problem: unknown) => void): Reac
   return <div className="today-way">{children(setProblem)}{problem && <p className="today-problem" role="alert">{problem}</p>}</div>;
 }
 
-/** "「看看这个」在等你回答。": which task waits, and for what. */
+/** "“Take a look at this” is waiting for your answer.": which task waits, and for what. */
 const who = (request: RunRequest, run: Run) => t(request.kind === "permission" ? "inbox.r.permission" : "inbox.r.input", { goal: shortly(run.goal) });
 
-/** 一句: a greeting, then the one thing that is next, with the way in under it. */
+/** One sentence: a greeting, then the one thing that is next, with the way in under it. */
 function Lede({ model, focus, name, go, doing, noModel, back, line, onOpenConversation }: {
   model: TodayModel; focus: TodayFocus; name: string | null; go: TodayProps["go"]; doing: Doing; noModel: boolean;
   onOpenConversation: TodayProps["onOpenConversation"];
@@ -424,7 +424,7 @@ function Group({ g, k, name, mark, sub, end, last, children }: { g: string; k?: 
   );
 }
 
-/** 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1d). One sentence on what is
+/** Today: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1d). One sentence on what is
  * next; then groups under small names, every row the same shape: today by the hour, todos with no hour, tomorrow in
  * a line; and, beside them on a wide page, what waits on the user, what Zirma is doing and has done, and the mail.
  * A narrow page reads the same groups in one column, what waits first. Nothing empty is shown. */

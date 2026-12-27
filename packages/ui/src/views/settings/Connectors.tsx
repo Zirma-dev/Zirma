@@ -1,7 +1,7 @@
 /** Settings → Connectors: the MCP servers Zirma's runs can use (docs/design/settings-and-connections.md §3.3).
  *
  * On top, the user's own: each with what it is, whether it is reached, how many tools it has, and how many of those
- * run without asking (the ones its server marks read-only, and the ones the user answered 「以后都允许」 for, listed
+ * run without asking (the ones its server marks read-only, and the ones the user answered "Always allow" for, listed
  * under it to take back one by one; every other call still asks first). Below, one box adds
  * more, the way Settings › Skills does: what is typed narrows the catalog and the servers other agents on this Mac
  * already have (they are copied in), and searching asks the MCP Registry. One click adds a service and, where it

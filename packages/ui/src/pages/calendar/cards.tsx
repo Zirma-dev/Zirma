@@ -1,7 +1,7 @@
 /** What opens over the calendar, one at a time: an event's details, the event being typed, the question before a delete. */
 import { useState, type FormEvent } from "react";
 import type { Proposal } from "@zirma/protocol";
-import type { CalendarEvent, CalendarOp, CalendarPending } from "@zirma/module-calendar/types";
+import type { CalendarEvent, CalendarOp, CalendarPending, CalendarWritten } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
@@ -137,9 +137,8 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
     setSaving(true);
     setError(null);
     api.op(op, input).then((response) => {
-      const result = response.result as { queued: string | null; id?: string; k?: string };
-      // Nothing to change: nothing was sent.
-      if (result.queued) onSaved({ ...change, id: result.id ?? change.id, ...(result.k ? { k: result.k } : {}) });
+      const written = response.result as CalendarWritten;
+      if (written.changed) onSaved({ ...change, id: written.id, ...(written.k ? { k: written.k } : {}) });
       onClose();
     }, (reason: unknown) => setError(calendarRefusal(reason))).finally(() => setSaving(false));
   };

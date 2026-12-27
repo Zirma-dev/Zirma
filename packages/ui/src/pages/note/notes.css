@@ -52,7 +52,7 @@
 .nt-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-step svg { flex: none; width: 15px; height: 15px; }
 .nt-next { margin-left: auto; }
-/* 「搜索或新建」 at the top of the sidebar, with + beside it (§4.2) */
+/* "Search or create" at the top of the sidebar, with + beside it (§4.2) */
 .nt-find { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px 6px 8px; }
 .nt-in-app .nt-find { padding: 2px 8px 6px; }
 .nt-find-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; background: var(--wash); color: var(--muted); }
@@ -113,7 +113,7 @@
 .nt-order svg:not(.caret) { width: 14px; height: 14px; flex: none; }
 @media (hover: hover) { .nt-order:hover { background: var(--wash); color: var(--ink); } }
 /* The order of the pages at the top, on the tree's heading (NoteTree.tsx TopOrder): at its right end, no taller than
-   the heading's words, the chosen order's name cut short before it crowds 「你的」. */
+   the heading's words, the chosen order's name cut short before it crowds "Yours". */
 .nt-label > span { flex: none; }
 .nt-top-order { margin-left: auto; height: 22px; margin-block: -1px; padding: 0 4px 0 6px; border-radius: 6px; gap: 4px; }
 .nt-top-order .choice-value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -294,7 +294,7 @@
   html[data-keyboard] .page:has(.notes) > .tell-anchor { order: -1; }
   html[data-keyboard] .page:has(.notes) > .tell-anchor .tell { top: 4px; bottom: auto; }
   .nt-scroll { overscroll-behavior-y: contain; }
-  /* "Saving" comes and goes: just under the head at its right, so it never pushes 笔记 aside. */
+  /* "Saving" comes and goes: just under the head at its right, so it never pushes Notes aside. */
   .page:has(.notes) > .page-head { position: relative; }
   .page-head .nt-status { position: absolute; top: calc(100% - 6px); right: 16px; padding: 0; }
   .nt-path { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: -6px 0 6px; }
@@ -441,7 +441,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-forms button { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
 @media (hover: hover) { .nt-forms button:hover { color: var(--ink); background: var(--wash); } }
 .nt-forms button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
-/* 「收进链接」 after the ways to show it, set apart by a hairline: another kind of thing to do with the address. */
+/* "Save to Links" after the ways to show it, set apart by a hairline: another kind of thing to do with the address. */
 .nt-forms .nt-forms-keep { position: relative; margin-inline-start: 7px; }
 .nt-forms .nt-forms-keep::before { content: ""; position: absolute; inset-inline-start: -4px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
 /* On a narrow page the card's title needs the room: the row keeps only the ways to show it (a phone keeps to the few
@@ -725,7 +725,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-start { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; max-width: 520px; }
 /* An empty page's hint is written in its empty first line, where the words will go, as a placeholder: floated with no
    height, so the cursor stays at the line's start and a tap on it is a tap in the line. It has no height to push the
-   drop box down with, so it is short (「写点什么…」; what can be dropped is said in the drop box) and never wraps.
+   drop box down with, so it is short ("Write something…"; what can be dropped is said in the drop box) and never wraps.
    (No overflow: hidden here: with no height it would hide the hint.) */
 .nt-study-wrap[data-blank] .nt-doc > :first-child::before { content: var(--nt-hint); float: left; height: 0; white-space: nowrap; color: var(--muted); pointer-events: none; }
 .nt-start-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 64px; padding: 10px 14px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: .8125rem; }
@@ -735,7 +735,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 @media (hover: hover) { .nt-start-choose:hover { color: var(--ink); background: var(--wash); } }
 .nt-start-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* 「最近删除」: a quiet row under the tree while the trash has pages, and the card listing them. */
+/* "Recently deleted": a quiet row under the tree while the trash has pages, and the card listing them. */
 .nt-deleted-row { margin-top: 10px; }
 .nt-deleted-row .nt-node-main { color: var(--muted); }
 .nt-count { margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
@@ -748,7 +748,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-deleted-name { color: var(--ink); font-size: .875rem; }
 .nt-deleted-words small { color: var(--muted); font-size: .75rem; }
 .nt-deleted-list .nt-btn { flex: none; }
-/* 「从链接导入」 beside Recent's name, and 「从链接里选」 beside 「选文件」 on an empty page (links-notes.md §2). */
+/* "Import from Links" beside Recent's name, and "From Links" beside "Choose files" on an empty page (links-notes.md §2). */
 .nt-recent-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .nt-recent-acts .nt-btn { display: inline-flex; align-items: center; gap: 6px; }
 .nt-recent-acts .nt-btn svg, .nt-start-links svg { width: 15px; height: 15px; }
@@ -782,6 +782,6 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-zq-about { margin: 2px 10px 4px; font-size: .75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-zq-own { margin: 4px 2px 2px; height: 32px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); font: inherit; font-size: .875rem; color: var(--ink); min-width: 0; }
 .nt-zq-own:focus { outline: none; border-color: var(--alf); }
-/* A page's right-click in the tree: 「和 Zirma 一起看」. */
+/* A page's right-click in the tree: "Look at it with Zirma". */
 .nt-tree-menu { z-index: 60; min-width: 0; }
 .nt-tree-menu > button svg { width: 15px; height: 15px; color: var(--alf); flex: none; }

@@ -1,4 +1,4 @@
-/** "08:20" today, "yesterday", or the date ("11月16日" / "Nov 16"). */
+/** "08:20" today, "yesterday", or the date ("Nov 16"). */
 import { intlLocale, t } from "../i18n/index.ts";
 import { localTime } from "../time.ts";
 

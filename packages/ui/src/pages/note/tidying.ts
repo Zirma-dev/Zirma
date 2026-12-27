@@ -42,7 +42,7 @@ export function overtaken(tidyAll: readonly TidyState[], starting: Starting | nu
 /** A file's name, from the path it is kept at. */
 export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** An answer Zirma put into a page from here (「放进这一页」, notes-agent.md §3.4), or wrote into it when asked in
+/** An answer Zirma put into a page from here ("Put on this page", notes-agent.md §3.4), or wrote into it when asked in
  * words: the change in its history, to take back; the words it added, to tidy the page with; and whether the page
  * had no words before (it drafted it). */
 export interface PutFor { page: string; entry: string; added?: number; text?: string; drafted?: boolean }
@@ -118,7 +118,7 @@ export function writtenFromNotes(runs: readonly Run[] | undefined, receipts: Rea
 }
 
 /** Calls `onWritten` with what the assistant has just written into a page from the bar or the panel (notes-agent.md
- * §3.3: 「Zirma 起草了这一页 · 撤回」). As for pages made: only the last minute counts, not what was there at first. */
+ * §3.3: "Zirma drafted this page · Undo"). As for pages made: only the last minute counts, not what was there at first. */
 export function useWrittenFromNotes(runs: readonly Run[] | undefined, receipts: Readonly<Record<string, readonly CoreEvent[]>> | undefined, onWritten: (written: Written) => void): void {
   const seen = useRef<Set<string> | null>(null);
   const written = useEffectEvent(onWritten);

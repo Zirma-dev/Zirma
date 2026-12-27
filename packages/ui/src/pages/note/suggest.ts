@@ -110,7 +110,7 @@ export function suggestPlugin(hooks: SuggestHooks): Plugin {
   return new Plugin({ key: suggestKey, props: { decorations: (state) => decorations(state, hooks) } });
 }
 
-/** The heading a link names after its `#` (`[[#小标题]]`, `[[页#小标题]]`): the first whose words are the same, case and
+/** The heading a link names after its `#` (`[[#heading]]`, `[[page#heading]]`): the first whose words are the same, case and
  * spaces aside; -1 when the page has none. */
 export function headingBlock(doc: PmNode, heading: string): number {
   const want = heading.replace(/\s+/g, " ").trim().toLowerCase();

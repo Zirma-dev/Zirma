@@ -25,9 +25,9 @@ const speak = (base: string, body: Record<string, unknown>) =>
 test("the system's voices: mainland Chinese and English, no novelty ones, the preferred one first", () => {
   const voices = parseSystemVoices([
     "Bubbles             en_US    # Hello!",
-    "Flo (Chinese (China mainland)) zh_CN    # 你好！我叫Flo。",
-    "Tingting             zh_CN    # 你好！我叫婷婷。",
-    "Meijia              zh_TW    # 你好，我叫美佳。",
+    "Flo (Chinese (China mainland)) zh_CN    # Hello!",
+    "Tingting             zh_CN    # Hello!",
+    "Meijia              zh_TW    # Hello!",
     "Daniel              en_GB    # Hello!",
     "Samantha            en_US    # Hello!",
     "Amélie              fr_CA    # Bonjour !",

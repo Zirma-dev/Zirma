@@ -151,7 +151,7 @@ export function resolveTarget(target: string, pages: ReadonlyMap<string, string[
   return name ? resolvePath(name, pages, ids, from) : null;
 }
 
-/** The same for a name already taken apart: whatever marks are left in it are the page's own (`C# 入门`). */
+/** The same for a name already taken apart: whatever marks are left in it are the page's own (`C# basics`). */
 function resolvePath(name: string, pages: ReadonlyMap<string, string[]>, ids: ReadonlySet<string>, from?: string | null): string | null {
   const lower = name.toLowerCase();
   if (name.includes("/")) {

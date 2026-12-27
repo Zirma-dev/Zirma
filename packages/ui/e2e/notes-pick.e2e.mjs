@@ -1,6 +1,6 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/notes-pick.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-agent.md §3.5 (N4):
- * the 「页」 button beside the paperclip opens a search and a list inside the input, the likely pages first; a tick
+ * the "Pages" button beside the paperclip opens a search and a list inside the input, the likely pages first; a tick
  * puts the page in as a chip at once, the page open now is in from the start; the question goes with those pages,
  * and its conversation keeps them; in the panel the chips change them for the next message; taking out the last one
  * leaves the conversation. Nothing overlaps, at a desk's width, beside the panel and on a phone. */

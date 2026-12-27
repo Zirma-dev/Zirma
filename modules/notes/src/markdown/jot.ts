@@ -1,4 +1,4 @@
-/** Quick notes kept one after another on a page (docs/design/workbench.md §5.2, 速记): each day has its heading
+/** Quick notes kept one after another on a page (docs/design/workbench.md §5.2, quick notes): each day has its heading
  * (`## 2026-12-06`), and what is noted that day goes under it, at the end of the page. The page is plain Markdown the
  * user can write in as well; nothing of theirs is moved. Pure text in, text out. */
 

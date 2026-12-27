@@ -7,10 +7,10 @@ import type { PickLink } from "./pickLinks.ts";
 
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
 const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes));
-// Its part of Settings (the 笔记 tab), loaded when that tab is first opened.
+// Its part of Settings (the Notes tab), loaded when that tab is first opened.
 const NotesFolder = lazyPage(() => import("./NotesFolder.tsx").then((module) => module.NotesFolder));
 
-/** The links saved in Links as 「从链接里选」 lists them (docs/design/links-notes.md §2): only what it needs, read from
+/** The links saved in Links as "From Links" lists them (docs/design/links-notes.md §2): only what it needs, read from
  * the Links snapshot the workspace already holds, as the todos are; one list per snapshot. Undefined without Links. */
 const linksOf = new WeakMap<object, readonly PickLink[]>();
 export function savedLinks(links: ReturnType<typeof snapshotOf<"link">>): readonly PickLink[] | undefined {

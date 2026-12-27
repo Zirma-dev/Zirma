@@ -1,7 +1,7 @@
 /** What a device sees of the notes. */
 
 export interface NotePage {
-  /** The page's path in the library without `.md`: `手冲/V60 参数`. */
+  /** The page's path in the library without `.md`: `Pour-over/V60 settings`. */
   id: string;
   /** The file name: a page's title is its file name (notes.md 4.3). */
   title: string;
@@ -39,7 +39,7 @@ export interface NotesSnapshot {
   tidy?: TidyState[];
   /** Batches of files put on a page (notes-study.md 4). */
   batches?: BatchState[];
-  /** Conversations being saved as a page, or just saved (规整, notes-study.md 5.3). */
+  /** Conversations being saved as a page, or just saved (Connect, notes-study.md 5.3). */
   connects?: ConnectState[];
   /** Whether a page was ever tidied: before the first time, the button says what it sends to the model. */
   tidied?: boolean;
@@ -72,7 +72,7 @@ export interface NotesSnapshotPatch {
  * without writing. */
 export interface ConnectState {
   id: string; conversation: string; title: string; state: "running" | "done" | "failed" | "closed"; page: string | null; dropped: number;
-  /** Put into a page that exists (「整理进这一页」), not made a page of its own. */
+  /** Put into a page that exists ("Put into this page"), not made a page of its own. */
   into?: boolean;
 }
 

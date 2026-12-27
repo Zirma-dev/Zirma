@@ -76,28 +76,28 @@ for (const locale of ["en", "zh"]) {
     await open("Shopping");
     await doc.click();
     // Plain text from a notes app: its bullets, a nested one, boxes, and a line after the list that is not in it.
-    await paste({ "text/plain": "• 牛奶\n• 水果\n\t◦ 苹果\n☐ 买菜\n☑ 洗衣\n普通一行" });
-    await doc.locator(".nt-item", { hasText: "洗衣" }).waitFor();
+    await paste({ "text/plain": "• Milk\n• Fruit\n\t◦ Apples\n☐ Groceries\n☑ Laundry\nA plain line" });
+    await doc.locator(".nt-item", { hasText: "Laundry" }).waitFor();
     assert.deepEqual(await items(), [
-      ["bullet", 0, null, "牛奶"], ["bullet", 0, null, "水果"], ["bullet", 1, null, "苹果"], ["task", 0, false, "买菜"], ["task", 0, true, "洗衣"],
+      ["bullet", 0, null, "Milk"], ["bullet", 0, null, "Fruit"], ["bullet", 1, null, "Apples"], ["task", 0, false, "Groceries"], ["task", 0, true, "Laundry"],
     ]);
-    assert.equal(await doc.locator("p", { hasText: "普通一行" }).count(), 1, "the line after the list is its own");
-    const text = await saved(first, /普通一行/);
-    assert.match(text, /^- 牛奶$/m);
-    assert.match(text, /^ {2,}- 苹果$|^\t- 苹果$/m);
-    assert.match(text, /^- \[ \] 买菜$/m);
-    assert.match(text, /^- \[x\] 洗衣$/m);
-    assert.match(text, /^普通一行$/m);
+    assert.equal(await doc.locator("p", { hasText: "A plain line" }).count(), 1, "the line after the list is its own");
+    const text = await saved(first, /A plain line/);
+    assert.match(text, /^- Milk$/m);
+    assert.match(text, /^ {2,}- Apples$|^\t- Apples$/m);
+    assert.match(text, /^- \[ \] Groceries$/m);
+    assert.match(text, /^- \[x\] Laundry$/m);
+    assert.match(text, /^A plain line$/m);
     assert.doesNotMatch(text, /[•◦☐☑]/);
 
     // A checklist from a document (Google Docs marks it with aria-checked).
     await page.keyboard.press("Enter");
     await paste({
-      "text/html": '<ul><li role="checkbox" aria-checked="true"><p>交房租</p></li><li role="checkbox" aria-checked="false"><p>订机票</p></li></ul>',
-      "text/plain": "交房租\n订机票",
+      "text/html": '<ul><li role="checkbox" aria-checked="true"><p>Pay the rent</p></li><li role="checkbox" aria-checked="false"><p>Book the flight</p></li></ul>',
+      "text/plain": "Pay the rent\nBook the flight",
     });
-    await doc.locator(".nt-item", { hasText: "订机票" }).waitFor();
-    assert.match(await saved(first, /订机票/), /^- \[x\] 交房租\n- \[ \] 订机票$/m);
+    await doc.locator(".nt-item", { hasText: "Book the flight" }).waitFor();
+    assert.match(await saved(first, /Book the flight/), /^- \[x\] Pay the rent\n- \[ \] Book the flight$/m);
     if (shots) await page.screenshot({ path: join(shots, `notes-paste-lists-${locale}.png`) });
 
     // Copied from this page and pasted into another: the items stay items, ticks and depth kept.
@@ -112,11 +112,11 @@ for (const locale of ["en", "zh"]) {
     await open("Copied");
     await doc.click();
     await paste({ "text/html": copied.html, "text/plain": copied.text });
-    await doc.locator(".nt-item", { hasText: "订机票" }).waitFor();
-    const copiedText = await saved(second, /订机票/);
-    assert.match(copiedText, /^- 牛奶$/m);
-    assert.match(copiedText, /^\s+- 苹果$/m);
-    assert.match(copiedText, /^- \[x\] 洗衣$/m);
-    assert.match(copiedText, /^- \[ \] 订机票$/m);
+    await doc.locator(".nt-item", { hasText: "Book the flight" }).waitFor();
+    const copiedText = await saved(second, /Book the flight/);
+    assert.match(copiedText, /^- Milk$/m);
+    assert.match(copiedText, /^\s+- Apples$/m);
+    assert.match(copiedText, /^- \[x\] Laundry$/m);
+    assert.match(copiedText, /^- \[ \] Book the flight$/m);
   });
 }

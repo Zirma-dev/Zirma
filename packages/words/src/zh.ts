@@ -1,4 +1,4 @@
-/** 中文. Keys are grouped by where the words appear; `en.ts` must have every key (the type checks it).
+/** Chinese. Keys are grouped by where the words appear; `en.ts` must have every key (the type checks it).
  * `{name}` is filled in; `{n|one|other}` picks a plural form (Chinese needs none, so it is not used here). */
 export const zh = {
   // Common
@@ -904,7 +904,7 @@ export const zh = {
   "settings.textSize.small": "小",
   "settings.textSize.normal": "标准",
   "settings.textSize.large": "大",
-  "settings.dockShortcut": "底栏快捷入口",
+  "settings.dockShortcut": "底栏快捷入口 {n}",
   "settings.dockShortcut.none": "留空",
   "settings.dockShortcut.unavailable": "此入口暂不可选",
   "settings.sendKey": "发送键",
@@ -981,7 +981,7 @@ export const zh = {
   "sug.todo.add": "明天交报销单",
   "sug.todos.first": "今天先做哪件？",
   "sug.todos.brunch": "周六早上要去吃早茶，上午时间到1点留出来",
-  // Begins with 帮我, so the todo page hands it to Zirma instead of putting it down (shell/read.ts `lands`).
+  // Begins as something asked of Zirma, so the todo page hands it to Zirma instead of putting it down (shell/read.ts `lands`).
   "sug.todos.late": "帮我把逾期的重新排一下",
   "sug.notes.tidy": "整理这一页",
   "sug.notes.points": "理成要点",
@@ -1688,10 +1688,12 @@ export const zh = {
 
   // Settings → Models
   "models.sub": "{assistant} 用谁来想。登录一个订阅，或者填一个 API key，就能开始。",
+  "models.onMac": "登录和 API key 在运行 Zirma 的 Mac 上管理。",
   "models.default": "默认模型",
   "models.default.note": "没选模型的对话都用这个；每个对话里还能单独换",
   "models.default.engine": "自动",
   "models.default.none": "先在下面登录一个",
+  "models.default.none.onMac": "先在 Mac 上登录一个",
   "models.thinking": "思考强度",
   "models.thinking.note": "越高越慢、越贵；难题更好",
   "models.thinking.default": "模型默认",
@@ -1784,7 +1786,7 @@ export const zh = {
   "say.later": "晚1小时",
   "say.goal.todo": "关于待办「{title}」：{text}",
   "say.goal.event": "关于日程「{title}」（{when}）：{text}",
-  // 今天 (Today.tsx, shell/today.ts): what is next, the day on one line of time, what waits, what is going on
+  // Today (Today.tsx, shell/today.ts): what is next, the day on one line of time, what waits, what is going on
   "page.today": "今天",
   "today.sum.events": "今天 {n} 件日程",
   "today.sum.noEvents": "今天没有日程",

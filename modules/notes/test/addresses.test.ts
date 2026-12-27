@@ -1,5 +1,5 @@
 /** One rule for when two ways of writing a thing are one (docs/design/notes-seams.md §3.1, §6): a web address or a
- * conversation's by its one form (protocol `addressKey`), which 「用在」 and the cards go by as the Links page does; a
+ * conversation's by its one form (protocol `addressKey`), which "Used in" and the cards go by as the Links page does; a
  * page by any name for it (`pageRef`, `pageIn`), which every tool that takes a page goes by. The library is a temporary
  * folder of made-up pages; no model. */
 import { test, type TestContext } from "node:test";
@@ -60,7 +60,7 @@ test("every way of writing one address is one, and nothing else is an address", 
   for (const key of keys) if (key && webAddress(key)) assert.equal(webAddress(key), key);
 });
 
-test("「用在」 and the cards take every way of writing an address for the one the Links page keeps", async (t) => {
+test("\"Used in\" and the cards take every way of writing an address for the one the Links page keeps", async (t) => {
   const { world, write, sync } = await setup(t);
   // The page writes each thing one way; the Links page and the Chats page ask by another.
   write("Uses", SAME.map((row, i) => `[thing ${i}](${row[0].trim()})`).join("\n\n"));
@@ -68,7 +68,7 @@ test("「用在」 and the cards take every way of writing an address for the on
   await sync();
   for (const row of SAME) {
     for (const way of row) {
-      assert.deepEqual(usedIn(world, [way])[way].map((page) => page.id), ["Uses"], `「用在」 by ${JSON.stringify(way)}`);
+      assert.deepEqual(usedIn(world, [way])[way].map((page) => page.id), ["Uses"], `"Used in" by ${JSON.stringify(way)}`);
       if (!way.trim().startsWith("zirma:")) assert.equal(cardAddress(way), addressKey(way), `the card of ${way}`);
     }
   }
@@ -93,13 +93,13 @@ test("after the upgrade, the index puts down every address in its one form", asy
 });
 
 test("a page name taken apart: links, embeds, a file's name, a path with / in front", () => {
-  assert.deepEqual(pageRef("[[Travel/Kyoto#Temples|京都]]"), { path: "Travel/Kyoto", heading: "Temples", alias: "京都" });
+  assert.deepEqual(pageRef("[[Travel/Kyoto#Temples|old capital]]"), { path: "Travel/Kyoto", heading: "Temples", alias: "old capital" });
   assert.deepEqual(pageRef("![[Travel/Kyoto]]"), { path: "Travel/Kyoto" });
   assert.deepEqual(pageRef("Travel/Kyoto.md"), { path: "Travel/Kyoto" });
   assert.deepEqual(pageRef(" /Travel/Kyoto "), { path: "Travel/Kyoto" });
-  assert.deepEqual(pageRef("[[计划#目标#本周]]"), { path: "计划", heading: "目标#本周" });
-  assert.deepEqual(pageRef("[[计划#^a1b2]]"), { path: "计划", block: "a1b2" });
-  assert.deepEqual(pageRef("[[计划^a1b2]]"), { path: "计划", block: "a1b2" });
+  assert.deepEqual(pageRef("[[Plan#Goals#This week]]"), { path: "Plan", heading: "Goals#This week" });
+  assert.deepEqual(pageRef("[[Plan#^a1b2]]"), { path: "Plan", block: "a1b2" });
+  assert.deepEqual(pageRef("[[Plan^a1b2]]"), { path: "Plan", block: "a1b2" });
   for (const not of ["", "  ", "[[#Only a heading]]", "https://example.com/a", "zirma://chat/c1", "see [[Plan]]", "[[Plan]] and more", "two\nlines"]) {
     assert.equal(pageRef(not), null, JSON.stringify(not));
   }
@@ -112,11 +112,11 @@ test("a page by any name for it: its path in any case, a name only it has, where
   write("Work/Plan", "Ship Thursday.\n");
   write("Work/Goals", "Grow.\n");
   await sync();
-  for (const name of ["[[Travel/Kyoto#Temples|京都]]", "![[Travel/Kyoto]]", "Travel/Kyoto.md", "/Travel/Kyoto", "travel/kyoto", "Kyoto", "[[kyoto]]"]) {
+  for (const name of ["[[Travel/Kyoto#Temples|old capital]]", "![[Travel/Kyoto]]", "Travel/Kyoto.md", "/Travel/Kyoto", "travel/kyoto", "Kyoto", "[[kyoto]]"]) {
     assert.equal(pageIn(world, name), "Travel/Kyoto", name);
   }
   assert.equal(pageIn(world, "Plan"), "Plan", "a path that is a page is that page, though another has its name");
-  assert.equal(pageIn(world, "[[Work/Plan#Goal|计划]]"), "Work/Plan");
+  assert.equal(pageIn(world, "[[Work/Plan#Goal|the plan]]"), "Work/Plan");
   assert.equal(pageIn(world, "Goals"), "Work/Goals", "the one page with that name");
   for (const name of ["Nowhere", "Work/Nowhere", "https://example.com/a", ""]) assert.equal(pageIn(world, name), null, name);
   // Only among the pages given.

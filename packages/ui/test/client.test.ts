@@ -28,13 +28,13 @@ function recording(answers: Array<Response | Error>): { transport: Transport; se
 test("a client sends its commands through the transport it was made over, each write with a request id", async () => {
   const { transport, sent } = recording([Response.json({ result: { id: "t1" } }), Response.json({ result: [1, 2] })]);
   const client = createClient(transport);
-  const done = await client.op("todo.add" as never, { title: "买牛奶" });
+  const done = await client.op("todo.add" as never, { title: "Buy milk" });
   assert.deepEqual(done.result, { id: "t1" });
   assert.equal(sent[0].path, "/api/ops/todo.add");
   assert.equal(sent[0].method, "POST");
   const { requestId, input } = sent[0].body as { requestId: string; input: unknown };
   assert.match(requestId, /^.+\..+$/);
-  assert.deepEqual(input, { title: "买牛奶" });
+  assert.deepEqual(input, { title: "Buy milk" });
   assert.deepEqual(await client.query<number[]>("todo.list", {}), [1, 2]);
   assert.equal(sent[1].path, "/api/queries/todo.list");
 });

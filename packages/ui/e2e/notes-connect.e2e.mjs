@@ -1,5 +1,5 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/notes-connect.e2e.mjs
- * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-study.md 5 (规整):
+ * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-study.md 5 (Connect):
  * pages chosen in the tree (⌘-click, or a page with the pages under it) go to the bar under the page as one scope; every
  * question asked there, and every later one in that conversation, carries it; the conversation is saved as a new page
  * of the user's through a card, written in the background, opened from its line. The model is a stand-in. */
@@ -77,7 +77,7 @@ for (const locale of ["en", "zh"]) {
     await node("L1 Linear").locator(".nt-node-main").click({ modifiers: ["Meta"] });
     assert.equal(await tree.locator(".nt-node[data-chosen]").count(), 1);
     assert.equal(await page.locator(".nt-title").inputValue().catch(() => page.locator(".nt-title").innerText()), "ML", "⌘-click chooses; it does not open");
-    // While choosing, a plain click picks or drops a page, each page with a box to tick. (The 规整 row that started it
+    // While choosing, a plain click picks or drops a page, each page with a box to tick. (The Connect row that started it
     // without a key is gone, notes-interaction.md §4.2: the + in the input brings pages anywhere.)
     assert.ok(await tree.locator(".nt-node[data-choosing]").count() >= 4, "every page has a box to tick");
     await node("L2 SVM").locator(".nt-node-main").click();
@@ -148,7 +148,7 @@ for (const locale of ["en", "zh"]) {
     await tree.locator(".nt-connect-name").click();
     assert.deepEqual(await tree.locator(".nt-connect-pages button").allInnerTexts(), ["ML", "L1 Linear", "L2 SVM", "L3 Trees"]);
     await tree.locator(".nt-connect-name").click();
-    // Esc in an empty bar does not end it: only its × or 结束 does.
+    // Esc in an empty bar does not end it: only its × or Leave does.
     await ask.locator(".ask-form [role=combobox]").focus();
     await page.keyboard.press("Escape");
     assert.equal(await chips.count(), 4, "Esc keeps the pages");
@@ -245,13 +245,13 @@ for (const locale of ["en", "zh"]) {
     await page.setViewportSize({ width: 720, height: 700 });
     const parts = await tree.locator(".nt-connect-bar > *").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) assert.ok(apart(parts[i], parts[j]), `the connect bar's parts ${i}, ${j}`);
-    // On a phone the tree is a drawer: the bar with 存成一页 is on the page as well.
+    // On a phone the tree is a drawer: the bar with Save as a page is on the page as well.
     await page.setViewportSize({ width: 390, height: 800 });
     await page.locator(".nt-connect-here .nt-connect-bar").getByRole("button", { name: words.save }).waitFor();
     await shot(page, "phone");
     await page.setViewportSize({ width: 1180, height: 790 });
 
-    // 结束: the conversation leaves the panel and the scope this page; the next question is a new conversation, about
+    // Leave: the conversation leaves the panel and the scope this page; the next question is a new conversation, about
     // all of the notes.
     await tree.locator(".nt-connect-bar").getByRole("button", { name: words.end }).click();
     await tree.locator(".nt-connect-bar").waitFor({ state: "detached" });
