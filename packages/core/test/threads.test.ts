@@ -424,6 +424,36 @@ test("a conversation without its own model uses the user's default model and thi
   assert.deepEqual(seen[second.conversationId], ["openai/gpt-5.4", "high"], "the conversation's own choice wins");
 });
 
+test("a development session uses the defaults the user gave development sessions, and the common ones for what they left unset", async (t) => {
+  const w = world();
+  const dir = mkdtempSync(join(tmpdir(), "zirma-dev-defaults-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const project = trustProject(w, addProject(w, { path: dir }).id);
+  const all: Record<string, RunProfile> = { ...profiles(w), developer: { instructions: "", tools: [], workspace: true, modes: { plan: "", ask: "", edits: "" } } };
+  const seen: Record<string, [unknown, unknown]> = {};
+  const engine: EnginePort = { submit: async (request) => { seen[request.thread] = [request.model, request.thinking]; return { reply: "ok" }; } };
+  const turn = async (id: string, conversationId?: string) => {
+    const { run } = submitRun(w, { requestId: id, goal: "hi", profile: conversationId ? "developer" : "tasks", ...(conversationId ? { conversationId } : {}) });
+    await createRunDrain(w, engine, { owner: "home", profiles: all }).kick();
+    return seen[run.conversationId];
+  };
+  updateSettings(w, { model: "anthropic/claude-sonnet-5-5", thinking: "low" });
+  const session = startSession(w, { title: "Review", projectId: project.id });
+  assert.deepEqual(await turn("d1", session.id), ["anthropic/claude-sonnet-5-5", "low"], "with none of its own, a session uses the common defaults");
+
+  updateSettings(w, { devModel: "anthropic/claude-opus-5-5" });
+  assert.deepEqual(await turn("d2", session.id), ["anthropic/claude-opus-5-5", "low"], "each of the two falls back on its own");
+  updateSettings(w, { devThinking: "high" });
+  assert.deepEqual(await turn("d3", session.id), ["anthropic/claude-opus-5-5", "high"]);
+  assert.deepEqual(await turn("d4"), ["anthropic/claude-sonnet-5-5", "low"], "a chat is not a development session");
+
+  const picked = startSession(w, { title: "Fix", projectId: project.id, model: "openai/gpt-5.4", thinking: "medium" });
+  assert.deepEqual(await turn("d5", picked.id), ["openai/gpt-5.4", "medium"], "the session's own choice still wins");
+
+  updateSettings(w, { devModel: null, devThinking: null });
+  assert.deepEqual(await turn("d6", session.id), ["anthropic/claude-sonnet-5-5", "low"], "cleared, it is the common defaults again");
+});
+
 test("words put down on a page as typed are a turn of their own, kept out of the user's chats from the start", () => {
   const w = world();
   const landed = { view: "todo.list", title: "Todos", selection: { id: "todo:abc", title: "Pick up the parcel", action: "landed" } };

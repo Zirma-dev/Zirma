@@ -128,7 +128,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   return (
     <div className="dev-layout" data-panel={(panel && !browser) || undefined} data-browser={browser || undefined}>
       <section className="dev-session">
-        <Conversation key={id} id={id} preferredModel={state.settings?.model} highlighted={highlighted} suggestions={[]} pageTitle={pageTitle} automationTitle={automationTitle}
+        <Conversation key={id} id={id} preferredModel={state.settings?.devModel ?? state.settings?.model} highlighted={highlighted} suggestions={[]} pageTitle={pageTitle} automationTitle={automationTitle}
           onEvent={onEvent} onView={noView} onStarted={noView}
           sessionToolbar={(title, usage) => (
             <header className="dev-bar">
@@ -314,7 +314,7 @@ function NewSession({ state, onSession, setup, initialProjectId, handedOver }: {
             rows={Math.min(handedOver ? ROWS_HANDED_OVER : ROWS, Math.max(2, draft.split("\n").length))} maxLength={8000} aria-label={t("composer.label")}
             placeholder={project?.trustedAt ? t("dev.ask", { name: project.name }) : t("dev.pick")} disabled={!project?.trustedAt} />
           <div className="composer-bar">
-            <ModelPicker model={model} preferred={state.settings?.model} onChange={setModel} disabled={busy} />
+            <ModelPicker model={model} preferred={state.settings?.devModel ?? state.settings?.model} onChange={setModel} disabled={busy} />
             <ChoicePicker label={t("mode.title")} title={t(`mode.${mode}.hint` as Key)} value={mode} mode={mode} icon={<Icon name="shield" />}
               options={SESSION_MODES.map((value) => ({ value, label: t(`mode.${value}` as Key), short: t(`mode.${value}.short` as Key) }))}
               onChange={(value) => setChosenMode(value as SessionMode)} />
