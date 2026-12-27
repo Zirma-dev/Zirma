@@ -2,6 +2,7 @@
  * message is begun. Nothing goes out without a press on send: Zirma's draft as it stands is its proposal accepted,
  * anything else is the user's own `mail.send`. */
 import type { MailMessage, SendInput } from "@zirma/module-mail/types";
+import { incomplete } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import type { PageLine, Picked } from "../../shell/about.ts";
 import { t } from "../../i18n/index.ts";
@@ -45,7 +46,9 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
 
   const sendOwn = async (draft: OwnDraft, input = draft.input) => {
     const requestId = draft.requestId ?? await legacySendId(draft);
-    await api.op("mail.send", input, requestId);
+    const { result } = await api.op("mail.send", input, requestId);
+    const queued = (result as { queued?: unknown } | null)?.queued;
+    if (typeof queued !== "string" || !queued) throw incomplete();
     drop(draft);
     if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
   };

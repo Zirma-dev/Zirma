@@ -17,6 +17,8 @@ export const zh = {
   "boot.connecting": "正在连接主节点…",
   "boot.error": "{error}。主节点在运行吗？",
   "api.unreachable": "连不上 Zirma 主节点",
+  "api.uncertain": "无法确认是否送达，请先查看对话再决定是否重发。",
+  "api.incomplete": "返回的信息不完整，请先核对结果再重试。",
   "api.failed": "请求失败（{status}）",
 
   // A request that failed, said at the foot of the window (docs/design/errors.md §4.3)
@@ -2324,6 +2326,8 @@ export const zh = {
   "notes.hint.shorter": "把我写的这段改短一点",
   "notes.hint.drop": "丢进 PDF、图片或链接，说「记成笔记」",
   "notes.starters.title": "开始一页时的建议",
+  "notes.starters.changed": "这组建议在别处改过。你的输入还在，尚未保存。可以先复制，再放弃修改查看最新列表。",
+  "notes.starters.discard": "放弃我的修改",
   "notes.starters.note": "空白页上和丢进东西以后出现，点一下就照它写。空白页上只丢东西不说话，按第一个做。",
   "notes.starters.one": "一种开头",
   "notes.starters.new": "加一个，比如「列成时间线」",

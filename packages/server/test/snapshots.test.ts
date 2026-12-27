@@ -1,7 +1,11 @@
 /** The modules' snapshots are kept between the things that could change them (docs/design/module-host.md §4). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CORE_MIGRATIONS, openWorld, recordDomainEvent, runCommand, type World } from "@zirma/core";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNotesModule } from "@zirma/module-notes";
+import { updateSettings, CORE_MIGRATIONS, openWorld, recordDomainEvent, runCommand, type World } from "@zirma/core";
 import { defineModule } from "@zirma/module-kit";
 import { keepSnapshots } from "../src/snapshots.ts";
 
@@ -153,4 +157,28 @@ test("a snapshot's patch stays available until the revision actually changes aga
     snapshots.close();
     world.close();
   }
+});
+
+test("the cached Notes snapshot follows the language immediately and ignores run progress", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "zirma-note-locale-"));
+  const notes = createNotesModule({ defaultRoot: root });
+  const world = openWorld(":memory:", [...CORE_MIGRATIONS, ...notes.migrations]);
+  const snapshots = keepSnapshots({ world, modules: [notes], verify: false, now: () => 1000 });
+  t.after(() => { snapshots.close(); world.close(); rmSync(root, { recursive: true, force: true }); });
+  const read = () => snapshots.read("note")!;
+  const first = () => (read().snapshot as { starters: string[] }).starters[0];
+  updateSettings(world, { locale: "en" });
+  assert.equal(first(), "Keep as a note");
+  updateSettings(world, { locale: "zh" });
+  assert.equal(first(), "记成笔记");
+  const held = read();
+  record(world, "run.step");
+  assert.equal(read(), held);
+  record(world, "run.queued");
+  assert.notEqual(read(), held, "a job's ticket opens with its run");
+  const queued = read();
+  record(world, "job.ended");
+  assert.notEqual(read(), queued);
+  updateSettings(world, { locale: "en" });
+  assert.equal(first(), "Keep as a note");
 });

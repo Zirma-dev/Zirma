@@ -17,7 +17,8 @@ test("words added while a run works never ask for delivery: a conversation's res
   const drain = createRunDrain(w, { submit: () => reply.promise, steer: () => steer.promise }, { owner: "home", profiles: { tasks: { tools: [], instructions: "" } } });
   const { run } = submitRun(w, { requestId: "steer", goal: "Read this.", profile: "tasks" });
   const working = drain.kick();
-  const accepted = drain.steer(run.id, "A".repeat(2500) + ". Tell me when it is done");
+  const addition = "A".repeat(2500) + ". Tell me when it is done";
+  const accepted = drain.steer(run.id, addition);
   reply.resolve({ reply: "The report is ready." });
   await new Promise((resolve) => setImmediate(resolve));
   steer.resolve(true);
@@ -26,6 +27,7 @@ test("words added while a run works never ask for delivery: a conversation's res
   assert.deepEqual(listNotices(w), []);
   assert.equal(getConversation(w, run.conversationId).unreadReplyId, run.id);
   const steered = listEvents(w).events.find((event) => event.kind === "run.steered")!;
+  assert.equal(steered.payload.text, addition, "regeneration and memory read the entire addition from this event");
   assert.equal("notifyOnCompletion" in steered.payload, false);
 });
 
@@ -158,4 +160,34 @@ test("upgrade keeps an already-read latest edition read and retires earlier unre
   t.after(() => upgraded.close());
   assert.deepEqual(listNotices(upgraded), []);
   assert.deepEqual(ids.map((id) => getRun(upgraded, id).run.outcome?.reply), ["first", "second"]);
+});
+
+test("overlapping retries share a pending steer and an uncertain delivery cannot be sent again", async (t) => {
+  const w = openWorld(":memory:", CORE_MIGRATIONS);
+  t.after(() => w.close());
+  const reply = Promise.withResolvers<{ reply: string }>(), first = Promise.withResolvers<boolean>();
+  const seen: string[] = [];
+  const drain = createRunDrain(w, {
+    submit: () => reply.promise,
+    async steer(_, text) {
+      seen.push(text);
+      if (text === "later") throw new Error("lost acknowledgement");
+      return first.promise;
+    },
+  }, { owner: "home", profiles: { tasks: { tools: [], instructions: "" } } });
+  const { run } = submitRun(w, { requestId: "steer", goal: "Read", profile: "tasks" });
+  const working = drain.kick();
+  try {
+    const one = drain.steer(run.id, "now", "one");
+    const two = drain.steer(run.id, "now", "one");
+    first.resolve(true);
+    assert.deepEqual(await Promise.all([one, two]), [true, true]);
+    await assert.rejects(drain.steer(run.id, "later", "two"));
+    await assert.rejects(drain.steer(run.id, "later", "two"));
+    assert.deepEqual(seen, ["now", "later"]);
+    assert.equal(listEvents(w).events.filter(e => e.kind === "run.steered").length, 1);
+  } finally {
+    reply.resolve({ reply: "end" });
+    await working;
+  }
 });

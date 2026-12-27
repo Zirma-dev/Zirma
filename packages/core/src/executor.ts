@@ -9,6 +9,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
+import { reserveSteer } from "./commands.ts";
 import { withCoreContext } from "./context.ts";
 import { getConversation } from "./conversations.ts";
 import { findProject, listProjects } from "./projects.ts";
@@ -213,7 +214,7 @@ export interface EnginePort {
   /** Resolves with the engine's own account of what it did, or rejects: with an `EngineError` when it can say why. */
   submit(request: EngineRequest, signal: AbortSignal): Promise<{ reply: string }>;
   /** Delivers the user's words into the turn running in this conversation. False if none is running. */
-  steer?(thread: string, text: string): Promise<boolean>;
+  steer?(thread: string, text: string, requestId?: string): Promise<boolean>;
   /** The models the user can run. */
   models?(): Promise<EngineModel[]>;
   /** A short title for a new conversation, from its first exchange; one plain call to a model, no tools.
@@ -581,13 +582,14 @@ export async function executeNextRun(world: World, engine: EnginePort, options: 
 export interface RunDrain {
   kick(): Promise<void>;
   /** Delivers the user's words into a running run. False when it is not running here or the engine cannot. */
-  steer(runId: string, text: string): Promise<boolean>;
+  steer(runId: string, text: string, requestId?: string): Promise<boolean>;
 }
 
 export function createRunDrain(world: World, engine: EnginePort, options: ExecuteOptions & { concurrency?: number; freeWaiting?: number }): RunDrain {
   const concurrency = options.concurrency ?? 3;
   const freeWaiting = options.freeWaiting ?? 3;
   const active = new Map<string, Promise<unknown>>();
+  const deliveries = new Map<string, Promise<boolean>>();
   /** Each run this drain drives that can still take more words: its conversation, and the steers in flight. */
   const steering = new Map<string, { conversationId: string; accepted: Set<Promise<boolean>> }>();
   /** Slots in use: runs at work, and runs waiting for the user past the free ones. */
@@ -627,20 +629,30 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       pump();
       while (active.size) await Promise.race(active.values());
     },
-    async steer(runId, text) {
+    async steer(runId, text, requestId = newId()) {
       const words = text.trim().slice(0, 8000);
+      const receipt = reserveSteer(world, requestId, runId, words);
+      if (receipt.replayed) {
+        if (receipt.delivered !== null) return receipt.delivered;
+        const underway = deliveries.get(requestId);
+        if (underway) return underway;
+        throw new EngineError("timeout", "It is unknown whether the engine received these words");
+      }
       const pending = steering.get(runId);
-      if (!words || !pending || !engine.steer) return false;
-      // A run waiting on a question takes an answer, not more words.
-      if (runState(world, runId) !== "running") return false;
-      const accepted = engine.steer(pending.conversationId, words).then((ok) => {
-        if (ok) world.tx((db) => appendEvent(db, { kind: "run.steered", subject: `run:${runId}`, runId, actor: "user",
-          payload: { text: words.slice(0, 2000) } }));
+      if (!words || !pending || !engine.steer || runState(world, runId) !== "running") {
+        world.tx(() => receipt.finish(false));
+        return false;
+      }
+      const accepted = engine.steer(pending.conversationId, words, requestId).then((ok) => world.tx((db) => {
+        if (ok) appendEvent(db, { kind: "run.steered", subject: `run:${runId}`, runId, actor: "user",
+          payload: { text: words } });
+        receipt.finish(ok);
         return ok;
-      });
+      }));
+      deliveries.set(requestId, accepted);
       pending.accepted.add(accepted);
       try { return await accepted; }
-      finally { pending.accepted.delete(accepted); }
+      finally { pending.accepted.delete(accepted); deliveries.delete(requestId); }
     },
   };
 }

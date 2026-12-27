@@ -72,7 +72,7 @@ export type ToParent =
   /** One of the model's thoughts has ended, or the turn stopped in the middle of it (thoughts.ts). */
   | ({ type: "thought"; run: string } & Thought)
   | { type: "usage"; run: string; usage: UsageInfo }
-  | { type: "steered"; run: string; ok: boolean }
+  | { type: "steered"; run: string; requestId: string; ok: boolean | null }
   | { type: "models_result"; id: string; models: ModelInfo[]; error?: string }
   | { type: "title_result"; id: string; title?: string; error?: string }
   | { type: "done"; run: string; reply: string }
@@ -87,7 +87,7 @@ export type ToWorker =
   | { type: "before_result"; run: string; call: string; step: string; go: boolean; tell?: string }
   | { type: "abort"; run: string }
   /** The user's words, into the turn now running. */
-  | { type: "steer"; run: string; text: string }
+  | { type: "steer"; run: string; requestId: string; text: string }
   /** Close this conversation's warm session: another worker takes it over. */
   | { type: "release"; thread: string }
   | { type: "models"; id: string }

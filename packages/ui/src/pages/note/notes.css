@@ -306,7 +306,10 @@
      keeps clear of the notch itself (.page-head in styles.css); padding them too left a notch's worth of empty space. */
   .nt-side-head { height: calc(48px + var(--nt-safe-top)); padding-top: var(--nt-safe-top); }
   .nt-top-in { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
-  .nt-doc-wrap { padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); }
+  /* On the left the page's edge, 16 in, as every page has on a phone. On the right 20: Zirma's mark (.nt-mark), 20
+     wide, hangs there. The row of sub-pages runs through both to the screen's edges. */
+  .nt-doc-wrap { padding-inline: max(var(--s-16), env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); }
+  .nt-kids { margin-left: calc(-1 * var(--s-16)); padding-left: var(--s-16); scroll-padding-left: var(--s-16); }
   .nt-title-static { overflow-wrap: anywhere; }
   .nt-recent-head { gap: 8px; }
   .nt-menu { max-height: calc(var(--vvh, 100dvh) - 58px - var(--nt-safe-top)); overflow-y: auto; }

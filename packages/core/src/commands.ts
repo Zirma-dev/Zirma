@@ -44,6 +44,20 @@ export function runCommand<T>(
   });
 }
 
+/** Reserve a steer before the asynchronous handoff. An unanswered reservation survives a restart:
+ * it may have reached the engine, so it must never be handed over a second time. */
+export function reserveSteer(world: World, requestId: string, runId: string, text: string) {
+  const receipt = runCommand<boolean | null>(world, { requestId, command: "run.steer", input: { runId, text } }, () => null);
+  if (receipt.replayed) return { replayed: true as const, delivered: receipt.result };
+  return {
+    replayed: false as const,
+    /** Complete in the same transaction as the user's event. */
+    finish(delivered: boolean) {
+      world.db.prepare("UPDATE core_commands SET result = ? WHERE request_id = ?").run(JSON.stringify(delivered), requestId);
+    },
+  };
+}
+
 /** For whoever must know that a command was carried out, whatever it recorded (a command may change what a page
  * shows and record no event): calls `listener` after each commit in which commands ran, with their names. A command
  * answered from its record (a replay) ran before and is not told again. Returns an unsubscribe function. */
