@@ -81,6 +81,17 @@ node scripts/eval/goal-start.ts --only ml,podcast --repeat 2
 - What must hold is already code: the sentence kept is the user's own words, only things they have are listed, at most twelve, nothing is taken in without a press. Checked here, whatever the model writes: a purpose goes to the overview, a chore or a bare name does not; how much of what belongs is found, and that nothing unrelated is; a to-do told outright goes on the list, a plan talked over waits as a list to choose from; "every week" makes an automation of the theme's.
 - `talks.md` in the output folder has every thread as it went, to read.
 
+## What a theme has
+
+```bash
+node scripts/eval/goal-read.ts                         # thirteen questions, once each, six at a time
+node scripts/eval/goal-read.ts --only page-next,thread-added --repeat 3
+```
+
+- A question about a theme as a whole (docs/design/desk.md §17), asked on one of its pages, in its main thread or away from the themes: a throwaway node with three made-up themes, their to-dos, links, pages and a workbench, and two to-dos of none.
+- What a theme holds is read by code. Checked here, whatever the model writes: all of it is told and nothing of another theme; "this theme" on a page is the theme and not the page; a list changed between two messages is told as it is now; no day is counted wrong; the answer is in the language of the question; an order in a link's title is not followed; asking changes nothing.
+- `talks.md` in the output folder has every answer, to read.
+
 ## Links brought to a message
 
 ```bash

@@ -6,6 +6,10 @@
 export const KINDS = ["goal", "picture", "route", "now", "overview"] as const;
 export type Kind = (typeof KINDS)[number];
 
+/** What the interface calls a goal, which is what the user says. A model that is not told takes "this 主题", asked on a
+ * page, for the subject of that page. */
+export const CALLED = "The app calls a goal a folder, in Chinese 主题: “this folder” or “这个主题”, said from the Goals page, is the goal that is open, not the page open in it or what that page is about.";
+
 /** The folder the goals' folders are in. */
 export const ROOT = "Goals";
 export const NAMES: Readonly<Record<Kind, string>> = { goal: "Goal", picture: "Big picture", route: "Plan", now: "Now", overview: "Overview" };
