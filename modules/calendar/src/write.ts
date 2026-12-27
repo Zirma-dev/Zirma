@@ -425,7 +425,7 @@ export const calendarWriteTools = [
     execute: () => PROPOSE_ONLY,
     pin(world, params) {
       const when = whenFrom(params, DEFAULT_MINUTES);
-      // A model that did not read the calendar first would add what is there already ("周五下午2点和张伟开会").
+      // A model that did not read the calendar first would add what is there already ("meet Sam on Friday at 2 pm").
       const twin = params.again ? null : sameEvent(world, params.title, when);
       if (twin) throw new Refused("exists", `Not proposed: the calendar already has “${twin.title}” ${twin.at}. If that is the event the user means, propose nothing and tell them it is there. Only if it is another event, call calendar_add again with again: true.`);
       const accounts = world.db.prepare("SELECT account FROM calendar_sources WHERE can_write = 1 ORDER BY account").all().map((row) => row.account as string);

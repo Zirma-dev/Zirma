@@ -86,7 +86,7 @@ for (const locale of ["en", "zh"]) {
 
     // The pages at the top have their own order, chosen on the tree's heading at its right end; the pages under
     // Course keep theirs.
-    // The user's pages at the top: the tree's rows from its heading to the next (Zirma's, with 「关于你」).
+    // The user's pages at the top: the tree's rows from its heading to the next (Zirma's, with "About you").
     const top = (on = page) => on.locator(".nt-side .nt-side-scroll").evaluate((tree) => {
       const rows = [...tree.children];
       const from = rows.findIndex((row) => row.matches(".nt-label")) + 1;

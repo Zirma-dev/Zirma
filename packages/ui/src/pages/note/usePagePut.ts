@@ -1,4 +1,4 @@
-/** 「放进这一页」 (notes-agent.md §3.4): an answer in Zirma's panel goes into the user's page open here, where the
+/** "Put on this page" (notes-agent.md §3.4): an answer in Zirma's panel goes into the user's page open here, where the
  * cursor was, else under the part the question named, else at the end; it is Zirma's, marked, and can be taken back.
  * What Zirma wrote into the page when asked in words is said the same way, in the line at the page's top. */
 import { useEffect, useRef, useState } from "react";
@@ -24,7 +24,7 @@ export function usePagePut({ open, line, runs, receipts }: {
   /** The answer last put into a page from here: its line at the top of that page (notes-agent.md §3.4). */
   const [putFor, setPutFor] = useState<PutFor | null>(null);
   // What Zirma wrote into a page asked in words from the bar or the panel: the same line, at the top of that page;
-  // 「起草了这一页」 when it had no words before.
+  // "Drafted this page" when it had no words before.
   useWrittenFromNotes(runs, receipts, (written) => setPutFor({ page: written.page, entry: written.entry, drafted: written.drafted }));
   const undoPut = act(async (put: { page: string; entry: string }) => {
     if (!await saved()) return;

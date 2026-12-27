@@ -2,7 +2,7 @@
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). With Today in front, what Zirma would
  * come up to say is said on the page, where the thing lives, and no card comes up over it
  * (docs/design/today-and-inbox.md 3.1d): a reminder lights the event's own row, whose hour reads as the minutes
- * left; a welcome back is the greeting line; a result is under 「刚办完」. On another page the card still comes up.
+ * left; a welcome back is the greeting line; a result is under "Just finished". On another page the card still comes up.
  * The page has light lines only: one after each group's name, one between its two columns; and one light sheet, under
  * its first block, with the day as a strip of hours below it on a wide page. In Chinese and English,
  * wide and on a phone; no words overlap. No home node: the page is handed a state with the notices in it. */
@@ -89,7 +89,7 @@ for (const locale of ["zh", "en"]) for (const [width, height, phone] of [[1280, 
     assert.equal(await lunch.locator(".today-when").textContent(), w.left);
     assert.match(await lunch.locator(".today-text span").textContent(), /^10:40 · Gates 4401$/);
     assert.equal(await today.locator(".today-group[data-g=day] .today-row").filter({ hasText: w.review }).locator(".today-when").textContent(), "14:00", "an hour further off stays an hour");
-    // The welcome back is the greeting line; what it counts is under 「刚办完」, lit.
+    // The welcome back is the greeting line; what it counts is under "Just finished", lit.
     assert.match(await today.locator(".today-hi").textContent(), w.back);
     const done = today.locator(".today-group[data-g=zirma] .today-row").filter({ hasText: w.done });
     await done.and(today.locator("[data-new]")).waitFor();

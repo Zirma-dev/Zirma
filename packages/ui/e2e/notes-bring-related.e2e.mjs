@@ -1,12 +1,12 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/notes-bring-related.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-links-chats.md §5
- * (K4): 「找相关的」 in the + list asks Zirma, with where the cursor is; what it lays out (note_offer, called here by
- * a stand-in for the model) comes up as the 「Zirma 找来的」 card over the page: links, conversations and pages in
+ * (K4): "Find related" in the + list asks Zirma, with where the cursor is; what it lays out (note_offer, called here by
+ * a stand-in for the model) comes up as the "Zirma found" card over the page: links, conversations and pages in
  * groups, each with why, everything ticked. Closed undecided, it waits in the line at the top of the page. What is kept
  * goes in after the cursor's line, in the order found, and can be taken back; what was unticked, or turned down with
- * 「都不要」, is not laid out on that page again. Nothing overlaps, in light and dark, at a phone's width too.
+ * "None of these", is not laid out on that page again. Nothing overlaps, in light and dark, at a phone's width too.
  * The yes is said as it went: a thing the page came to hold while the card was open is not put in twice (all of them:
- * 「页上已经有了」, nothing to take back), and taking a yes back after the page changed there says it could not. A yes or a
+ * "Already on the page", nothing to take back), and taking a yes back after the page changed there says it could not. A yes or a
  * no that cannot reach the home node brings the card back. */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -52,7 +52,7 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
 }, selector);
 const inWindow = (box, size) => box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width + 0.5 && box.y + box.height <= size.height + 0.5;
 
-/** 「找相关的」 from the + list, opened on a new line under the page's first line (`w.line`). */
+/** "Find related" from the + list, opened on a new line under the page's first line (`w.line`). */
 async function askRelated(page, w) {
   const doc = page.locator(".nt-doc");
   // Playwright waits for this line to be stable and receive clicks. An unrelated animation

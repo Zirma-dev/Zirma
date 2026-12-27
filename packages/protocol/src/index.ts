@@ -219,12 +219,12 @@ export interface ViewContext {
   /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none. */
   spoken?: true;
-  /** The pages a conversation is about (规整, docs/design/notes-study.md 5; the pages picked in the input,
+  /** The pages a conversation is about (Connect, docs/design/notes-study.md 5; the pages picked in the input,
    * notes-agent.md §3.5): it answers from them alone, and the notes' tools read nothing else unless the user says so.
    * A message given with pages is about those; one given without is about the pages the conversation was last about,
    * so a turn never falls out of them by being asked from another page. */
   scope?: Scope;
-  /** Links saved in Links that the user brought to this message (「从链接里选」 in the input's +,
+  /** Links saved in Links that the user brought to this message ("From Links" in the input's +,
    * docs/design/notes-links-chats.md §6): the model is told to read them. This message only, not carried on as the
    * scope is: the conversation's history keeps them for the turns after. At most 20. */
   links?: BroughtLink[];
@@ -656,7 +656,7 @@ export type ProposalState = (typeof PROPOSAL_STATES)[number];
 export interface ProposalStep {
   op: string;
   input: unknown;
-  /** What it does, in the user's words ("删除待办「交周报」"). */
+  /** What it does, in the user's words ("Delete the todo “Weekly report”"). */
   preview: string;
   /** The whole of it, when there is more than a line to read (an email's text). */
   detail?: string;
@@ -667,7 +667,7 @@ export interface ProposalStep {
 export interface Proposal {
   id: string;
   state: ProposalState;
-  /** The decision, as a short question ("删掉 3 条逾期很久的待办？"). */
+  /** The decision, as a short question ("Delete 3 todos long overdue?"). */
   title: string;
   /** What will change and why. */
   summary: string;
@@ -1143,7 +1143,7 @@ export interface McpConnector {
   /** Its tools, and how many of them its server marks read-only (those run without asking). */
   tools?: number;
   readOnly?: number;
-  /** The tools the user answered 「以后都允许」 for: they run without asking until taken back here. */
+  /** The tools the user answered "Always allow" for: they run without asking until taken back here. */
   allowed?: string[];
 }
 export interface McpCatalogItem {
@@ -1255,7 +1255,7 @@ export interface SkillSearchResponse { results: SkillSearchResult[] }
 export interface WebService {
   id: string;
   title: string;
-  /** Its name on the Chinese page, when it has its own there ("博查" for Bocha). */
+  /** Its name on the Chinese page, when it has its own there (as Bocha has). */
   zhTitle?: string;
   about: { zh: string; en: string };
   /** `nothing`: works as it is (a key may still raise its limit); `key`: unused until a key is given; `address`: one

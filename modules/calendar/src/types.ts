@@ -42,7 +42,7 @@ export interface CalendarSource {
   error: string | null;
   /** The account must be connected again in Settings. */
   reconnect: boolean;
-  /** The user let Zirma change this account's calendar (Settings: 日历：替你加和改). */
+  /** The user let Zirma change this account's calendar (Settings: Calendar: add and change). */
   canWrite: boolean;
   /** `varied`: one of the user's own, whose events are coloured series by series; the others are all `k`. */
   calendars: Array<{ id: string; name: string; k: string; writable: boolean; varied: boolean }>;

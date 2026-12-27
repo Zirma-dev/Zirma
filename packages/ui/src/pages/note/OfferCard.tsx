@@ -1,6 +1,6 @@
-/** 「Zirma 找来的」 (docs/design/notes-links-chats.md §5): the links, conversations and pages Zirma found for this page,
- * over the blurred page, in three groups, each with why it belongs, everything ticked. 「放进来 · N」 puts the ticked
- * ones in after the cursor, one line each; 「都不要」 turns them all down. What is unticked or turned down is never
+/** "Zirma found" (docs/design/notes-links-chats.md §5): the links, conversations and pages Zirma found for this page,
+ * over the blurred page, in three groups, each with why it belongs, everything ticked. "Put in · N" puts the ticked
+ * ones in after the cursor, one line each; "None of these" turns them all down. What is unticked or turned down is never
  * brought to this page again (the home node keeps that). Closing the card decides nothing: the page offers it again.
  * The same card as the ones that pick links and conversations (PickCard.tsx), without the search: it is a short list
  * to look over, not to look through. */

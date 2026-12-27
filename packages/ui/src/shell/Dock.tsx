@@ -32,7 +32,7 @@ export interface DockProps {
 const HOLD_MS = 350;
 
 /** The phone's dock, two bubbles floating over the foot of the page. At the left one pill, icons alone: three
- * lines for the sidebar's sheet (it comes in from that side, and holds every page), then 今天 and the daily pages,
+ * lines for the sidebar's sheet (it comes in from that side, and holds every page), then Today and the daily pages,
  * this device's optional shortcut, and Chats beside Zirma. At the right Zirma, in a circle of its own.
  * Each button's name is its label for a screen reader; the page in view says its name at its top.
  * Opening a page, or tapping Zirma, swaps the two bubbles' widths: the pill draws in to its three lines, and Zirma's

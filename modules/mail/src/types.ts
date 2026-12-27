@@ -44,7 +44,7 @@ export interface MailSource {
   reconnect: boolean;
   /** Older snapshots include only accounts with inbox access. */
   canRead?: boolean;
-  /** The user let Zirma send from this account (Settings: Gmail：替你发). */
+  /** The user let Zirma send from this account (Settings: Gmail: send for you). */
   canSend: boolean;
   /** This account allows Zirma to change Gmail stars and archive messages. */
   canModify?: boolean;

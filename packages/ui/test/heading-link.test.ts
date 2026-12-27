@@ -1,4 +1,4 @@
-/** A link to a part of a page goes by its heading (`[[#小标题]]`, `[[页#小标题]]`, notes-agent.md §3.8): the heading is
+/** A link to a part of a page goes by its heading (`[[#heading]]`, `[[page#heading]]`, notes-agent.md §3.8): the heading is
  * found by its words, case and spaces aside, and nothing else counts as one. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

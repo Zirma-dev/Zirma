@@ -1,6 +1,6 @@
 /** Zirma's weekly pass through the notes (notes-two-layers.md 4.5, changed 2026-12-09): once a week, at the time set
  * in the notes' settings, and when the user asks, it reads the pages the user changed since and keeps the page about
- * them (“关于你”) as its understanding of who they are. Nothing else: it no longer gathers subjects into pages of its
+ * them (“About you”) as its understanding of who they are. Nothing else: it no longer gathers subjects into pages of its
  * own or suggests changes to the user's pages. This file decides whether a pass is due and what it is told; the home
  * node starts it as a run under the notes' own profile (`note-compile`), whose only tools are in index.ts.
  *

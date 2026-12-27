@@ -1,4 +1,4 @@
-/** 今天 (the Today page): what deserves the user's attention now, read from the home node's state. It stores nothing
+/** Today (the Today page): what deserves the user's attention now, read from the home node's state. It stores nothing
  * and asks no model: these are the facts (docs/design/today-and-inbox.md, 3.2). Zirma's judgement (which letter may
  * need a reply, what to start with, a time for a todo without one) is a later layer on top.
  *   next     the event going on, or the next one today, with the way in (its call, its place)
@@ -467,7 +467,7 @@ export function askOf(question: string): { ask: string; why: string } | null {
   return { ask, why: whole ? "" : [...sentences.slice(0, start), ...sentences.slice(end)].join("").trim() };
 }
 
-/** "1 小时 50 分", "25 分钟": how long until something, in whole minutes. */
+/** "1 h 50 min", "25 min": how long until something, in whole minutes. */
 export function untilText(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000)), h = Math.floor(minutes / 60), m = minutes % 60;
   if (!h) return t("today.left.m", { m });

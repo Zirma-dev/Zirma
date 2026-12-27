@@ -124,7 +124,7 @@ export const CONNECTION_ROUTES = [
     },
   }),
   route<{ tool: string }>({
-    // Takes 「以后都允许」 back for one tool: it asks again.
+    // Takes "Always allow" back for one tool: it asks again.
     method: "POST", path: "/api/connections/mcp/:name/ask-again", access: "local", body: { json: Type.Object({ tool: Type.String({ minLength: 1, maxLength: 200 }) }) },
     handle: (context) => {
       revokeTool(context.home.world, context.params.name, context.body.tool);

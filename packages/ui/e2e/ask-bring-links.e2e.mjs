@@ -1,7 +1,7 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/ask-bring-links.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-links-chats.md §6
- * (K5c): every input's + is a small menu with 「从链接里选」; the saved links are chosen on the card the notes put links
- * in a page with, saying 「带上」; they wait in the input as chips, each with its ×; the message goes with them, for
+ * (K5c): every input's + is a small menu with "From Links"; the saved links are chosen on the card the notes put links
+ * in a page with, saying "Bring"; they wait in the input as chips, each with its ×; the message goes with them, for
  * Zirma to read, and shows them under its words afterwards. Links alone are a message too. Where pages can be brought
  * in, that stays in the menu. Nothing overlaps, in light and dark, at a phone's width too. */
 import assert from "node:assert/strict";

@@ -1,8 +1,8 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/notes-follow.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/reads.md §6 (R2): the open
  * page follows the notes while it stays open. Another device puts 「[[A]]」 in page B: A, open here, lists B under
- * 「提到这页的」 without being opened again. Its history, open beside it, gains the change another device saved to A,
- * and A's words come in, nothing being unsaved here. 「最近删除」, open, lists a page deleted elsewhere meanwhile, and
+ * "Mentioned in" without being opened again. Its history, open beside it, gains the change another device saved to A,
+ * and A's words come in, nothing being unsaved here. "Recently deleted", open, lists a page deleted elsewhere meanwhile, and
  * one put back from it keeps its row, to open it (R4). Words saved elsewhere right after the user's own save come in too,
  * and a page whose file goes while pages are under it keeps its words and says so. In Chinese and English, wide and at a phone's width, nothing
  * overlapping. */

@@ -1,5 +1,5 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/mail-places.e2e.mjs
- * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). Mail is in the 事务 group with
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). Mail is in the Workspace group with
  * Calendar and Todos, so like them it keeps the app sidebar's page list, and its places are buttons above the list
  * (workspace-architecture.md §6, a page's own sidebar). */
 import assert from "node:assert/strict";

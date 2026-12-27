@@ -1,4 +1,4 @@
-/** 「最近删除」: the pages in the notes' trash (a deleted page goes to the library's `.trash/`, notes.md 4.4 #5), each
+/** "Recently deleted": the pages in the notes' trash (a deleted page goes to the library's `.trash/`, notes.md 4.4 #5), each
  * put back from here where it was, with the pages under it. A card over the blurred page (item cards are pop-ups). It
  * follows the notes while it is open (reads.ts): a page deleted elsewhere comes in, one put back elsewhere goes. */
 import { useMemo, useState } from "react";

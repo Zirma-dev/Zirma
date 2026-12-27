@@ -1,4 +1,4 @@
-/** The open page's ··· menu, top right: a page under it, moving it, its icon, its history, 规整 with the pages under it,
+/** The open page's ··· menu, top right: a page under it, moving it, its icon, its history, Connect with the pages under it,
  * printing, showing it in Finder (on the Mac the home node runs on), keeping one of Zirma's pages, the editor's help,
  * deleting it. Its icon and where to move it are chosen in a menu of their own. A press outside it, or Escape, shuts
  * whichever is open. */
@@ -27,7 +27,7 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, orde
   acts: {
     newSub(): void; history(): void; print(): void; reveal(): void; help(): void; remove(): void;
     icon(name: string | null): void; move(parent: string | null): void; adopt(): void;
-    /** 规整 this page with the pages under it; none without the bar under the page. */
+    /** Connect this page with the pages under it; none without the bar under the page. */
     connect?(): void;
   };
 }) {

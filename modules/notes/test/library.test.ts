@@ -63,7 +63,7 @@ test("the index lists pages in pages, folders as pages, skips hidden things, and
   assert.equal(byId.get("只有文件夹")!.file, false);
   assert.equal(byId.get(`${ZIRMA_DIR}/咖啡`)!.zirma, true);
   assert.equal(byId.get(`${ZIRMA_DIR}/咖啡`)!.parent, null);
-  // The link with an alias is a mention of 项目; Zirma's page mentions V60 参数, listed after the user's own.
+  // The link with an alias is a mention of 项目; Zirma's page mentions V60 settings, listed after the user's own.
   const detail = (id: string) => runQuery([module], world, "note.page", { id }) as PageDetail;
   assert.deepEqual(detail("项目").mentions.map((page) => page.id), ["手冲/V60 参数"]);
   assert.deepEqual(detail("手冲").mentions.map((page) => page.id), ["手冲/V60 参数"]);

@@ -26,7 +26,7 @@ function setup() {
   const place = (titles: string[], parent: string | null = null) => op("note.order", { parent, ids: titles.map((title) => (parent ? `${parent}/${title}` : title)) });
   /** Taken back as the line at the foot does it: the page's delete, by its entry in the history. */
   const undo = (id: string) => op("note.undo", { entry: listHistory(world, id).find((one) => one.kind === "delete" && !one.undone)!.id });
-  /** Put back as the 「最近删除」 card does it, by its row there. */
+  /** Put back as the "Recently deleted" card does it, by its row there. */
   const putBack = (id: string) => {
     const one = (runQuery([module], world, "note.deleted", {}) as DeletedPage[]).find((row) => row.page === id)!;
     return op("note.undo", { entry: one.entry, ...(one.redo ? { redo: true } : {}) });

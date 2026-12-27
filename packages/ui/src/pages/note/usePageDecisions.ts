@@ -83,7 +83,7 @@ export function usePageDecisions({ open, moves, snapshot, proposals, savedLinks,
     await reload(page);
     history.refresh();
   });
-  /** 「都不要」: none of it, and none of it again on this page. */
+  /** "None of these": none of it, and none of it again on this page. */
   const noOffer = act(async (id: string) => {
     await decideFound(id, async () => { await api.decline(id); }, (error) => { if (failureKind(error) !== "refused") tell.failed(error); });
   });

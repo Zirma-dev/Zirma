@@ -1,6 +1,6 @@
 /** Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build (SHOTS=<dir> to keep screenshots).
  * docs/design/notes-interaction.md §7.3: Zirma's square on a web card. Asking about the page first keeps its words as
- * a text file in the notes (Bruce, 2026-12-06: 「原文副本也存一下」), so the page as it was stays when the site changes;
+ * a text file in the notes (Bruce asked for it on 2026-12-06), so the page as it was stays when the site changes;
  * what is said to Zirma names that copy, with the address after it. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

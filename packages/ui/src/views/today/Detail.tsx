@@ -33,7 +33,7 @@ function reviewLink(payload: Record<string, unknown>, mail?: MailSnapshot) {
     : { href: `https://calendar.google.com/calendar/?authuser=${id}`, label: t("inbox.openCalendar") };
 }
 
-/** One thing, in full, with what can be done about it: what a waiting row, a result or the advice on 今天 opens into,
+/** One thing, in full, with what can be done about it: what a waiting row, a result or the advice on Today opens into,
  * in a card over the page (Today.tsx; docs/design/status-and-speech.md §6). */
 export function Detail({ item, onDone, onOpenConversation, conversationTitle, line, mail }: {
   item: InboxItem; mail?: MailSnapshot; onDone(message?: string): void; onOpenConversation(conversationId: string, runId?: string): void; conversationTitle?: string; line: PageLine;

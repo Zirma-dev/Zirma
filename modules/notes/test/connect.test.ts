@@ -1,4 +1,4 @@
-/** 规整 (docs/design/notes-study.md 5, 6.5.2): a conversation about some pages reads only those pages and the files in
+/** Connect (docs/design/notes-study.md 5, 6.5.2): a conversation about some pages reads only those pages and the files in
  * them unless the model says the user allowed more; saving it as a page is one permit, one run, one new page of the
  * user's, every line of it pointing back to a page, a file's page or the conversation, checked here. The model is a
  * stand-in; every library is a temporary folder of made-up pages. */

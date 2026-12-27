@@ -44,7 +44,7 @@ const TREE_HIDDEN_KEY = "zirma.links.treeHidden";
  * does (links.md §4.10.8); without it the tree stays inside the page. */
 export function Links({ snapshot, fresh, areas, focus, onFocused, side, onOpenPage }: {
   snapshot: LinksSnapshot | undefined; fresh: ReadonlySet<string>; areas: Area[]; focus?: string | null; onFocused?(): void; side?: HTMLElement | null;
-  /** To a page of the notes that uses a link, from the open card's 「用在」. */
+  /** To a page of the notes that uses a link, from the open card's "Used in". */
   onOpenPage?(id: string): void;
 }) {
   const { places = [], folders = [], clips = [], topics = [] } = snapshot ?? {};

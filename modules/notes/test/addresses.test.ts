@@ -1,5 +1,5 @@
 /** One rule for when two ways of writing a thing are one (docs/design/notes-seams.md §3.1, §6): a web address or a
- * conversation's by its one form (protocol `addressKey`), which 「用在」 and the cards go by as the Links page does; a
+ * conversation's by its one form (protocol `addressKey`), which "Used in" and the cards go by as the Links page does; a
  * page by any name for it (`pageRef`, `pageIn`), which every tool that takes a page goes by. The library is a temporary
  * folder of made-up pages; no model. */
 import { test, type TestContext } from "node:test";

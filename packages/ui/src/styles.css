@@ -399,7 +399,7 @@ button.talk-head-pick[aria-expanded="true"] { background: var(--wash); }
 .reply-copy:focus-visible, .reply-copy[data-done] { opacity: 1; background: none; }
 @media (hover: hover) { .reply-copy:hover { opacity: 1; background: none; } }
 .reply-again:disabled { opacity: .35; }
-/* 「放进这一页」: words beside the icons, since what it does is not a known mark. */
+/* "Put on this page": words beside the icons, since what it does is not a known mark. */
 .reply-put { width: auto; padding: 0 5px 0 3px; font: .6875rem/16px var(--sans); white-space: nowrap; }
 .reply-put:focus-visible { color: var(--alf); }
 @media (hover: hover) { .reply-put:hover { color: var(--alf); } }
@@ -554,7 +554,7 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
 /* The words a question was asked about, over the message it asked: quiet, two lines at most (attach.tsx AskedAbout). */
 .asked-about { align-self: flex-end; max-width: 85%; margin: 0 0 4px; padding-inline-start: 8px; border-inline-start: 2px solid var(--line); color: var(--muted); font-size: .8125rem; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .asked-about b { margin-inline-end: 2px; color: var(--copy); font-weight: 500; }
-/* A conversation about some pages of the notes (规整): one line above its turns. */
+/* A conversation about some pages of the notes (Connect): one line above its turns. */
 .conv-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 16px 0; padding: 8px 12px; border-radius: 10px; background: var(--wash); color: var(--ink); font-size: .8125rem; }
 .conv-scope > span { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
 .conv-scope svg { flex: none; width: 14px; height: 14px; color: var(--alf); }
@@ -822,7 +822,7 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .zirma
   *, *::before, *::after { animation: none !important; }
 }
 
-/* Automations (自动任务): the list of rules is the page's own side column (the app sidebar while it has room, else in
+/* Automations: the list of rules is the page's own side column (the app sidebar while it has room, else in
    the page, as the Chats page does); the page is the one picked. Laid out by the page's width. */
 .automations { flex: 1; min-height: 0; display: flex; }
 .au-list .st-node { cursor: pointer; }
@@ -1034,7 +1034,7 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .dev-composer .composer-send-actions { margin-inline-start: auto; }
 .dev-composer .composer-bar .model-picker { flex: 0 1 auto; max-width: 100%; }
 .dev-composer .composer-bar .mode { flex: none; }
-/* 思考与速度 sits with the other choices here, not at the end of the row as under a session, and opens under them. */
+/* Thinking & speed sits with the other choices here, not at the end of the row as under a session, and opens under them. */
 .dev-composer .session-tuning { margin-inline-start: 0; }
 .dev-composer .session-tuning-options:not([hidden]) { justify-content: flex-start; margin-left: -6px; }
 .dev-composer .choice-long { display: none; }

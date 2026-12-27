@@ -96,7 +96,7 @@ test("code and words that only look like a component are left alone", () => {
   assert.equal(read("学/笔记"), page);
 });
 
-/* A page's name can have a mark of a link's in it (`C# 入门`) when another app made the file: a row says such a page by
+/* A page's name can have a mark of a link's in it (`C# basics`) when another app made the file: a row says such a page by
  * its address (widget.ts `writeDoor`). */
 
 const row = (target: string) => writeDoor({ name: "", to: { kind: "page", target } });

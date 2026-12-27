@@ -1,11 +1,11 @@
 /** The top of a note on a phone. The note's buttons (the drawer of pages, one level up, the page's menu) are in the
- * page's head with 笔记 and its arrows (the menu at the right edge, after them): one row, not a second one under it. The pages above the open one stand on a
+ * page's head with Notes and its arrows (the menu at the right edge, after them): one row, not a second one under it. The pages above the open one stand on a
  * line above its title. With a notch the head keeps clear of it once, and the drawer, a sheet over the whole screen,
  * keeps clear of it in its own head. The notch is Chrome's safe-area emulation: 59 px at the top, as on an iPhone with
  * a Dynamic Island. While the keyboard is up the head stays, without the notch's room. A tapped button does not stay
  * grey: a phone keeps the button under the finger "hovered" after the tap, so the hover's grey is only for a pointer
  * that hovers (a mouse still gets it). A wider window keeps the note's own row. In Chinese and English at 320 and 390
- * px; nothing in the head lies over anything else, and 笔记 stays on one line. Run with Chrome installed and
+ * px; nothing in the head lies over anything else, and Notes stays on one line. Run with Chrome installed and
  * ZIRMA_UI_DIR pointing at a Vite build. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,5 @@
 /** Where each web address and each conversation is used in the notes (docs/design/notes-links-chats.md §6): the
- * line 「用在：《Kafka》《分布式系统》」 under a link on the Links page and at the head of a conversation. Part of the
+ * line "Used in Kafka, Distributed systems" under a link on the Links page and at the head of a conversation. Part of the
  * index: every time a page is read, the addresses in it are read with it, by the rule that draws them (a bare address,
  * `<address>`, a link on words, a conversation's `[its title](zirma://chat/<id>)`); a picture put in by its address is
  * not a use of it. An address is counted by its one form (protocol `addressKey`, docs/design/notes-seams.md §3.1), the

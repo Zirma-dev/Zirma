@@ -1,6 +1,6 @@
 /** Conversations put in a note (docs/design/notes-links-chats.md §4): what a card says (the day it began and what was
  * first asked), how it is read (from the list as it is now, else asked of the home node once, gone when the home node
- * has none), and which conversations 「对话」 offers. Made-up conversations; no home node. */
+ * has none), and which conversations "Conversation" offers. Made-up conversations; no home node. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setLocale } from "@zirma/words/dict";

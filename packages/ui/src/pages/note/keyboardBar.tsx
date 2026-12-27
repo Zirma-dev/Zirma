@@ -2,7 +2,7 @@
  * the phone's dock is (shell/Dock.tsx), over the keyboard. At the left a pill with three things: this line as a to-do,
  * something brought in, the keyboard put away. At the right Zirma, in its circle.
  *
- * A phone's part is kept small on purpose (Bruce, 2026-12-05: 「手机上的功能简化就行，因为本质也是在电脑上完成的多」,
+ * A phone's part is kept small on purpose (Bruce, 2026-12-05: a phone needs only the simple things, as most of the work is done on a computer;
  * after Apple Notes): headings, lists, tables and the rest are typed (`#`, `-`, `/`) or left for the computer. What
  * is brought in goes through the phone's own chooser (its photo library, its camera, its files), not a list of ours.
  *

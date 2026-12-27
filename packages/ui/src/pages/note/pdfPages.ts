@@ -1,6 +1,6 @@
-/** A PDF put in a page (docs/design/notes-interaction.md §3.2): `![[讲义.pdf]]` is a card with its first page small, its
+/** A PDF put in a page (docs/design/notes-interaction.md §3.2): `![[handout.pdf]]` is a card with its first page small, its
  * name and how many pages it has; a press opens it under the card to read, a page under a page, in a window of the
- * page's own height, and from there over the whole window. `![[讲义.pdf#page=12]]` is that page as a picture, which
+ * page's own height, and from there over the whole window. `![[handout.pdf#page=12]]` is that page as a picture, which
  * opens the same reader at that page.
  *
  * The pages are drawn here, in the browser, by PDF.js: the home node reads a PDF's words (for Zirma to search and

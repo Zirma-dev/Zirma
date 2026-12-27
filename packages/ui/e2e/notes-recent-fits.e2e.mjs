@@ -1,5 +1,5 @@
 /** Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build: node packages/ui/e2e/notes-recent-fits.e2e.mjs
- * Recent, the notes' home page, with a link saved (so 「从链接导入」 stands beside the heading), in both languages, on a
+ * Recent, the notes' home page, with a link saved (so "Import from Links" stands beside the heading), in both languages, on a
  * phone and on a desktop:
  * - The heading is one word on one line: the buttons beside it never squeeze it (on a phone "Recent" was broken as
  *   "Rece / nt"); those with no room go under it, and nothing lies over anything else.

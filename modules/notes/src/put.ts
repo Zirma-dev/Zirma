@@ -1,6 +1,6 @@
 /** Zirma's words put into one of the user's pages that already exists (docs/design/notes-agent.md §3.4, §3.6).
  *
- * Two ways in: the user presses 「放进这一页」 under an answer (the op `note.put`: that answer, at the cursor, else at the
+ * Two ways in: the user presses "Put on this page" under an answer (the op `note.put`: that answer, at the cursor, else at the
  * end), or Zirma, asked in words, calls `note_put` (at the end, under a heading, or merged into the page). Both come
  * here, and every write goes through `recordEdit` as Zirma's, so it is one entry in the page's history, names the
  * turn it came from and marks what it added (marks.ts). What is checked here, by code and not by what the model says:
@@ -19,7 +19,7 @@
  * A third way in is the lines Zirma found for a page and the user said yes to (offer.ts `bringToPage`): all of one
  * yes put in place with `withWords`, then one write, one entry.
  *
- * Rewriting a whole page (重新整理) is not done here: it is the page's own tidying (tidy.ts), which holds the new
+ * Rewriting a whole page (Tidy again) is not done here: it is the page's own tidying (tidy.ts), which holds the new
  * version for the user's yes. */
 import { ASSISTANT_ACTOR, actingTurn, type World } from "@zirma/module-kit";
 import { pageWrites } from "./writes.ts";

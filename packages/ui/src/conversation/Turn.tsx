@@ -142,13 +142,13 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   const elapsed = working ? Math.max(0, now - Date.parse(run.createdAt)) : num(usage?.payload.durationMs) || Math.max(0, Date.parse(run.updatedAt) - Date.parse(run.createdAt));
   const sinceStart = took(elapsed).replace(/\.\d/, "");
   // The thought being written, until its record is here: it stands in for the working line while that line would
-  // only say 「在想」, and takes its time.
+  // only say "Thinking", and takes its time.
   const runThoughts = thoughts(activity);
   const liveThought = useLiveThinking(working ? run.id : undefined, working);
   useLayoutEffect(() => { if (liveThought) onGrow(); }, [liveThought, onGrow]);
   const unrecorded = liveThought && !runThoughts.some((thought) => thought.id >= liveThought.thought) ? liveThought : undefined;
   // A development session gives a thought a line only when it took a while (`THOUGHT_LINE_MS`), so the one being
-  // written waits as long for its own; until then the working line goes on saying 「在想」.
+  // written waits as long for its own; until then the working line goes on saying "Thinking".
   const longEnough = useAfter(unrecorded?.since, THOUGHT_LINE_MS);
   const shown = slim || longEnough ? unrecorded : undefined;
   const standsIn = !!shown && !!thinking && !run.request;
@@ -253,7 +253,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   );
 });
 
-/** 「放进这一页」 under a reply, while the page beside the panel takes answers (shell/putIn.ts). The page says what
+/** "Put on this page" under a reply, while the page beside the panel takes answers (shell/putIn.ts). The page says what
  * went in, with undo; here the button only shows it is at work, and a tick for a moment after. */
 function PutInButton({ reply, run }: { reply: string; run: Run }) {
   const putIn = usePutIn();
