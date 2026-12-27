@@ -115,7 +115,7 @@
 .mode-switch.ev-from button { width: auto; padding: 0 var(--s-12); font-size: .8125rem; white-space: nowrap; }
 @media (hover: none) { .mode-switch.ev-from button { height: 36px; } }
 /* In the card of a new event that repeats: the days of the week, and the last day it may be on. */
-.ev-often { gap: var(--s-8) var(--s-12); }
+.ev-when.ev-often { gap: var(--s-8) var(--s-12); }
 .ev-days { --day: 32px; display: grid; grid-template-columns: repeat(7, minmax(0, var(--day))); gap: var(--s-4); }
 .ev-days button { aspect-ratio: 1; border-radius: 50%; color: var(--copy); font-size: .8125rem; box-shadow: inset 0 0 0 1px var(--line-soft); }
 .ev-days button[aria-pressed="true"] { background: var(--k-fill); color: var(--k-text); font-weight: 600; box-shadow: none; }

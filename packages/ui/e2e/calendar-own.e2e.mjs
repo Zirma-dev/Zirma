@@ -413,6 +413,11 @@ for (const locale of ["zh", "en"]) {
       await card.locator(".ev-days").waitFor();
       await fits();
       if (width < 600) for (const box of await card.locator(".ev-days button").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height))) assert.ok(box >= (width < 360 ? 34 : 38), `${box}px is too small for a finger`);
+      // The days stand further from what is beside them than from each other.
+      if (width > 600) {
+        const [last, until] = await Promise.all([card.locator(".ev-days").boundingBox(), card.locator(".ev-until").boundingBox()]);
+        assert.ok(until.x - (last.x + last.width) >= 12, `${until.x - last.x - last.width}px between the days and the last day`);
+      }
       await shoot("card");
       await card.locator(".ev-title").fill("Clinic");
       await button(words.save).click();
