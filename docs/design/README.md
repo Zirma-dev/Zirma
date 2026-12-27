@@ -33,6 +33,8 @@
 | [reminders.md](reminders.md) | 日程、待办、邮件的提醒 |
 | [one-line.md](one-line.md) | 一页只有一个输入框：待办页去掉自己的添加框，说的话先原样落在页面上，Zirma 再在原地改对；没说哪天是今天；说清楚时间的日程直接写，估的画虚线等你点 |
 | [calendar-todos.md](calendar-todos.md) | 日历上的待办 |
+| [own-calendar.md](own-calendar.md) | Zirma 自己的日历：说一遍课表就记下来，不用 Google；重复的日程、只改一次、导出 |
+| [apple-calendar.md](apple-calendar.md) | 这台 Mac 上的日历：用 EventKit 读系统日历（iCloud、Exchange），先只读 |
 
 ## 笔记
 
