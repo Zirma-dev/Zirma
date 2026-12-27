@@ -13,8 +13,9 @@ import { actingTurn, defineModule, defineOp, defineQuery, defineTool, PartError,
 import { asRefused, type NotesPages } from "@zirma/module-notes";
 import { addItems, changeBench, goalItems, holdOnBench, makeBench, orderBenches, removeBench, restoreBench, sortItems, takeItems } from "./benches.ts";
 import { createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, NEXT_OP, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
+import { CALLED } from "./names.ts";
 import { renameOld } from "./old-names.ts";
-import { ASK_THERE, askedFrom, readingOf, EYE, formatReading, type MiddleWeb, type MiddleWebs, type GoalBrowser, type GoalLinks, type WebLike } from "./reading.ts";
+import { ASK_THERE, askedFrom, readingOf, EYE, formatOpen, formatReading, READ_NOW, type MiddleWeb, type MiddleWebs, type GoalBrowser, type GoalLinks, type WebLike } from "./reading.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { lookByLetter, lookFor, offerFound, FOUND_MAX } from "./look.ts";
 import { addNext, proposeNext, takeNext, NEXT_MAX, type GoalTodoList } from "./next.ts";
@@ -352,10 +353,11 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     ],
     guidance: [
       "Goals are the user's long-term things (learning something, finding a job). Each has its own todos and automations: the pieces of its work.",
+      CALLED,
       "When the user says a todo or an automation is for one of their goals, make it as usual, then put it on the goal with goal_attach, so it is found under that goal.",
       "goal_hands says whose hands a goal's work is in now: the user's, someone they wait on, or yours (automations).",
       "Each goal's folder has a short note you keep (Now): where they left off, what happened since, what is next. It is written again by itself after the goal has been left alone for a few minutes; goal_tidy asks for it now, when the user wants it brought up to date.",
-      "Each goal has its own to-dos, notes (the pages of its folder, which are pages of the notes, and some from elsewhere), links, a few items the user keeps at hand, workbenches (a name the user gave two items side by side), and one main thread. When the user asks from the Goals page with a goal open, goal_read, with no goal named, reads what is there and what they have open. Read it before answering what is here, what is next, or where something is; read or change a page itself with the notes' tools. A web page can be open there too (in the Mac app); goal_web reads it, only for a site the user let you read there.",
+      "Each goal has its own to-dos, notes (the pages of its folder, which are pages of the notes, and some from elsewhere), links, a few items the user keeps at hand, workbenches (a name the user gave two items side by side), and one main thread. When the user asks from the Goals page with a goal open, goal_read, with no goal named, reads what is there and what they have open. Read it before answering what is here, what is next, or where something is, again for each message: what was read for an earlier one is out of date (in the main thread you are told it for every message, and need not). What is next in a goal is first of all its open to-dos: name every one, also those that wait on someone, before you say anything of the page the user has open. Read or change a page itself with the notes' tools. A web page can be open there too (in the Mac app); goal_web reads it, only for a site the user let you read there.",
     ].join(" "),
     tools: [
       defineTool({
@@ -426,17 +428,19 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         description: "Say whose hands a goal's work is in now: the user's open todos on it, the ones waiting on someone else and for how long, and the automations you run for it.",
         parameters: Type.Object({ goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }) }),
         describe: (world, params) => said(() => findGoal(world, params.goal).name),
-        execute: (world, params) => said(() => formatHands(findGoal(world, params.goal), handsOf(world, options.todos, params.goal))),
+        execute: (world, params) => said(() => `${formatHands(findGoal(world, params.goal), handsOf(world, options.todos, params.goal))}\n${READ_NOW}`),
       }),
       defineTool({
         name: "goal_read", label: "Read a goal", level: "read",
-        description: "Read a goal as the user has it now: its open to-dos and who is waited on, what they keep at hand, its links with where they lead and whether the user has looked at each, its workbenches with the two items each holds, the pages in its folder, and what the user has open there. Leave `goal` out when the user asks from a goal: it is that one.",
+        description: "Read a goal as the user has it now: its open to-dos and who is waited on, what they keep at hand, its links with where they lead and whether the user has looked at each, its workbenches with the two items each holds, the pages in its folder, and what the user has open there. In the goal's main thread, where you are told all of that, only what is open. Leave `goal` out when the user asks from a goal: it is that one.",
         parameters: Type.Object({ goal: Type.Optional(Type.String({ description: "The goal's id, or a distinctive part of its name. Left out: the goal the user is asking from" })) }),
         describe: (world, params) => said(() => readingOf(world, { library: notes(world).library, todos: options.todos }, params.goal).goal.name),
         execute: async (world, params) => {
           const reading = refusing(() => readingOf(world, { library: notes(world).library, todos: options.todos, links: options.links }, params.goal));
           // The web pages are told only when the question came from that goal.
-          return formatReading(reading, reading.open ? await middleWebs(world) : undefined);
+          const webs = reading.open ? await middleWebs(world) : undefined, here = actingTurn(world);
+          const told = here && threadGoal(world, notes(world).library, here.conversationId)?.id === reading.goal.id;
+          return told ? formatOpen(reading, webs) : `${formatReading(reading, webs)}\n${READ_NOW}`;
         },
       }),
       defineTool({
