@@ -2,7 +2,7 @@
  * delete; and how a new event is started. */
 import { useEffect, useState } from "react";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
-import { clock, draftOf, same, type Draft, type Shown, type Target } from "./model.ts";
+import { clock, draftOf, ONCE, same, type Draft, type Shown, type Target } from "./model.ts";
 import { query } from "../../reads.ts";
 import { useRead } from "../../useRead.ts";
 
@@ -60,7 +60,7 @@ export function useEventCards({ events, targets, known }: {
       if (!targets.length || !known(day) || draft?.event) return;
       const time = { allDay: false, date: day, endDate: day, start: clock(at), end: clock(until), span: 0 };
       setPicked(null);
-      setDraft(draft ? { ...draft, ...time } : { account: targets[0].account, calendarId: targets[0].id, title: "", location: "", notes: "", notesWere: "", ...time });
+      setDraft(draft ? { ...draft, ...time } : { account: targets[0].account, calendarId: targets[0].id, title: "", often: ONCE, location: "", notes: "", notesWere: "", ...time });
     },
   };
 }

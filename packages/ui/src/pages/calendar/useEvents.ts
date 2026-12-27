@@ -6,7 +6,7 @@ import type { Proposal } from "@zirma/protocol";
 import type { CalendarEvent, CalendarPending, CalendarSnapshot } from "@zirma/module-calendar/types";
 import { query } from "../../reads.ts";
 import { useRead } from "../../useRead.ts";
-import { isOwn, proposedEvents, same, withPending, type Put, type Shown } from "./model.ts";
+import { isOwn, proposedEvents, same, withPending, type Put, type Shown, zoneOf } from "./model.ts";
 
 export interface Events {
   all: Shown[];
@@ -45,7 +45,7 @@ export function useEvents(snapshot: CalendarSnapshot | undefined, proposals: rea
     const held = snapshot?.events ?? [], more = far?.filter((event) => !held.some((other) => same(other, event))) ?? [];
     return [
       ...withPending([...held, ...more], [...(snapshot?.pending ?? []), ...sent], sources),
-      ...proposedEvents(proposals ?? [], { sources, zone: snapshot?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, first, last, puts }),
+      ...proposedEvents(proposals ?? [], { sources, zone: zoneOf(snapshot), first, last, puts }),
     ];
   }, [snapshot, far, sent, proposals, puts, first, last]);
 

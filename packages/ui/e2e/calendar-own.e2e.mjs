@@ -10,8 +10,11 @@
  * - Today says the calendar is empty until something is in it.
  * - A timetable Zirma proposes is drawn at every time it would have, a week off left out; one of them carried moves the
  *   rest; one yes puts all of it in, and Undo takes all of it out.
+ * - A new event is told to repeat in its card, with the week's days pressed, and is drawn at each of its times while it
+ *   is typed; the card fits a phone. The whole calendar is exported as a file from Settings, once something is in it.
  * Screenshots go to SHOTS when set. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
@@ -44,10 +47,12 @@ const google = (capabilities = ["calRead", "calWrite"]) => ({
 const WORDS = {
   zh: {
     save: "保存", edit: "编辑", remove: "删除", undo: "撤销", undone: "撤销了", once: "只这一次", onwards: "这次和以后",
+    weekly: "每周", other: "隔周", weekdays: ["星期一", "星期二", "星期三", "星期四", "星期五"], starts: /^从 .+开始/,
     all: "加上了 2 个日程", days: "每周一、四、五", taken: "那天已经有这一项了", first: "说说你每周的安排", connect: "连接 Google 日历", added: "加上了", changed: "改好了", deleted: "删掉了", kept: "记在 Zirma 里", main: "主日历", empty: "日历还是空的",
   },
   en: {
     save: "Save", edit: "Edit", remove: "Delete", undo: "Undo", undone: "Undone", once: "This one only", onwards: "This and later",
+    weekly: "Every week", other: "Every other week", weekdays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], starts: /^Starts /,
     all: "Added 2 events", days: "every Mon, Thu and Fri", taken: "on that day already", first: "Say what your week is like", connect: "Connect Google Calendar", added: "Added", changed: "Changed", deleted: "Deleted", kept: "Kept in Zirma", main: "Main calendar", empty: "Your calendar is empty",
   },
 };
@@ -114,6 +119,8 @@ async function open(t, { locale, name, width = 1180, height = 800, view = "week"
       assert.deepEqual(await page.evaluate(() => {
         const wrong = [];
         for (const el of document.querySelectorAll(".calendar *, .ev-edit *")) if (el.getBoundingClientRect().right > window.innerWidth + 1) wrong.push(`past the window: ${el.className || el.tagName}`);
+        const card = document.querySelector(".ev-edit"), edge = card && card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+        for (const el of card?.querySelectorAll("*") ?? []) if (el.getBoundingClientRect().right > edge + 1 && !el.closest(".ev-card-head")) wrong.push(`past the card: ${el.className || el.tagName} ${el.textContent}`);
         const parts = [...document.querySelectorAll(".ev-edit > *")].map((el) => ({ el, box: el.getBoundingClientRect() })).filter(({ box }) => box.height > 0);
         for (const [i, a] of parts.entries()) for (const b of parts.slice(i + 1)) {
           if (a.box.right > b.box.left + 1 && b.box.right > a.box.left + 1 && a.box.bottom > b.box.top + 1 && b.box.bottom > a.box.top + 1) wrong.push(`${a.el.className} over ${b.el.className}`);
@@ -346,6 +353,71 @@ for (const locale of ["zh", "en"]) {
     await page.getByRole("alertdialog").waitFor();
     await fits();
     await shoot("delete");
+  });
+
+  test(`a new event is told to repeat in its card, and the calendar is taken along as a file (${locale})`, { timeout: 60_000 }, async (t) => {
+    const { page, words, card, button, drawn, told, count, undo, shoot, fits, next } = await open(t, { locale, name: "often" });
+    const settings = async () => { await page.goto(`${page.url().split("#")[0]}#p=core.settings`); await page.locator("#set-tab-accounts").click(); };
+    await settings();
+    await page.locator(".set-hero").waitFor();
+    assert.equal(await page.locator('a[href="/api/calendar/export"]').count(), 0, "nothing to take along yet");
+    await page.goto(`${page.url().split("#")[0]}#p=calendar.week`);
+    await page.locator(".week-grid").waitFor();
+    await next();
+    // The Tuesday of next week, at ten.
+    const tuesday = day(8, at(monday, "12:00")), column = await page.locator(".wk-col").nth(1).boundingBox();
+    await page.mouse.click(column.x + 20, column.y + 10 * 48 + 10);
+    await card.locator(".ev-title").fill("Algebra");
+    const typed = page.locator(".wk-col .ev[data-draft]"), press = (name) => card.locator(".ev-days").getByRole("button", { name, exact: true }).click();
+    const choose = async (label) => { await card.locator(".field-select").first().click(); await page.getByRole("option", { name: label, exact: true }).click(); };
+    await count(typed, 1);
+    await choose(words.weekly);
+    await count(typed, 1, "on the day it was put on");
+    assert.equal(await card.locator(".ev-days [aria-pressed=true]").count(), 1);
+    // Monday, Wednesday and Friday, and no longer the Tuesday: it begins on the Wednesday.
+    for (const name of [words.weekdays[0], words.weekdays[2], words.weekdays[4], words.weekdays[1]]) await press(name);
+    await count(typed, 2);
+    await card.getByText(words.starts).waitFor();
+    await card.locator(".ev-until input").fill(day(14 + 2, at(monday, "12:00")));
+    await shoot("card");
+    await fits();
+    await button(words.save).click();
+    await card.waitFor({ state: "detached" });
+    await count(drawn("Algebra"), 2);
+    await next();
+    await count(drawn("Algebra"), 2, "to the Wednesday of the week after, that day included");
+    await next();
+    await count(drawn("Algebra"), 0);
+    assert.ok((await told.innerText()).includes("Algebra"));
+
+    await settings();
+    const link = page.locator('a[href="/api/calendar/export"]');
+    await link.waitFor();
+    await link.scrollIntoViewIfNeeded();
+    await shoot("settings");
+    const [file] = await Promise.all([page.waitForEvent("download"), link.click()]);
+    assert.equal(file.suggestedFilename(), "Zirma.ics");
+    const text = readFileSync(await file.path(), "utf8");
+    assert.match(text, /RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=/);
+    assert.match(text, new RegExp(`DTSTART[^:]*:${day(1, at(tuesday, "12:00")).replaceAll("-", "")}T\\d{6}\\r\\n`));
+    await undo();
+    await link.waitFor({ state: "detached" });
+  });
+
+  test(`on a phone and in a narrow window the card of one that repeats fits (${locale})`, { timeout: 60_000 }, async (t) => {
+    for (const width of [320, 375, 700]) {
+      const { page, card, button, words, shoot, fits } = await open(t, { locale, name: `often-${width}`, width, height: 812, view: "today" });
+      await page.locator(".cal-tools button, .cal-add").last().click();
+      await card.locator(".field-select").first().click();
+      await page.getByRole("option", { name: words.other, exact: true }).click();
+      await card.locator(".ev-days").waitFor();
+      await fits();
+      if (width < 600) for (const box of await card.locator(".ev-days button").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height))) assert.ok(box >= (width < 360 ? 34 : 38), `${box}px is too small for a finger`);
+      await shoot("card");
+      await card.locator(".ev-title").fill("Clinic");
+      await button(words.save).click();
+      await card.waitFor({ state: "detached" });
+    }
   });
 
   test(`Today says the calendar is empty, and not that none is connected (${locale})`, { timeout: 60_000 }, async (t) => {
