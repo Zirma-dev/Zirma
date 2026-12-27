@@ -578,12 +578,12 @@ process.on("message", async (message: ToWorker) => {
     for (const [call, waiting] of pending) { pending.delete(call); waiting.reject(Object.assign(new Error("aborted"), { name: "AbortError" })); }
   } else if (message.type === "steer") {
     const entry = [...warm.values()].find((candidate) => candidate.run === message.run);
-    if (!entry) { send({ type: "steered", run: message.run, ok: false }); return; }
+    if (!entry) { send({ type: "steered", run: message.run, requestId: message.requestId, ok: false }); return; }
     try {
       await entry.session.steer(entry.development ? skills.expandCommand(message.text) : message.text);
-      send({ type: "steered", run: message.run, ok: true });
+      send({ type: "steered", run: message.run, requestId: message.requestId, ok: true });
     } catch {
-      send({ type: "steered", run: message.run, ok: false });
+      send({ type: "steered", run: message.run, requestId: message.requestId, ok: null });
     }
   } else if (message.type === "release") {
     void close(message.thread);

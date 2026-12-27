@@ -74,8 +74,9 @@ for (const locale of ["en", "zh"]) {
     const page = await browser.newPage({ viewport: { width: 390, height: 800 }, locale: locale === "zh" ? "zh-CN" : "en-US" });
     page.setDefaultTimeout(5000);
     const zh = locale === "zh";
-    // The whole state is broken: no list of conversations at all.
-    await serve(page, { ...stateFor(locale, { today: "2026-11-27", todos: [] }), conversations: { broken: true } });
+    // What the window itself draws from is broken: no list of notices at all. (A state without its runs, conversations,
+    // modules or settings never reaches the window: the client takes it as an incomplete answer.)
+    await serve(page, { ...stateFor(locale, { today: "2026-11-27", todos: [] }), notices: { broken: true } });
 
     await page.goto("https://zirma.test/#p=todo.list");
     const crash = page.locator("main.boot.crash");

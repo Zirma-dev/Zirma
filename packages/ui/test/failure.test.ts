@@ -97,3 +97,13 @@ test("a page that says a refusal in its own words gets its code; anything else g
     assert.throws(() => refusedCode(other), (thrown) => thrown === other);
   }
 });
+
+test("uncertain delivery and incomplete receipts ask for a check instead of offering a blind retry", () => {
+  setLocale("zh");
+  for (const code of ["incomplete", "delivery_unknown"]) {
+    const shown = failureText(new ApiError(502, "not for display", code));
+    assert.match(shown.text, /核对|查看对话/);
+    assert.equal(shown.retryable, false);
+  }
+  setLocale("en");
+});

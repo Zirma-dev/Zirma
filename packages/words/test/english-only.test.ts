@@ -54,10 +54,11 @@ const TESTS = files(`
   modules/notes/test/widget.test.ts modules/todo/test/areas.test.ts modules/todo/test/todo.test.ts
   packages/core/test/automations.test.ts packages/core/test/recall.test.ts packages/core/test/said.test.ts
   packages/server/test/fixtures/turn-prompts.json packages/server/test/google.test.ts packages/server/test/pdf.test.ts
-  packages/server/test/push.test.ts packages/server/test/reminders.test.ts packages/server/test/speak-cloud.test.ts
-  packages/server/test/speak.test.ts packages/server/test/titles.test.ts packages/server/test/turn-prompt.test.ts
-  packages/server/test/web.test.ts packages/server/test/worktree.test.ts packages/ui/e2e/notes-bold-quotes.e2e.mjs
-  packages/ui/test/automation-receipts.test.ts packages/ui/test/calendar-name.test.ts packages/ui/test/failure.test.ts
+  packages/server/test/push.test.ts packages/server/test/reminders.test.ts packages/server/test/snapshots.test.ts
+  packages/server/test/speak-cloud.test.ts packages/server/test/speak.test.ts packages/server/test/titles.test.ts
+  packages/server/test/turn-prompt.test.ts packages/server/test/web.test.ts packages/server/test/worktree.test.ts
+  packages/ui/e2e/notes-bold-quotes.e2e.mjs packages/ui/test/automation-receipts.test.ts
+  packages/ui/test/calendar-name.test.ts packages/ui/test/failure.test.ts
   packages/ui/test/find.test.ts packages/ui/test/links.test.ts packages/ui/test/mail-text.test.ts
   packages/ui/test/matching.test.ts packages/ui/test/memory-receipts.test.ts packages/ui/test/note-chats.test.ts
   packages/ui/test/notes-ask.test.ts packages/ui/test/notes-order.test.ts packages/ui/test/notes-study.test.ts

@@ -156,7 +156,11 @@ async function sendOne(session: GoogleSession, outbound: Outbound, signal?: Abor
     thread = { messageId: value("message-id"), references: value("references") };
   }
   const answer = await session.send("POST", `${API}/messages/send`, { raw: buildRaw(input, thread), ...(input.replyTo ? { threadId: input.replyTo.threadId } : {}) }, { signal });
-  if (answer.status < 300) return { state: "done", result: { id: answer.body.id, threadId: answer.body.threadId } };
+  if (answer.status < 300) {
+    const { id, threadId } = answer.body;
+    if (typeof id !== "string" || !id.trim()) return { state: "unclear", error: "No Gmail message ID. Check Sent before sending again." };
+    return { state: "done", result: { id, threadId } };
+  }
   const message = (answer.body.error as { message?: unknown } | undefined)?.message;
   const why = `Gmail answered ${answer.status}${typeof message === "string" ? `: ${message.slice(0, 200)}` : ""}`;
   // A refusal, or Gmail asking to wait (4xx), means it was not sent. Anything else may or may not have gone out.

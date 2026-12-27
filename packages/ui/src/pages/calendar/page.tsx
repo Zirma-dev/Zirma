@@ -31,6 +31,8 @@ export const calendarPages = [
       const counts = calendarCounts(snapshot);
       return counts.used ? t("cal.sum", { today: counts.today, week: counts.week }) : t("cal.none");
     },
+    // Its first line says how to begin while nothing is there.
+    phoneQuiet: (snapshot) => !calendarCounts(snapshot).used,
     headline: (snapshot) => {
       const counts = calendarCounts(snapshot);
       if (!counts.used) return t("cal.none");

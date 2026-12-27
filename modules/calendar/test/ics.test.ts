@@ -60,10 +60,10 @@ test("the zone says when its clock changes, as long as the events go on", () => 
 });
 
 test("words are written so that nothing in them reads as the file's own", () => {
-  const text = fileOf("Zirma", [event({ title: "Maths; part 1, \\ and more", notes: `First line\r\nSecond\tline\n${"长".repeat(60)}\nEND:VEVENT` })], NOW);
+  const text = fileOf("Zirma", [event({ title: "Maths; part 1, \\ and more", notes: `First line\r\nSecond\tline\n${"€".repeat(60)}\nEND:VEVENT` })], NOW);
   const lines = text.replace(/\r\n /g, "").split("\r\n");
   assert.ok(lines.includes("SUMMARY:Maths\\; part 1\\, \\\\ and more"));
-  assert.ok(lines.includes(`DESCRIPTION:First line\\nSecond line\\n${"长".repeat(60)}\\nEND:VEVENT`));
+  assert.ok(lines.includes(`DESCRIPTION:First line\\nSecond line\\n${"€".repeat(60)}\\nEND:VEVENT`));
   assert.equal(lines.filter((line) => line === "END:VEVENT").length, 1);
   for (const line of text.split("\r\n")) assert.ok(Buffer.byteLength(line) <= 75, line);
   assert.ok(!text.replace(/\r\n/g, "").includes("\n"));

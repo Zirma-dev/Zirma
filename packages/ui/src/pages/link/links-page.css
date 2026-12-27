@@ -141,6 +141,8 @@ input.lk-pick.lk-new { width: 150px; color: var(--ink); outline: none; box-shado
 
 @container page (max-width: 600px) {
   .links { padding: 0 16px; }
+  /* A row has 8 of its own at its sides: its picture and its last button stand on the page's edges. */
+  .lk-scroll .lr-rows { margin-inline: calc(-1 * var(--s-8)); }
   .lk-cards { grid-template-columns: minmax(0, 1fr); }
   .lk-more { padding-left: 12px; }
 

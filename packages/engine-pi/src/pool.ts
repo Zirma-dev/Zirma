@@ -155,20 +155,28 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
       return result.title;
     },
 
-    async steer(thread, text) {
+    async steer(thread, text, requestId = randomBytes(12).toString("hex")) {
       const current = running.get(thread);
       if (!current?.worker.alive) return false;
       const { worker, run } = current;
-      return new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => { worker.child.off("message", onMessage); resolve(false); }, 5000);
-        const onMessage = (message: ToParent) => {
-          if (message.type !== "steered" || message.run !== run) return;
+      return new Promise<boolean>((resolve, reject) => {
+        const clear = () => {
           clearTimeout(timer);
           worker.child.off("message", onMessage);
+          worker.child.off("exit", unknown);
+        };
+        // A lost acknowledgement must not turn the same message into another turn.
+        const unknown = () => { clear(); reject(new EngineError("timeout", "No acknowledgement for these words")); };
+        const timer = setTimeout(unknown, 5000);
+        const onMessage = (message: ToParent) => {
+          if (message.type !== "steered" || message.run !== run || message.requestId !== requestId) return;
+          if (message.ok === null) return unknown();
+          clear();
           resolve(message.ok);
         };
         worker.child.on("message", onMessage);
-        send(worker, { type: "steer", run, text });
+        worker.child.once("exit", unknown);
+        send(worker, { type: "steer", run, requestId, text });
       });
     },
 

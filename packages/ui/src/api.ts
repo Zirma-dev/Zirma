@@ -1,6 +1,4 @@
-/** The client side of @zirma/protocol. Every write carries a request id, so a
- * retry after a dropped connection can never do the same thing twice.
- */
+/** The client side of @zirma/protocol. Retries reuse the original request body. */
 import type { Area, Preference,
   ArchivedConversation, Automation, AutomationHistory, FoundConversation, RunSources, Schedule,
   Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, Proposal, ProposalRequest, ProposalResponse,
@@ -52,18 +50,30 @@ export class ApiError extends Error {
 /** This device is not paired with the home node (it came in through Tailscale without a device token). */
 export const isUnpaired = (error: unknown) => error instanceof ApiError && error.status === 401 && error.code === "unpaired";
 
+export const incomplete = () => new ApiError(502, t("api.incomplete"), "incomplete");
+
+function submitted(body: SubmitRunResponse) {
+  if (typeof body.run?.id !== "string" || !body.run.id || typeof body.run.conversationId !== "string" || !body.run.conversationId) throw incomplete();
+  return body;
+}
+
 /** The home node's answer: its JSON, or an ApiError with what it refused and why. */
 async function answer<T>(response: Response): Promise<T> {
-  const body = await response.json().catch(() => ({}));
+  const body: unknown = await response.json().catch(() => {
+    if (response.ok) throw incomplete();
+    // A proxy can refuse a request in plain text. Keep the status for the error below.
+    return {};
+  });
   if (!response.ok) {
-    const { error, code, count, ignored, detail } = body as { error?: string; code?: string; count?: number; ignored?: unknown; detail?: unknown };
+    const { error, code, count, ignored, detail } = (body ?? {}) as { error?: string; code?: string; count?: number; ignored?: unknown; detail?: unknown };
     if (response.status === 423 && code === "web_locked") window.dispatchEvent(new Event("zirma:web-locked"));
     const names = Array.isArray(ignored) ? ignored.filter((name): name is string => typeof name === "string") : undefined;
-    throw new ApiError(response.status, error ?? t("api.failed", { status: response.status }), code, {
+    throw new ApiError(response.status, code === "delivery_unknown" ? t("api.uncertain") : error ?? t("api.failed", { status: response.status }), code, {
       ...(typeof count === "number" ? { count } : {}), ...(names ? { ignored: names } : {}),
       ...(detail && typeof detail === "object" && !Array.isArray(detail) ? { detail: detail as Record<string, unknown> } : {}),
     });
   }
+  if (body === null || typeof body !== "object") throw incomplete();
   return body as T;
 }
 
@@ -149,14 +159,16 @@ export function createClient(transport: Transport = browser) {
   const commands = {
     /** `have`: the revisions of the module snapshots this device already holds (the last state's `revisions`); the
      * home node leaves those snapshots out when they still say the same. `have: null`: no snapshots at all. */
-    state: (have?: Readonly<Record<string, string>> | null) => {
+    state: async (have?: Readonly<Record<string, string>> | null) => {
       const held = have ? Object.entries(have).map(([id, revision]) => `${encodeURIComponent(id)}.${encodeURIComponent(revision)}`).join(",") : "";
-      return call<StateResponse>(`/api/state${have === null ? "?modules=0" : held ? `?have=${held}&patch=note` : ""}`);
+      const state = await call<StateResponse>(`/api/state${have === null ? "?modules=0" : held ? `?have=${held}&patch=note` : ""}`);
+      if (!Number.isSafeInteger(state.cursor) || !Array.isArray(state.runs) || !Array.isArray(state.conversations) || !state.modules || !state.settings) throw incomplete();
+      return state;
     },
     /** Without a conversation id, the run starts a new conversation, made with `tuning` when one was picked.
      * `context`: the page it was asked from. */
     submit: (goal: string, conversationId?: string, context?: ViewContext, attachments?: string[], tuning?: Pick<SubmitRunRequest, "model" | "thinking" | "speed">) =>
-      post<SubmitRunResponse>("/api/runs", { requestId: newRequestId(), goal, ...(conversationId ? { conversationId } : {}), ...(context ? { context } : {}), ...(attachments?.length ? { attachments } : {}), ...(tuning ?? {}) }),
+      post<SubmitRunResponse>("/api/runs", { requestId: newRequestId(), goal, ...(conversationId ? { conversationId } : {}), ...(context ? { context } : {}), ...(attachments?.length ? { attachments } : {}), ...(tuning ?? {}) }).then(submitted),
     /** A file for the next message: kept on the home node, which says what it is (an image, a PDF, text) or refuses it. */
     upload: (file: Blob, name: string) => call<FileInfo>(`/api/files?name=${encodeURIComponent(name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file }),
     /** The conversations in which these words were said (a development session only with development access). */
@@ -173,7 +185,11 @@ export function createClient(transport: Transport = browser) {
     updateConversation: (id: string, change: { title?: string; archived?: boolean; model?: string | null; thinking?: ThinkingLevel | null; speed?: "fast" | null; mode?: SessionMode; forgetCommand?: string; worktree?: "keep" | "discard"; archiveRuns?: "finish" | "stop" }) =>
       post<Conversation>(`/api/conversations/${id}`, { requestId: newRequestId(), ...change }),
     /** Words into the run now working; rejects with 409 when it is not. */
-    steer: (runId: string, text: string) => post<{ delivered: boolean }>(`/api/runs/${runId}/steer`, { text }),
+    steer: async (runId: string, text: string) => {
+      const receipt = await post<{ delivered: boolean }>(`/api/runs/${runId}/steer`, { requestId: newRequestId(), text });
+      if (receipt.delivered !== true) throw incomplete();
+      return receipt;
+    },
     models: () => call<ModelsResponse>("/api/models"),
     /** Only on the home node's machine. */
     addProject: (path: string) => post<Project>("/api/projects", { requestId: newRequestId(), path }),
@@ -208,10 +224,14 @@ export function createClient(transport: Transport = browser) {
     cancel: (runId: string) => post<Run>(`/api/runs/${runId}/cancel`, { requestId: newRequestId() }),
     resume: (runId: string) => post<Run>(`/api/runs/${runId}/resume`, { requestId: newRequestId() }),
     /** Another version of the conversation's last turn: the same message again, or `goal` instead (an edit). */
-    again: (runId: string, goal?: string) => post<SubmitRunResponse>(`/api/runs/${runId}/again`, { requestId: newRequestId(), ...(goal !== undefined ? { goal } : {}) }),
+    again: (runId: string, goal?: string) => post<SubmitRunResponse>(`/api/runs/${runId}/again`, { requestId: newRequestId(), ...(goal !== undefined ? { goal } : {}) }).then(submitted),
     /** Go on from this version of the last turn. */
     useVersion: (runId: string) => post<Run>(`/api/runs/${runId}/use`, { requestId: newRequestId() }),
-    op: (op: OpName, input: unknown, requestId = newRequestId()) => post<OpResponse>(`/api/ops/${op}`, { requestId, input }),
+    op: async (op: OpName, input: unknown, requestId = newRequestId()) => {
+      const receipt = await post<OpResponse>(`/api/ops/${op}`, { requestId, input });
+      if (!("result" in receipt)) throw incomplete();
+      return receipt;
+    },
     present: (id: string) => post<Notice>(`/api/notices/${id}/present`, { client: deviceId }),
     acknowledge: (id: string) => post<Notice>(`/api/notices/${id}/acknowledge`, {}),
     /** What this window sees (is it being looked at, when was it last used), for the home node to decide who tells the

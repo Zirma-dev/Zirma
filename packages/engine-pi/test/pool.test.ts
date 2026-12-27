@@ -289,3 +289,23 @@ test("a title is one request to a worker, with the words Zirma wrote and the con
   assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: null, ask: ask("User: trip") }), "「User: trip」 with default");
   await assert.rejects(() => pool.title!({ goal: "trip", reply: "ok", model: null, ask: ask("fail") }), /no key/);
 });
+
+test("two simultaneous steers of one turn receive their own answers", async () => {
+  const pool = engine();
+  const done = pool.submit(request("slow"), signal());
+  const answers = await Promise.all([pool.steer!("t1", "accepted"), pool.steer!("t1", "refuse this steer")]);
+  assert.equal((await done).reply, "you added: accepted");
+  assert.deepEqual(answers, [true, false]);
+});
+
+test("a late receipt after timeout cannot acknowledge the next steer", async (t) => {
+  const pool = engine();
+  const done = pool.submit(request("slow"), signal());
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const lost = pool.steer!("t1", "delivered late");
+  t.mock.timers.tick(5000);
+  t.mock.timers.reset();
+  await assert.rejects(lost, { name: "EngineError", code: "timeout" });
+  assert.equal(await pool.steer!("t1", "refuse this steer"), false);
+  assert.equal((await done).reply, "you added: delivered late");
+});

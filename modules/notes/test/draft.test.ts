@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimNextRun, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
-import { runTools, type ModuleServices } from "@zirma/module-kit";
+import { invokeOp, runTools, type ModuleServices } from "@zirma/module-kit";
 import { createNotesModule, oldRules } from "../src/index.ts";
 import { forgetOldRules } from "../src/guide.ts";
 import { setStarters, starters, STARTERS_MAX } from "../src/starters.ts";
@@ -27,7 +27,7 @@ async function setup(t: TestContext) {
     await withCoreContext({ actor: "alfred", run: { id: run.id, owner: "test" } }, async () => String(await runTools(world, [module]).find((one) => one.name === "note_put")!.execute({ text }, new AbortController().signal)));
     return world.db.prepare("SELECT payload FROM core_events WHERE kind = 'note.edited' ORDER BY rowid DESC LIMIT 1").get();
   };
-  return { world, put };
+  return { world, put, module };
 }
 
 test("the ways to start a page: the sample, the user's own (cleaned), none at all, and back to the sample, old words untouched", async (t) => {
@@ -60,4 +60,26 @@ test("a write by Zirma says which change it is, and whether it drafted a page th
   const added = JSON.parse((await put("Full", "- more"))!.payload as string);
   assert.equal(added.page, "Full");
   assert.equal(added.drafted, undefined);
+});
+
+test("two devices can rename different starters, but never overwrite a competing edit or a removal", async (t) => {
+  const { world, module } = await setup(t);
+  const base = { list: ["one", "two"], custom: true };
+  setStarters(world, base.list, "en");
+  const save = (requestId: string, list: string[] | null) => invokeOp(world, [module], {
+    op: "note.rules", requestId, input: { starters: list, expectedStarters: base },
+  });
+  save("first", ["ONE", "two"]);
+  save("second", ["one", "TWO"]);
+  assert.deepEqual(starters(world, "en").list, ["ONE", "TWO"]);
+  assert.equal(save("first", ["ONE", "two"]).replayed, true);
+  const conflict = { name: "Refused", code: "changed" };
+  assert.throws(() => save("same", ["mine", "two"]), conflict);
+  assert.throws(() => save("reset", null), conflict);
+  assert.throws(() => save("remove", ["one"]), conflict);
+  assert.throws(() => invokeOp(world, [module], { op: "note.rules", requestId: "legacy", input: { starters: ["old"] } }), conflict);
+  assert.deepEqual(starters(world, "en").list, ["ONE", "TWO"]);
+  setStarters(world, ["two"], "en");
+  assert.throws(() => save("removed", ["one", "another"]), conflict);
+  assert.deepEqual(starters(world, "en").list, ["two"]);
 });
