@@ -1,9 +1,10 @@
-/** How an event repeats, and when each of its times is (docs/design/own-calendar.md §4.3). Pure: no database, no
- * clock and no imports, so the home node and a page can both work it out.
+/** How an event repeats, and when each of its times is (docs/design/own-calendar.md §4.3). Pure: no database and no
+ * clock, so the home node and a page can both work it out.
  *
  * A day is `2027-01-20`. A time is what a clock on the wall shows, with the zone it hangs in (`2027-01-20T10:00`,
  * `America/New_York`), never an instant: a class at ten is at ten on both sides of a daylight-saving change.
  */
+import type { CalendarWhen } from "./types.ts";
 
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
 /** Monday first, as RFC 5545 counts weeks unless told otherwise. */
@@ -84,6 +85,23 @@ export function daysBetween(rule: Rule, first: string, from: string, to: string)
   return days;
 }
 
+/** The rule with one of its days on another; null when it does not have that day, so nothing of it moves. A week on
+ * one day goes to the new one from whichever it had: it was the same class before. Months and years are dated by
+ * their first time. */
+export function onAnotherDay(rule: Rule, from: string, to: string): Rule | null {
+  if (rule.every !== "week") return rule;
+  const [was, is] = [weekdayOf(from), weekdayOf(to)];
+  if (rule.on!.length === 1) return { ...rule, on: [is] };
+  return rule.on!.includes(was) ? { ...rule, on: WEEKDAYS.filter((day) => day === is || (day !== was && rule.on!.includes(day))) } : null;
+}
+/** Why one of the days of a week on several cannot be another: it is on that one already (`taken`), or that one is
+ * not in the week around it (`far`). */
+export function dayTrouble(rule: Rule, from: string, to: string): "taken" | "far" | null {
+  if (rule.every !== "week" || rule.on!.length === 1) return null;
+  if (Math.abs(daysFrom(from, to)) > 6 || (rule.interval && weekOf(from) !== weekOf(to))) return "far";
+  return rule.on!.includes(weekdayOf(to)) ? "taken" : null;
+}
+
 /** The same time of the clock, so many days later. */
 export const shifted = (walls: Walls, days: number): Walls => ({
   starts: plusDays(dayOf(walls.starts), days) + walls.starts.slice(10), ends: plusDays(dayOf(walls.ends), days) + walls.ends.slice(10),
@@ -120,4 +138,53 @@ export function spanOf(walls: Walls, zone: string): { start: number; end: number
   if (end > start) return { start, end };
   const apart = asUtc(walls.ends) - asUtc(walls.starts);
   return { start, end: start + (apart > 0 ? apart : apart + HOUR_MS) };
+}
+
+/** When an event is, by a clock in `zone`; and back. */
+export const wallsIn = (when: CalendarWhen, zone: string): Walls => ("date" in when
+  ? { starts: when.date, ends: when.endDate }
+  : { starts: wallAt(Date.parse(when.start), zone), ends: wallAt(Date.parse(when.end), zone) });
+export function whenOf(walls: Walls, zone: string): CalendarWhen {
+  if (isAllDay(walls)) return { date: walls.starts, endDate: walls.ends };
+  const { start, end } = spanOf(walls, zone);
+  return { start: new Date(start).toISOString(), end: new Date(end).toISOString() };
+}
+
+/** A new event that repeats, as it is asked for: when its first time is, and how it goes on. */
+export interface Asked { when: CalendarWhen; repeat: Repeat }
+
+/** The same, with its first time one it has: "Monday, Wednesday and Friday" said for a Tuesday begins on the
+ * Wednesday, or later when that is a holiday. Null when it would have none. */
+export function beginning({ when, repeat }: Asked, zone: string): Asked | null {
+  const walls = wallsIn(when, zone), asked = dayOf(walls.starts), rule = ruleOf(repeat, asked), out = new Set(repeat.skip);
+  // The first week it can be in is the one that counts, when not every one does.
+  const anchor = nextDay({ ...rule, interval: 1 }, asked, asked);
+  let first = anchor;
+  while (first && out.has(first)) first = nextDay(rule, anchor!, plusDays(first, 1));
+  return first ? { when: whenOf(shifted(walls, daysFrom(asked, first)), zone), repeat } : null;
+}
+
+/** When each of its times is that touches the days from `from` to `to`, by the rule's own day of each. */
+export function timesOf({ when, repeat }: Asked, zone: string, from: string, to: string): Array<{ day: string; when: CalendarWhen }> {
+  const walls = wallsIn(when, zone), first = dayOf(walls.starts), out = new Set(repeat.skip);
+  return daysBetween(ruleOf(repeat, first), first, plusDays(from, -daysFrom(first, dayOf(walls.ends))), to)
+    .filter((day) => !out.has(day)).map((day) => ({ day, when: whenOf(shifted(walls, daysFrom(first, day)), zone) }));
+}
+
+/** The event with its time on `day` put down at `to`, for one that nobody has said yes to: the hour changes for every
+ * time, the day only for those on the same day of the week (of Monday, Wednesday and Friday, the Wednesdays). Every
+ * day stays every day. Or why it cannot. */
+export function carried(asked: Asked, zone: string, day: string, to: CalendarWhen): Asked | "taken" | "far" {
+  const walls = wallsIn(asked.when, zone), first = dayOf(walls.starts), put = wallsIn(to, zone), at = dayOf(put.starts);
+  const rule = ruleOf(asked.repeat, first), onDay = (start: string) => whenOf(shifted(put, daysFrom(at, start)), zone);
+  if (at === day || rule.every === "day") return { when: onDay(first), repeat: asked.repeat };
+  const trouble = dayTrouble(rule, day, at);
+  if (trouble) return trouble;
+  const until = asked.repeat.until && at > asked.repeat.until ? { until: at } : {};
+  const moved = plusDays(first, daysFrom(day, at));
+  if (rule.every !== "week") return { when: onDay(moved), repeat: { ...asked.repeat, ...until } };
+  const turned = { ...onAnotherDay(rule, day, at)!, ...until };
+  // Its first time goes along when it is on that day of the week; else another of its days may be the first now.
+  const start = nextDay(turned, first, weekdayOf(first) === weekdayOf(day) && moved < first ? moved : first)!;
+  return { when: onDay(start), repeat: { ...asked.repeat, every: "week", on: turned.on, ...until } };
 }

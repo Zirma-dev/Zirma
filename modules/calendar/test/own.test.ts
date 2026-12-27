@@ -412,13 +412,12 @@ test("Zirma proposes to move one time of an event here; changed since, the move 
   assert.equal(line(on(w, "2027-01-22")), "01-22 12:00–13:00 Algebra");
 });
 
-test("an event elsewhere is changed one time at a time, and does not repeat in ways Google is not told of yet", async (t) => {
+test("an event elsewhere is changed one time at a time", async (t) => {
   const w = world(t);
   await syncCalendar(w, { google: google() }, undefined, NOW);
   const { account, id } = listEvents(w, ...ALL).find((event) => event.title === "Standup")!;
   assert.throws(() => ask(w, "calendar.edit", { account, id, title: "Stand-up", from: "onwards" }), { code: "invalid" });
   assert.throws(() => ask(w, "calendar.delete", { account, id, from: "onwards" }), { code: "invalid" });
-  assert.throws(() => ask(w, "calendar.add", { account, calendarId: account, calendar: "Zoe", title: "Class", when: at("2027-01-20", "10:00", "11:00"), repeat: { every: "week", on: ["MO", "WE"] } }), { code: "invalid" });
   assert.equal(listOutbound(w).length, 0);
   assert.equal(ask(w, "calendar.edit", { account, id, title: "Stand-up", from: "this" }).changed, true);
 });

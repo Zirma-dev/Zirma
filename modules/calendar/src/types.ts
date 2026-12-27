@@ -97,6 +97,8 @@ export interface CalendarWritten {
 export interface CalendarSnapshot {
   /** The home node's local date. */
   today: string;
+  /** The zone its clock is in ("America/New_York"), which what is proposed to repeat goes by. */
+  zone: string;
   /** The days the mirror holds, inclusive: this month and the next, and a week on either side. Outside them nothing
    * is known. */
   from: string;

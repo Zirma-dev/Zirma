@@ -13,7 +13,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { acceptingProposal, eventsAbout, localDate, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
 import { newEventId, type EventRow } from "./google.ts";
 import { colourSeries, mirrorRow, mirrorWindow, OWN_NAME, putEvent, type MirrorRow } from "./mirror.ts";
-import { dayOf, daysBetween, daysFrom, isAllDay, isOn, nextDay, plusDays, ruleOf, shifted, spanOf, wallAt, weekdayOf, WEEKDAYS, weekOf, type Rule, type Walls } from "./repeat.ts";
+import { dayOf, daysBetween, daysFrom, dayTrouble, isAllDay, isOn, nextDay, onAnotherDay, plusDays, ruleOf, shifted, spanOf, wallsIn, weekdayOf, whenOf, type Asked, type Rule, type Walls, type Weekday } from "./repeat.ts";
 import { OWN, type CalendarWhen } from "./types.ts";
 import type { CalendarWriter, EditInput, From, Taken } from "./write.ts";
 
@@ -33,11 +33,8 @@ const EVENT = ["id", "calendar_id", "root", "title", "all_day", "starts", "ends"
 const CHANGE = ["event_id", "day", "cancelled", "title", "starts", "ends", "location", "notes"] as const;
 
 /** The zone this Mac's clock is in. */
-const here = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const here = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const ruleIn = (event: OwnEvent): Rule | null => (event.repeat ? JSON.parse(event.repeat) as Rule : null);
-const wallsIn = (when: CalendarWhen, zone: string): Walls => ("date" in when
-  ? { starts: when.date, ends: when.endDate }
-  : { starts: wallAt(Date.parse(when.start), zone), ends: wallAt(Date.parse(when.end), zone) });
 const sameWalls = (a: Walls, b: Walls) => a.starts === b.starts && a.ends === b.ends;
 
 function putOwn(db: DatabaseSync, event: OwnEvent, now: string): void {
@@ -219,11 +216,20 @@ function find(db: DatabaseSync, name: string): Found {
 }
 function lookUp(db: DatabaseSync, name: string): Found | null {
   const [id, day = null] = name.split("_");
-  const event = db.prepare(`SELECT ${EVENT.join(", ")} FROM calendar_own WHERE id = ?`).get(id) as unknown as OwnEvent | undefined;
-  const rule = event ? ruleIn(event) : null;
-  const change = day ? changesOf(db, id).find((candidate) => candidate.day === day) : undefined;
-  if (!event || !!rule !== !!day || (rule && day && (day < dayOf(event.starts) || !isOn(rule, dayOf(event.starts), day))) || change?.cancelled) return null;
-  return { event, day, rule, change };
+  const named = db.prepare(`SELECT ${EVENT.join(", ")} FROM calendar_own WHERE id = ?`).get(id) as unknown as OwnEvent | undefined;
+  if (!named || !!named.repeat !== !!day) return null;
+  if (!day) return { event: named, day, rule: null };
+  // A time that has come to be in a later piece still goes by the name it had: two steps of one proposal may each
+  // change some times of one event.
+  const event = [named, ...piecesOf(db, named.root)].find((piece) => day >= dayOf(piece.starts) && isOn(ruleIn(piece)!, dayOf(piece.starts), day));
+  const change = event && changesOf(db, event.id).find((candidate) => candidate.day === day);
+  return event && !change?.cancelled ? { event, day, rule: ruleIn(event)!, change } : null;
+}
+/** Whether an earlier step of the proposal being accepted has changed this event: it is then not as it was proposed
+ * on, and that is as meant. */
+export function changedInProposal(world: World, name: string): boolean {
+  const accepting = acceptingProposal(), found = accepting ? lookUp(world.db, name) : null;
+  return !!found && eventsAbout(world, { after: 0, subjects: [subjectOf(accepting!)], limit: 500 }).some(({ payload }) => payload.root === found.event.root);
 }
 
 const asKept = (event: string, day: string): OwnChange => ({ event_id: event, day, cancelled: 0, title: null, starts: null, ends: null, location: null, notes: null });
@@ -268,20 +274,32 @@ function cut(db: DatabaseSync, event: OwnEvent, rule: Rule, from: string, now: s
   return rest ? [rest, ...later] : later;
 }
 
-/** The rule with one of its days on another; null when it does not have that day, so nothing of it moves. A week on
- * one day goes to the new one from whichever it had: it was the same class before. Months and years are dated by
- * their first time. */
-function onAnotherDay(rule: Rule, from: string, to: string): Rule | null {
-  if (rule.every !== "week") return rule;
-  const [was, is] = [weekdayOf(from), weekdayOf(to)];
-  if (rule.on!.length === 1) return { ...rule, on: [is] };
-  return rule.on!.includes(was) ? { ...rule, on: WEEKDAYS.filter((day) => day === is || (day !== was && rule.on!.includes(day))) } : null;
-}
 /** Of a week on several days, one can move to a day it is not on yet, in the week around it. */
-function refuseDay(rule: Rule, from: string, to: string): void {
-  if (rule.every !== "week" || rule.on!.length === 1) return;
-  if (Math.abs(daysFrom(from, to)) > 6 || (rule.interval && weekOf(from) !== weekOf(to))) throw new Refused("invalid", "A time of an event on several days of the week moves within that week", { field: "day" });
-  if (rule.on!.includes(weekdayOf(to))) throw new Refused("exists", "The event is on that day of the week already", { field: "day" });
+export const dayRefusal = (trouble: "taken" | "far") => (trouble === "far"
+  ? new Refused("invalid", "A time of an event on several days of the week moves within that week", { field: "day" })
+  : new Refused("exists", "The event is on that day of the week already", { field: "day" }));
+
+/** What putting one of its times at `when` says of the later ones: the hours they take, and the day those on the same
+ * day of the week move to. */
+function turnOf({ event, day, rule, change }: Repeating, when?: CalendarWhen) {
+  const seen: Walls = change?.starts ? { starts: change.starts, ends: change.ends! } : startingOn(event, day);
+  const zone = isAllDay(seen) ? here() : event.zone;
+  const asked = when ? wallsIn(when, zone) : seen, at = dayOf(asked.starts);
+  // Another day than it was seen on, and not just back to the rule's.
+  const turns = at !== dayOf(seen.starts) && at !== day, trouble = turns ? dayTrouble(rule, day, at) : null;
+  if (trouble) throw dayRefusal(trouble);
+  return { zone, asked, clock: !sameWalls(asked, shifted(seen, daysFrom(dayOf(seen.starts), at))), turns, to: turns ? at : day };
+}
+/** What a repeating event would be from one of its times on, with that time put at `when`: what a proposal says of it.
+ * Refused as the change itself would be; null for an event that does not repeat. */
+export function ownOnwards(db: DatabaseSync, name: string, when?: CalendarWhen): { zone: string; clock: boolean; days?: { from: Weekday; to: Weekday }; asked: Asked; series: string } | null {
+  const found = find(db, name);
+  if (!repeats(found)) return null;
+  const { event, day, rule } = found, { zone, asked, clock, turns, to } = turnOf(found, when);
+  return {
+    zone, clock, ...(turns && rule.every === "week" ? { days: { from: weekdayOf(day), to: weekdayOf(to) } } : {}), series: `${OWN}:${event.root}`,
+    asked: { when: whenOf(asked, zone), repeat: { ...(turns ? onAnotherDay(rule, day, to)! : rule), skip: [...daysOut(db, event)] } },
+  };
 }
 
 /** Changes one time of an event, or the event when it does not repeat. */
@@ -303,14 +321,7 @@ const unlessSame = ({ starts, ends }: Walls, kept: Walls) => (sameWalls({ starts
  * on the same day of the week (of a class on Monday, Wednesday and Friday, the Wednesdays). A later time that was
  * changed or cancelled by itself stays so, unless the rule no longer has its day. */
 function editOnwards(db: DatabaseSync, found: Repeating, fields: Fields, now: string): string {
-  const { event, day, rule, change } = found;
-  const seen: Walls = change?.starts ? { starts: change.starts, ends: change.ends! } : startingOn(event, day);
-  const zone = isAllDay(seen) ? here() : event.zone;
-  const asked = fields.when ? wallsIn(fields.when, zone) : seen;
-  const at = dayOf(asked.starts), clock = !sameWalls(asked, shifted(seen, daysFrom(dayOf(seen.starts), at)));
-  // Another day than it was seen on, and not just back to the rule's.
-  const turns = at !== dayOf(seen.starts) && at !== day, to = turns ? at : day;
-  if (turns) refuseDay(rule, day, to);
+  const { event, day, rule, change } = found, { zone, asked, clock, turns, to } = turnOf(found, fields.when);
   const earlier = piecesOf(db, event.root).filter((piece) => piece.starts < event.starts).at(-1);
   const before = dayBefore(db, event, rule, day) ?? (earlier ? ruleIn(earlier)!.until! : null);
   // Moved to before the time that comes before it, it cannot be the first of what goes on from here: it stays where
@@ -348,29 +359,23 @@ function editOnwards(db: DatabaseSync, found: Repeating, fields: Fields, now: st
 /** Zirma's own calendar as one that takes changes: they are made here and now, nothing waits to be sent. */
 export const ownWriter: CalendarWriter = {
   add(world, { eventId: id, title, when, location, notes, repeat }) {
-    const zone = here(), asked = wallsIn(when, zone);
-    const rule = repeat ? ruleOf(repeat, dayOf(asked.starts)) : null;
-    // The first time is one the rule has: "Monday, Wednesday and Friday" said for a Tuesday begins on the Wednesday,
-    // which is then also the week that counts when not every one does.
-    const first = rule ? nextDay({ ...rule, interval: 1 }, dayOf(asked.starts), dayOf(asked.starts)) : dayOf(asked.starts);
-    if (!first) throw noTimes();
+    const zone = here(), walls = wallsIn(when, zone), first = dayOf(walls.starts), rule = repeat ? ruleOf(repeat, first) : null;
     return carryOut(world, { root: id, what: "added", title }, (db, now) => {
       // Accepted once already: it is there.
       if (piecesOf(db, id).length) return;
       const event: OwnEvent = {
-        id, calendar_id: OWN, root: id, title, all_day: isAllDay(asked) ? 1 : 0, ...shifted(asked, daysFrom(dayOf(asked.starts), first)), zone,
+        id, calendar_id: OWN, root: id, title, all_day: isAllDay(walls) ? 1 : 0, ...walls, zone,
         repeat: rule && JSON.stringify(rule), location: location || null, notes: notes || null, created_at: now,
       };
       putOwn(db, event, now);
       if (!rule) return;
       for (const day of new Set(repeat!.skip)) if (day >= first && isOn(rule, first, day)) putChange(db, { ...asKept(id, day), cancelled: 1 });
-      if (!hasTimes(db, event, rule)) throw noTimes();
     });
   },
   move(world, { eventId, when, etag }) {
     return world.tx((db) => {
       const found = find(db, eventId);
-      if (etag && timeOf(found.event, found.day, found.change).etag !== etag) throw new Refused("changed", "The event changed since this was proposed");
+      if (etag && timeOf(found.event, found.day, found.change).etag !== etag && !changedInProposal(world, eventId)) throw new Refused("changed", "The event changed since this was proposed");
       return edit(world, found, { when });
     });
   },
@@ -395,4 +400,3 @@ function edit(world: World, found: Found, fields: Fields, from?: From): Taken {
   });
   return { ...taken, id: `${OWN}:${id}` };
 }
-const noTimes = () => new Refused("invalid", "It would have no times", { field: "repeat" });
