@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { listDevices, pairDevice, readJsonFile, revokeDevice, setDeviceScope, type Device, type DeviceKind, type DeviceScope, type World } from "@zirma/core";
 import type { PairingCode, RemoteResponse, TailscaleStatus } from "@zirma/protocol";
 import { WebLock } from "./web-lock.ts";
-import type { Tailscale } from "./tailscale.ts";
+import { ServeNotEnabled, type Tailscale } from "./tailscale.ts";
 
 /** Not 443 or 8443: those are often taken by other things already served on the same machine. */
 export const DEFAULT_SERVE_PORT = 4443;
@@ -63,6 +63,7 @@ export class RemoteAccess {
   #statusAt = 0;
   #serving = false;
   #error: string | undefined;
+  #enableUrl: string | undefined;
   #look: NodeJS.Timeout | undefined;
   #lookMs = LOOK_FIRST_MS;
   #pairing: { code: string; expiresAt: number; tries: number } | null = null;
@@ -112,6 +113,7 @@ export class RemoteAccess {
     return {
       local: true, enabled: this.#config.enabled, webLockEnabled: this.webLock.enabled, serving: this.#serving, url: this.url, port: this.#config.port, tailscale,
       devices: listDevices(this.#options.world), ...(this.#error ? { error: this.#error } : {}),
+      ...(this.#enableUrl ? { enableUrl: this.#enableUrl } : {}),
     };
   }
 
@@ -129,6 +131,7 @@ export class RemoteAccess {
       }
       this.#serving = false;
       this.#error = undefined;
+      this.#enableUrl = undefined;
     }
     return this.describe();
   }
@@ -193,6 +196,7 @@ export class RemoteAccess {
     try {
       const served = await this.#options.tailscale.servedAt(dnsName, this.#config.port);
       this.#serving = served === this.target;
+      if (this.#serving) this.#enableUrl = undefined;
       this.#error = served && served !== this.target ? `Port ${this.#config.port} in this machine's Tailscale Serve is used by something else` : undefined;
     } catch (error) {
       this.#serving = false;
@@ -218,9 +222,11 @@ export class RemoteAccess {
       }
       this.#serving = true;
       this.#error = undefined;
+      this.#enableUrl = undefined;
     } catch (error) {
       this.#serving = false;
       this.#error = (error as Error).message;
+      this.#enableUrl = error instanceof ServeNotEnabled ? error.url : undefined;
     }
   }
 
