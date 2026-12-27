@@ -89,3 +89,31 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     assert.deepEqual(broke, []);
   });
 }
+
+test("a save without a new fingerprint leaves the note in the editor for a safe retry", async (t) => {
+  const browser = await chrome(t);
+  const { dataDir, serve } = throwawayWorld(t, "notes-receipt");
+  const root = join(dataDir, "Notes");
+  const notes = createNotesModule({ defaultRoot: root });
+  const { home, base } = await serve({ modules: [notes] });
+  mkdirSync(root, { recursive: true });
+  const file = join(root, "Page.md");
+  writeFileSync(file, PAGE);
+  indexLibrary(home.world, notes.library(home.world).library);
+  updateSettings(home.world, { locale: "zh", firstRunAt: new Date().toISOString() });
+  const page = await browser.newPage({ viewport: { width: 390, height: 790 } });
+  page.setDefaultTimeout(8000);
+  await page.route("**/api/notes/save", (route) => route.fulfill({ json: { ok: true } }));
+  await page.goto(`${base}/#p=note.list&item=Page`);
+  await page.locator(".nt-doc").getByText("One.", { exact: true }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Mine");
+  const banner = page.locator(".nt-banner[role=alert]");
+  await banner.waitFor();
+  assert.equal(await page.locator(".nt-doc").getByText("One. Mine", { exact: true }).count(), 1);
+  assert.equal(readFileSync(file, "utf8"), PAGE);
+  await page.unroute("**/api/notes/save");
+  await banner.locator("button").first().click();
+  await banner.waitFor({ state: "hidden" });
+  assert.equal(readFileSync(file, "utf8"), "One. Mine\n\nTwo.\n\nThree.\n");
+});
