@@ -1,9 +1,11 @@
 /** Settings → Devices (docs/research/remote-access.md). On the Mac: one switch that has Tailscale Serve reach Zirma,
- * the address, pairing with a QR code, and the device list. On another device: just itself, and a way to disconnect.
+ * the address, adding a device step by step (AddDevice.tsx), and the device list. On another device: just itself, and
+ * a way to disconnect.
  */
-import { Fragment, useEffect, useRef, useState } from "react";
-import { encode } from "uqr";
-import type { DeviceInfo, PairingCode, RemoteResponse } from "@zirma/protocol";
+import { Fragment, useState } from "react";
+import type { DeviceInfo, RemoteResponse } from "@zirma/protocol";
+import { AddDevice } from "./AddDevice.tsx";
+import { CopyAddress } from "./CopyAddress.tsx";
 import { WebLockSetting } from "./WebLockSetting.tsx";
 import { useClient } from "../../client.tsx";
 import { DevAccessApproval } from "../dev/DevAccessApproval.tsx";
@@ -14,26 +16,8 @@ import { disablePush, enablePush, pushSupport } from "../../notices/push.ts";
 import { quietly } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { failureWhy } from "../../failure.ts";
-import { copyText, type Copied } from "../../shell/CopyButton.tsx";
 
 type Local = Extract<RemoteResponse, { local: true }>;
-
-/** Tailscale's download page picks the right store for the device that opens it (App Store, Play, Mac, Windows). */
-const TAILSCALE_DOWNLOAD = "https://tailscale.com/download";
-const DownloadLink = () => <a className="dev-link" href={TAILSCALE_DOWNLOAD} target="_blank" rel="noopener noreferrer">{t("devices.ts.install")} ↗</a>;
-
-/** The QR code as plain SVG squares (nothing injected as HTML). */
-function Qr({ text }: { text: string }) {
-  const { data, size } = encode(text, { border: 2 });
-  const cells: string[] = [];
-  data.forEach((row, y) => row.forEach((dark, x) => { if (dark) cells.push(`M${x} ${y}h1v1h-1z`); }));
-  return (
-    <svg className="dev-qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={text} shapeRendering="crispEdges">
-      <rect width={size} height={size} fill="#fff" />
-      <path d={cells.join("")} fill="#111" />
-    </svg>
-  );
-}
 
 const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -77,87 +61,39 @@ function DeviceRow({ device, onRevoke, onDev }: { device: DeviceInfo; onRevoke?:
   );
 }
 
-function CopyAddress({ url, label, primary = false }: { url: string; label: string; primary?: boolean }) {
-  const [status, setStatus] = useState<"ready" | Copied>("ready");
-  useEffect(() => {
-    if (status !== "copied") return;
-    const timer = setTimeout(() => setStatus("ready"), 1500);
-    return () => clearTimeout(timer);
-  }, [status]);
-
-  const copy = async () => {
-    setStatus(await copyText(url));
-  };
-
-  if (status === "manual") {
-    return <label className="quiet small">{t("devices.manualCopy")} <input type="text" readOnly value={url}
-      autoFocus onFocus={(event) => event.currentTarget.select()} /></label>;
-  }
-  return <button type="button" className={primary ? "set-button" : "set-button ghost"} onClick={() => void copy()}>
-    {status === "copied" ? t("devices.copied") : label}
-  </button>;
-}
-
 /** On the Mac. */
 function Manage({ remote, onChange, onError }: { remote: Local; onChange(): Promise<unknown>; onError(problem: unknown): void }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
-  const [pairing, setPairing] = useState<PairingCode | null>(null);
-  /** How many devices there were when the code was made. */
-  const before = useRef(0);
+  const [adding, setAdding] = useState(false);
 
   const fail = (reason: Error) => onError(reason);
-
-  // A device that just paired shows up in the list (its event has the devices read again); the code it spent goes
-  // away, as does one that runs out.
-  useEffect(() => {
-    if (!pairing) return;
-    const expire = setTimeout(() => setPairing(null), Date.parse(pairing.expiresAt) - Date.now());
-    return () => clearTimeout(expire);
-  }, [pairing]);
-  if (pairing && remote.devices.length > before.current) setPairing(null);
 
   const toggle = () => {
     setBusy(true);
     onError(null);
-    setPairing(null);
+    setAdding(false);
     api.setRemote(!remote.enabled).then(onChange, fail).finally(() => setBusy(false));
   };
-  const newCode = () => { onError(null); before.current = remote.devices.length; api.pairingCode().then(setPairing, fail); };
   const revoke = (id: string) => api.revokeDevice(id).then(onChange, fail);
 
   const ts = remote.tailscale;
-  const minutes = pairing ? Math.max(1, Math.round((Date.parse(pairing.expiresAt) - Date.now()) / 60_000)) : 0;
   return (
     <>
       <div className="set-rows">
         <div className="set-row has-logo">
           <span className="set-logo" data-k="gray"><Logo name="tailscale" /></span>
           <span className="set-name">{t("devices.remote")}</span>
-          <span className="set-note">{t("devices.remote.note")} <DownloadLink /></span>
+          <span className="set-note">{t("devices.remote.note")}</span>
           <span className="set-end">
             {remote.serving && <span className="set-status on">{t("settings.status.connected")}</span>}
             <button type="button" className="switch" role="switch" aria-checked={remote.enabled} aria-label={t("devices.remote")}
               disabled={busy || (!remote.enabled && !ts.running)} onClick={toggle} />
           </span>
         </div>
-
-        {!ts.installed && (
-          <div className="set-flow">
-            {t("devices.ts.missing")}
-            <div className="set-actions">
-              <a className="set-button" href={TAILSCALE_DOWNLOAD} target="_blank" rel="noopener noreferrer">{t("devices.ts.install")}</a>
-              <button type="button" className="set-button ghost" onClick={() => void onChange()}>{t("devices.ts.retry")}</button>
-            </div>
-          </div>
-        )}
-        {ts.installed && !ts.running && (
-          <div className="set-flow">
-            {t("devices.ts.loggedOut")}
-            <div className="set-actions"><button type="button" className="set-button ghost" onClick={() => void onChange()}>{t("devices.ts.retry")}</button></div>
-          </div>
-        )}
-        {remote.enabled && remote.error && <p className="problem small">{remote.error}</p>}
+        {remote.enabled && !adding && (ts.installed && !ts.running
+          ? <p className="problem small">{t("devices.ts.loggedOut")}</p>
+          : remote.error && !remote.enableUrl && <p className="problem small">{remote.error}</p>)}
 
         {remote.serving && remote.url && (
           <div className="set-row sub">
@@ -170,29 +106,9 @@ function Manage({ remote, onChange, onError }: { remote: Local; onChange(): Prom
         )}
       </div>
 
-      {remote.serving && (
-        pairing ? (
-          <div className="set-hero dev-pair">
-            {pairing.url && <Qr text={pairing.url} />}
-            <div className="dev-pair-text">
-              <ol className="dev-steps">
-                <li>{t("devices.pair.step1")} <DownloadLink /></li>
-                <li>{t("devices.pair.step2")}</li>
-              </ol>
-              <div className="dev-code-label quiet small">{t("devices.pair.code")}</div>
-              <div className="dev-code">{pairing.code}</div>
-              <p className="quiet small">{t("devices.pair.expires", { min: minutes })}</p>
-              <div className="set-actions">
-                {pairing.url && <CopyAddress key={pairing.url} url={pairing.url} label={t("devices.pair.copyLink")} primary />}
-                <button type="button" className="set-button ghost" onClick={newCode}>{t("devices.pair.new")}</button>
-                <button type="button" className="set-button ghost" onClick={() => setPairing(null)}>{t("common.close")}</button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="set-actions"><button type="button" className="set-button" onClick={newCode}>{t("devices.pair")}</button></div>
-        )
-      )}
+      {adding
+        ? <AddDevice remote={remote} onChange={onChange} onClose={() => setAdding(false)} />
+        : <div className="set-actions"><button type="button" className="set-button" onClick={() => { onError(null); setAdding(true); }}>{t("devices.pair")}</button></div>}
 
       {typeof remote.webLockEnabled === "boolean" && <WebLockSetting enabled={remote.webLockEnabled} onChange={onChange} />}
 

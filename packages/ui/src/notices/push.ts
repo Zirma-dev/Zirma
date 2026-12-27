@@ -3,15 +3,13 @@
  */
 import { resumeStep } from "./push-resume.ts";
 import type { Client } from "../api.ts";
+import { isIos, standalone } from "../shell/platform.ts";
 import { stored, store } from "../stored.ts";
 
 /** What of the home node's client this needs. */
 type PushClient = Pick<Client, "pushInfo" | "pushSubscribe" | "pushUnsubscribe">;
 
 export type PushSupport = "ok" | "homeScreen" | "unsupported" | "denied";
-
-const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const standalone = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function pushSupport(): PushSupport {
   const capable = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
