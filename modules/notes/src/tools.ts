@@ -216,7 +216,7 @@ export function notesTools(context: NotesContext): NotesTools {
     description: "Suggest putting one of the user's pages under another of their pages (it duplicates or clearly belongs there), or at the top. It waits for the user's yes or no.",
     parameters: Type.Object({
       page: Type.String({ description: "The user's page to move" }),
-      under: Type.String({ description: "The page to put it under; empty for the top" }),
+      under: Type.String({ description: "The page or folder to put it in; empty for the top" }),
       reason: Type.String({ description: "Why, in one short line in the user's language" }),
     }),
     describe: (_world, params) => params.page,
@@ -321,11 +321,11 @@ export function notesTools(context: NotesContext): NotesTools {
       listTool,
       defineTool({
         name: "note_add", label: "Add a note", level: "local",
-        description: "Write a new page in the user's notes, at the top of their pages or under one of them (`under`). Only when the user asks to keep something as a note, or hands you material to keep.",
+        description: "Write a new page in the user's notes, at the top of their pages, or under one of them or in a folder (`under`). Only when the user asks to keep something as a note, or hands you material to keep.",
         parameters: Type.Object({
           title: Type.String({ description: "The page's name (its file name)" }),
           text: Type.String({ description: "The page's words, as Markdown" }),
-          under: Type.Optional(Type.String({ maxLength: 1000, description: "The page to put it under, by its path or name, when the user names one; at the top when left out" })),
+          under: Type.Optional(Type.String({ maxLength: 1000, description: "The page or folder to put it in, by its path or name, when the user names one; at the top when left out" })),
           source: Type.Optional(Type.String({ maxLength: 2000, description: "The web address the page was made from, when it was made from one" })),
         }),
         describe: (_world, params) => params.title,
@@ -333,7 +333,7 @@ export function notesTools(context: NotesContext): NotesTools {
           const { library } = ready(world);
           const under = params.under?.trim();
           const parent = under ? pageIn(world, under) : null;
-          if (under && !parent) return `Not added: "${under}" names no page, or more than one. Find the page with note_search or note_list and give its path.`;
+          if (under && !parent) return `Not added: "${under}" names no page or folder, or more than one. Find it with note_search or note_list (a/b is b in the folder a) and give its path, or leave \`under\` out to add the page at the top.`;
           try {
             const words = params.text.endsWith("\n") ? params.text : `${params.text}\n`;
             const text = params.source && /^https?:\/\/\S+$/i.test(params.source.trim()) ? setProperty(words, "source", params.source.trim()) : words;
@@ -418,7 +418,7 @@ export function notesTools(context: NotesContext): NotesTools {
         description: "Propose moving one of the user's pages under another page (or to the top), or renaming it. The user decides.",
         parameters: Type.Object({
           page: Type.String({ description: "The page path" }),
-          under: Type.Optional(Type.String({ description: "The page to put it under; empty for the top" })),
+          under: Type.Optional(Type.String({ description: "The page or folder to put it in; empty for the top" })),
           title: Type.Optional(Type.String({ description: "A new name, if renaming" })),
         }),
         describe: (_world, params) => params.page,

@@ -246,10 +246,14 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const beside = current && !bare ? current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) : undefined;
   // A page's own steps (a goal's desk: what its middle showed before) come before the pages before it (PageBar.steps).
   const steps = frame.steps;
+  const canGoBack = !!steps?.back || route.canGoBack;
+  const backButton = (
+    <button type="button" className="icon-btn" disabled={!canGoBack} onClick={steps?.back ?? route.goBack}
+      aria-label={t("nav.previousPage")} title={t("nav.previousPage")}><Icon name="back" /></button>
+  );
   const pageHistory = (
     <div className="page-history" role="group" aria-label={t("nav.history")}>
-      <button type="button" className="icon-btn" disabled={!steps?.back && !route.canGoBack} onClick={steps?.back ?? route.goBack}
-        aria-label={t("nav.previousPage")} title={t("nav.previousPage")}><Icon name="back" /></button>
+      {backButton}
       <button type="button" className="icon-btn" disabled={!steps?.forward && !route.canGoForward} onClick={steps?.forward ?? route.goForward}
         aria-label={t("nav.nextPage")} title={t("nav.nextPage")}><Icon name="forward" /></button>
     </div>
@@ -340,13 +344,15 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               {/* The top bar carries the page's name and facts; a phone has no top bar, so there the page says them. */}
               {phone && (
                 <header className="page-head">
-                  {/* The page's own buttons, if it has any (PageProps.head): before its name, and after the arrows. */}
+                  {/* The page's own buttons, if it has any (PageProps.head): before its name, and after the back arrow.
+                      The arrow is there only with a page to go back to, and forward not at all: there is no room to
+                      spare for a button that does nothing. */}
                   <div className="page-head-start" ref={frame.setHeadStart} />
                   <div className="page-heading">
                     <h1><Icon name={current.icon} />{current.title}</h1>
                     {beside && !current.phoneQuiet?.(state.modules[moduleOf(current)], state) && <p className="page-sub">{beside}</p>}
                   </div>
-                  {pageHistory}
+                  {canGoBack && backButton}
                   <div className="page-head-end" ref={frame.setHeadEnd} />
                 </header>
               )}

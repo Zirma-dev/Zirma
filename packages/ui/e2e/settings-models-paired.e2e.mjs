@@ -51,7 +51,7 @@ for (const locale of ["en", "zh"]) {
       await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
 
       // The model: shown at once, kept by the home node.
-      const model = pane.getByRole("combobox", { name: new RegExp(`^${say("models.default")}`) });
+      const model = pane.getByRole("combobox", { name: new RegExp(`^${say("models.default")}:`) });
       await model.click();
       await shot("open");
       await page.getByRole("option", { name: /^GPT-5\.4/ }).click();
@@ -64,7 +64,7 @@ for (const locale of ["en", "zh"]) {
       };
       await kept("model", "openai/gpt-5.4");
       // The thinking level.
-      const thinking = pane.getByRole("combobox", { name: new RegExp(`^${say("models.thinking")}`) });
+      const thinking = pane.getByRole("combobox", { name: new RegExp(`^${say("models.thinking")}:`) });
       await thinking.click();
       await page.getByRole("option", { name: say("models.thinking.high"), exact: true }).click();
       await kept("thinking", "high");

@@ -212,6 +212,22 @@ test("the tidying's changes are quiet proposals: they wait a month for a yes, do
   assert.equal(file("Pour-over"), "All rewritten.\n");
 });
 
+test("a page can be suggested a place in a folder with no page of its own; one that is not there, or Zirma's own, is refused with what to do", () => {
+  const { world, library, module, write, index } = setup();
+  write("Goals/Interviews/Plan", "Practise.\n");
+  write(`${ZIRMA_DIR}/Subjects/Coffee`, "- a line\n");
+  index();
+  const suggest = (page: string, under: string) => suggestMove(world, { page, under, reason: "it belongs there" });
+  assert.equal(suggest("Goals/Interviews/Plan", "Goals/Interviews/"), "The page is already there.");
+  for (const under of ["Goals/Nowhere", `${ZIRMA_DIR}/Subjects`]) assert.match(suggest("To try this weekend", under), /^The user has no page or folder “.+”.*note_list/, under);
+  assert.deepEqual(listOpenProposals(world), []);
+  assert.match(suggest("To try this weekend", "Goals/Interviews"), /^Suggested moving/);
+  const [move] = listOpenProposals(world);
+  assert.equal(move.title, "Put “To try this weekend” under “Interviews”?");
+  acceptProposal(world, move.id, (step) => { applyStep(world, [module], step); });
+  assert.ok(existsSync(join(library.root, "Goals/Interviews/To try this weekend.md")));
+});
+
 test("a move suggestion taken moves the page; the weekly pass writes the about-you page whole, and mail adds to it only on a yes", () => {
   const { world, library, file, op, module } = setup();
   suggestMove(world, { page: "To try this weekend", under: "Pour-over", reason: "it is all about pour-over" });
