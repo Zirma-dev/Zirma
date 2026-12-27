@@ -8,10 +8,10 @@
  * the change is delivered by write.ts, and what Google answers is written into the mirror at once.
  */
 import { createHash } from "node:crypto";
-import { localDate, localTime, recordDomainEvent, withDefaultActor, type World, defineModule, defineQuery, defineTool, Refused, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { localDate, localTime, recordDomainEvent, withDefaultActor, type World, defineModule, defineQuery, defineRoute, defineTool, Refused, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
 import { addDays, readAccount } from "./google.ts";
-import { calendarSources, colourSeries, everySource, mirrorWindow, putEvent, seriesOf, type MirrorRow } from "./mirror.ts";
-import { here, ownBetween, refreshOwn } from "./own.ts";
+import { calendarSources, colourSeries, everySource, mirrorWindow, OWN_NAME, putEvent, seriesOf, type MirrorRow } from "./mirror.ts";
+import { here, ownBetween, ownFile, refreshOwn } from "./own.ts";
 import { calendarOps, calendarQueries, calendarWriteTools, deliverCalendar, pendingChanges } from "./write.ts";
 import { OWN, type CalendarEvent, type CalendarSnapshot, type CalendarSource } from "./types.ts";
 
@@ -350,6 +350,16 @@ export const calendarModule = defineModule({
   ].join(" "),
   snapshot: calendarSnapshot,
   // Changes on their way to Google are drawn too, which accounts are connected, and what the user calls them.
+  routes: [
+    /** Zirma's own calendar as a file any other calendar reads in: as it is now, and never kept anywhere. */
+    defineRoute({
+      method: "GET", path: "/api/calendar/export", access: "device",
+      handle: ({ world }) => ({
+        status: 200, bytes: new TextEncoder().encode(ownFile(world)),
+        headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="${OWN_NAME}.ics"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+      }),
+    }),
+  ],
   snapshotAfter: ["outbound.", "connection.", "settings."],
   // Its events, to be told about before they start (a day off is not a meeting: the todo list's words say which).
   reminders: {

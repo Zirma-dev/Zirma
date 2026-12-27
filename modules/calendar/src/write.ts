@@ -17,6 +17,7 @@
  */
 import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localDate, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { addDays, mapEvent, newEventId, type GoogleEvent } from "./google.ts";
+import { recurrence } from "./ics.ts";
 import { colourOf, colourSeries, everySource, mirrorWindow, putEvent, type MirrorRow } from "./mirror.ts";
 import { changedInProposal, dayRefusal, here, ownOnwards, ownRow, ownWriter, undoOwn } from "./own.ts";
 import { beginning, carried, dayOf, daysFrom, isOn, plusDays, ruleOf, timesOf, wallsIn, WEEKDAYS, type Repeat } from "./repeat.ts";
@@ -177,7 +178,7 @@ export const calendarOps = [
   defineOp({
     name: "calendar.create",
     input: Type.Object({ ...Ids, title: Type.String({ minLength: 1, maxLength: 300 }), when: WhenSchema,
-      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }),
+      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), repeat: Type.Optional(RepeatSchema) }),
     run(world, input): CalendarWritten {
       const calendar = writableCalendar(world, input.account, input.calendarId);
       if (!calendar) throw notWritable();
@@ -186,7 +187,7 @@ export const calendarOps = [
       refuseBadTime(input.when as When);
       const location = input.location?.trim(), notes = input.notes?.trim();
       const payload: NewEvent = {
-        account: input.account, calendarId: calendar.id, calendar: calendar.name, title, when: input.when as When,
+        account: input.account, calendarId: calendar.id, calendar: calendar.name, title, ...begun({ when: input.when as When, repeat: input.repeat as Repeat | undefined }),
         ...(location ? { location } : {}), ...(notes ? { notes } : {}), eventId: newEventId(),
       };
       const taken = writerFor(input.account).add(world, payload, true);
@@ -609,23 +610,11 @@ export const calendarWriteTools = [
 /** A repeating event for Google: its rule, the days it leaves out, and its times with the home node's time zone, which
  * Google needs to repeat a timed event across a daylight-saving change. */
 function repeating(when: When, repeat: Repeat) {
-  const allDay = "date" in when, timeZone = here(), { starts } = wallsIn(when, timeZone), first = dayOf(starts), rule = ruleOf(repeat, first);
-  const basic = (time: string) => time.replace(/[-:]/g, "");
-  let until = "";
-  if (repeat.until) {
-    const [y, m, d] = repeat.until.split("-").map(Number);
-    // Whole days end on a date; timed ones at the end of that local day, in UTC as the rule wants.
-    until = allDay ? basic(repeat.until) : basic(new Date(y, m - 1, d, 23, 59, 59).toISOString()).replace(/\.\d{3}/, "");
-  }
-  const parts = [
-    `FREQ=${{ day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" }[rule.every]}`, ...(rule.interval ? [`INTERVAL=${rule.interval}`] : []),
-    ...(rule.on && (repeat.on || repeat.every === "weekday") ? [`BYDAY=${rule.on.join(",")}`] : []), ...(until ? [`UNTIL=${until}`] : []),
-  ];
-  const out = [...new Set(repeat.skip)].filter((day) => day >= first && isOn(rule, first, day)).map((day) => (allDay ? basic(day) : `${basic(day + starts.slice(10))}00`));
-  const time = googleTime(when);
+  const timeZone = here(), walls = wallsIn(when, timeZone), first = dayOf(walls.starts), rule = ruleOf(repeat, first), time = googleTime(when);
+  const { on: _own, ...plain } = rule;
   return {
-    recurrence: [`RRULE:${parts.join(";")}`, ...(out.length ? [`EXDATE;${allDay ? "VALUE=DATE" : `TZID=${timeZone}`}:${out.join(",")}`] : [])],
-    ...(allDay ? time : { start: { ...time.start, timeZone }, end: { ...time.end, timeZone } }),
+    recurrence: recurrence(repeat.on || repeat.every === "weekday" ? rule : plain, walls, timeZone, [...new Set(repeat.skip)].filter((day) => day >= first && isOn(rule, first, day))),
+    ...("date" in when ? time : { start: { ...time.start, timeZone }, end: { ...time.end, timeZone } }),
   };
 }
 
