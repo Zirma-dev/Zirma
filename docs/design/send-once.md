@@ -1,6 +1,6 @@
 # 一句话只送一次：一次发送一个编号，三个入口共用一个投递函数
 
-> 状态：v0.1（2026-12-26），2026-12-26 已批准，S3 也做。S1（回答能重放）、S2（`deliver.ts`，三个入口都用它）已做；S3 还没有代码（第 4 节）。
+> 状态：v0.1（2026-12-26），2026-12-26 已批准，S3 也做。三步都已做：S1（回答能重放）、S2（`deliver.ts`，三个入口都用它）、S3（连不上后原样再发算同一次发送）。
 > 起因：2026-12-26 的外部审计第 1 条：同一句话在界面、主节点和模型进程之间转手，回包丢了以后，「没收到回包」会变成「再做一遍」。
 > 依据：代码 `packages/ui/src/{api.ts,conversation/Conversation.tsx,workspace/useTalk.ts,voice/useQuickTalk.ts}`、`packages/core/src/{runs,commands,executor}.ts`、`packages/server/src/routes/runs.ts`；PR #528（`fix/audit-delivery`，写这份文档时还没合并）。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。

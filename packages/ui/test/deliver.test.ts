@@ -1,6 +1,7 @@
 /** One press of send goes one way, and another only when the home node plainly did not take it: the table in
  * docs/design/send-once.md §3.2, a test per row. Each row says how many requests went out, where to, and that every
- * one of them carried the send's id. */
+ * one of them carried the send's id. Then §3.5: sent again unchanged after the node could not be reached, it is the
+ * same request. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Run } from "@zirma/protocol";
@@ -9,7 +10,7 @@ import type { Transport } from "../src/api.ts";
 // api.ts names this window when it is first read; a test has none.
 (globalThis as { window?: unknown }).window ??= {};
 const { ApiError, createClient } = await import("../src/api.ts");
-const { deliver } = await import("../src/conversation/deliver.ts");
+const { deliver, resending, unsentOf } = await import("../src/conversation/deliver.ts");
 
 interface Sent { path: string; body: Record<string, unknown> }
 function node(answers: Array<Response | Error>): { api: ReturnType<typeof createClient>; sent: Sent[] } {
@@ -40,6 +41,9 @@ const paths = (sent: Sent[]) => sent.map(({ path, body }) => {
   assert.equal(path === ANSWER ? body.commandId : body.requestId, ID, `${path} carries the send's id`);
   return path;
 });
+/** What the client meets when the home node cannot be reached: it asks three times before giving up. */
+const offline = () => [new TypeError("offline"), new TypeError("offline"), new TypeError("offline")];
+const caught = (failing: Promise<unknown>) => failing.then(() => assert.fail("it was to fail"), (error: unknown) => error);
 const failure = (status: number, code?: string) => (error: unknown) => error instanceof ApiError && error.status === status && error.code === code;
 
 test("an answer that is taken is done", async () => {
@@ -123,9 +127,8 @@ test("a turn carries its files and what was picked for it", async () => {
 });
 
 test("a home node that cannot be reached is asked the same thing again, and never another", async () => {
-  const lost = () => new TypeError("offline");
   for (const [into, path] of [[{ answer: asking }, ANSWER], [{ working }, STEER], [undefined, TURN]] as const) {
-    const { api, sent } = node([lost(), lost(), lost()]);
+    const { api, sent } = node(offline());
     await assert.rejects(deliver(api, { id: ID, text: "Monday", conversation: "c1", into, orNew: true }), failure(0));
     assert.deepEqual(paths(sent), [path, path, path]);
     assert.deepEqual(sent[1].body, sent[0].body);
@@ -153,4 +156,86 @@ test("words that left a turn for the next message still find a new conversation 
   const done = await deliver(api, { id: ID, text: "Shorter", conversation: "c1", into: { working }, orNew: true });
   assert.deepEqual(done, { as: "turn", run: { id: "r2", conversationId: "c2" } });
   assert.deepEqual(paths(sent), [STEER, TURN, TURN]);
+});
+
+test("a send the home node could not be reached for goes out again as the very same request", async () => {
+  const cases = [
+    [{ answer: asking }, [], taken(), ANSWER, "answer"],
+    [{ working }, [], added(), STEER, "added"],
+    [undefined, [], started(), TURN, "turn"],
+    // The words had left the turn for the next message when the node went away: they do not ask the turn again.
+    [{ working }, [refuses(409, "not_running")], started(), TURN, "turn"],
+    [{ answer: asking }, [refuses(409, "state")], started(), TURN, "turn"],
+    // Nor the conversation that is gone.
+    [undefined, [refuses(404, "missing")], started("c2"), TURN, "new"],
+  ] as const;
+  for (const [into, before, then, path, step] of cases) {
+    const { api, sent } = node([...before, ...offline(), then]);
+    const send = { id: ID, text: "Monday", conversation: "c1", context: { view: "core.chat" }, into, orNew: true };
+    const left = unsentOf(await caught(deliver(api, send)));
+    assert.deepEqual(left, { send, step }, step);
+    const failed = sent.at(-1)!;
+    const done = await deliver(api, left!.send, left!.step);
+    assert.equal(done.as, step === "answer" ? "answer" : step === "added" ? "added" : "turn");
+    assert.equal(sent.length, before.length + 4, "one more request, and no other");
+    assert.deepEqual(sent.at(-1), failed, "word for word what was asked before");
+    assert.equal(sent.at(-1)!.path, path);
+    if (step === "new") assert.equal("conversationId" in sent.at(-1)!.body, false);
+    paths(sent);
+  }
+});
+
+test("a send handed back goes on by the same rule: a turn that finished meanwhile gets the words as its next message", async () => {
+  const { api, sent } = node([...offline(), refuses(409, "not_running"), started()]);
+  const left = unsentOf(await caught(deliver(api, { id: ID, text: "Shorter", conversation: "c1", into: { working } })))!;
+  assert.equal((await deliver(api, left.send, left.step)).as, "turn");
+  assert.deepEqual(paths(sent), [STEER, STEER, STEER, STEER, TURN]);
+});
+
+test("only a home node that could not be reached hands a send back", async () => {
+  for (const answer of [refuses(503, "delivery_unknown"), refuses(409, "conflict"), refuses(500, "internal"), Response.json({ delivered: false })]) {
+    const { api } = node([answer]);
+    assert.equal(unsentOf(await caught(deliver(api, { id: ID, text: "Shorter", conversation: "c1", into: { working } }))), undefined);
+  }
+  assert.equal(unsentOf(new Error("another failure")), undefined);
+  assert.equal(unsentOf(undefined), undefined);
+});
+
+test("sent again with the box unchanged it is the same send; with a word changed it is a new one", async () => {
+  let made = 0;
+  const fresh = (text: string) => () => ({ id: `press-${++made}`, text, conversation: "c1" });
+  const { api, sent } = node([...offline(), started(), ...offline(), started(), started()]);
+  const box = resending();
+  const ids = () => sent.map(({ body }) => body.requestId);
+
+  assert.equal(box.pending(["c1", "Hello"]), null);
+  await caught(box.deliver(api, ["c1", "Hello"], fresh("Hello")));
+  assert.equal(box.pending(["c1", "Hello"])?.step, "turn");
+  // Pressed again without touching the box: the request that failed, not a new one.
+  await box.deliver(api, ["c1", "Hello"], fresh("Hello"));
+  assert.deepEqual(ids(), ["press-1", "press-1", "press-1", "press-1"]);
+  assert.deepEqual(sent[3], sent[0]);
+  assert.equal(made, 1);
+  assert.equal(box.pending(["c1", "Hello"]), null, "once it went, the same words again are a message of their own");
+
+  await caught(box.deliver(api, ["c1", "Hello"], fresh("Hello")));
+  assert.equal(box.pending(["c1", "Hello!"]), null);
+  assert.equal(box.pending(["c2", "Hello"]), null, "another conversation is another message");
+  // A word changed: a new send, and the one that failed is let go of.
+  await box.deliver(api, ["c1", "Hello!"], fresh("Hello!"));
+  assert.deepEqual(ids().slice(4), ["press-2", "press-2", "press-2", "press-3"]);
+  assert.equal(sent.at(-1)!.body.goal, "Hello!");
+  await box.deliver(api, ["c1", "Hello"], fresh("Hello"));
+  assert.equal(sent.at(-1)!.body.requestId, "press-4");
+});
+
+test("a failure the home node gave is not kept for the next press", async () => {
+  let made = 0;
+  const fresh = () => ({ id: `press-${++made}`, text: "Shorter", conversation: "c1", into: { working } });
+  const { api, sent } = node([refuses(503, "delivery_unknown"), added()]);
+  const box = resending();
+  await caught(box.deliver(api, ["c1", "Shorter"], fresh));
+  assert.equal(box.pending(["c1", "Shorter"]), null);
+  await box.deliver(api, ["c1", "Shorter"], fresh);
+  assert.deepEqual(sent.map(({ body }) => body.requestId), ["press-1", "press-2"]);
 });

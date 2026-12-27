@@ -5,7 +5,7 @@ import { runIs } from "@zirma/protocol";
 import { mergeHistory } from "./conversationHistory.ts";
 import { ApiError, newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
-import { deliver } from "./deliver.ts";
+import { resending } from "./deliver.ts";
 import { AddButton, BroughtChips, PageChips, PagePicker } from "../shell/PagePicker.tsx";
 import { DoorLabel, useDoor } from "../shell/Door.tsx";
 import { useBringLinks } from "../shell/bringLinks.ts";
@@ -73,6 +73,7 @@ export interface ConversationProps {
 
 export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, pickAction, head }: ConversationProps) {
   const api = useClient();
+  const [unsent] = useState(resending);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   // Picked for a conversation not started yet; its first message carries it.
   const [pending, setPending] = useState<Tuned>(UNTUNED);
@@ -304,10 +305,14 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     setError(null);
     const picked = !id && (pending.model || pending.thinking || pending.speed)
       ? { model: pending.model, thinking: pending.thinking, speed: pending.speed } : undefined;
+    // Sent again as they were put back after the home node could not be reached, the words are the same send: the
+    // request that was on its way then goes out again (deliver.ts `resending`).
+    const box = [id, text, files, links];
+    const again = unsent.pending(box);
     // A message that becomes a turn of its own shows at once, with the box emptied, not when the node has answered:
     // on a slow network the page would otherwise not change for seconds. Words added to a turn at work, or an answer to
     // its question, show on that turn as they did.
-    const newTurn = timing === "afterTurn" || (!answerTarget && !steerTarget);
+    const newTurn = again ? again.step === "turn" || again.step === "new" : timing === "afterTurn" || (!answerTarget && !steerTarget);
     const shown = attachments.items.flatMap((item) => item.state === "ready" && item.file && files.includes(item.file.id) ? [item.file] : []);
     if (newTurn) {
       setSent({ goal, files: shown, ...(links.length ? { links } : {}), runId: null });
@@ -319,7 +324,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     // The target may have just finished, or the question been answered elsewhere: the words then go as a follow-up
     // (deliver.ts, which also says when they do not).
     const into = timing !== "default" ? undefined : answerTarget ? { answer: answerTarget } : steerTarget ? { working: steerTarget } : undefined;
-    deliver(api, { id: newRequestId(), text: goal, conversation: id ?? undefined, context: asked, files, tuning: picked, into })
+    unsent.deliver(api, box, () => ({ id: newRequestId(), text: goal, conversation: id ?? undefined, context: asked, files, tuning: picked, into }))
       .then((done) => {
         if (done.as !== "turn") return;
         const { run } = done;
