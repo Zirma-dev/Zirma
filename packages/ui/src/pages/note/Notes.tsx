@@ -52,9 +52,9 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, runs, rece
   proposals?: readonly Proposal[];
   /** The todo list, to show which to-dos of a page are on it. */
   todos?: ReadonlyArray<{ source?: { kind: string; ref: string } }>;
-  /** The links saved in Links, to put in a page (「从链接里选」); absent when Links is not there. */
+  /** The links saved in Links, to put in a page ("From Links"); absent when Links is not there. */
   savedLinks?: readonly PickLink[];
-  /** The user's conversations (the workspace's list): those put in a page show as their cards, and 「对话」 in the +
+  /** The user's conversations (the workspace's list): those put in a page show as their cards, and "Conversation" in the +
    * list offers the everyday ones (notes-links-chats.md §4). Absent: no cards read, nothing offered. */
   conversations?: readonly Conversation[];
   /** The turns asked of the assistant and what each changed: a page one of them made from here is opened. */
@@ -125,23 +125,23 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, runs, rece
   });
   usePickOffer({ line, pages: yours, at, detail, begin: sheet.starters, blank: sheet.blank, orders: ordersHere.orders });
 
-  /** 「最近删除」 is open: the pages in the trash, to put back. */
+  /** "Recently deleted" is open: the pages in the trash, to put back. */
   const [deletedOpen, setDeletedOpen] = useState(false);
-  /** 「从链接导入」 is open (links-notes.md §2): each link chosen becomes a page of its own. */
+  /** "Import from Links" is open (links-notes.md §2): each link chosen becomes a page of its own. */
   const [importing, setImporting] = useState(false);
 
   const sideParts = (
     <NotesSide pages={pages} yours={yours} kept={kept} at={at} open={unfolded} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
-        // 「和 Zirma 一起看」 on a right-clicked page: the pages being chosen with it, or it alone.
+        // "Look at it with Zirma" on a right-clicked page: the pages being chosen with it, or it alone.
         together: line ? { pages: (id) => (connect.choosing ? [...new Set([...connect.chosen, id])] : [id]), go: connect.start } : undefined,
       }} drag={drag}
       onOpen={(id) => void openPage(id)} onNew={(parent, name) => void makes.newPage(parent, undefined, name)} onToggle={toggle} onDeleted={() => setDeletedOpen(true)}
       onLinks={savedLinks ? () => setImporting(true) : undefined} />
   );
-  // 规整's bar lives above the tree; where the tree is folded into a drawer (a phone, a narrow window), it is on the page
-  // too, so 存成一页 and 结束 are where the conversation is going on.
+  // Connect's bar lives above the tree; where the tree is folded into a drawer (a phone, a narrow window), it is on the page
+  // too, so Save as a page and Leave are where the conversation is going on.
   const connectHere = !side && connect.bar ? <div className="nt-connect-here nt-only-narrow">{connect.bar}</div> : null;
   // A batch put at the top level has its line on Recent.
   const batchRecent = !at ? (snapshot?.batches ?? []).findLast((one) => one.page === "") : undefined;

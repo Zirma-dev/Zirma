@@ -194,7 +194,7 @@ ALTER TABLE link_autofile DROP COLUMN run;`);
   },
 };
 
-/** Filed once an hour, whatever was kept before (links-autofile.md §2, §3.1, 【改 2026-12-24】). `file_queue` now says
+/** Filed once an hour, whatever was kept before (links-autofile.md §2, §3.1, changed 2026-12-24). `file_queue` now says
  * that nobody filed the link and Zirma has not tried it, whether or not the switch was on when it was kept; the ones
  * already here that this is true of start waiting. A category keeps who chose its area (`area_by`; none: nobody yet, or
  * for one with no area, that Zirma may), and a pass the categories without one it was shown (`topic_ids`) and where it

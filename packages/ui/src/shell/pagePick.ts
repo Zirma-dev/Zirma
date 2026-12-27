@@ -1,10 +1,10 @@
 /** Pages brought into a question (docs/design/notes-agent.md §3.5): picked in the input itself, shown there as chips,
  * sent with each message as its scope (ViewContext.scope), so Zirma answers from those pages alone. One set for the
- * whole window: the bar under the page and Zirma's panel show and change the same chips, and the 规整 row in the notes
+ * whole window: the bar under the page and Zirma's panel show and change the same chips, and the Connect row in the notes
  * tree picks into it too.
  *
  * The page that offers pages (the notes page) says which there are, which to suggest and what a set is called
- * (`PageOffer`); without an offer there is no 「页」 button, but a conversation about some pages still shows them. */
+ * (`PageOffer`); without an offer there is no "Pages" button, but a conversation about some pages still shows them. */
 import { createContext, useContext, useSyncExternalStore, type DragEvent } from "react";
 import type { Scope } from "./about.ts";
 
@@ -20,7 +20,7 @@ export interface PageOffer {
   pages: readonly PickPage[];
   /** The ones most likely wanted (what the open page links to and is linked from, what changed lately). */
   suggested: readonly string[];
-  /** The page open now: its chip says 「这一页」, and it goes in first when picking starts. */
+  /** The page open now: its chip says "This page", and it goes in first when picking starts. */
   at: string | null;
   /** What a set of pages is called: the conversation is named after it. */
   titleOf(ids: readonly string[]): string;
@@ -59,7 +59,7 @@ export function useHint(offer: PageOffer | null | undefined): string | null {
   return pickHint(offer?.hints, offer?.at);
 }
 
-/* The first time the 「页」 button is shown, a small tip beside it (§3.3b #5); gone once it is closed or the button
+/* The first time the "Pages" button is shown, a small tip beside it (§3.3b #5); gone once it is closed or the button
  * used, on this computer for good. */
 const TIP_KEY = "zirma.tip.pages";
 const tipListeners = new Set<() => void>();

@@ -1,6 +1,6 @@
 /** What the user allowed beyond one call, so the same question is not asked again (docs/design/engine-seam.md
- * §3.1.2): folders a conversation may read without asking (「这次对话都允许」), and the connectors' tools that never
- * ask again (「以后都允许」) until taken back in Settings → Connectors. The commands a development session may run
+ * §3.1.2): folders a conversation may read without asking ("Allow in this chat"), and the connectors' tools that never
+ * ask again ("Always allow") until taken back in Settings → Connectors. The commands a development session may run
  * are in shell.ts. Each keeps who said so (`home`, or a paired device's id): a removed device's word goes with it.
  *
  * Also what a conversation may read back without asking: the files outside its project its runs changed, with the

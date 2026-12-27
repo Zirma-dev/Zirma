@@ -3,7 +3,7 @@
  * page a name then names is the index's to say (page-index.ts `pageIn`, `resolveTarget`). Web addresses and
  * conversations are not page names (protocol `addressKey`).
  *
- * A file made in another app may have a link's own marks in its name (`C# 入门`, `a|b`), and no link can say it. A row
+ * A file made in another app may have a link's own marks in its name (`C# basics`, `a|b`), and no link can say it. A row
  * of a links component says such a page by its address instead (widget.ts `writeDoor`): `pageAddress`. */
 import { splitWikiLink } from "./wikilink.ts";
 
@@ -38,7 +38,7 @@ export const linkSays = (path: string): boolean => !/[#^|[\]]|^\s|\s$/.test(path
 
 const PAGE_ADDRESS = "zirma://page/";
 
-/** A page's path as an address: `zirma://page/课/C%23%20入门`. Only the marks that would end it or be read as something
+/** A page's path as an address: `zirma://page/Course/C%23%20basics`. Only the marks that would end it or be read as something
  * else are written as `%..`, so it can still be read in the file. */
 export const pageAddress = (path: string): string => `${PAGE_ADDRESS}${path.replace(/[%#?^|[\]<>\s]/g, encodeURIComponent)}`;
 

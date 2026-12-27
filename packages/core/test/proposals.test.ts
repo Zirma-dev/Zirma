@@ -206,13 +206,13 @@ test("settings: the language is set once, audited, and checked", () => {
 
 test("settings: Zirma remembers the user's chosen name across reads", () => {
   const w = world();
-  assert.equal(updateSettings(w, { preferredName: "  小 林  " }).preferredName, "小 林");
-  updateSettings(w, { preferredName: "小 林" });
+  assert.equal(updateSettings(w, { preferredName: "  Sam Lee  " }).preferredName, "Sam Lee");
+  updateSettings(w, { preferredName: "Sam Lee" });
   assert.equal(listEvents(w).events.filter((event) => event.kind === "settings.changed").length, 1);
-  for (const invalid of ["", "  ", 123, "小\n林", "小林\u0085", "🦊".repeat(41)]) {
+  for (const invalid of ["", "  ", 123, "Sam\nLee", "SamLee\u0085", "🦊".repeat(41)]) {
     assert.throws(() => updateSettings(w, { preferredName: invalid }), SettingsError);
   }
-  assert.equal(getSettings(w).preferredName, "小 林");
+  assert.equal(getSettings(w).preferredName, "Sam Lee");
   assert.equal(updateSettings(w, { preferredName: "🦊".repeat(40) }).preferredName?.length, 80);
   assert.equal(updateSettings(w, { preferredName: null }).preferredName, null);
 });

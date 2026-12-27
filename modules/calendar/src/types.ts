@@ -42,7 +42,7 @@ export interface CalendarSource {
   error: string | null;
   /** The account must be connected again in Settings. */
   reconnect: boolean;
-  /** The user let Zirma change this account's calendar (Settings: 日历：替你加和改). */
+  /** The user let Zirma change this account's calendar (Settings: Calendar: add and change). */
   canWrite: boolean;
   /** `varied`: one of the user's own, whose events are coloured series by series; the others are all `k`. */
   calendars: Array<{ id: string; name: string; k: string; writable: boolean; varied: boolean }>;
@@ -68,6 +68,18 @@ export interface CalendarPending {
   k?: string;
   /** It deletes the event: the page leaves it out already. */
   removed?: boolean;
+}
+
+/** What a change the user made by hand answers. */
+export interface CalendarWritten {
+  /** `<calendar id>:<event id>`: the event it changed, or the one it made. */
+  id: string;
+  /** False when it already was as asked: nothing was written or sent. */
+  changed: boolean;
+  /** The outbound change it waits in until the calendar's own service has it. */
+  queued?: string;
+  /** The colour its title now has. */
+  k?: string;
 }
 
 export interface CalendarSnapshot {

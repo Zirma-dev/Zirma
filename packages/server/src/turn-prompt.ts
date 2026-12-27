@@ -69,7 +69,7 @@ export const turnPrompt: TurnPrompt = {
         lines.push(`The message below is what the user typed on that page. It has already been put down there word for word (its id: ${context.selection.id}), so do not add it again: read it and make that thing right in place (what it is called, its day and hour, whatever else the words say), and put down anything more the words name. If the words are not something to put down at all (a question, a request, a change to something already there, something already done), take that thing back first, then do what they ask. The page shows what changed: reply in one short line, or with the answer when they asked something, and say nothing of the words having been put down or taken back.`);
       }
     }
-    // A conversation about some pages the user chose (规整, notes-study.md 5.2): the list goes in by name only (a long
+    // A conversation about some pages the user chose (Connect, notes-study.md 5.2): the list goes in by name only (a long
     // scope is read as needed, not handed over), fenced, since page names are the user's words.
     if (context?.scope) {
       const pages = context.scope.pages.map((page) => `- [[${page.replace(/<\/?scope_pages\s*>/gi, "")}]]`).join("\n");

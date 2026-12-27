@@ -1,4 +1,4 @@
-/** What a run read of the user's things (run-sources.ts, docs/design/engine-seam.md §3.2 and §7 "来源"): kept call by
+/** What a run read of the user's things (run-sources.ts, docs/design/engine-seam.md §3.2 and §7): kept call by
  * call for an automation's run, under its lease, from what its tools say they read, never from their words. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -1,4 +1,4 @@
-/** 「放进这一页」 (docs/design/notes-agent.md §3.4): every answer in Zirma's panel offers to put itself into the page
+/** "Put on this page" (docs/design/notes-agent.md §3.4): every answer in Zirma's panel offers to put itself into the page
  * open beside it, while that page takes it. The page says it does (PageLine.offerPut, the notes page with one of the
  * user's pages open); the panel draws the button under each reply (conversation/Conversation.tsx). Where it lands and
  * what is said after are the page's: at the cursor, under the part the question named, else at the end. */

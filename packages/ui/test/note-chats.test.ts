@@ -1,6 +1,6 @@
 /** Conversations put in a note (docs/design/notes-links-chats.md §4): what a card says (the day it began and what was
  * first asked), how it is read (from the list as it is now, else asked of the home node once, gone when the home node
- * has none), and which conversations 「对话」 offers. Made-up conversations; no home node. */
+ * has none), and which conversations "Conversation" offers. Made-up conversations; no home node. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setLocale } from "@zirma/words/dict";
@@ -17,11 +17,11 @@ test("a card's line under its title says the day it began and what was first ask
   setLocale("zh");
   assert.equal(chatDay(new Date(2026, 11, 3).toISOString(), NOW), "12月3日");
   assert.match(chatDay(new Date(2025, 11, 3).toISOString(), NOW), /2025/, "another year's day says its year");
-  const head = { id: "a", title: "年会", at: new Date(2026, 11, 3).toISOString(), asked: "年会去哪\n  好？", archived: false };
-  assert.equal(chatSub(head).replace(chatDay(head.at), "<day>"), "<day> · 你问：年会去哪 好？");
+  const head = { id: "a", title: "Offsite", at: new Date(2026, 11, 3).toISOString(), asked: "Where for the\n  offsite?", archived: false };
+  assert.equal(chatSub(head).replace(chatDay(head.at), "<day>"), "<day> · 你问：Where for the offsite?");
   assert.equal(chatSub({ ...head, asked: null }), chatDay(head.at), "nothing asked yet: the day alone");
   setLocale("en");
-  assert.match(chatSub(head), /· You asked: 年会去哪 好？$/);
+  assert.match(chatSub(head), /· You asked: Where for the offsite\?$/);
 });
 
 test("a card reads its conversation from the list as it is now, and asks the home node only for one not listed, once", async () => {
@@ -50,7 +50,7 @@ test("a request that failed is asked again the next time", async () => {
   assert.equal((await read("x"))?.id, "x");
 });
 
-test("「对话」 offers the everyday conversations, the latest first: no development sessions, automations or archived ones", () => {
+test("\"Conversation\" offers the everyday conversations, the latest first: no development sessions, automations or archived ones", () => {
   const list = pickChats([
     conversation("old", { updatedAt: "2026-12-01T00:00:00Z" }),
     conversation("new", { updatedAt: "2026-12-17T00:00:00Z" }),
@@ -59,6 +59,6 @@ test("「对话」 offers the everyday conversations, the latest first: no devel
     conversation("put-away", { archivedAt: "2026-12-10T00:00:00Z" }),
   ]);
   assert.deepEqual(list.map((one) => one.id), ["new", "old"]);
-  assert.ok(chatMatches({ id: "a", title: "年会去哪", updatedAt: "" }, "年会"));
-  assert.ok(!chatMatches({ id: "a", title: "年会去哪", updatedAt: "" }, "预算"));
+  assert.ok(chatMatches({ id: "a", title: "Offsite ideas", updatedAt: "" }, "offsite"));
+  assert.ok(!chatMatches({ id: "a", title: "Offsite ideas", updatedAt: "" }, "budget"));
 });

@@ -32,7 +32,7 @@ const busy = (title: string, start: string, end: string): CalendarEvent => ({
 test("a todo is being read while the run its line went to is still going, and only then", () => {
   assert.equal(landedTodo(run("r", "running", landed("a"))), "a");
   assert.equal(landedTodo(run("r", "running", { view: "todo.list", selection: { id: "todo:a" } })), null, "picked and asked about is not put down");
-  assert.equal(landedTodo(run("r", "running", { view: "note.list", selection: { id: "手冲", action: "landed" } })), null, "another page's thing");
+  assert.equal(landedTodo(run("r", "running", { view: "note.list", selection: { id: "Pour-over", action: "landed" } })), null, "another page's thing");
   const said = saidOf([run("r1", "running", landed("a")), run("r2", "queued", landed("b")), run("r3", "completed", landed("c")), run("r4", "running", null)], [], []);
   assert.deepEqual([...said.reading].sort(), ["a", "b"]);
   assert.equal(saidOf([run("r3", "completed", landed("c"))], [], []), NOTHING_SAID, "nothing going: the same nothing each time");
@@ -40,10 +40,10 @@ test("a todo is being read while the run its line went to is still going, and on
 
 test("the event proposed for a line waits on the row of its todo, with what it runs into", () => {
   const runs = [run("r1", "completed", landed("a")), run("r2", "completed", landed("b")), run("r9", "completed", { view: "todo.list" })];
-  const brunch = add("吃早茶", { start: at("2026-12-19T09:00"), end: at("2026-12-19T13:00") });
-  const visa = add("面签", { start: at("2026-12-20T10:00"), end: at("2026-12-20T11:00") });
-  const todos = [todo("a", { title: "吃早茶", due: "2026-12-19", at: "09:00" }), todo("b", { title: "写周报", due: TODAY }), todo("v", { title: "面签", due: "2026-12-20", at: "10:00" })];
-  const events = [busy("组会", "2026-12-19T10:00", "2026-12-19T11:00"), busy("羽毛球", "2026-12-19T11:00", "2026-12-19T12:00"), busy("晚饭", "2026-12-19T18:00", "2026-12-19T19:00")];
+  const brunch = add("Brunch", { start: at("2026-12-19T09:00"), end: at("2026-12-19T13:00") });
+  const visa = add("Visa interview", { start: at("2026-12-20T10:00"), end: at("2026-12-20T11:00") });
+  const todos = [todo("a", { title: "Brunch", due: "2026-12-19", at: "09:00" }), todo("b", { title: "Write the weekly report", due: TODAY }), todo("v", { title: "Visa interview", due: "2026-12-20", at: "10:00" })];
+  const events = [busy("Team meeting", "2026-12-19T10:00", "2026-12-19T11:00"), busy("Badminton", "2026-12-19T11:00", "2026-12-19T12:00"), busy("Dinner", "2026-12-19T18:00", "2026-12-19T19:00")];
   const said = saidOf(runs, [
     proposal("p1", "r1", [brunch]),
     // Two things in one line: the event's slip is on the event's todo, not on the one the line landed as.
@@ -52,8 +52,8 @@ test("the event proposed for a line waits on the row of its todo, with what it r
     proposal("p3", "r9", [brunch]), proposal("p4", "r1", [brunch], { state: "declined" }), proposal("p5", "r1", [brunch], { quiet: true }),
     proposal("p6", "r1", [{ op: "mail.send", input: {}, preview: "" }]),
   ], todos, seen(events));
-  assert.deepEqual([...said.slips].map(([id, slip]) => [id, slip.proposal.id, slip.clash]), [["a", "p1", ["组会", "羽毛球"]], ["v", "p2", []]]);
-  assert.deepEqual(said.slips.get("a")!.made, { account: "me@example.com", id: "c:ev3" }, "the event it will be, to take it back");
+  assert.deepEqual([...said.slips].map(([id, slip]) => [id, slip.proposal.id, slip.clash]), [["a", "p1", ["Team meeting", "Badminton"]], ["v", "p2", []]]);
+  assert.deepEqual(said.slips.get("a")!.made, { account: "me@example.com", id: "c:ev6" }, "the event it will be, to take it back");
   // Its todo went meanwhile: the slip stays with the todo the line landed as.
   assert.deepEqual([...saidOf(runs, [proposal("p2", "r2", [visa])], todos.slice(0, 2)).slips.keys()], ["b"]);
 
@@ -66,10 +66,10 @@ test("the event proposed for a line waits on the row of its todo, with what it r
 
 test("once read, the line at the foot says where the todo is, or how many were put down", () => {
   setLocale("zh");
-  assert.equal(toldText([todo("a", { title: "吃早茶", due: "2026-12-19", at: "09:00" })], TODAY), "「吃早茶」记在明天 09:00");
-  assert.equal(toldText([todo("a", { title: "取快递", due: TODAY })], TODAY), "「取快递」记在今天");
-  assert.equal(toldText([todo("a", { title: "整理相册" })], TODAY), "「整理相册」记在以后再说");
-  assert.equal(toldText([todo("a", { title: "面试", due: "2027-01-08", at: "14:30" })], TODAY), "「面试」记在1/8 周五 14:30");
+  assert.equal(toldText([todo("a", { title: "Brunch", due: "2026-12-19", at: "09:00" })], TODAY), "「Brunch」记在明天 09:00");
+  assert.equal(toldText([todo("a", { title: "Pick up the parcel", due: TODAY })], TODAY), "「Pick up the parcel」记在今天");
+  assert.equal(toldText([todo("a", { title: "Sort the photos" })], TODAY), "「Sort the photos」记在以后再说");
+  assert.equal(toldText([todo("a", { title: "Interview", due: "2027-01-08", at: "14:30" })], TODAY), "「Interview」记在1/8 周五 14:30");
   assert.equal(toldText([todo("a", { title: "把去年所有的发票都按月份整理出来交给会计核对一遍再存档", due: TODAY })], TODAY), "「把去年所有的发票都按月份整理出来交给会计核对一…」记在今天");
   assert.equal(toldText([todo("a"), todo("b")], TODAY), "记下 2 件");
   setLocale("en");
@@ -78,22 +78,22 @@ test("once read, the line at the foot says where the todo is, or how many were p
 
 test("an event goes straight into the calendar only when the words said its day and hour, the calendar is known then and nothing is in the way", () => {
   const typed = (id: string, said: string, extra: Partial<Item> = {}) => todo(id, { title: said, said, due: TODAY, ...extra });
-  const meeting = add("和李雷开会", { start: at("2026-12-19T15:00"), end: at("2026-12-19T16:00") });
+  const meeting = add("Meet Leo", { start: at("2026-12-19T15:00"), end: at("2026-12-19T16:00") });
   const slipFor = (words: string, step: ReturnType<typeof add>, calendar = seen(), extra: Partial<Proposal> = {}) =>
     saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", [step], extra)], [typed("a", words)], calendar).slips.get("a")!;
 
   const said = slipFor("明天下午3点和李雷开会", meeting);
   assert.deepEqual([said.start, said.known, said.clash, plain(said)], ["said", true, [], true]);
   // Something is there then; or the user declined it, which is nothing in the way.
-  const busyThen = busy("组会", "2026-12-19T15:30", "2026-12-19T16:30");
+  const busyThen = busy("Team meeting", "2026-12-19T15:30", "2026-12-19T16:30");
   assert.equal(plain(slipFor("明天下午3点和李雷开会", meeting, seen([busyThen]))), false);
   assert.equal(plain(slipFor("明天下午3点和李雷开会", meeting, seen([{ ...busyThen, response: "declined" }]))), true);
   // The hour is a guess, or the rules read another time.
-  const dinner = slipFor("明天晚上和阿杰吃饭", add("和阿杰吃饭", { start: at("2026-12-19T18:30"), end: at("2026-12-19T20:00") }));
+  const dinner = slipFor("明天晚上和阿杰吃饭", add("Dinner with Alex", { start: at("2026-12-19T18:30"), end: at("2026-12-19T20:00") }));
   assert.deepEqual([dinner.start, plain(dinner)], ["guessed", false]);
   assert.equal(plain(slipFor("后天下午3点和李雷开会", meeting)), false);
   // The calendar has not been read for that day (past what the mirror holds), or there is no calendar to know.
-  const far = slipFor("3月8号下午3点复查", add("复查", { start: at("2027-03-08T15:00"), end: at("2027-03-08T16:00") }));
+  const far = slipFor("3月8号下午3点复查", add("Check-up", { start: at("2027-03-08T15:00"), end: at("2027-03-08T16:00") }));
   assert.deepEqual([far.start, far.known, plain(far)], ["said", false, false]);
   assert.equal(plain(slipFor("明天下午3点和李雷开会", meeting, { events: [] })), false);
   // The last read of an account did not go through (or it must be connected again, or was never read): what is here
@@ -106,22 +106,22 @@ test("an event goes straight into the calendar only when the words said its day 
   // What is on its way to Google counts as the calendar page shows it: an event added then, one moved into the hour,
   // and not one taken out of it.
   const mine = { account: "me@example.com", calendarId: "c" };
-  const gym = slipFor("明天下午3点和李雷开会", meeting, seen([], [{ id: "c:x", ...mine, added: true, title: "健身", when: { start: at("2026-12-19T15:00"), end: at("2026-12-19T16:00") } }]));
-  assert.deepEqual([gym.clash, plain(gym)], [["健身"], false]);
-  const elsewhere = { ...busy("组会", "2026-12-19T10:00", "2026-12-19T11:00"), id: "c:z" };
+  const gym = slipFor("明天下午3点和李雷开会", meeting, seen([], [{ id: "c:x", ...mine, added: true, title: "Fitness", when: { start: at("2026-12-19T15:00"), end: at("2026-12-19T16:00") } }]));
+  assert.deepEqual([gym.clash, plain(gym)], [["Fitness"], false]);
+  const elsewhere = { ...busy("Team meeting", "2026-12-19T10:00", "2026-12-19T11:00"), id: "c:z" };
   const moved = slipFor("明天下午3点和李雷开会", meeting, seen([elsewhere], [{ id: "c:z", ...mine, added: false, when: { start: at("2026-12-19T15:30"), end: at("2026-12-19T16:30") } }]));
-  assert.deepEqual([moved.clash, plain(moved)], [["组会"], false]);
+  assert.deepEqual([moved.clash, plain(moved)], [["Team meeting"], false]);
   const removed = slipFor("明天下午3点和李雷开会", meeting, seen([{ ...busyThen, id: "c:z" }], [{ id: "c:z", ...mine, added: false, removed: true }]));
   assert.deepEqual([removed.clash, plain(removed)], [[], true]);
   // A time the words give as what it is due by is not when it is, whatever hour the model proposed.
-  const due = slipFor("明天下午3点前交报告", add("交报告", meeting.input.when));
+  const due = slipFor("明天下午3点前交报告", add("Hand in the report", meeting.input.when));
   assert.deepEqual([due.start, plain(due)], ["unsure", false]);
   // It repeats, it comes with another step, or something it touches changed since: one tap, as before. The first two
   // are more than the row's one line says (`alone`), so the row lists every step before the tap.
   assert.equal(said.alone, true);
-  const weekly = slipFor("明天下午3点和李雷开会", add("和李雷开会", meeting.input.when, { repeat: { every: "week" } }));
+  const weekly = slipFor("明天下午3点和李雷开会", add("Meet Leo", meeting.input.when, { repeat: { every: "week" } }));
   assert.deepEqual([weekly.alone, plain(weekly)], [false, false]);
-  const two = saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", [meeting, add("另一个", { date: "2026-12-20" })])], [typed("a", "明天下午3点和李雷开会")], seen()).slips.get("a")!;
+  const two = saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", [meeting, add("Another one", { date: "2026-12-20" })])], [typed("a", "明天下午3点和李雷开会")], seen()).slips.get("a")!;
   assert.deepEqual([two.alone, plain(two)], [false, false]);
   assert.equal(plain(slipFor("明天下午3点和李雷开会", meeting, seen(), { stale: true })), false);
   // The words are read from the day they were typed, not from today.
@@ -131,21 +131,21 @@ test("an event goes straight into the calendar only when the words said its day 
 
 test("a todo whose event is in the calendar, or on its way there, says so", () => {
   const todos = [
-    todo("a", { title: "和李雷开会", due: "2026-12-19", at: "15:00" }), todo("b", { title: "面签", due: "2026-12-20", at: "10:00" }),
-    todo("c", { title: "和李雷开会", due: "2026-12-20", at: "15:00" }), todo("d", { title: "组会", due: "2026-12-19", at: "10:00", source: { kind: "calendar", ref: "calendar:x", label: "Personal" } }),
-    todo("e", { title: "交报告", due: "2026-12-19" }),
+    todo("a", { title: "Meet Leo", due: "2026-12-19", at: "15:00" }), todo("b", { title: "Visa interview", due: "2026-12-20", at: "10:00" }),
+    todo("c", { title: "Meet Leo", due: "2026-12-20", at: "15:00" }), todo("d", { title: "Team meeting", due: "2026-12-19", at: "10:00", source: { kind: "calendar", ref: "calendar:x", label: "Personal" } }),
+    todo("e", { title: "Hand in the report", due: "2026-12-19" }),
   ];
   const said = saidOf([], [], todos, seen(
-    [busy("和李雷开会", "2026-12-19T15:00", "2026-12-19T16:00"), busy("组会", "2026-12-19T10:00", "2026-12-19T11:00")],
-    [{ id: "c:x", account: "me@example.com", calendarId: "c", added: true, title: "面签", when: { start: at("2026-12-20T10:00"), end: at("2026-12-20T11:00") } },
-      { id: "c:y", account: "me@example.com", calendarId: "c", added: true, title: "和李雷开会", when: { start: at("2026-12-20T15:00"), end: at("2026-12-20T16:00") } },
+    [busy("Meet Leo", "2026-12-19T15:00", "2026-12-19T16:00"), busy("Team meeting", "2026-12-19T10:00", "2026-12-19T11:00")],
+    [{ id: "c:x", account: "me@example.com", calendarId: "c", added: true, title: "Visa interview", when: { start: at("2026-12-20T10:00"), end: at("2026-12-20T11:00") } },
+      { id: "c:y", account: "me@example.com", calendarId: "c", added: true, title: "Meet Leo", when: { start: at("2026-12-20T15:00"), end: at("2026-12-20T16:00") } },
       { id: "c:y", account: "me@example.com", calendarId: "c", added: false, removed: true }],
   ));
   assert.deepEqual([...said.inCalendar].sort(), ["a", "b"], "there or on its way; not one taken back, not the calendar's own todo, not a todo with no hour");
   setLocale("zh");
-  assert.equal(toldText([todos[0]], TODAY, { written: true }), "「和李雷开会」记在明天 15:00，也进了日历");
+  assert.equal(toldText([todos[0]], TODAY, { written: true }), "「Meet Leo」记在明天 15:00，也进了日历");
   setLocale("en");
-  assert.equal(toldText([todos[0]], TODAY, { written: true }), "“和李雷开会” → Tomorrow 15:00, and in the calendar");
+  assert.equal(toldText([todos[0]], TODAY, { written: true }), "“Meet Leo” → Tomorrow 15:00, and in the calendar");
 });
 
 test("the calendar puts the lines typed under it at the top of today while they are read, and no other page's", () => {
@@ -158,6 +158,6 @@ test("the calendar puts the lines typed under it at the top of today while they 
 
 test("on a page without todos, a line that was only a todo says it is in Todos", () => {
   setLocale("zh");
-  assert.equal(toldText([todo("a", { title: "取快递", due: TODAY })], TODAY, { away: true }), "「取快递」记在今天，在待办里");
-  assert.equal(toldText([todo("a", { title: "开会", due: TODAY, at: "15:00" })], TODAY, { written: true, away: true }), "「开会」记在今天 15:00，也进了日历");
+  assert.equal(toldText([todo("a", { title: "Pick up the parcel", due: TODAY })], TODAY, { away: true }), "「Pick up the parcel」记在今天，在待办里");
+  assert.equal(toldText([todo("a", { title: "Meeting", due: TODAY, at: "15:00" })], TODAY, { written: true, away: true }), "「Meeting」记在今天 15:00，也进了日历");
 });

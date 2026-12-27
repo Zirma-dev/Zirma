@@ -1,6 +1,6 @@
 /** node scripts/eval/bring-links.ts [--only a,b] [--repeat n] [--model provider/model] [--thinking low] [--out dir]
  *
- * Links brought to a message (「从链接里选」, docs/design/notes-links-chats.md §6), with a real model: a throwaway home
+ * Links brought to a message ("From Links", docs/design/notes-links-chats.md §6), with a real model: a throwaway home
  * node with two links saved, brought to one question as the input does. With the web on, Zirma reads them (web_fetch)
  * and answers from what they say; with it off, it says it could not read them instead of guessing. The pages are two
  * public ones whose content does not change; reading them is the only thing besides the model calls that leaves this

@@ -15,12 +15,12 @@ test("a to-do from a note still leads to its page after the page's folder is ren
   const notes = createNotesModule({ defaultRoot: root, onMoved: (world, move) => { moveNoteSources(world, move); } });
   const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...notes.migrations, ...todoModule.migrations]);
   const { library, id } = notes.library(world);
-  mkdirSync(join(root, "项目"));
-  writeFileSync(join(root, "项目", "计划.md"), "- [ ] 写周报\n");
+  mkdirSync(join(root, "Project"));
+  writeFileSync(join(root, "Project", "Plan.md"), "- [ ] Write the weekly report\n");
   indexLibrary(world, library);
   const ref = (page: string) => `note:${id}:${page}#0123456789abcdef:0`;
-  withCoreContext({ actor: "user" }, () => addFromNote(world, { title: "写周报", source: { kind: "note", ref: ref("项目/计划"), label: "计划" } }));
-  renameSync(join(root, "项目"), join(root, "工作"));
+  withCoreContext({ actor: "user" }, () => addFromNote(world, { title: "Write the weekly report", source: { kind: "note", ref: ref("Project/Plan"), label: "Plan" } }));
+  renameSync(join(root, "Project"), join(root, "Work"));
   indexLibrary(world, library);
-  assert.equal(listTodos(world)[0].source!.ref, ref("工作/计划"));
+  assert.equal(listTodos(world)[0].source!.ref, ref("Work/Plan"));
 });

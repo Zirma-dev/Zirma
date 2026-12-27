@@ -29,7 +29,7 @@ export function besideOf(pages: readonly NotePage[], page: NotePage, order: Page
   return { previous: here > 0 ? beside[here - 1] : null, next: here >= 0 ? beside[here + 1] ?? null : null };
 }
 
-/** 「搜索或新建」 (notes-interaction.md §4.2): the pages whose name or path has the words typed, thirty at most. */
+/** "Search or create" (notes-interaction.md §4.2): the pages whose name or path has the words typed, thirty at most. */
 export function pagesNamed(pages: readonly NotePage[], typed: string): NotePage[] {
   const words = typed.trim().toLowerCase();
   return words ? pages.filter((one) => one.title.toLowerCase().includes(words) || one.id.toLowerCase().includes(words)).slice(0, 30) : [];
@@ -52,7 +52,7 @@ export function dayOf(mtime: number, now = new Date()): { day: Day; at: string }
 
 /* ── A link on a page ── */
 
-/** Where a `[[link]]` goes: a heading on this page (`[[#小标题]]`), a page (and a heading on it), a choice between
+/** Where a `[[link]]` goes: a heading on this page (`[[#heading]]`), a page (and a heading on it), a choice between
  * pages of the same name, or a new page of that name. */
 export type LinkTo =
   | { kind: "none" }
@@ -122,7 +122,7 @@ const UNDO_WHY: Partial<Record<string, Words>> = { changed: "notes.undo.changed"
 export const undoWhy = (code?: string): Words => UNDO_WHY[code ?? "changed"] ?? "notes.undo.changed";
 
 const PUT_WHY: Partial<Record<string, Words>> = { conflict: "notes.put.own", exists: "notes.put.repeated", changed: "notes.put.changed", missing: "notes.put.gone", invalid: "notes.put.empty" };
-/** Why an answer did not go into the page (「放进这一页」, notes-agent.md §3.4), by the refusal's reason: it would drop
+/** Why an answer did not go into the page ("Put on this page", notes-agent.md §3.4), by the refusal's reason: it would drop
  * the user's own words, say a thing twice, the page changed or is gone, or there were no words. */
 export const putWhy = (code?: string): Words => PUT_WHY[code ?? "changed"] ?? "notes.put.changed";
 
@@ -161,7 +161,7 @@ export interface OfferThing { index: number; kind: "link" | "chat" | "note"; lin
 /** What Zirma found for a page, as its card shows it: the things it can show, of the `steps` the proposal has. */
 export interface Offer { id: string; things: OfferThing[]; steps: number }
 
-/** The things laid out for this page and waiting for the user (the 「Zirma 找来的」 card): the newest offer still open,
+/** The things laid out for this page and waiting for the user (the "Zirma found" card): the newest offer still open,
  * every step of it a line brought to this page (`note.bring`). Null when there is none. A step whose line is none of
  * the three kinds is not a thing to show; `offerLeftOut` keeps it out of the yes. */
 export function proposedOffer(proposals: readonly Proposal[], page: string): Offer | null {

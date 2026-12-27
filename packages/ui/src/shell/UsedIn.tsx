@@ -1,5 +1,5 @@
-/** Where a link or a conversation is used in the notes (docs/design/notes-links-chats.md §6): one quiet line, 「用在
- * Kafka · 分布式系统」, each name opening that page. The same line under an open link and at the head of a
+/** Where a link or a conversation is used in the notes (docs/design/notes-links-chats.md §6): one quiet line, "Used in
+ * Kafka · Distributed systems", each name opening that page. The same line under an open link and at the head of a
  * conversation. Asked of the notes when it is shown, and again whenever the notes change (reads.ts); nothing is drawn
  * while no page uses it. If the notes cannot say, the line is left out: it helps when it is there and takes nothing
  * away when not. */

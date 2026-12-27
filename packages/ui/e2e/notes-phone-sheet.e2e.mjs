@@ -1,4 +1,4 @@
-/** A phone with a note open and Zirma's sheet over it (an answer's 「展开对话」): typed in, the sheet keeps its head and
+/** A phone with a note open and Zirma's sheet over it (an answer's "Open the conversation"): typed in, the sheet keeps its head and
  * its composer in sight above the keyboard. To show a field the browser slides the page up (iOS); in a note that slide
  * is followed (notes-mobile.e2e.mjs), but a field in the sheet over the note is brought back to the top, as on any
  * other page. Followed there too, the sheet's head went off the top of the screen and the note showed under its

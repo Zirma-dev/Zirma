@@ -25,7 +25,7 @@ test("what a file is, is made out from its bytes: an image, a PDF, text, or noth
   assert.deepEqual(sniff(PNG), { kind: "image", type: "image/png" });
   assert.deepEqual(sniff(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])), { kind: "image", type: "image/jpeg" });
   assert.deepEqual(sniff(PDF), { kind: "pdf", type: "application/pdf" });
-  assert.deepEqual(sniff(Buffer.from('{"a": "中文"}\n')), { kind: "text", type: "text/plain" });
+  assert.deepEqual(sniff(Buffer.from('{"a": "café"}\n')), { kind: "text", type: "text/plain" });
   assert.equal(sniff(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0])), null, "a zip");
   assert.equal(sniff(Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03])), null, "a program");
   assert.equal(sniff(Buffer.from([0xc3, 0x28, 0x61])), null, "not UTF-8");

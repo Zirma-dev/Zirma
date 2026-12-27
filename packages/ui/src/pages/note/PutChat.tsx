@@ -1,4 +1,4 @@
-/** 「放进笔记」 on a conversation in the Chats page (docs/design/notes-links-chats.md §4): a page chosen, and the
+/** "Put in a note" on a conversation in the Chats page (docs/design/notes-links-chats.md §4): a page chosen, and the
  * conversation's card put at its end, as the user's own line (the notes module's `note.append`). The bottom line says
  * where it went, with a way there and a way to take it back. */
 import type { NotesSnapshot, NotePage } from "@zirma/module-notes/types";
@@ -22,7 +22,7 @@ type Answer = { entry?: string | null };
 export function PutChat({ chat, pages, go, onClose }: {
   chat: { id: string; title: string };
   pages: readonly NotePage[];
-  /** Goes to a page (the bottom line's 「去看看」). */
+  /** Goes to a page (the bottom line's "Take a look"). */
   go(page: string, item?: string): void;
   onClose(): void;
 }) {

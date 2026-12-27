@@ -81,9 +81,9 @@ test("with two mailboxes a listing says which each message is in, by the mailbox
   assert.equal(await call(w, "mail_list", { mailbox: "work" }), "No mailbox work. The user's mailboxes: gmail <me@gmail.com>, school <me@school.example>.");
 
   // The user's own name for a mailbox, from Settings, is what it goes by everywhere, and the devices hear of it.
-  updateSettings(w, { mailboxes: { names: { "me@school.example": "学校" } } });
-  assert.match(await call(w, "mail_list", { mailbox: "学校" }), /^Mailboxes: gmail <me@gmail\.com>, 学校 <me@school\.example>\.\n\[m1\].*\(mailbox: 学校\)\n/);
-  assert.deepEqual((mailModule.snapshot!(w) as MailSnapshot).sources.map((source) => source.name), ["gmail", "学校"]);
+  updateSettings(w, { mailboxes: { names: { "me@school.example": "College" } } });
+  assert.match(await call(w, "mail_list", { mailbox: "College" }), /^Mailboxes: gmail <me@gmail\.com>, College <me@school\.example>\.\n\[m1\].*\(mailbox: College\)\n/);
+  assert.deepEqual((mailModule.snapshot!(w) as MailSnapshot).sources.map((source) => source.name), ["gmail", "College"]);
   assert.ok(mailModule.snapshotAfter!.some((prefix) => "settings.changed".startsWith(prefix)), "a change of name is sent to the devices");
 
   updateSettings(w, { mailboxes: { names: { "me@school.example": "Mine", "me@gmail.com": "mine" } } });

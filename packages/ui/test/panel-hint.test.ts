@@ -23,7 +23,7 @@ test("the next example shows when another page is opened", () => {
 test("new words (another language) choose again; no examples show none", () => {
   const pick = hintPicker();
   assert.equal(pick(hints, "a"), "ask");
-  assert.equal(pick(["问", "页", "短", "丢"], "a"), "页");
+  assert.equal(pick(["demander", "feuilles", "court", "jeter"], "a"), "feuilles");
   assert.equal(pick([], "a"), null);
   assert.equal(pick(undefined, "a"), null);
 });

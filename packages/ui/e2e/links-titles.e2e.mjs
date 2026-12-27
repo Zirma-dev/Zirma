@@ -26,13 +26,13 @@ for (const locale of ["en", "zh"]) {
     const { serve } = throwawayWorld(t, "links-titles");
     const { home, base } = await serve({ modules: [links] });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
-    const note = "下周讨论时再看";
+    const note = "Read it again before the discussion";
     saveClip(home.world, { url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", title: "Short title", note });
     saveClip(home.world, { url: "https://xhslink.com/o/SampleShortCode" });
     await links.sync.run(home.world, {}, new AbortController().signal);
     await page.goto(`${base}/#p=link.list`);
 
-    const title = "[Agent记忆] 一个很长的视频标题：如何回查记录，修正笔记并整理知识页";
+    const title = "[Agent memory] A very long video title: how to look up what was recorded, correct the notes and tidy the pages it fills";
     const form = page.locator(".lk-save form");
     await form.getByRole("textbox").fill(`[${title}-bilibili] https://www.bilibili.com/video/BV1KoW16NEBf/`);
     await form.getByRole("button", { name: w.save, exact: true }).click();
@@ -60,11 +60,11 @@ for (const locale of ["en", "zh"]) {
     await opened.locator(".lk-more-wrap > button").click();
     await opened.getByRole("menuitem", { name: w.addTitle }).click();
     const titleField = opened.getByRole("textbox", { name: w.titleField });
-    await titleField.fill("我的小红书笔记");
+    await titleField.fill("My saved post");
     await titleField.press("Enter");
-    await opened.locator(".lk-title").filter({ hasText: "我的小红书笔记" }).waitFor();
+    await opened.locator(".lk-title").filter({ hasText: "My saved post" }).waitFor();
     await page.reload();
-    await page.locator(".lr-title").filter({ hasText: "我的小红书笔记" }).waitFor();
+    await page.locator(".lr-title").filter({ hasText: "My saved post" }).waitFor();
     assert.equal(await page.locator("main").evaluate(main => main.scrollWidth <= main.clientWidth), true);
   });
 }

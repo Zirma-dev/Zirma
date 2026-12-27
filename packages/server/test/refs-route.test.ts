@@ -18,12 +18,12 @@ test("a page's conversations are the ones begun on it, the newest first; a malfo
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const now = Date.UTC(2026, 11, 3, 9, 0, 0);
   const ask = (requestId: string, context: object, at: number) => submitRun(home.world, { requestId, goal: "What is a combiner?", profile: "assistant", context, now: at }).run.conversationId;
-  const asked = ask("a", { view: "note.list", open: { id: "课程/第 17 讲" } }, now);
+  const asked = ask("a", { view: "note.list", open: { id: "Course/Lecture 17" } }, now);
   // Only brought the page in: it is about the page, but not one of the page's own (notes-agent.md §3.10 #1).
-  ask("b", { view: "note.list", scope: { title: "两讲", pages: ["课程/第 17 讲"] } }, now + 60_000);
-  const later = ask("c", { view: "note.list", open: { id: "课程/第 17 讲" } }, now + 120_000);
+  ask("b", { view: "note.list", scope: { title: "Two lectures", pages: ["Course/Lecture 17"] } }, now + 60_000);
+  const later = ask("c", { view: "note.list", open: { id: "Course/Lecture 17" } }, now + 120_000);
 
-  const answer = await fetch(`${base}/api/refs?${new URLSearchParams({ module: "note", id: "课程/第 17 讲" })}`);
+  const answer = await fetch(`${base}/api/refs?${new URLSearchParams({ module: "note", id: "Course/Lecture 17" })}`);
   assert.equal(answer.status, 200);
   const { conversations } = await answer.json() as RefsResponse;
   assert.deepEqual(conversations.map((one) => [one.id, one.how]), [[later, "asked"], [asked, "asked"]]);

@@ -91,11 +91,11 @@ export interface EditorHandle {
    * like typing: ⌘Z takes it back, and the page saves. False when the words are no longer marked. */
   putAsked(markdown: string, where: "replace" | "after", quote?: boolean): boolean;
   /** The fingerprint of the block the cursor is in (on an empty line, the nearest above with words), when the user has put it somewhere on this page since it was
-   * loaded; null otherwise (「放进这一页」 then goes under the part the question named, or at the end). */
+   * loaded; null otherwise ("Put on this page" then goes under the part the question named, or at the end). */
   cursorBlock(): string | null;
-  /** Scrolls to the heading a link names (`[[#小标题]]`) and flashes it; false when the page has no such heading. */
+  /** Scrolls to the heading a link names (`[[#heading]]`) and flashes it; false when the page has no such heading. */
   reveal(heading: string): boolean;
-  /** Saved links put in where the cursor is (or at the end), each on a line of its own (「从链接里选」 on an empty page). */
+  /** Saved links put in where the cursor is (or at the end), each on a line of its own ("From Links" on an empty page). */
   putLinks(links: readonly PickLink[]): void;
   /** The cursor where it is, the keyboard given to the words, and nothing scrolled for it. */
   focusQuiet(): void;
@@ -151,11 +151,11 @@ export interface NoteEditorProps {
     onSubpage?(): Promise<string | null>;
     /** The pages `[[` offers to link to. */
     pages?: readonly LinkPage[];
-    /** The links saved in Links, for 「从链接里选」 (absent when Links is not there). */
+    /** The links saved in Links, for "From Links" (absent when Links is not there). */
     savedLinks?: readonly PickLink[];
-    /** The user's conversations: those 「对话」 offers, and how a card put in the page reads and opens one. */
+    /** The user's conversations: those "Conversation" offers, and how a card put in the page reads and opens one. */
     chats?: NoteChats;
-    /** 「找相关的」: asks Zirma for what belongs with this page (absent where it cannot be asked). */
+    /** "Find related": asks Zirma for what belongs with this page (absent where it cannot be asked). */
     onFindRelated?(): void;
   };
   /** Words and files put into the page by pasting or dropping. */
@@ -215,7 +215,7 @@ export function NoteEditor(props: NoteEditorProps) {
   const chooser = useRef<FileChooserHandle>(null);
   /** A web address is being asked for (the list's Link or Video), to go where the cursor is. */
   const [addressAsk, setAddressAsk] = useState<AddressAsk | null>(null);
-  /** 「从链接里选」 or 「对话」 is open. */
+  /** "From Links" or "Conversation" is open. */
   const [picking, setPicking] = useState<Picking | null>(null);
   /** The cursor is in the page's words: the bar over a phone's keyboard is theirs (keyboardBar.tsx). */
   const [focused, setFocused] = useState(false);
@@ -223,7 +223,7 @@ export function NoteEditor(props: NoteEditorProps) {
   /** The words as they stood when the editor was last made (the page turned read-only, or back): what is not saved
    * yet stays. */
   const keptDoc = useRef<PmNode | null>(null);
-  /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
+  /** The user put the cursor in the words (since the page was loaded): it marks where "Put on this page" goes. */
   const placed = useRef(false);
   /** The page as a paste into it while empty left it (EditorHandle.pastedAs). */
   const pastedAs = useRef<string | null>(null);
@@ -258,7 +258,7 @@ export function NoteEditor(props: NoteEditorProps) {
     ...(menu?.onFindRelated ? { findRelated: menu.onFindRelated } : {}),
   };
   // The editor's keys are set up once per page: they read the menu's choices as drawn now, not as they were then
-  // (saved links, conversations or 「找相关」 can arrive after the page opens).
+  // (saved links, conversations or "Find related" can arrive after the page opens).
   const slashNow = useRef(slashContext);
   slashNow.current = slashContext;
   const slash = useSlashMenu(() => slashNow.current, redraw);
@@ -275,7 +275,7 @@ export function NoteEditor(props: NoteEditorProps) {
     ...(latest.current.links.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.links.onSquare?.(at, material) } : {}),
     source: (target: string) => latest.current.links.onSource?.(target),
     card: notes.card,
-    // Without the conversations a card keeps the title the file wrote: never 「不在了」 for want of asking.
+    // Without the conversations a card keeps the title the file wrote: never as gone for want of asking.
     ...(latest.current.menu?.chats ? { chat: (id: string) => latest.current.menu?.chats?.read(id) ?? Promise.resolve(null) } : {}),
     ...(latest.current.menu?.chats?.open ? { openChat: (id: string) => latest.current.menu?.chats?.open?.(id) } : {}),
     // Read when the cursor comes to an address's line, so it says what is saved now.
@@ -521,7 +521,7 @@ export function NoteEditor(props: NoteEditorProps) {
     }
     // Opened from a source number on one of the assistant's pages: the line it came from flashes.
     if (flash) {
-      // Or, opened from a link to one of its headings (`[[页#小标题]]`), that heading.
+      // Or, opened from a link to one of its headings (`[[page#heading]]`), that heading.
       requestAnimationFrame(() => void flashAt(editor, typeof flash === "string" ? likeliestBlock(editor.state.doc, flash) : headingBlock(editor.state.doc, flash.heading)));
     }
     // A new page opens with the cursor in its first line.

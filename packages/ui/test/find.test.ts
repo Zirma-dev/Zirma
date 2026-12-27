@@ -45,19 +45,19 @@ test("a place inside a folder is reachable by name, address, or folder from glob
   const find: FindSources = {
     ...sources,
     links: {
-      folders: [{ id: "work", title: "工作", position: 0 }],
+      folders: [{ id: "work", title: "Work", position: 0 }],
       places: [{ id: "gmail", url: "https://mail.google.com/", title: "Gmail", folderId: "work", position: 0 }],
     },
     onFolder: (id) => calls.push(id),
     onPlace: (url) => calls.push(url),
   };
-  const group = findItems("工作", find);
+  const group = findItems("work", find);
   assert.deepEqual(group.map((row) => row.kind), ["folder", "place"]);
   group[defaultPick(group)].run();
-  for (const q of ["GMAIL", "mail.google.com", "工作 gmail"]) {
+  for (const q of ["GMAIL", "mail.google.com", "work gmail"]) {
     const found = findItems(q, find);
     assert.equal(found[0].id, "place:gmail");
-    assert.ok(found[0].label.endsWith(" › 工作"));
+    assert.ok(found[0].label.endsWith(" › Work"));
     found[defaultPick(found)].run();
   }
   assert.deepEqual(calls, ["work", ...Array(3).fill("https://mail.google.com/")]);
@@ -68,22 +68,22 @@ test("under the notes the bar finds their pages first, and Enter still asks", ()
   const opened: string[] = [];
   const page = (id: string, mtime: number, zirma = false, file = true) => ({ id, title: id.split("/").pop()!, file, zirma, mtime });
   const notes = {
-    pages: [page("手冲", 1), page("手冲/V60 参数", 3), page("手冲/冷萃", 2), page("zirma_notes/手冲小结", 9, true), page("旅行/手冲器具", 5), page("手冲图", 4, false, false), page("Mail rules", 1)],
+    pages: [page("Pour-over", 1), page("Pour-over/V60 settings", 3), page("Pour-over/Cold brew", 2), page("zirma_notes/Pour-over recap", 9, true), page("Travel/Pour-over gear", 5), page("Pour-over charts", 4, false, false), page("Mail rules", 1)],
     onOpen: (id: string) => opened.push(id),
   };
-  const found = findItems("手冲", { ...sources, notes });
-  assert.deepEqual(found.map((item) => item.id), ["note:手冲", "note:旅行/手冲器具", "note:zirma_notes/手冲小结"],
+  const found = findItems("pour-over", { ...sources, notes });
+  assert.deepEqual(found.map((item) => item.id), ["note:Pour-over", "note:Travel/Pour-over gear", "note:zirma_notes/Pour-over recap"],
     "the page named so, then a name that has the words, the user's before Zirma's; a folder with no page is not one");
-  assert.deepEqual(found.map((item) => [item.label, !!item.hint]), [["手冲", false], ["旅行 / 手冲器具", false], ["手冲小结", true]], "a page under another shows its path; the assistant's says whose it is");
+  assert.deepEqual(found.map((item) => [item.label, !!item.hint]), [["Pour-over", false], ["Travel / Pour-over gear", false], ["Pour-over recap", true]], "a page under another shows its path; the assistant's says whose it is");
   found[1].run();
-  assert.deepEqual(opened, ["旅行/手冲器具"]);
+  assert.deepEqual(opened, ["Travel/Pour-over gear"]);
   assert.equal(defaultPick(found), -1, "a note's name is not taken for where to go: Enter asks");
   // A page of the app named by the same words is still where Enter goes, after the notes in the list.
   const both = findItems("mail", { ...sources, notes });
   assert.deepEqual(both.map((item) => item.id), ["note:Mail rules", "page:mail.inbox", "conv:c2"]);
   assert.equal(defaultPick(both), 1);
   assert.equal(findItems("", { ...sources, notes }).some((item) => item.kind === "note"), false, "with no words no notes are listed");
-  assert.equal(findItems("手冲", sources).length, 0, "away from the notes the bar does not list them");
+  assert.equal(findItems("pour-over", sources).length, 0, "away from the notes the bar does not list them");
 });
 
 test("a conversation the words were said in comes under those named so, each once, with its line near the words", () => {

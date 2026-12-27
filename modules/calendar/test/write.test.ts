@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { acceptProposal, CORE_MIGRATIONS, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, runQuery, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
 import { calendarModule, listEvents, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
+import type { CalendarWritten } from "../src/types.ts";
 import { sameTitle } from "../src/write.ts";
 
 const snapshotOf = (w: World) => calendarModule.snapshot!(w) as CalendarSnapshot;
@@ -82,9 +83,9 @@ test("holding time: proposed in the user's words, accepted, created under its ow
   await syncCalendar(w, { google });
   updateSettings(w, { locale: "zh" });
   const start = at(2, 14), end = at(2, 16);
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "写方案", start: local(start), end: local(end) } }]);
+  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Write the proposal", start: local(start), end: local(end) } }]);
   const [outbound] = listOutbound(w);
-  assert.match(outbound.preview, /^在「Me」加「写方案」：.* 14:00–16:00$/);
+  assert.match(outbound.preview, /^在「Me」加「Write the proposal」：.* 14:00–16:00$/);
   assert.equal(outbound.state, "queued");
 
   await deliverQueued(w, calendarModule, { google }, signal);
@@ -97,7 +98,7 @@ test("holding time: proposed in the user's words, accepted, created under its ow
   assert.equal(sent[0].url, "/calendars/me%40example.com/events?sendUpdates=none");
   assert.match(body.id, /^isocline[0-9a-v]{20}$/, "base32hex, so the prefix is still isocline");
   assert.equal((sent[1].body as { id: string }).id, body.id, "the same event id both times");
-  assert.deepEqual([body.summary, Date.parse(body.start.dateTime)], ["写方案", start.getTime()]);
+  assert.deepEqual([body.summary, Date.parse(body.start.dateTime)], ["Write the proposal", start.getTime()]);
 });
 
 test("a proposed event has its id from the start, so whoever accepts the proposal can name the event to take it back", async () => {
@@ -105,12 +106,13 @@ test("a proposed event has its id from the start, so whoever accepts the proposa
   const { google, sent } = fakeGoogle();
   await syncCalendar(w, { google });
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  await propose.execute({ title: "加上？", summary: "", calls: [{ tool: "calendar_add", params: { title: "和李雷开会", start: local(at(1, 15)), end: local(at(1, 16)) } }] }, signal);
+  await propose.execute({ title: "Add it?", summary: "", calls: [{ tool: "calendar_add", params: { title: "Meet Alex", start: local(at(1, 15)), end: local(at(1, 16)) } }] }, signal);
   const [proposal] = listOpenProposals(w);
   const step = proposal.steps[0].input as { account: string; calendarId: string; eventId: string };
   assert.match(step.eventId, /^isocline[0-9a-v]{20}$/);
   assert.equal(acceptProposal(w, proposal.id, (one) => { applyStep(w, [calendarModule], one); }).state, "executed");
   assert.equal((listOutbound(w)[0].payload as { eventId: string }).eventId, step.eventId, "queued under the id the proposal showed");
+  assert.equal(listOutbound(w)[0].quiet, false, "one from a proposal is told when it is done");
   // Taken back before Google has heard of it: the delete waits behind the add, for that very event.
   const undone = invokeOp(w, [calendarModule], { op: "calendar.delete", requestId: "undo-0001-aaaaaaaa", input: { account: step.account, id: `${step.calendarId}:${step.eventId}` } }).result as { queued?: string; error?: string };
   assert.ok(undone.queued, JSON.stringify(undone));
@@ -127,15 +129,15 @@ test("a repeating event is one event with Google's rule and the time zone; a ste
   updateSettings(w, { locale: "zh" });
   const add = calendarModule.tools.find((tool) => tool.name === "calendar_add")!;
   // Over the standup (9:30–9:45 tomorrow).
-  const over = add.pin!(w, { title: "组会", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { preview: string };
+  const over = add.pin!(w, { title: "Team meeting", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { preview: string };
   assert.match(over.preview, /（和「Standup」09:30–09:45重叠）$/);
-  const free = add.pin!(w, { title: "组会", start: local(at(1, 11)), end: local(at(1, 12)) } as never) as { preview: string };
+  const free = add.pin!(w, { title: "Team meeting", start: local(at(1, 11)), end: local(at(1, 12)) } as never) as { preview: string };
   assert.doesNotMatch(free.preview, /重叠/);
   assert.throws(() => add.pin!(w, { title: "x", start: local(at(1, 11)), until: "2027-01-01" } as never), { name: "Refused", message: /only for an event that repeats/ });
 
   const last = at(30, 0);
   const until = `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`;
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "组会", start: local(at(2, 15)), end: local(at(2, 16)), repeat: "week", until } }]);
+  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Team meeting", start: local(at(2, 15)), end: local(at(2, 16)), repeat: "week", until } }]);
   assert.match(listOutbound(w)[0].preview, new RegExp(`15:00–16:00，每周重复到 ${until}$`));
   await deliverQueued(w, calendarModule, { google }, signal);
   const body = sent[0].body as { recurrence: string[]; start: { dateTime: string; timeZone: string }; end: { timeZone: string } };
@@ -203,7 +205,7 @@ test("an event made by hand can be taken back at once: the delete goes after the
   await syncCalendar(w, { google });
   const start = at(2, 16), end = at(2, 17);
   const said = byHand(w, "calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: "Final", when: { start: start.toISOString(), end: end.toISOString() } });
-  assert.ok(byHand(w, "calendar.delete", { account: "me@example.com", id: said.id! }).queued, "not in the mirror yet, and still theirs to take back");
+  assert.ok(byHand(w, "calendar.delete", { account: "me@example.com", id: said.id }).queued, "not in the mirror yet, and still theirs to take back");
   assert.deepEqual(snapshotOf(w).pending.map((change) => [change.id, change.added, change.removed ?? false]), [[said.id, true, false], [said.id, false, true]]);
   await deliverQueued(w, calendarModule, { google }, signal);
   await deliverQueued(w, calendarModule, { google }, signal);
@@ -219,7 +221,7 @@ test("an undo waits for its own add to finish retrying while unrelated calendar 
   const account = "me@example.com";
   const input = { account, calendarId: account, title: "Focus", when: { start: at(2, 16).toISOString(), end: at(2, 17).toISOString() } };
   const made = byHand(w, "calendar.create", input);
-  const undo = byHand(w, "calendar.delete", { account, id: made.id! });
+  const undo = byHand(w, "calendar.delete", { account, id: made.id });
   byHand(w, "calendar.create", { ...input, title: "Lunch" });
 
   await deliverQueued(w, calendarModule, { google }, signal);
@@ -228,7 +230,7 @@ test("an undo waits for its own add to finish retrying while unrelated calendar 
   assert.deepEqual([waiting.state, waiting.attempts], ["queued", 0]);
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual(sent.map((request) => request.method), ["POST", "POST", "POST", "DELETE"]);
-  assert.ok(sent.at(-1)!.url.includes(made.id!.slice(account.length + 1)));
+  assert.ok(sent.at(-1)!.url.includes(made.id.slice(account.length + 1)));
   assert.ok(listOutbound(w).every((entry) => entry.state === "done"));
 });
 
@@ -238,7 +240,7 @@ test("upgrading an outstanding add repeats an undo that was delivered prematurel
   await syncCalendar(w, { google });
   const account = "me@example.com";
   const made = byHand(w, "calendar.create", { account, calendarId: account, title: "Focus", when: { start: at(2, 16).toISOString(), end: at(2, 17).toISOString() } });
-  byHand(w, "calendar.delete", { account, id: made.id! });
+  byHand(w, "calendar.delete", { account, id: made.id });
   w.db.prepare("UPDATE core_outbound SET after_id = NULL").run();
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual(listOutbound(w).map((entry) => entry.state), ["queued", "done"]);
@@ -255,7 +257,7 @@ test("a proposed event is the user's to move before they say yes: the step takes
   await syncCalendar(w, { google });
   updateSettings(w, { locale: "zh" });
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  await propose.execute({ title: "把考试加入日历？", summary: "12月2日 16:00 考试。", calls: [{ tool: "calendar_add", params: { title: "Final", start: local(at(3, 16)), end: local(at(3, 17)) } }] }, signal);
+  await propose.execute({ title: "Add the exam to the calendar?", summary: "Exam on December 2 at 16:00.", calls: [{ tool: "calendar_add", params: { title: "Final", start: local(at(3, 16)), end: local(at(3, 17)) } }] }, signal);
   const [proposal] = listOpenProposals(w);
   const when = { start: at(4, 9).toISOString(), end: at(4, 10, 30).toISOString() };
 
@@ -265,7 +267,7 @@ test("a proposed event is the user's to move before they say yes: the step takes
   assert.equal(moved.id, proposal.id, "still the same proposal, still waiting");
   assert.deepEqual((moved.steps[0].input as { when: unknown }).when, when);
   assert.match(moved.steps[0].preview, /^在「Me」加「Final」：.* 09:00–10:30$/);
-  assert.match(moved.summary, /^12月2日 16:00 考试。\n↪ 你把「Final」改到了 .* 09:00–10:30$/);
+  assert.match(moved.summary, /^Exam on December 2 at 16:00\.\n↪ 你把「Final」改到了 .* 09:00–10:30$/);
   assert.equal(moved.stale, false, "their own change does not make it stale");
 
   assert.throws(() => byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when: { start: when.end, end: when.start } }), { name: "Refused", code: "invalid" });
@@ -304,7 +306,7 @@ test("without the user's permission to change the calendar: nothing is proposed,
 
 let request = 0;
 /** What the calendar page sends when the user saves. */
-const byHand = (w: World, op: string, input: unknown) => invokeOp(w, [calendarModule], { op, requestId: `hand-${++request}`, input }).result as { queued?: string | null; id?: string; k?: string };
+const byHand = (w: World, op: string, input: unknown) => invokeOp(w, [calendarModule], { op, requestId: `hand-${++request}`, input }).result as CalendarWritten;
 
 test("by hand: an event typed into the page goes out with no proposal, shows as on its way, and is in the mirror the moment Google answers", async () => {
   const w = world();
@@ -314,12 +316,13 @@ test("by hand: an event typed into the page goes out with no proposal, shows as 
   await syncCalendar(w, { google });
 
   const said = byHand(w, "calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: " Lunch with Mia ", when: { start: start.toISOString(), end: end.toISOString() }, location: "Cafe", notes: "Bring the draft" });
-  assert.match(said.id!, /^me@example\.com:isocline[0-9a-v]{20}$/);
+  assert.match(said.id, /^me@example\.com:isocline[0-9a-v]{20}$/);
+  assert.deepEqual([said.changed, listOutbound(w)[0].id, listOutbound(w)[0].quiet], [true, said.queued, true]);
   assert.deepEqual(listOpenProposals(w), [], "saving was the yes");
   const [pending] = snapshotOf(w).pending;
   assert.deepEqual(pending, { id: said.id, account: "me@example.com", calendarId: "me@example.com", added: true, title: "Lunch with Mia", when: { start: start.toISOString(), end: end.toISOString() }, location: "Cafe", k: said.k });
 
-  created.id = said.id!.slice("me@example.com:".length);
+  created.id = said.id.slice("me@example.com:".length);
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual(sent[0].body, { id: created.id, summary: "Lunch with Mia", start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, location: "Cafe", description: "Bring the draft" });
   const snapshot = snapshotOf(w);
@@ -338,10 +341,12 @@ test("by hand: changing an event sets only what was changed, tells its guests, a
   const standup = event(w, "Standup");
   const day = `${at(3, 0).getFullYear()}-${pad(at(3, 0).getMonth() + 1)}-${pad(at(3, 0).getDate())}`;
 
-  assert.deepEqual(byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Standup" }), { queued: null });
+  assert.deepEqual(byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Standup" }), { id: standup.id, changed: false });
+  assert.deepEqual(listOutbound(w), []);
   const renamed = byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Daily sync", location: "", when: { date: day, endDate: day } });
   const [outbound] = listOutbound(w);
   assert.deepEqual([outbound.action, outbound.quiet], ["edit", true]);
+  assert.deepEqual(renamed, { id: standup.id, changed: true, queued: outbound.id, k: renamed.k });
   assert.match(outbound.preview, /^Change “Standup” → “Daily sync”: .* \(tells 2 other guests\)$/);
   assert.deepEqual(snapshotOf(w).pending, [{ id: standup.id, account: standup.account, calendarId: standup.calendarId, added: false, title: "Daily sync", when: { date: day, endDate: day }, location: "", k: renamed.k }]);
 
@@ -412,7 +417,7 @@ test("two titles are the same event when they share a name, not just the kind of
   assert.ok(sameTitle("和张伟开会", "和张伟同步"));
   assert.ok(sameTitle("Daily standup", "Standup"));
   assert.ok(sameTitle("牙医。", "牙医"));
-  assert.ok(!sameTitle("和导师开会", "组会"));
+  assert.ok(!sameTitle("和导师开会", "Team meeting"));
   assert.ok(!sameTitle("和张伟开会", "和张三吃饭"));
   assert.ok(!sameTitle("Lunch with Sarah", "Lunch with Tom"));
 });

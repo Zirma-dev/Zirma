@@ -14,14 +14,14 @@ import { readPdfPages } from "../../server/src/pdf.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const FILE = "Lecture 20 slides.pdf";
-const MINE = ["找一条线把两类分开，要离两边最远", "margin = 2/||w||  ??为什么是这个", "RBF 核的 γ 越大越平滑", "作业 6 下周三交"];
+const MINE = ["Find a line between the two classes, as far from both as it can be", "margin = 2/||w||  ??why this one", "With an RBF kernel a larger γ is smoother", "Homework 6 is due next Wednesday"];
 const SLIDES = [["Lecture 20: Support Vector Machines"], ["The margin", "Distance to the hyperplane is |w.x+b| / ||w||."], ["Kernels", "A larger gamma bends the boundary."]];
 /** What the stand-in hands in: the user's four lines word for word, the file's lines with their pages. */
 const merged = (path, change = (text) => text) => change([
   `![[${FILE}]]`, "", "## Margin", "",
   `- ${MINE[0]}`, `- ${MINE[1]}`, `  - Distance to the hyperplane is |w.x+b| / ||w|| [[${path}#page=2|p.2]]`,
   "", "## Kernels", "",
-  `- ${MINE[2]}`, `  - 对不上：A larger gamma bends the boundary [[${path}#page=3|p.3]]`, `- ${MINE[3]}`, "",
+  `- ${MINE[2]}`, `  - Disagrees: A larger gamma bends the boundary [[${path}#page=3|p.3]]`, `- ${MINE[3]}`, "",
 ].join("\n"));
 
 const WORDS = {
@@ -88,7 +88,7 @@ for (const locale of ["en", "zh"]) {
       const read = await request.tools.find((tool) => tool.name === "note_material_read").execute({ pages: "2-3" }, new AbortController().signal);
       assert.match(read, /\[p\.2\]\nThe margin/);
       await new Promise((resolve) => { release = resolve; });
-      const text = merged(path, tidyings.length === 2 ? (all) => all.replace(MINE[2], "RBF 核的 γ 越大越弯") : undefined);
+      const text = merged(path, tidyings.length === 2 ? (all) => all.replace(MINE[2], "With an RBF kernel a larger γ bends more") : undefined);
       return { reply: await tidy.execute({ text }, new AbortController().signal) };
     } } });
     onEnd(() => release());

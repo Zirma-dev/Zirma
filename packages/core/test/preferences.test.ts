@@ -13,8 +13,8 @@ test("preferences are the user's words: added by them or by Zirma, changed by ha
   assert.equal(short.text, "Keep answers short");
   assert.equal(short.by, "alfred");
   assert.equal(addPreference(w, { text: "keep answers short" }).id, short.id, "said twice is one");
-  const week = addPreference(w, { text: "我的一周从周一开始" });
-  assert.deepEqual(listPreferences(w).map((p) => p.text), ["Keep answers short", "我的一周从周一开始"]);
+  const week = addPreference(w, { text: "My week starts on Monday" });
+  assert.deepEqual(listPreferences(w).map((p) => p.text), ["Keep answers short", "My week starts on Monday"]);
   const edited = updatePreference(w, short.id, "Keep answers very short");
   assert.equal(edited.by, "user", "changed by hand, it is the user's");
   removePreference(w, week.id);

@@ -125,7 +125,7 @@ export function notesTools(context: NotesContext): NotesTools {
       })
       : Type.Object({ query: Type.String({ description: "Words to look for" }) }),
     execute: (world, params: { query: string; outside?: boolean }) => {
-      // In a conversation about some pages (规整), only those pages and their files (connect.ts).
+      // In a conversation about some pages (Connect), only those pages and their files (connect.ts).
       const scope = files && !params.outside ? scopeFor(world, open(world).id, actingRun()) : null;
       // A model's query often has a word the notes do not: then the pages with some of the words, said as such.
       const hits = searchPages(world, params.query, { limit: 10, pages: scope?.pages, some: true });

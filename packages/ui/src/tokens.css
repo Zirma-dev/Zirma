@@ -30,10 +30,10 @@
 }
 
 /* ── Inputs ── */
-:root, [data-theme] { --h: 75; --c: .009; --ah: 268; --ac: .15; }            /* 纸 paper (default) */
-[data-theme="graphite"] { --h: 265; --c: .004; --ah: 286; --ac: .17; }        /* 石 graphite */
-[data-theme="mist"] { --h: 245; --c: .007; --ah: 252; --ac: .18; }            /* 雾 mist */
-[data-theme="night"] { --h: 268; --c: .014; --ah: 274; --ac: .13; }           /* 夜 night */
+:root, [data-theme] { --h: 75; --c: .009; --ah: 268; --ac: .15; }            /* paper (default) */
+[data-theme="graphite"] { --h: 265; --c: .004; --ah: 286; --ac: .17; }        /* graphite */
+[data-theme="mist"] { --h: 245; --c: .007; --ah: 252; --ac: .18; }            /* mist */
+[data-theme="night"] { --h: 268; --c: .014; --ah: 274; --ac: .13; }           /* night */
 
 /* ── Light ── */
 :root, [data-theme] {

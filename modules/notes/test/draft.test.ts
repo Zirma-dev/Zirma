@@ -22,7 +22,7 @@ async function setup(t: TestContext) {
   writeFileSync(join(root, "Full.md"), "My line.\n");
   await module.sync!.run(world, {} as ModuleServices, new AbortController().signal);
   const put = async (open: string, text: string) => {
-    const run = submitRun(world, { requestId: `put-${open}`, goal: "记成笔记", profile: "assistant", context: { view: "note.list", open: { id: open } } }).run;
+    const run = submitRun(world, { requestId: `put-${open}`, goal: "Keep as a note", profile: "assistant", context: { view: "note.list", open: { id: open } } }).run;
     assert.equal(claimNextRun(world, "test")?.id, run.id, "the executor takes up this run");
     await withCoreContext({ actor: "alfred", run: { id: run.id, owner: "test" } }, async () => String(await runTools(world, [module]).find((one) => one.name === "note_put")!.execute({ text }, new AbortController().signal)));
     return world.db.prepare("SELECT payload FROM core_events WHERE kind = 'note.edited' ORDER BY rowid DESC LIMIT 1").get();
@@ -32,21 +32,22 @@ async function setup(t: TestContext) {
 
 test("the ways to start a page: the sample, the user's own (cleaned), none at all, and back to the sample, old words untouched", async (t) => {
   const { world } = await setup(t);
-  assert.deepEqual(starters(world, "zh"), { list: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], sample: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], custom: false });
+  const sample = ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"];
+  assert.deepEqual(starters(world, "en"), { list: sample, sample, custom: false });
   // Words on tidying a user saved before v0.4 (writing-style.md), in the same row.
-  world.db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?)").run("我的规矩", "2026-01-01T00:00:00Z");
-  const mine = setStarters(world, ["  记成笔记 ", "", "讲给我听", "记成笔记", "画成一张图"], "zh");
-  assert.deepEqual(mine.list, ["记成笔记", "讲给我听", "画成一张图"], "trimmed, empty ones and repeats dropped");
+  world.db.prepare("INSERT INTO note_rules (one, tidy, at) VALUES (1, ?, ?)").run("My own rule", "2026-01-01T00:00:00Z");
+  const mine = setStarters(world, ["  Keep as a note ", "", "Explain it to me", "Keep as a note", "Draw it as a picture"], "en");
+  assert.deepEqual(mine.list, ["Keep as a note", "Explain it to me", "Draw it as a picture"], "trimmed, empty ones and repeats dropped");
   assert.equal(mine.custom, true);
-  assert.equal(setStarters(world, Array.from({ length: 20 }, (_, i) => `第 ${i} 种`), "zh").list.length, STARTERS_MAX);
-  assert.deepEqual(setStarters(world, [], "zh").list, [], "none at all is the user's choice too");
-  assert.equal(oldRules(world).keep, "我的规矩", "the phrases leave the old words alone");
+  assert.equal(setStarters(world, Array.from({ length: 20 }, (_, i) => `Way ${i}`), "en").list.length, STARTERS_MAX);
+  assert.deepEqual(setStarters(world, [], "en").list, [], "none at all is the user's choice too");
+  assert.equal(oldRules(world).keep, "My own rule", "the phrases leave the old words alone");
   // Removing the old words leaves the phrases.
   forgetOldRules(world, "keep");
   assert.equal(oldRules(world).keep, null);
-  assert.deepEqual(starters(world, "zh"), { list: [], sample: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], custom: true });
-  assert.equal(setStarters(world, null, "zh").custom, false);
-  assert.deepEqual(starters(world, "en").list, ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"]);
+  assert.deepEqual(starters(world, "en"), { list: [], sample, custom: true });
+  assert.equal(setStarters(world, null, "en").custom, false);
+  assert.deepEqual(starters(world, "zh").list, ["记成笔记", "讲给我听", "只要要点", "做成对照表"]);
 });
 
 test("a write by Zirma says which change it is, and whether it drafted a page that had no words", async (t) => {

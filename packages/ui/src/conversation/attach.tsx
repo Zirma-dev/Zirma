@@ -151,7 +151,7 @@ export function SentFiles({ files }: { files: FileInfo[] | undefined }) {
   );
 }
 
-/** The saved links a message brought (「从链接里选」, notes-links-chats.md §6), under its words as its files are, drawn
+/** The saved links a message brought ("From Links", notes-links-chats.md §6), under its words as its files are, drawn
  * as they were in the input: each opens its page. */
 export function SentLinks({ links }: { links?: readonly BroughtLink[] }) {
   if (!links?.length) return null;

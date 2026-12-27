@@ -128,7 +128,7 @@ export function benchText(blocks: readonly string[]): string {
 
 /* ── The three places (§4.2) ── */
 
-/** How many small components show before the rest fold into 「还有几个」. */
+/** How many small components show before the rest fold into "N more". */
 export const SMALL_SHOWN = 5;
 
 export type Place =
@@ -241,7 +241,7 @@ export function arrangeBench(widgets: ReadonlyArray<Widget | null>, act: BenchAc
   }
 }
 
-/** The arrangement of a bench, without what is on it (§7 "存成模板"): each component laid out, by its name, its place
+/** The arrangement of a bench, without what is on it (§7, saved as a template): each component laid out, by its name, its place
  * and its settings, in order; rows (a door's address) and the page's own words are left out. */
 export function benchShape(widgets: ReadonlyArray<Widget | null>): string {
   const layout = layoutBench(widgets);
@@ -258,8 +258,8 @@ export function benchShape(widgets: ReadonlyArray<Widget | null>): string {
 export type DoorTo =
   /** A web address. */
   | { kind: "web"; url: string }
-  /** A page of the notes, by its name or path (`计划`, `计划.md`, `[[计划]]`), found from the bench's folder. `target` is
-   * that name as the page has it, marks and all (`C# 入门`): it is looked up as it is, not taken apart again. */
+  /** A page of the notes, by its name or path (`Plan`, `Plan.md`, `[[Plan]]`), found from the bench's folder. `target` is
+   * that name as the page has it, marks and all (`C# basics`): it is looked up as it is, not taken apart again. */
   | { kind: "page"; target: string }
   /** A conversation, by its address (`zirma://chat/<id>`, protocol `chatAddress`). */
   | { kind: "chat"; id: string };
@@ -318,7 +318,7 @@ export function writeDoor(door: Door): string {
 
 /* ── Links (§16.4): one row each, `name | where`, then `| pin` or `| found | why` ── */
 
-/** A component's name as this version calls it. A thing's links were called `doors` before (§16.4 「传送门拿掉」),
+/** A component's name as this version calls it. A thing's links were called `doors` before (§16.4),
  * and a doors block is read as links without its file being changed: `doors` is `links`. What is kept about a
  * component (the frame it is drawn in, whether it is folded) is kept under this, so it stays when a doors block is
  * written as a links block. */
@@ -419,8 +419,8 @@ export function withoutLink(text: string, url: string, same: (a: string, b: stri
   return null;
 }
 
-/** Two places a link leads are the same one: two addresses as `same` says, two pages by their path (`计划`, `计划.md`
- * and `[[计划]]` are one), or one conversation. */
+/** Two places a link leads are the same one: two addresses as `same` says, two pages by their path (`Plan`, `Plan.md`
+ * and `[[Plan]]` are one), or one conversation. */
 const sameTo = (a: DoorTo, b: DoorTo, same: (a: string, b: string) => boolean): boolean => {
   if (a.kind === "web") return b.kind === "web" && same(a.url, b.url);
   if (a.kind === "chat") return b.kind === "chat" && a.id === b.id;

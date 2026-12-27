@@ -1,4 +1,4 @@
-/** 规整 (docs/design/notes-study.md 5, 6.5.2): a conversation about some pages the user chose, and what it is saved
+/** Connect (docs/design/notes-study.md 5, 6.5.2): a conversation about some pages the user chose, and what it is saved
  * as. Two things are here.
  *
  * - The scope a run reads within: the pages of the conversation it answers in (core keeps them on the conversation,
@@ -8,7 +8,7 @@
  *   that run's job ticket (core job-tickets.ts, docs/design/job-runs.md). The ticket is the permit: while it is open,
  *   the run reads that one conversation and those pages and writes one new page in the user's layer; however the run
  *   stops, the home node ends it. Every line of the page names where it comes from; code checks that before it writes.
- * - Or putting it into a page that exists (「整理进这一页」, notes-agent.md §3.5): the same permit with `into`, and the
+ * - Or putting it into a page that exists ("Put into this page", notes-agent.md §3.5): the same permit with `into`, and the
  *   write goes through `putIntoPage` (put.ts), added at the page's end, the user's words untouched.
  */
 import {
@@ -45,7 +45,7 @@ CREATE INDEX note_connect_run ON note_connect(run);
 `,
 }];
 
-/** 「整理进这一页」 (notes-agent.md §3.5): a save may go into a page of the user's that exists, through the one guarded
+/** "Put into this page" (notes-agent.md §3.5): a save may go into a page of the user's that exists, through the one guarded
  * write (put.ts), instead of making a new page. After the migrations that came between (the module lists it last). */
 export const CONNECT_INTO_MIGRATIONS: Migration[] = [{
   id: "note:16",

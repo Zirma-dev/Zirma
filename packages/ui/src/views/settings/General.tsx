@@ -1,11 +1,11 @@
 /** Settings → General: the name and language (shared by every device), and what this device prefers:
- * light or dark, text size, send key and the phone dock shortcut (after pi-web's Settings › General,
+ * light or dark, text size, send key and the phone dock's shortcuts (after pi-web's Settings › General,
  * github.com/agegr/pi-web, MIT).
  */
 import { useId, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { useClient } from "../../client.tsx";
 import { LOCALE_INFO, LOCALES, setLocale, t, useLocale, type Locale } from "../../i18n/index.ts";
-import { SEND_KEYS, setDockShortcut, setSendKey, setTextSize, TEXT_SIZES, useDockShortcut, useSendKey, useTextSize } from "../../prefs.ts";
+import { SEND_KEYS, setDockShortcut, setSendKey, setTextSize, TEXT_SIZES, useDockShortcuts, useSendKey, useTextSize } from "../../prefs.ts";
 import { origin, setAppearance, useAppearance, type Appearance } from "../../scheme.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import { Select } from "../../shell/Select.tsx";
@@ -68,7 +68,7 @@ function ChoiceRow<T extends string>({ label, note, options, value, onChoose, cl
 export function General({ name: savedName, saveName, dockOptions }: GeneralProps) {
   const api = useClient();
   const phone = useMedia(PHONE);
-  const dockShortcut = useDockShortcut();
+  const dockShortcuts = useDockShortcuts();
   const locale = useLocale();
   const appearance = useAppearance();
   const textSize = useTextSize();
@@ -133,17 +133,24 @@ export function General({ name: savedName, saveName, dockOptions }: GeneralProps
           <ChoiceRow label={t("settings.sendKey")} value={sendKey} onChoose={setSendKey}
             note={t(sendKey === "enter" ? "settings.sendKey.enter.note" : "settings.sendKey.mod.note", { mod: MOD })}
             options={SEND_KEYS.map((id) => ({ id, label: id === "enter" ? "Enter" : `${MOD}Enter` }))} />
-          {phone && <div className="set-row set-dock-shortcut">
-            <label className="set-name" htmlFor="dock-shortcut">{t("settings.dockShortcut")}</label>
-            <span className="set-end">
-              <Select className="model-select field-select" id="dock-shortcut" label={t("settings.dockShortcut")} value={dockShortcut} onChange={setDockShortcut}
-                options={[
-                  { value: "", label: t("settings.dockShortcut.none") },
-                  ...(dockShortcut && !dockOptions.some((page) => page.key === dockShortcut) ? [{ value: dockShortcut, label: t("settings.dockShortcut.unavailable"), disabled: true }] : []),
-                  ...dockOptions.map((page) => ({ value: page.key, label: page.title })),
-                ]} />
-            </span>
-          </div>}
+          {phone && dockShortcuts.map((shortcut, place) => {
+            const id = `dock-shortcut-${place + 1}`, name = t("settings.dockShortcut", { n: place + 1 });
+            // What the other place holds is not offered again.
+            const offered = dockOptions.filter((page) => page.key === shortcut || !dockShortcuts.includes(page.key));
+            return (
+              <div className="set-row set-dock-shortcut" key={id}>
+                <label className="set-name" htmlFor={id}>{name}</label>
+                <span className="set-end">
+                  <Select className="model-select field-select" id={id} label={name} value={shortcut} onChange={(next) => setDockShortcut(place, next)}
+                    options={[
+                      { value: "", label: t("settings.dockShortcut.none") },
+                      ...(shortcut && !offered.some((page) => page.key === shortcut) ? [{ value: shortcut, label: t("settings.dockShortcut.unavailable"), disabled: true }] : []),
+                      ...offered.map((page) => ({ value: page.key, label: page.title })),
+                    ]} />
+                </span>
+              </div>
+            );
+          })}
         </div>
       </section>
       <div className="set-row set-walkthrough">

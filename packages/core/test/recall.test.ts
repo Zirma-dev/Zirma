@@ -50,14 +50,14 @@ test("an earlier turn is found by a word of two Chinese characters, in what the 
 
 test("the conversation being held is left out, an archived one is still found", (t) => {
   const { world, say } = open(t);
-  const old = say("牙医约在周四下午", "记下了。");
-  const now = say("牙医是哪天来着", "我找找。");
+  const old = say("The dentist is booked for Thursday afternoon", "Noted.");
+  const now = say("Which day is the dentist again", "Let me look.");
   updateConversation(world, old.conversation, { archived: true });
 
-  const found = searchChats(world, { query: "牙医", profiles: PROFILES, except: now.conversation });
+  const found = searchChats(world, { query: "dentist", profiles: PROFILES, except: now.conversation });
   assert.deepEqual(found.hits.map((hit) => hit.turn), [old.turn]);
   assert.equal(found.hits[0].archived, true);
-  assert.equal(searchChats(world, { query: "牙医", profiles: PROFILES }).hits.length, 2, "with no conversation to leave out, both");
+  assert.equal(searchChats(world, { query: "dentist", profiles: PROFILES }).hits.length, 2, "with no conversation to leave out, both");
 });
 
 test("every word must be in the same turn; when no turn has all, the ones with the most are given as partial", (t) => {
@@ -75,31 +75,31 @@ test("every word must be in the same turn; when no turn has all, the ones with t
 
 test("a version of a turn that was set aside is neither found nor read: only the one in use was said", (t) => {
   const { world, say } = open(t);
-  const first = say("推荐一家餐厅", "云顶食府不错。");
+  const first = say("Suggest a restaurant", "Cloudtop is good.");
   const { run } = againRun(world, first.turn, { requestId: "again-1" });
   claimNextRun(world, "home");
-  finishRun(world, run.id, "home", { status: "completed", reply: "松间小馆不错。" });
+  finishRun(world, run.id, "home", { status: "completed", reply: "Pinewood is good." });
 
-  assert.deepEqual(searchChats(world, { query: "云顶食府", profiles: PROFILES }).hits, []);
-  assert.deepEqual(searchChats(world, { query: "松间小馆", profiles: PROFILES }).hits.map((hit) => hit.turn), [run.id]);
+  assert.deepEqual(searchChats(world, { query: "Cloudtop", profiles: PROFILES }).hits, []);
+  assert.deepEqual(searchChats(world, { query: "Pinewood", profiles: PROFILES }).hits.map((hit) => hit.turn), [run.id]);
   assert.equal(readChat(world, { turn: first.turn, profiles: PROFILES }), null);
-  assert.deepEqual(readChat(world, { turn: run.id, profiles: PROFILES })?.turns.map((turn) => turn.reply), ["松间小馆不错。"]);
+  assert.deepEqual(readChat(world, { turn: run.id, profiles: PROFILES })?.turns.map((turn) => turn.reply), ["Pinewood is good."]);
   // Nor is it among the words a note is made of.
-  assert.deepEqual(conversationWords(world, first.conversation), { title: "推荐一家餐厅", session: false, turns: [{ said: "推荐一家餐厅", reply: "松间小馆不错。" }], cut: 0 });
+  assert.deepEqual(conversationWords(world, first.conversation), { title: "Suggest a restaurant", session: false, turns: [{ said: "Suggest a restaurant", reply: "Pinewood is good." }], cut: 0 });
 });
 
 test("one conversation gives three turns at most, or as many as the caller says", (t) => {
   const { world, say } = open(t);
-  const talk = say("大阪 1", "好。");
-  for (let index = 2; index <= 5; index += 1) say(`大阪 ${index}`, "好。", { in: talk.conversation });
-  assert.equal(searchChats(world, { query: "大阪", profiles: PROFILES }).hits.length, 3);
-  assert.deepEqual(searchChats(world, { query: "大阪", profiles: PROFILES, each: 1 }).hits.map((hit) => hit.lines[0]?.text), ["大阪 5"], "the newest");
+  const talk = say("Osaka 1", "OK.");
+  for (let index = 2; index <= 5; index += 1) say(`Osaka ${index}`, "OK.", { in: talk.conversation });
+  assert.equal(searchChats(world, { query: "Osaka", profiles: PROFILES }).hits.length, 3);
+  assert.deepEqual(searchChats(world, { query: "Osaka", profiles: PROFILES, each: 1 }).hits.map((hit) => hit.lines[0]?.text), ["Osaka 5"], "the newest");
 });
 
 test("a word is taken literally: % and _ match themselves", (t) => {
   const { world, say } = open(t);
-  const percent = say("打了 100% 的折", "不可能。");
-  say("打了 1000 的折", "也不可能。");
+  const percent = say("They took 100% off", "Not possible.");
+  say("They took 1000 off", "Not possible either.");
   assert.deepEqual(searchChats(world, { query: "100%", profiles: PROFILES }).hits.map((hit) => hit.turn), [percent.turn]);
   assert.deepEqual(searchChats(world, { query: "_", profiles: PROFILES }).hits, []);
 });
@@ -127,48 +127,48 @@ test("a development session, a module's background work and an automation's own 
 
 test("a long answer is searched past its preview, and the line that matched is cut around the word", (t) => {
   const { world, say } = open(t);
-  const long = say("讲讲这本书", `${"前言。".repeat(1500)}作者的结论是慢慢来比较快。${"后记。".repeat(200)}`);
-  const found = searchChats(world, { query: "慢慢来", profiles: PROFILES });
+  const long = say("Tell me about this book", `${"Preface. ".repeat(500)}The author concludes that steady wins.${" Afterword.".repeat(50)}`);
+  const found = searchChats(world, { query: "steady", profiles: PROFILES });
   assert.deepEqual(found.hits.map((hit) => hit.turn), [long.turn]);
   const line = found.hits[0].lines[0].text;
-  assert.match(line, /^….*慢慢来比较快.*…$/);
+  assert.match(line, /^….*steady wins.*…$/);
   assert.ok(line.length <= 202, `one line, not the whole answer (${line.length})`);
 });
 
 test("one conversation gives at most three turns, so others are not crowded out", (t) => {
   const { world, say } = open(t);
-  const other = say("猫粮买哪种", "看成分表。");
-  const first = say("猫粮 1", "好。");
-  for (let index = 2; index <= 6; index += 1) say(`猫粮 ${index}`, "好。", { in: first.conversation });
-  const found = searchChats(world, { query: "猫粮", profiles: PROFILES });
+  const other = say("Which kibble should I buy", "Read the label.");
+  const first = say("kibble 1", "OK.");
+  for (let index = 2; index <= 6; index += 1) say(`kibble ${index}`, "OK.", { in: first.conversation });
+  const found = searchChats(world, { query: "kibble", profiles: PROFILES });
   assert.equal(found.hits.filter((hit) => hit.conversationId === first.conversation).length, 3);
   assert.equal(found.hits[found.hits.length - 1].turn, other.turn);
 });
 
 test("a conversation is read around a turn, and on from it in either direction, in one unbroken piece", (t) => {
   const { world, say } = open(t);
-  const first = say("一", "回一");
-  const ids = [first.turn, ...["二", "三", "四", "五", "六"].map((word) => say(word, `回${word}`, { in: first.conversation }).turn)];
-  const failed = say("七", null, { in: first.conversation }).turn;
+  const first = say("1", "r1");
+  const ids = [first.turn, ...["2", "3", "4", "5", "6"].map((word) => say(word, `r${word}`, { in: first.conversation }).turn)];
+  const failed = say("7", null, { in: first.conversation }).turn;
 
   const around = readChat(world, { turn: ids[3], profiles: PROFILES })!;
   assert.equal(around.conversationId, first.conversation);
-  assert.deepEqual(around.turns.map((turn) => turn.said), ["二", "三", "四", "五", "六", "七"]);
+  assert.deepEqual(around.turns.map((turn) => turn.said), ["2", "3", "4", "5", "6", "7"]);
   assert.deepEqual([around.earlier, around.later], [true, false]);
-  assert.deepEqual(around.turns[around.turns.length - 1], { turn: failed, at: around.turns[around.turns.length - 1].at, automationId: null, said: "七", reply: null, state: "failed", saidRest: null, replyRest: null });
+  assert.deepEqual(around.turns[around.turns.length - 1], { turn: failed, at: around.turns[around.turns.length - 1].at, automationId: null, said: "7", reply: null, state: "failed", saidRest: null, replyRest: null });
 
   const earlier = readChat(world, { turn: ids[1], profiles: PROFILES, show: "earlier" })!;
-  assert.deepEqual(earlier.turns.map((turn) => turn.reply), ["回一"]);
+  assert.deepEqual(earlier.turns.map((turn) => turn.reply), ["r1"]);
   assert.deepEqual([earlier.earlier, earlier.later], [false, true]);
   assert.deepEqual(readChat(world, { turn: ids[0], profiles: PROFILES, show: "earlier" })!.turns, []);
-  assert.deepEqual(readChat(world, { turn: ids[4], profiles: PROFILES, show: "later" })!.turns.map((turn) => turn.said), ["六", "七"]);
+  assert.deepEqual(readChat(world, { turn: ids[4], profiles: PROFILES, show: "later" })!.turns.map((turn) => turn.said), ["6", "7"]);
 
   // A bound: the turn itself always, then the nearest that fit, never a gap.
   const tight = readChat(world, { turn: ids[3], profiles: PROFILES, chars: 9 })!;
-  assert.deepEqual(tight.turns.map((turn) => turn.said), ["二", "三", "四"]);
+  assert.deepEqual(tight.turns.map((turn) => turn.said), ["2", "3", "4"]);
   assert.deepEqual([tight.earlier, tight.later], [true, true]);
-  assert.deepEqual(readChat(world, { turn: ids[3], profiles: PROFILES, chars: 1 })!.turns.map((turn) => turn.said), ["四"]);
-  assert.deepEqual(readChat(world, { turn: ids[3], profiles: PROFILES, show: "later", chars: 6 })!.turns.map((turn) => turn.said), ["五", "六"]);
+  assert.deepEqual(readChat(world, { turn: ids[3], profiles: PROFILES, chars: 1 })!.turns.map((turn) => turn.said), ["4"]);
+  assert.deepEqual(readChat(world, { turn: ids[3], profiles: PROFILES, show: "later", chars: 6 })!.turns.map((turn) => turn.said), ["5", "6"]);
 
   assert.equal(readChat(world, { turn: "nope", profiles: PROFILES }), null);
 });
@@ -193,19 +193,19 @@ test("a turn of a development session or of a module's background work cannot be
 test("a caller that asks for development sessions finds and reads them, with their project; neither kind of profile reaches into the other", (t) => {
   const { world, say } = open(t);
   const session = startSession(world, { projectId: projectNamed(t, world, "Shop"), title: "compare the rivals" });
-  const everyday = say("对手是谁", "你没说过。");
-  const first = say("调查对手", "最像的是甲。", { in: session.id, profile: "developer" });
-  const second = say("还有呢", "对手还有乙。", { in: session.id, profile: "developer" });
-  const job = say("对手", "整理好了。", { profile: "notes-compile" });
+  const everyday = say("Who are my rivals", "You never said.");
+  const first = say("Look up the rivals", "The closest is A.", { in: session.id, profile: "developer" });
+  const second = say("What else", "Other rivals include B.", { in: session.id, profile: "developer" });
+  const job = say("rivals", "Sorted.", { profile: "notes-compile" });
   const SESSIONS = { profiles: [], sessions: ["developer"] };
 
-  assert.deepEqual(searchChats(world, { query: "对手", profiles: PROFILES }).hits.map((hit) => [hit.turn, hit.project]), [[everyday.turn, null]]);
-  assert.deepEqual(searchChats(world, { query: "对手", ...SESSIONS }).hits.map((hit) => [hit.turn, hit.project]), [[second.turn, "Shop"], [first.turn, "Shop"]]);
-  assert.deepEqual(searchChats(world, { query: "对手", profiles: ["developer"], sessions: ["assistant"] }).hits, [], "a profile counts only on its own side");
+  assert.deepEqual(searchChats(world, { query: "rivals", profiles: PROFILES }).hits.map((hit) => [hit.turn, hit.project]), [[everyday.turn, null]]);
+  assert.deepEqual(searchChats(world, { query: "rivals", ...SESSIONS }).hits.map((hit) => [hit.turn, hit.project]), [[second.turn, "Shop"], [first.turn, "Shop"]]);
+  assert.deepEqual(searchChats(world, { query: "rivals", profiles: ["developer"], sessions: ["assistant"] }).hits, [], "a profile counts only on its own side");
 
   assert.equal(firstTurn(world, session.id, SESSIONS), first.turn);
   const part = readChat(world, { turn: second.turn, ...SESSIONS })!;
-  assert.deepEqual([part.project, part.turns.map((turn) => turn.reply)], ["Shop", ["最像的是甲。", "对手还有乙。"]]);
+  assert.deepEqual([part.project, part.turns.map((turn) => turn.reply)], ["Shop", ["The closest is A.", "Other rivals include B."]]);
   assert.equal(readChat(world, { turn: everyday.turn, ...SESSIONS }), null);
   assert.equal(readChat(world, { turn: job.turn, profiles: PROFILES, sessions: ["developer"] }), null);
 });
@@ -216,15 +216,15 @@ test("the development sessions are listed by where they stand: the latest asked 
   const done = startSession(world, { projectId: shop, title: "rivals" });
   const failed = startSession(world, { projectId: site, title: "header" });
   startSession(world, { projectId: site, title: "never asked anything" });
-  say("牙医", "好。");
-  say("调查对手", "先列一张表。", { in: done.id, profile: "developer" });
-  const last = say("写结论", `结论：${"很像。".repeat(200)}`, { in: done.id, profile: "developer" });
-  const broke = say("改页头", null, { in: failed.id, profile: "developer" });
+  say("Dentist", "OK.");
+  say("Look up the rivals", "Start with a table.", { in: done.id, profile: "developer" });
+  const last = say("Write the conclusion", `Conclusion: ${"Very alike. ".repeat(200)}`, { in: done.id, profile: "developer" });
+  const broke = say("Fix the header", null, { in: failed.id, profile: "developer" });
   const list = (project?: string) => recentSessions(world, { sessions: ["developer"], project });
 
   assert.deepEqual(list().map((one) => [one.title, one.project, one.turn, one.state]), [["header", "my_site", broke.turn, "failed"], ["rivals", "Shop", last.turn, "completed"]]);
   assert.equal(list()[0].reply, null);
-  assert.deepEqual([list()[1].said, list()[1].reply!.length, list()[1].question], ["写结论", 301, null]);
+  assert.deepEqual([list()[1].said, list()[1].reply!.length, list()[1].question], ["Write the conclusion", 301, null]);
   assert.deepEqual(list("shop").map((one) => one.title), ["rivals"], "case does not matter");
   assert.deepEqual(list("y_s").map((one) => one.title), ["header"]);
   assert.deepEqual(list("p_s"), [], "an underscore is only itself");
@@ -253,8 +253,8 @@ test("a session stands at the turn being worked on, not at one queued behind it,
 
 test("the answer of the turn asked for may take the whole reading, a turn beside it only its share; both say where the rest is", (t) => {
   const { world, say } = open(t);
-  const first = say("讲讲这本书", "字".repeat(5000));
-  const second = say("再讲一本", "书".repeat(9000), { in: first.conversation });
+  const first = say("Book?", "w".repeat(5000));
+  const second = say("More", "b".repeat(9000), { in: first.conversation });
   const whole = readChat(world, { turn: first.turn, profiles: PROFILES })!;
   assert.deepEqual(whole.turns.map((turn) => [turn.reply!.length, turn.saidRest, turn.replyRest]), [[5000, null, null]], "what fits is not cut");
   assert.equal(whole.later, true, "the next turn no longer fits, and is said to be there");
@@ -267,7 +267,7 @@ test("the answer of the turn asked for may take the whole reading, a turn beside
 test("a long turn is read to its end, stretch by stretch, with nothing lost or said twice", (t) => {
   const { world, say } = open(t);
   // An emoji is two characters: at an odd place every even cut would go through the middle of one.
-  const asked = `一${"😀".repeat(2500)}`, answered = `二${"🙂".repeat(9000)}结论`;
+  const asked = `a${"😀".repeat(2500)}`, answered = `b${"🙂".repeat(9000)}ok`;
   const { turn } = say(asked, answered);
   const start = readChat(world, { turn, profiles: PROFILES })!.turns[0];
   assert.deepEqual([asked.slice(0, start.saidRest!), answered.slice(0, start.replyRest! - asked.length)], [start.said, start.reply]);

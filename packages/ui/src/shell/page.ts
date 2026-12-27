@@ -129,7 +129,7 @@ export interface PageDef<S = unknown> {
   /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask.
    * `item`: what the address names on the page, for a page whose facts follow it (Goals: the folder that is open). */
   summary?(snapshot: S, state: StateResponse, item?: string | null): string;
-  /** What the quiet line beside the page's name says when it is not the summary: 今天 shows the date, since its
+  /** What the quiet line beside the page's name says when it is not the summary: Today shows the date, since its
    * facts are the page itself. */
   topline?(state: StateResponse): string;
   /** Zirma's line about the page, shown under its name while nothing is going on. A few words: how many things,
@@ -143,7 +143,7 @@ export interface PageDef<S = unknown> {
    * is open, and its module's tools take "this page" as theirs. */
   things?: ModuleId;
   /** What the line under the page says while it is empty: the page's job, drawn in Zirma's colour, then the rest
-   * (「**加一件待办**，或说一句…」, docs/design/one-line.md 7.4). None: the line's own 「问 Zirma」.
+   * ("**Add a todo**, or say…", docs/design/one-line.md 7.4). None: the line's own "Ask Zirma".
    * `item`: what the address names on the page (Notes: the page being read). */
   hint?(snapshot: S, state: StateResponse, item?: string | null): readonly [job: Key, rest: Key] | undefined;
   /** What can be said from this page, over the line while it is empty: one thing to put in, one to keep right, one

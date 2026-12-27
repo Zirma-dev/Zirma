@@ -8,7 +8,7 @@ import type { BroughtLink, FileInfo } from "@zirma/protocol";
 export interface SentTurn {
   goal: string;
   files: FileInfo[];
-  /** Saved links brought to it (「从链接里选」). */
+  /** Saved links brought to it ("From Links"). */
   links?: BroughtLink[];
   /** The run the node made of it, once it has answered; null while the message is on its way. */
   runId: string | null;

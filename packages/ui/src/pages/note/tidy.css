@@ -82,12 +82,12 @@
 .nt-import-urls:focus { box-shadow: inset 0 0 0 1.5px var(--alf); }
 .nt-import-where { width: 100%; }
 
-/* 规整 (Connect.tsx): pages chosen in the tree, the bar above it, the save card. */
+/* Connect (Connect.tsx): pages chosen in the tree, the bar above it, the save card. */
 .nt-node[data-chosen] { background: color-mix(in srgb, var(--alf) 12%, transparent); box-shadow: inset 2px 0 0 var(--alf); }
 .nt-connect-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 6px 8px; padding: 8px 10px; border-radius: 10px; background: var(--wash); }
 .nt-connect-bar > span { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; color: var(--ink); font-size: .8125rem; overflow-wrap: anywhere; }
 .nt-connect-bar > span svg { flex: none; width: 14px; height: 14px; color: var(--alf); }
-/* The 规整 name: two lines at most, a click shows its pages; then what to do next. */
+/* The Connect name: two lines at most, a click shows its pages; then what to do next. */
 .nt-connect-name { display: flex; align-items: flex-start; gap: 6px; flex: 1 1 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: .8125rem; text-align: left; cursor: pointer; }
 .nt-connect-name svg { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--alf); }
 .nt-connect-name > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -119,7 +119,7 @@ button.nt-queue-name { cursor: pointer; text-decoration: underline; text-decorat
 .nt-explained > span { flex: 1 1 14em; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .nt-explained .nt-link { padding: 0; border: 0; background: none; font: inherit; font-size: .8125rem; cursor: pointer; }
 
-/* Choosing pages to 规整 (Notes.tsx Tree `choosing`): a box before each page to tick; a click picks the page. */
+/* Choosing pages to Connect (Notes.tsx Tree `choosing`): a box before each page to tick; a click picks the page. */
 .nt-node[data-choosing] .nt-node-main::before { content: ""; flex: none; width: 14px; height: 14px; margin-right: 2px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--line); }
 .nt-node[data-choosing][data-chosen] .nt-node-main::before { background: var(--alf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7.2l2.3 2.3 4.7-4.9' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; box-shadow: none; }
 .nt-connect-bar .nt-connect-name, .nt-connect-bar .nt-connect-name:hover { height: auto; background: none; box-shadow: none; }

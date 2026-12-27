@@ -16,13 +16,13 @@ const proposal = (id: string, steps: ProposalStep[], more: Partial<Proposal> = {
 
 test("the things laid out for the page: links, conversations and pages, each with why, in their steps' order", () => {
   const offer = proposedOffer([proposal("p1", [
-    bring("Indexes", "https://example.com/btree", "B-tree visualised", "同一个结构"),
-    bring("Indexes", "[Range queries](zirma://chat/c_7)", "Range queries", "你问过"),
+    bring("Indexes", "https://example.com/btree", "B-tree visualised", "The same structure"),
+    bring("Indexes", "[Range queries](zirma://chat/c_7)", "Range queries", "You asked about this"),
     bring("Indexes", "[[Databases/Postgres]]", "Postgres"),
   ])], "Indexes");
   assert.deepEqual(offer, { id: "p1", steps: 3, things: [
-    { index: 0, kind: "link", line: "https://example.com/btree", address: "https://example.com/btree", title: "B-tree visualised", why: "同一个结构" },
-    { index: 1, kind: "chat", line: "[Range queries](zirma://chat/c_7)", address: "c_7", title: "Range queries", why: "你问过" },
+    { index: 0, kind: "link", line: "https://example.com/btree", address: "https://example.com/btree", title: "B-tree visualised", why: "The same structure" },
+    { index: 1, kind: "chat", line: "[Range queries](zirma://chat/c_7)", address: "c_7", title: "Range queries", why: "You asked about this" },
     { index: 2, kind: "note", line: "[[Databases/Postgres]]", address: "Databases/Postgres", title: "Postgres", why: "" },
   ] });
 });

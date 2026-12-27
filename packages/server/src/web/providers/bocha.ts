@@ -1,4 +1,4 @@
-/** 博查 (Bocha): a search service with good coverage of Chinese pages; it needs a key (docs/design/web.md §4.3).
+/** Bocha: a search service with good coverage of Chinese pages; it needs a key (docs/design/web.md §4.3).
  *
  * Adapted from pi-web-access 0.48.0, `bocha.ts` (the request, `mapFreshness`, `parseSearchResponse`, the site filter):
  * https://github.com/nicobailon/pi-web-access, MIT, © 2025 Nico Bailon. Its configuration and key handling are

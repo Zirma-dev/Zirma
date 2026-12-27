@@ -217,7 +217,7 @@ export function startSweep(world: World, now: number = Date.now()): AutoFileStat
   });
 }
 
-/** The switch on the page (links-autofile.md §2, and its 【改 2026-12-20】). Turned on, what already waits in Unfiled with
+/** The switch on the page (links-autofile.md §2, as changed 2026-12-20). Turned on, what already waits in Unfiled with
  * nobody having filed it is gone through as well, as the Unfiled button would (a sweep). Turned off, that stops too: a
  * pass under way finishes, no other starts. Pressing it to what it already is changes nothing. */
 export function turnAutoFile(world: World, enabled: boolean, now: number = Date.now()): AutoFileState {

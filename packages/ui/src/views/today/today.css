@@ -1,4 +1,4 @@
-/* 今天: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1d). One sentence, then groups
+/* Today: the note Zirma writes about everything (docs/design/today-and-inbox.md, 3.1d). One sentence, then groups
    under small names, every row the same shape. One column, in this order: the sentence, what waits, today by the hour,
    todos, links, Zirma's own, the mail, tomorrow. On a wide page what waits, Zirma's own and the mail stand beside
    the day (.today-side), so the day never moves down when something comes in.
@@ -45,7 +45,7 @@
    itself, and a phone has the sentence alone. */
 .today-head { margin: 0 -18px; padding: 14px 18px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
 
-/* 一句: a greeting, the one thing that is next, and the way in. */
+/* One sentence: a greeting, the one thing that is next, and the way in. */
 .today-lede { min-width: 0; max-width: 48rem; }
 .today-hi { margin: 0; color: var(--muted); font-size: .875rem; }
 /* The greeting, and the page's door at the sheet's far end (one-line.md 7.3); beside a solid way in it is drawn light. */
@@ -105,7 +105,7 @@
 .today-from { display: inline; padding: 0; word-spacing: normal; color: var(--copy); font: inherit; text-align: left; overflow-wrap: anywhere; }
 @media (hover: hover) { .today-from:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
 
-/* 一条线: the day in order. One shape of row: when · what kind · what, and why · the way in. */
+/* One line: the day in order. One shape of row: when · what kind · what, and why · the way in. */
 .today-line, .today-more { margin: 0; padding: 0; list-style: none; }
 .today-more { margin-top: 8px; }
 .today-row { position: relative; display: grid; grid-template-columns: 56px 16px minmax(0, 1fr) auto; align-items: baseline; column-gap: 12px; margin: 0 -10px; padding: 5px 10px; border-radius: 10px; }

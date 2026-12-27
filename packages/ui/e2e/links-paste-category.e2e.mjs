@@ -21,7 +21,7 @@ test("Links: a pasted link starts with no category, on any category's page and a
   const { serve } = throwawayWorld(t, "links-paste-category");
   const { home, base } = await serve({ modules: [links] });
   const w = home.world;
-  const fitness = ensureTopic(w, { name: "健身", area: listAreas(w)[0].id });
+  const fitness = ensureTopic(w, { name: "Fitness", area: listAreas(w)[0].id });
   assert.ok(!("error" in fitness));
   const row = (url) => w.db.prepare("SELECT topic_id, filed_by, file_queue FROM link_items WHERE url = ?").get(url);
   const shots = process.env.SHOTS;
@@ -34,7 +34,7 @@ test("Links: a pasted link starts with no category, on any category's page and a
       setAutoFile(w, true);
       const page = await browser.newPage({ viewport: { width, height: 800 }, locale: locale === "en" ? "en-US" : "zh-CN", hasTouch: width < 500, isMobile: width < 500 });
       page.setDefaultTimeout(5000);
-      // 健身 is the page open, kept from an earlier visit.
+      // Fitness is the page open, kept from an earlier visit.
       await page.addInitScript((id) => { try { localStorage.setItem("zirma.links.node", JSON.stringify(id)); } catch { /* fresh */ } }, fitness.id);
       await page.goto(base + "/#p=link.list");
       const field = page.locator(".lk-field input");
@@ -44,7 +44,7 @@ test("Links: a pasted link starts with no category, on any category's page and a
       const paste = async (url) => { await field.fill(url); await pill.waitFor(); };
       const pillText = async () => (await pill.locator(".add-pill-text").textContent()).trim();
 
-      // 1. On 健身's page, with auto-file on: none, said as Zirma's to file; kept waiting for Zirma.
+      // 1. On Fitness's page, with auto-file on: none, said as Zirma's to file; kept waiting for Zirma.
       const first = `https://example.com/${locale}-${width}-${++n}`;
       await paste(first);
       assert.equal(await pillText(), say.auto, "auto-file on: the pill says Zirma will file it");
@@ -54,14 +54,14 @@ test("Links: a pasted link starts with no category, on any category's page and a
       await tell(`${say.kept} ${say.auto}`).waitFor();
       assert.deepEqual({ ...row(first) }, { topic_id: null, filed_by: null, file_queue: 1 }, "kept with no category, waiting for auto-file");
 
-      // 2. 健身 picked in the field: kept there; the next paste starts from none again.
+      // 2. Fitness picked in the field: kept there; the next paste starts from none again.
       const second = `https://example.com/${locale}-${width}-${++n}`;
       await paste(second);
       await pill.locator(".choice-trigger").click();
-      await page.getByRole("option", { name: /健身/ }).click();
-      assert.equal(await pillText(), "健身");
+      await page.getByRole("option", { name: /Fitness/ }).click();
+      assert.equal(await pillText(), "Fitness");
       await save.click();
-      await tell(`${say.kept} `).filter({ hasText: "健身" }).waitFor();
+      await tell(`${say.kept} `).filter({ hasText: "Fitness" }).waitFor();
       assert.equal(row(second).topic_id, fitness.id, "kept under the category picked");
       assert.equal(row(second).filed_by, "user");
       await paste(`https://example.com/${locale}-${width}-${++n}`);
@@ -69,7 +69,7 @@ test("Links: a pasted link starts with no category, on any category's page and a
 
       // 3. A pick can be taken back: clearing it is none, not the open page's category.
       await pill.locator(".choice-trigger").click();
-      await page.getByRole("option", { name: /健身/ }).click();
+      await page.getByRole("option", { name: /Fitness/ }).click();
       await pill.locator(".add-pill-clear").click();
       assert.equal(await pillText(), say.auto, "cleared, it is none again");
       const third = await field.inputValue();

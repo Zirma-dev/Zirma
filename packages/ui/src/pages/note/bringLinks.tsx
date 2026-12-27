@@ -1,6 +1,6 @@
-/** 「从链接里选」 for a message (docs/design/notes-links-chats.md §6): the port the inputs bring links by
+/** "From Links" for a message (docs/design/notes-links-chats.md §6): the port the inputs bring links by
  * (shell/bringLinks.ts), and the card they are chosen on. It is the card the notes put links in a page with
- * (LinkPick.tsx), saying 「带上」, so it lives beside it, read from the Links snapshot the workspace already holds, as
+ * (LinkPick.tsx), saying "Bring", so it lives beside it, read from the Links snapshot the workspace already holds, as
  * the notes' own list is (savedLinks). */
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { LinksSnapshot } from "@zirma/module-links/types";

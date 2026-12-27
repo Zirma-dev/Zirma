@@ -36,7 +36,7 @@ import { MOD } from "./shell/platform.ts";
 import { Topbar } from "./shell/Topbar.tsx";
 import { dockOrder, moduleOf, pageView } from "./shell/pages.tsx";
 import { pageBeside, useEdgeSwipe } from "./swipe.ts";
-import { useDockShortcut } from "./prefs.ts";
+import { useDockShortcuts } from "./prefs.ts";
 import { automationTitle } from "./shell/automationText.ts";
 import { Palette } from "./shell/Palette.tsx";
 import { Pair } from "./access/Pair.tsx";
@@ -166,7 +166,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const { shown, remove: unshow, acknowledge, told } = useNotices(state.notices, onPresented, !firstRun && !greet, !!current?.says);
   /** What Zirma said about a notice was opened, closed, or left until its time ran out. */
   const onSaid = (notice: Notice, outcome: Outcome) => {
-    if (outcome === "timeout") return; // left in 通知, not acknowledged
+    if (outcome === "timeout") return; // left in Notifications, not acknowledged
     const reminded = reminderPage(notice);
     if (reminded) {
       // Said is told: a reminder is gone once it has been seen, and opening it shows what it is about.
@@ -232,8 +232,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
   // On a phone, a swipe in from the screen's edge goes to the page beside this one in the dock (swipe.ts). Not while
   // something is laid over the page.
-  const dockShortcut = useDockShortcut();
-  const dockKeys = dockOrder(pages.listed, dockShortcut).map((page) => page.key);
+  const dockShortcuts = useDockShortcuts();
+  const dockKeys = dockOrder(pages.listed, dockShortcuts).map((page) => page.key);
   const sidebarKeys = pages.listed.map((page) => page.key);
   // Opening a page this way, or from the dock or the sheet, turns the dock's tabs into the ask bar (Dock.tsx).
   const openPage = (key: string) => { goPage(key); settle(); };
@@ -264,9 +264,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   // A page may want the bar in a place of its own (PageLine.placeAsk; the foot of the sheet in use on a goal's desk). It
   // is drawn into one element that moves from place to place, so going from one sheet to another keeps what was being
   // written, and the cursor.
-  // 「收进链接」 on a note's web card and after an address in a reply (shell/keepLink.ts), while there are saved links.
+  // "Save to Links" on a note's web card and after an address in a reply (shell/keepLink.ts), while there are saved links.
   const keepLinks = useKeepLinks(snapshotOf(state, "link"));
-  // 「从链接里选」 in the inputs' + (shell/bringLinks.ts), while there is Links; its card drawn over the page.
+  // "From Links" in the inputs' + (shell/bringLinks.ts), while there is Links; its card drawn over the page.
   const bringLinks = useBringLinksPort(snapshotOf(state, "link"));
   // While Zirma's panel is open its input has the page's door (one-line.md 7.3).
   const { door, setDoor } = talk;
@@ -373,7 +373,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           <DoorContext.Provider value={doorPort}>
             <ZirmaPanel selected={selected} title={state.conversations.find((one) => one.id === selected)?.title} figure={figure} phone={phone} leaving={panelMode === "closed"}
               highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
-              onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma}
+              onOpenChats={() => phone ? openPage("core.chat") : chats.openInChats(selected)} onClose={arrangement.closeZirma}
               talks={talk.talks} />
           </DoorContext.Provider>
           </PutInContext.Provider>
