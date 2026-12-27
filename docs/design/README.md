@@ -66,6 +66,7 @@
 | [chat-regenerate.md](chat-regenerate.md) | 重新生成和编辑：一轮对话可以有几个版本 |
 | [thinking.md](thinking.md) | 思考过程：收成一行「想了 12 秒」，点开能读；代码页夹在步骤中间，对话页一轮一行 |
 | [attachments.md](attachments.md) | 跟一句话一起发文件 |
+| [send-once.md](send-once.md) | 一句话只送一次：一次发送一个编号，回答、追加、新一轮三条路的改投规矩只写一遍 |
 | [memory.md](memory.md) | 记忆：搜以前的对话，你亲口说的直接记、能撤回 |
 | [align.md](align.md) | 推敲：动手前一次问一个问题，问完得到一份方案 |
 | [voice.md](voice.md) | 快说，和 Zirma 开口 |
