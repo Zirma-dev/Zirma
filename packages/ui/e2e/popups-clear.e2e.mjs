@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { openProposal, updateSettings } from "@zirma/core";
+import { ATTENTION, openProposal, updateSettings } from "@zirma/core";
 import { todoModule } from "@zirma/module-todo";
 import { chrome, switchLanguageByKeys, throwawayWorld } from "./browser.mjs";
 
@@ -122,7 +122,9 @@ for (const locale of ["zh", "en"]) {
     await busy.goto(`${base}/#p=todo.list`, { waitUntil: "commit" });
     await figure(busy).waitFor();
     await busy.mouse.move(...at);
-    await card(busy).waitFor();
+    // The first window's last word, that nobody looks at it any more, can be lost as it closes. The notice is then
+    // handed to it first, and to this one only once its time to show it is up.
+    await card(busy).waitFor({ timeout: ATTENTION.presentWithinMs + 8000 });
     await busy.waitForTimeout(500);
     const back = await card(busy).boundingBox();
     assert.ok(!holds(back, ...at), `clear of the pointer: ${JSON.stringify(back)}`);
