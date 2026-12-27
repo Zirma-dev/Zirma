@@ -11,16 +11,24 @@ const WORDS = "Going out for brunch on Saturday morning, keep the time until 1 f
 /** Local wall-clock times, as the calendar module pins them (an instant). */
 const at = (local: string) => new Date(local).toISOString();
 const event = (title: string, start: string, end: string) => ({ op: "calendar.add", input: { title, when: { start: at(start), end: at(end) } }, preview: title });
-/** What the todo module does when a run proposes these steps, the run's message having been put down as `todo`. */
-function proposedBy(w: World, todo: string | null, steps: ReturnType<typeof event>[]): string | undefined {
+/** What `act` answers as a run whose message was put down as `todo`. It is handed a way to do something as that run,
+ * so that what happens between two of the run's steps can be done outside it, as by the user or another run. */
+function asRun<T>(w: World, todo: string | null, act: (own: <R>(step: () => R) => R) => T): T {
   const context = todo ? { view: "todo.list", selection: { id: `todo:${todo}`, action: "landed" } } : { view: "todo.list" };
   const { run } = submitRun(w, { requestId: `r-${Math.random().toString(36).slice(2)}aaaaaaaa`, goal: WORDS, profile: "assistant", context });
   // A run writes only while it holds its lease, as one being worked on does.
   claimNextRun(w, "test");
-  const said = withCoreContext({ actor: "alfred", run: { id: run.id, owner: "test" } }, () => todoModule.proposed!(w, { id: "p1", steps, replaced: [] }));
+  const result = act((step) => withCoreContext({ actor: "alfred", run: { id: run.id, owner: "test" } }, step));
   finishRun(w, run.id, "test", { status: "completed", reply: "" });
-  return said || undefined;
+  return result;
 }
+/** What the todo module does when the acting run proposes these steps. */
+const propose = (w: World, steps: ReturnType<typeof event>[]) => todoModule.proposed!(w, { id: "p1", steps, replaced: [] }) || undefined;
+/** What it does when a run whose message was put down as `todo` proposes them, and does nothing else. */
+const proposedBy = (w: World, todo: string | null, steps: ReturnType<typeof event>[]) => asRun(w, todo, (own) => own(() => propose(w, steps)));
+/** Calls one of the todo tools as the model does, by name. */
+const call = (w: World, name: string, params: Record<string, unknown>) =>
+  String(runTools(w, [todoModule]).find((tool) => tool.name === name)!.execute(params, new AbortController().signal));
 
 test("a line put down as typed keeps the user's words when its title is made the thing itself", () => {
   const w = world();
@@ -137,4 +145,76 @@ test("a line's todo changed by hand while its words were read keeps the change, 
   assert.ok(asTyped(listTodos(w)[0]));
   assert.match(String(proposedBy(w, landed.id, [event("Brunch", "2026-12-19T09:00", "2026-12-19T13:00")])), /changed by the user/);
   assert.deepEqual(listTodos(w).map((todo) => [todo.id, todo.title, todo.due, todo.at ?? null]), [[landed.id, WORDS, "2026-12-21", null]]);
+});
+
+const DINNER = "Dinner with Leo the evening after next";
+const dinner = event("Dinner with Leo", "2026-12-20T18:30", "2026-12-20T20:00");
+const landedDinner = (w: World) => addTodo(w, { title: DINNER, said: DINNER, due: "2026-12-18" }).todo;
+const shown = (w: World) => listTodos(w).map((todo) => [todo.title, todo.due, todo.at ?? null, todo.area ?? null]);
+
+test("what the run itself changed on the line's todo is kept, and its title, day and hour still follow the event", () => {
+  const w = world();
+  const landed = landedDinner(w);
+  const said = asRun(w, landed.id, (own) => {
+    // As the instructions tell it: the area alone, in the same step as proposing.
+    assert.match(own(() => call(w, "todo_update", { id: landed.id, area: "people" })), /^Updated/);
+    assert.match(own(() => call(w, "todo_update", { id: landed.id, waitingOn: "Leo" })), /^Updated/);
+    return own(() => propose(w, [dinner]));
+  });
+  assert.match(String(said), /now this event's/);
+  assert.deepEqual(shown(w), [["Dinner with Leo", "2026-12-20", "18:30", "people"]]);
+  const [todo] = listTodos(w);
+  assert.deepEqual([todo.id, todo.said, todo.waitingOn], [landed.id, DINNER, "Leo"]);
+});
+
+test("a change by the user while the run works keeps the line's todo, whether the run changed it before or after", () => {
+  const byUser = (w: World, id: string) => invokeOp(w, [todoModule], { op: "todo.update", requestId: `user-${id}`.slice(0, 40), input: { id, patch: { due: "2026-12-21" } } });
+  for (const order of ["before", "after"]) {
+    const w = world();
+    const landed = landedDinner(w);
+    const said = asRun(w, landed.id, (own) => {
+      const area = () => own(() => call(w, "todo_update", { id: landed.id, area: "people" }));
+      if (order === "before") area();
+      byUser(w, landed.id);
+      // The log's last word is the run's own then: the user's day is there all the same.
+      if (order === "after") area();
+      return own(() => propose(w, [dinner]));
+    });
+    assert.match(String(said), /stays as/, order);
+    assert.deepEqual(shown(w), [[DINNER, "2026-12-21", null, "people"]], order);
+  }
+});
+
+test("a change by another run, or by nobody the log can name, keeps the line's todo", () => {
+  const w = world();
+  const landed = landedDinner(w);
+  // The other run is Zirma too: the same actor, so only the run tells them apart.
+  asRun(w, null, (own) => own(() => call(w, "todo_update", { id: landed.id, area: "people" })));
+  assert.match(String(proposedBy(w, landed.id, [dinner])), /stays as/);
+  assert.deepEqual(shown(w), [[DINNER, "2026-12-18", null, "people"]]);
+
+  const w2 = world();
+  const second = landedDinner(w2);
+  updateTodo(w2, { id: second.id }, { area: "people" });
+  assert.match(String(proposedBy(w2, second.id, [dinner])), /stays as/);
+  assert.deepEqual(shown(w2), [[DINNER, "2026-12-18", null, "people"]]);
+});
+
+test("a run takes back the todo its message was put down as though it set its area first, not once the user changed it", () => {
+  const w = world();
+  const landed = landedDinner(w);
+  const back = asRun(w, landed.id, (own) => {
+    own(() => call(w, "todo_update", { id: landed.id, area: "people" }));
+    return own(() => call(w, "todo_take_back", { id: landed.id }));
+  });
+  assert.match(back, /^Taken back/);
+  assert.equal(listTodos(w).length, 0);
+
+  const kept = landedDinner(w);
+  asRun(w, kept.id, (own) => {
+    updateTodo(w, { id: kept.id }, { due: "2026-12-21" });
+    own(() => call(w, "todo_update", { id: kept.id, area: "people" }));
+    assert.match(own(() => call(w, "todo_take_back", { id: kept.id })), /not a todo just put down as typed.*todo_delete/);
+  });
+  assert.deepEqual(shown(w), [[DINNER, "2026-12-21", null, "people"]]);
 });
