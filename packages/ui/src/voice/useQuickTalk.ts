@@ -9,7 +9,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Run, ViewContext } from "@zirma/protocol";
 import { runIs } from "@zirma/protocol";
+import { newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
+import { deliver } from "../conversation/deliver.ts";
 import { unlockAudio } from "../speech/voice.ts";
 import { useDictation, type Dictation } from "./useDictation.ts";
 import { failureText } from "../failure.ts";
@@ -54,11 +56,9 @@ export function useQuickTalk(options: QuickTalkOptions): QuickTalk {
     const context: ViewContext = { ...opts.current.context(), spoken: true };
     const known = opts.current.conversation();
     try {
-      // The conversation may have been closed since: then this starts a new one.
-      const { run } = await api.submit(text, known, context).catch((error) => {
-        if (!known) throw error;
-        return api.submit(text, undefined, context);
-      });
+      // The conversation it remembers may be gone: then this starts a new one. Any other failure is said, and the
+      // words are not sent a second way (deliver.ts).
+      const { run } = await deliver(api, { id: newRequestId(), text, conversation: known, context, orNew: true });
       opts.current.remember(run.conversationId);
       setRunId(run.id);
       setPhase("waiting");
