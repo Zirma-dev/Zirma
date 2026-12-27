@@ -686,6 +686,8 @@ type Seen = { title: string; due: string | null; startDate: string | null; at?: 
  * have changed it, finished it or removed it, it is theirs and is left alone. `healthy`: the accounts whose calendar
  * was read without trouble; an account that could not be read removes nothing. A calendar the user keeps off the list
  * (`skipCalendars`) gives none: its untouched todos are put away, and come back if they take that calendar back.
+ * `returning`: the accounts where an event that is there again was put back by the user (they undid its removal), so
+ * its todo comes back too; elsewhere it stays put away, for them to restore.
  *
  * An event that repeats every week or more often is one todo, not one for each time: it stands for the next time.
  * Untouched, it moves on by itself when that day has passed (a missed class is not an overdue todo); finished, the
@@ -694,7 +696,7 @@ type Seen = { title: string; due: string | null; startDate: string | null; at?: 
 export function mirrorCalendar(
   world: World,
   events: readonly SourceEvent[],
-  options: { today: string; healthy: ReadonlySet<string>; mode: CalendarMode },
+  options: { today: string; healthy: ReadonlySet<string>; mode: CalendarMode; returning?: ReadonlySet<string> },
 ): { added: number; updated: number; removed: number } {
   const done = { added: 0, updated: 0, removed: 0 };
   if (options.mode === "off") return done;
@@ -755,6 +757,21 @@ export function mirrorCalendar(
     for (const event of events) {
       if (!covered(event) || !coming(event) || folded.has(refOf(event))) continue;
       wanted.set(refOf(event), event);
+    }
+
+    for (const [ref, row] of rows) {
+      const seen = seenOfRow(row);
+      if (row.state !== "gone" || !seen?.account || seen.skipped || !options.returning?.has(seen.account) || !(wanted.has(ref) || weekly.has(ref))) continue;
+      const todo = todos.get(row.todo_id as string);
+      if (!todo?.archivedAt || todo.done) continue;
+      const before = structuredClone(todo);
+      delete todo.archivedAt;
+      write(world, todo);
+      db.prepare("UPDATE todo_sources SET state = 'linked', updated_at = ? WHERE ref = ?").run(now, ref);
+      recordTodoEvent(world, "updated", before, todo);
+      // From here on it follows its event like any other.
+      row.state = "linked";
+      done.added++;
     }
 
     for (const [ref, event] of wanted) {

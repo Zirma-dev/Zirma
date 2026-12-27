@@ -3,9 +3,21 @@
  * has just answered with) put events here.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { getSettings, mailboxNames, type World } from "@zirma/module-kit";
-import type { EventRow } from "./google.ts";
+import { getSettings, localDate, mailboxNames, type World } from "@zirma/module-kit";
+import { addDays, type EventRow } from "./google.ts";
 import type { CalendarSource } from "./types.ts";
+
+/** The calendar Zirma keeps itself (own.ts): its account and its id in the mirror. An account elsewhere is an address,
+ * so none is called this. */
+export const OWN = "zirma";
+export const OWN_NAME = "Zirma";
+
+/** The days the mirror holds: this month and the next, whole, with a week before and after (the days a month's page
+ * shows of its neighbours). So the month the user is in is all there, and never less than a week back. */
+export function mirrorWindow(today: string): { from: string; to: string } {
+  const [y, m] = today.split("-").map(Number);
+  return { from: addDays(`${today.slice(0, 8)}01`, -7), to: addDays(localDate(new Date(y, m + 1, 0)), 7) };
+}
 
 /** Colour slots, in order. A calendar the user only reads (holidays, a school's) is one colour, taken in this order.
  * In a calendar of their own, each series (events with the same title) has its own colour, so a week that is mostly
@@ -22,6 +34,7 @@ export function putEvent(db: DatabaseSync, account: string, event: EventRow): vo
       event.startAt, event.endAt, event.location, event.link, event.meeting, event.organizer, event.response, event.attendees, event.etag, event.organizerSelf ? 1 : 0, event.recurring, event.notes);
 }
 
+/** The accounts whose calendars are read here, as a device is told of them. */
 export function calendarSources(world: World): CalendarSource[] {
   let next = 0;
   const rows = world.db.prepare("SELECT * FROM calendar_sources ORDER BY account").all();
@@ -38,10 +51,18 @@ export function calendarSources(world: World): CalendarSource[] {
   }));
 }
 
+/** Every calendar events are in: the accounts', then Zirma's own. It comes last whatever they are called, so their
+ * colours are the same with it as without. The page is told of it with its way in (own-calendar.md O2b). */
+export function everySource(world: World): Array<Pick<CalendarSource, "account" | "canWrite" | "calendars">> {
+  const accounts = calendarSources(world);
+  const taken = accounts.reduce((sum, source) => sum + source.calendars.length, 0);
+  return [...accounts, { account: OWN, canWrite: true, calendars: [{ id: OWN, name: OWN_NAME, writable: true, varied: true, k: KS[taken % KS.length] }] }];
+}
+
 /** The colour an event called `title` has in this calendar: its series' own in one of the user's calendars (once it
  * has been given one), else the calendar's. */
 export function colourOf(world: World, account: string, calendarId: string, title: string): string | undefined {
-  const calendar = calendarSources(world).find((source) => source.account === account)?.calendars.find((candidate) => candidate.id === calendarId);
+  const calendar = everySource(world).find((source) => source.account === account)?.calendars.find((candidate) => candidate.id === calendarId);
   const own = calendar?.varied ? world.db.prepare("SELECT k FROM calendar_colours WHERE account = ? AND series = ?").get(account, seriesOf(title))?.k as string | undefined : undefined;
   return own ?? calendar?.k;
 }
@@ -50,7 +71,7 @@ export function colourOf(world: World, account: string, calendarId: string, titl
  * read-only calendars count too); the most frequent series choose first, so what is seen most is furthest apart.
  * `coming`: titles of events on their way to Google, coloured now so they do not change colour when they land. */
 export function colourSeries(world: World, account: string, coming: readonly string[] = []): void {
-  const calendars = calendarSources(world).find((source) => source.account === account)?.calendars ?? [];
+  const calendars = everySource(world).find((source) => source.account === account)?.calendars ?? [];
   const own = new Set(calendars.filter((calendar) => calendar.varied).map((calendar) => calendar.id));
   if (!own.size) return;
   const known = new Map(world.db.prepare("SELECT series, k FROM calendar_colours WHERE account = ?").all(account).map((row) => [row.series as string, row.k as string]));

@@ -13,12 +13,13 @@
  * be dragged to another time before they say yes (`calendar.retime`). The proposal stays a proposal.
  *
  * The operations check a change against the mirror and put it together; who then takes it is the account's
- * `CalendarWriter`. Google's puts it in the outbound queue.
+ * `CalendarWriter`. Google's puts it in the outbound queue; Zirma's own calendar (own.ts) has it at once.
  */
-import { randomInt } from "node:crypto";
 import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
-import { addDays, mapEvent, type GoogleEvent } from "./google.ts";
-import { colourOf, colourSeries, putEvent } from "./mirror.ts";
+import { addDays, mapEvent, newEventId, type GoogleEvent } from "./google.ts";
+import { colourOf, colourSeries, everySource, OWN, putEvent } from "./mirror.ts";
+import { ownWriter, undoOwn } from "./own.ts";
+import { WEEKDAYS, type Repeat } from "./repeat.ts";
 import type { CalendarPending, CalendarWhen, CalendarWritten } from "./types.ts";
 
 const API = "https://www.googleapis.com/calendar/v3";
@@ -26,9 +27,6 @@ const RESPONSES = ["accepted", "declined", "tentative"] as const;
 type Response = (typeof RESPONSES)[number];
 
 type When = CalendarWhen;
-/** How a new event repeats: every day, every weekday (Mon–Fri), every week or every month on its first day's
- * weekday or date, until a last day (inclusive) or for good. */
-export interface Repeat { every: "day" | "weekday" | "week" | "month"; until?: string }
 /** `eventId`: the id the event will have at Google, chosen when it is proposed, so whoever accepts the proposal can
  * name the event it made (to take it back, docs/design/one-line.md 2.7). Left out, one is chosen when it is queued. */
 export interface AddInput { account: string; calendarId: string; calendar: string; title: string; when: When; location?: string; notes?: string; repeat?: Repeat; eventId?: string }
@@ -39,14 +37,6 @@ export interface EditInput { account: string; calendarId: string; eventId: strin
 /** An event the user deleted by hand. `at`: when it was, for the words. */
 export interface DeleteInput { account: string; calendarId: string; eventId: string; title: string; at: string; notify: boolean; attendees: number }
 export interface RespondInput { account: string; calendarId: string; eventId: string; title: string; response: Response; at: string }
-
-/** Google's event ids are base32hex (0–9, a–v). Ours start with "isocline", the product's name when this was
- * written, so they are recognisable in Google too; ones made earlier start with "alfred" (the UI's Calendar.tsx knows
- * both). "zirma" cannot be a prefix: z is not base32hex. So "isocline" stays, like the stored actor "alfred". */
-export function newEventId(): string {
-  const alphabet = "0123456789abcdefghijklmnopqrstuv";
-  return `isocline${Array.from({ length: 20 }, () => alphabet[randomInt(32)]).join("")}`;
-}
 
 function format(when: When, locale: Locale): string {
   const tag = localeTag(locale);
@@ -75,7 +65,7 @@ const SAY: Record<Locale, {
     movedLead: (title) => `↪ 你把「${title}」`,
     moved: (title, when) => `↪ 你把「${title}」改到了 ${format(when, "zh")}`,
     noPermission: "没有改这个日历的权限：在设置里打开「日历：替你加和改」",
-    add: (input: AddInput) => `在「${input.calendar}」加「${input.title}」：${format(input.when, "zh")}${input.repeat ? `，${{ day: "每天", weekday: "工作日每天", week: "每周", month: "每月" }[input.repeat.every]}重复${input.repeat.until ? `到 ${input.repeat.until}` : ""}` : ""}`,
+    add: (input: AddInput) => `在「${input.calendar}」加「${input.title}」：${format(input.when, "zh")}${input.repeat ? `，${{ day: "每天", weekday: "工作日每天", week: "每周", month: "每月", year: "每年" }[input.repeat.every]}重复${input.repeat.until ? `到 ${input.repeat.until}` : ""}` : ""}`,
     clash: (events) => `（和${events.map((event) => `「${event.title}」${event.time}`).join("、")}重叠）`,
     move: (input: MoveInput) => `把「${input.title}」改到 ${format(input.when, "zh")}${input.notify ? `（会通知 ${input.attendees - 1} 位参会者）` : ""}`,
     respond: (input: RespondInput) => `${{ accepted: "接受", declined: "拒绝", tentative: "暂定" }[input.response]}「${input.title}」（${input.at}）的邀请`,
@@ -86,7 +76,7 @@ const SAY: Record<Locale, {
     movedLead: (title) => `↪ You moved “${title}”`,
     moved: (title, when) => `↪ You moved “${title}” to ${format(when, "en")}`,
     noPermission: "No permission to change this calendar: turn on “Calendar: add and change” in Settings",
-    add: (input: AddInput) => `Add “${input.title}” to ${input.calendar}: ${format(input.when, "en")}${input.repeat ? `, repeating ${{ day: "daily", weekday: "every weekday", week: "weekly", month: "monthly" }[input.repeat.every]}${input.repeat.until ? ` until ${input.repeat.until}` : ""}` : ""}`,
+    add: (input: AddInput) => `Add “${input.title}” to ${input.calendar}: ${format(input.when, "en")}${input.repeat ? `, repeating ${{ day: "daily", weekday: "every weekday", week: "weekly", month: "monthly", year: "yearly" }[input.repeat.every]}${input.repeat.until ? ` until ${input.repeat.until}` : ""}` : ""}`,
     clash: (events) => ` (overlaps ${events.map((event) => `“${event.title}” ${event.time}`).join(", ")})`,
     move: (input: MoveInput) => `Move “${input.title}” to ${format(input.when, "en")}${input.notify ? ` (tells ${input.attendees - 1} other ${input.attendees - 1 === 1 ? "guest" : "guests"})` : ""}`,
     respond: (input: RespondInput) => `${{ accepted: "Accept", declined: "Decline", tentative: "Maybe:" }[input.response]} “${input.title}” (${input.at})`,
@@ -99,8 +89,13 @@ const Instant = Type.String({ maxLength: 40 });
 const Day = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
 const WhenSchema = Type.Union([Type.Object({ start: Instant, end: Instant }), Type.Object({ date: Day, endDate: Day })]);
 const Ids = { account: Type.String({ maxLength: 320 }), calendarId: Type.String({ maxLength: 300 }) };
-const Every = Type.Union([Type.Literal("day"), Type.Literal("weekday"), Type.Literal("week"), Type.Literal("month")]);
-const RepeatSchema = Type.Object({ every: Every, until: Type.Optional(Day) });
+const Every = Type.Union([Type.Literal("day"), Type.Literal("weekday"), Type.Literal("week"), Type.Literal("month"), Type.Literal("year")]);
+const RepeatSchema = Type.Object({ every: Every, until: Type.Optional(Day),
+  on: Type.Optional(Type.Array(Type.Union(WEEKDAYS.map((day) => Type.Literal(day))), { minItems: 1, maxItems: 7 })),
+  interval: Type.Optional(Type.Integer({ minimum: 1, maximum: 52 })), skip: Type.Optional(Type.Array(Day, { maxItems: 100 })) });
+/** Which times of a repeating event a change is for: that one, or that one and all after it (Zirma's own only). */
+export type From = "this" | "onwards";
+const FromSchema = Type.Optional(Type.Union([Type.Literal("this"), Type.Literal("onwards")]));
 
 function checkWhen(when: When): string | null {
   if ("date" in when) return when.endDate < when.date ? "The last day is before the first" : null;
@@ -129,13 +124,14 @@ function creationOf(world: World, account: string, id: string): Outbound | undef
 
 /** Takes the changes to one account's events, checked already, to where those events are kept. `quiet`: made by the
  * user's own hand, so it is told only when it fails; an edit and a removal always are. */
-interface CalendarWriter {
+export interface CalendarWriter {
   add(world: World, input: NewEvent, quiet: boolean): Taken;
   move(world: World, input: MoveInput): Taken;
-  edit(world: World, input: EditInput): Taken;
-  remove(world: World, input: DeleteInput): Taken;
+  edit(world: World, input: EditInput, from?: From): Taken;
+  remove(world: World, input: DeleteInput, from?: From): Taken;
 }
-type Taken = Pick<CalendarWritten, "queued">;
+/** What the writer knows better than whoever asked: it says so in the answer. */
+export type Taken = Partial<CalendarWritten>;
 
 /** Puts a change in the queue for Google (`deliverCalendar`), behind the earlier ones to the same event. */
 function queue(world: World, action: "add" | "move" | "edit" | "delete" | "respond", payload: NewEvent | MoveInput | EditInput | DeleteInput | RespondInput,
@@ -145,7 +141,11 @@ function queue(world: World, action: "add" | "move" | "edit" | "delete" | "respo
 }
 
 const googleWriter: CalendarWriter = {
-  add: (world, input, quiet) => queue(world, "add", input, SAY[userLocale(world)].add(input), { quiet }),
+  add(world, input, quiet) {
+    // Not said to Google yet (own-calendar.md O3); left out, the event would be on other days than asked for.
+    if (input.repeat?.on || input.repeat?.interval || input.repeat?.skip) throw new Refused("invalid", "Only an event in Zirma's own calendar repeats like this so far", { field: "repeat" });
+    return queue(world, "add", input, SAY[userLocale(world)].add(input), { quiet });
+  },
   move: (world, input) => queue(world, "move", input, SAY[userLocale(world)].move(input)),
   edit: (world, input) => queue(world, "edit", input, SAY[userLocale(world)].edit(input), { quiet: true }),
   // A mirror refresh can find an add whose POST is still waiting for a retry, so taking the event back must be
@@ -153,8 +153,7 @@ const googleWriter: CalendarWriter = {
   remove: (world, input) => queue(world, "delete", input, SAY[userLocale(world)].delete(input),
     { quiet: true, afterId: creationOf(world, input.account, `${input.calendarId}:${input.eventId}`)?.id }),
 };
-/** Every account is Google's so far. */
-const writerFor = (_account: string): CalendarWriter => googleWriter;
+const writerFor = (account: string): CalendarWriter => (account === OWN ? ownWriter : googleWriter);
 
 /** The writable calendar entry for this account and id, only when the account itself lets Zirma write. */
 function writableCalendar(world: World, account: string, calendarId: string) {
@@ -243,8 +242,9 @@ export const calendarOps = [
   defineOp({
     name: "calendar.edit",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
-      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }),
+      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), from: FromSchema }),
     run(world, input): CalendarWritten {
+      refuseOnwards(input);
       const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
       if (!row) throw eventGone();
       if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
@@ -264,7 +264,7 @@ export const calendarOps = [
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, changes,
         notify: row.attendees > 1, attendees: row.attendees,
       };
-      const written = { id: row.id, changed: true, ...writerFor(row.account).edit(world, payload) };
+      const written = { id: row.id, changed: true, ...writerFor(row.account).edit(world, payload, input.from) };
       if (!changes.title) return written;
       colourSeries(world, row.account, [changes.title]);
       return { ...written, k: colourOf(world, row.account, row.calendar_id, changes.title) };
@@ -272,11 +272,12 @@ export const calendarOps = [
   }),
   defineOp({
     name: "calendar.delete",
-    input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }) }),
+    input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), from: FromSchema }),
     run(world, input): CalendarWritten {
+      refuseOnwards(input);
       const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
       const locale = userLocale(world);
-      const remove = (payload: DeleteInput) => ({ id: input.id, changed: true, ...writerFor(input.account).remove(world, payload) });
+      const remove = (payload: DeleteInput) => ({ id: input.id, changed: true, ...writerFor(input.account).remove(world, payload, input.from) });
       if (!row) {
         // Added a moment ago and not in the mirror yet: still theirs to take back.
         const creation = creationOf(world, input.account, input.id);
@@ -292,6 +293,15 @@ export const calendarOps = [
       });
     },
   }),
+  // A change to Zirma's own calendar, taken back as a whole (`CalendarWritten.undo`; for a proposal's, its id).
+  defineOp({
+    name: "calendar.undo",
+    input: Type.Object({ change: Type.String({ minLength: 1, maxLength: 64 }) }),
+    run(world, input): { ok: true } {
+      undoOwn(world, input.change);
+      return { ok: true };
+    },
+  }),
 ];
 
 /** Why a change typed on the calendar page is not taken (docs/design/refusals.md): the event is no longer there; the
@@ -301,6 +311,10 @@ const eventGone = () => new Refused("missing", "That event is gone");
 const proposalGone = () => new Refused("missing", "That proposal or its step is no longer open");
 const notWritable = () => new Refused("no_permission", "Zirma may not change this calendar");
 const notOrganizer = () => new Refused("no_permission", "Someone else organizes this event", { organizer: false });
+/** Elsewhere a repeating event is changed one time at a time. */
+function refuseOnwards({ account, from }: { account: string; from?: From }): void {
+  if (from === "onwards" && account !== OWN) throw new Refused("invalid", "Only events in Zirma's own calendar are changed from one time on", { field: "from" });
+}
 function refuseBadTime(when: When): void {
   const problem = checkWhen(when);
   if (problem) throw new Refused("invalid", problem, { field: "when" });
@@ -377,11 +391,7 @@ function whenWas(row: Row, locale: Locale): string {
     ? new Date(row.start_at).toLocaleString(localeTag(locale), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
     : row.start_date;
 }
-function source(world: World, account: string) {
-  const row = world.db.prepare("SELECT can_write, calendars FROM calendar_sources WHERE account = ?").get(account);
-  if (!row) return null;
-  return { canWrite: row.can_write === 1, calendars: JSON.parse(row.calendars as string) as Array<{ id: string; name: string; writable?: boolean }> };
-}
+const source = (world: World, account: string) => everySource(world).find((candidate) => candidate.account === account) ?? null;
 /** A step's words with the user's timed events it would overlap (not ones they declined), so both the user and the
  * run see a clash without anyone having to spot it. `except`: the event being moved. */
 function withClashes(world: World, preview: string, when: When, except?: string): string {
@@ -525,7 +535,7 @@ export const calendarWriteTools = [
 /** A repeating event for Google: its rule, and its times with the home node's time zone, which Google needs to
  * repeat a timed event across a daylight-saving change. */
 function repeating(when: When, repeat: Repeat) {
-  const rule = { day: "FREQ=DAILY", weekday: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", week: "FREQ=WEEKLY", month: "FREQ=MONTHLY" }[repeat.every];
+  const rule = { day: "FREQ=DAILY", weekday: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", week: "FREQ=WEEKLY", month: "FREQ=MONTHLY", year: "FREQ=YEARLY" }[repeat.every];
   let until = "";
   if (repeat.until) {
     const [y, m, d] = repeat.until.split("-").map(Number);

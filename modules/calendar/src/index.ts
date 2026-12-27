@@ -1,29 +1,25 @@
-/** The calendar module: the user's Google Calendar, mirrored for reading (docs/design/workspace-architecture.md W6).
+/** The calendar module: the user's Google Calendar, mirrored for reading (docs/design/workspace-architecture.md W6),
+ * and the calendar Zirma keeps itself (own.ts, docs/design/own-calendar.md), whose times are in the same mirror.
  *
- * Google is the source of truth; Zirma keeps no second calendar. A sync every few minutes reads each connected
- * account's shown calendars, this month and the next (and a week on either side), and replaces that account's events here. Devices and
- * runs read the mirror, so a question about the schedule never waits on Google. Writing (moving a meeting, holding
+ * Google is the source of truth for what is Google's; no event is kept in both. A sync every few minutes reads each
+ * connected account's shown calendars, this month and the next (and a week on either side), and replaces that
+ * account's events here. Devices and runs read the mirror, so a question about the schedule never waits on Google. Writing (moving a meeting, holding
  * time) is only ever proposed by a run; the user adds and changes events themselves on the calendar page. Either way
  * the change is delivered by write.ts, and what Google answers is written into the mirror at once.
  */
 import { createHash } from "node:crypto";
 import { localDate, localTime, recordDomainEvent, withDefaultActor, type World, defineModule, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
 import { addDays, readAccount } from "./google.ts";
-import { calendarSources, colourSeries, putEvent, seriesOf } from "./mirror.ts";
+import { calendarSources, colourSeries, everySource, mirrorWindow, OWN, putEvent, seriesOf } from "./mirror.ts";
+import { refreshOwn } from "./own.ts";
 import { calendarOps, calendarQueries, calendarWriteTools, deliverCalendar, pendingChanges } from "./write.ts";
-import type { CalendarEvent, CalendarSnapshot } from "./types.ts";
+import type { CalendarEvent, CalendarSnapshot, CalendarSource } from "./types.ts";
 
 export type { CalendarEvent, CalendarPending, CalendarSnapshot, CalendarSource, CalendarWhen } from "./types.ts";
-export { calendarSources } from "./mirror.ts";
-export { mapEvent, addDays, type GoogleEvent } from "./google.ts";
-export { deliverCalendar, newEventId, type AddInput, type DeleteInput, type EditInput, type MoveInput, type RespondInput } from "./write.ts";
+export { calendarSources, mirrorWindow } from "./mirror.ts";
+export { mapEvent, addDays, newEventId, type GoogleEvent } from "./google.ts";
+export { deliverCalendar, type AddInput, type DeleteInput, type EditInput, type MoveInput, type RespondInput } from "./write.ts";
 
-/** The days the mirror holds: this month and the next, whole, with a week before and after (the days a month's page
- * shows of its neighbours). So the month the user is in is all there, and never less than a week back. */
-export function mirrorWindow(today: string): { from: string; to: string } {
-  const [y, m] = today.split("-").map(Number);
-  return { from: addDays(`${today.slice(0, 8)}01`, -7), to: addDays(localDate(new Date(y, m + 1, 0)), 7) };
-}
 const MIGRATIONS = [{
   id: "calendar:1",
   sql: `
@@ -106,19 +102,53 @@ WHERE undo.module = 'calendar' AND undo.action = 'delete' AND undo.state IN ('qu
   AND json_extract(creation.payload, '$.calendarId') = json_extract(undo.payload, '$.calendarId')
   AND json_extract(creation.payload, '$.eventId') = json_extract(undo.payload, '$.eventId');
 `,
+}, {
+  // The calendar Zirma keeps itself (own.ts). `starts` and `ends` are the first time's by the clock of `zone`
+  // (2027-01-20T10:00), or its days when it is all day; a change's columns are NULL where that time is as the event is.
+  id: "calendar:7",
+  sql: `
+CREATE TABLE calendar_own (
+  id TEXT PRIMARY KEY NOT NULL,
+  calendar_id TEXT NOT NULL,
+  root TEXT NOT NULL,
+  title TEXT NOT NULL,
+  all_day INTEGER NOT NULL CHECK (all_day IN (0, 1)),
+  starts TEXT NOT NULL,
+  ends TEXT NOT NULL,
+  zone TEXT NOT NULL,
+  repeat TEXT CHECK (repeat IS NULL OR json_valid(repeat)),
+  location TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX calendar_own_root ON calendar_own(root, starts);
+CREATE TABLE calendar_own_changes (
+  event_id TEXT NOT NULL REFERENCES calendar_own(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  cancelled INTEGER NOT NULL CHECK (cancelled IN (0, 1)),
+  title TEXT,
+  starts TEXT,
+  ends TEXT,
+  location TEXT,
+  notes TEXT,
+  PRIMARY KEY (event_id, day)
+) STRICT;
+`,
 }];
 
 const canRead = (capabilities: readonly string[]) => capabilities.includes("calRead") || capabilities.includes("calWrite");
 
-/** Reads every connected account; one that fails keeps its last events and says why (and, unless it needs
- * reconnecting, asks for a retry soon). Records `calendar.synced` only
- * when something changed, so devices refresh without the log filling up every few minutes. */
+/** Brings the mirror of Zirma's own calendar to this month, then reads every connected account; one that fails keeps
+ * its last events and says why (and, unless it needs reconnecting, asks for a retry soon). Records `calendar.synced`
+ * only when something changed, so devices refresh without the log filling up every few minutes. */
 export async function syncCalendar(world: World, services: ModuleServices, signal?: AbortSignal, now: number = Date.now()): Promise<{ retrySoon: boolean } | void> {
   const google = services.google;
   const readable = (google?.accounts() ?? []).filter((account) => canRead(account.capabilities));
   const accounts = readable.map((account) => account.email);
   const writes = new Set(readable.filter((account) => account.capabilities.includes("calWrite")).map((account) => account.email));
   const today = localDate(new Date(now));
+  refreshOwn(world, now);
   withDefaultActor("system", () => world.tx((db) => {
     const gone = db.prepare("SELECT account FROM calendar_sources").all().map((row) => row.account as string).filter((account) => !accounts.includes(account));
     for (const account of gone) {
@@ -166,7 +196,7 @@ export async function syncCalendar(world: World, services: ModuleServices, signa
 
 /** Events touching the days from `from` to `to` (inclusive), by start. */
 export function listEvents(world: World, from: string, to: string): CalendarEvent[] {
-  const sources = calendarSources(world);
+  const sources = everySource(world);
   const colour = new Map(sources.flatMap((source) => source.calendars.map((calendar) => [`${source.account}|${calendar.id}`, calendar.k] as const)));
   const varied = new Set(sources.flatMap((source) => source.calendars.filter((calendar) => calendar.varied).map((calendar) => `${source.account}|${calendar.id}`)));
   const series = new Map(world.db.prepare("SELECT account, series, k FROM calendar_colours").all().map((row) => [`${row.account as string}|${row.series as string}`, row.k as string]));
@@ -235,6 +265,14 @@ export function calendarSnapshot(world: World): CalendarSnapshot {
   const today = localDate();
   const { from, to } = mirrorWindow(today);
   return { today, from, to, events: listEvents(world, from, to), pending: pendingChanges(world), sources: calendarSources(world) };
+}
+
+/** The calendar as the todo list keeps up with it (the todo module's `CalendarView`): Zirma's own is a source too, one
+ * that is always read. */
+export function calendarForTodos(world: World): { today: string; events: CalendarEvent[]; sources: Array<Pick<CalendarSource, "account" | "syncedAt" | "error"> & { own?: boolean }> } {
+  const today = localDate();
+  const { from, to } = mirrorWindow(today);
+  return { today, events: listEvents(world, from, to), sources: [...calendarSources(world), { account: OWN, syncedAt: new Date(world.now()).toISOString(), error: null, own: true }] };
 }
 
 /** An event a run read, as the home node kept it; `k` is its colour slot in the calendar now. */
