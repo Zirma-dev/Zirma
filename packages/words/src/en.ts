@@ -1566,6 +1566,8 @@ export const en: Record<keyof typeof zh, string> = {
   "cal.from.this": "This one only",
   "cal.from.onwards": "This and later",
   "cal.did.added": "Added “{title}”",
+  "cal.did.added.n": "Added {n} events",
+  "cal.did.calendar": "Changed your calendar",
   "cal.did.changed": "Changed “{title}”",
   "cal.did.deleted": "Deleted “{title}”",
   "cal.outside": "Not read here: Google Calendar is read for this month and next.",

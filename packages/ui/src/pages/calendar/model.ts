@@ -1,6 +1,7 @@
 /** The calendar page's words: days and hours as text, an event as the page draws it, the event being typed, and how
  * events sit side by side. No React here. */
 import type { Proposal, Run } from "@zirma/protocol";
+import { carried, timesOf, type Repeat } from "@zirma/module-calendar/repeat";
 import { OWN, type CalendarEvent, type CalendarSource, type CalendarWhen } from "@zirma/module-calendar/types";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { accountsOf, calendarUsed, same, whenFields, withPending, type Shown } from "../../shell/calendarShown.ts";
@@ -26,18 +27,31 @@ export const minutesIn = (time: string) => { const [h, m] = time.split(":").map(
 export const dayDiff = daysBetween;
 export const instant = (day: string, time: string) => { const date = parseDay(day); date.setHours(0, minutesIn(time)); return date; };
 
+/** A proposed event put down at another time by hand, as the home node is told of it (calendar.retime). */
+export interface Put { proposal: string; step: number; day?: string; when: CalendarWhen }
+
 /** What Zirma proposes to add or move, drawn where it would land: an open proposal's calendar steps as events of
- * their own, dashed until the user says yes (on the event itself, or in the inbox). */
-export function proposedEvents(proposals: readonly Proposal[], sources: CalendarSource[]): Shown[] {
+ * their own, dashed until the user says yes (on the event itself, or in the inbox). One that would repeat is drawn at
+ * each of its times from `first` to `last`. `puts`: those moved by hand that the proposals do not say yet. */
+export function proposedEvents(proposals: readonly Proposal[], { sources, zone, first, last, puts }: {
+  sources: readonly CalendarSource[]; zone: string; first: string; last: string; puts: readonly Put[];
+}): Shown[] {
   return proposals.flatMap((proposal) => proposal.state !== "open" || proposal.stale || proposal.revising ? [] : proposal.steps.flatMap((step, n): Shown[] => {
     if (step.op !== "calendar.add" && step.op !== "calendar.move") return [];
-    const input = step.input as { account?: string; calendarId?: string; calendar?: string; title?: string; when?: CalendarWhen };
+    const input = step.input as { account?: string; calendarId?: string; calendar?: string; title?: string; when?: CalendarWhen; repeat?: Repeat };
     if (!input?.account || !input.calendarId || !input.title || !input.when) return [];
+    let { when, repeat } = input;
+    for (const put of puts) if (put.proposal === proposal.id && put.step === n) {
+      const moved = repeat && put.day ? carried({ when, repeat }, zone, put.day, put.when) : { when: put.when, repeat };
+      // One the home node will refuse stays where it was.
+      if (typeof moved !== "string") ({ when, repeat } = moved);
+    }
     const calendar = sources.find((source) => source.account === input.account)?.calendars.find((candidate) => candidate.id === input.calendarId);
-    return [{
-      id: `proposal:${proposal.id}:${n}`, account: input.account, calendarId: input.calendarId, calendar: input.calendar ?? calendar?.name ?? "", title: input.title,
-      attendees: 0, k: calendar?.k ?? "gray", editable: false, invited: false, ...whenFields(input.when), proposed: { id: proposal.id, step: n, steps: proposal.steps.length },
-    }];
+    const id = `proposal:${proposal.id}:${n}`, proposed = { id: proposal.id, step: n, steps: proposal.steps.length };
+    const event = { account: input.account, calendarId: input.calendarId, calendar: input.calendar ?? calendar?.name ?? "", title: input.title, attendees: 0, k: calendar?.k ?? "gray", editable: false, invited: false };
+    if (!repeat) return [{ id, ...event, ...whenFields(when), proposed }];
+    // A day more on either side: the home node's clock may be a day ahead of this device's, or behind it.
+    return timesOf({ when, repeat }, zone, addDays(first, -1), addDays(last, 1)).map((time) => ({ id: `${id}:${time.day}`, ...event, ...whenFields(time.when), proposed: { ...proposed, day: time.day } }));
   }));
 }
 

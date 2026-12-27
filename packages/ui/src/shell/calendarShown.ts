@@ -11,9 +11,11 @@ export const accountsOf = <S extends Pick<CalendarSource, "provider">>(sources: 
 /** Whether the user has a calendar to speak of: an account is connected, or something is in Zirma's own. */
 export const calendarUsed = (sources: ReadonlyArray<Pick<CalendarSource, "used">>): boolean => sources.some((source) => source.used);
 
+/** Which step of which proposal an event is; `day`: which time of one that would repeat, by its rule. */
+export interface Proposed { id: string; step: number; steps: number; day?: string }
 /** An event as the page draws it: one of the mirror's, one on its way to Google, the one being typed, or
  * words typed in the line under the page that Zirma is still reading (`reading`: at the top of today). */
-export type Shown = CalendarEvent & { pending?: boolean; draft?: boolean; reading?: boolean; proposed?: { id: string; step: number; steps: number } };
+export type Shown = CalendarEvent & { pending?: boolean; draft?: boolean; reading?: boolean; proposed?: Proposed };
 
 /** When an event is, as the fields of an event. */
 export const whenFields = (when: CalendarWhen) => "date" in when

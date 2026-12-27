@@ -66,6 +66,7 @@ import { useTalkField } from "../workspace/talkFields.ts";
 import "./ask.css";
 import { pastedWords } from "./pasted.ts";
 import { useTell } from "./Tell.tsx";
+import { useAccept } from "./useAccept.ts";
 import { useDecisionProblem, useProblem } from "./Problem.tsx";
 import { isEditable } from "../editable.ts";
 
@@ -83,7 +84,7 @@ const FOLD_MS = 8000;
 
 /** A proposal the run left, decided right here; its details and "change it" are in the inbox. */
 function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook(): void; onDecided(said: string): void }) {
-  const api = useClient();
+  const api = useClient(), accept = useAccept();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useDecisionProblem();
   const act = (action: () => Promise<unknown>) => {
@@ -96,7 +97,7 @@ function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook():
       <ol>{proposal.steps.map((step, n) => <li key={n}>{step.preview}</li>)}</ol>
       <div className="turn-actions">
         {!proposal.stale && !proposal.revising && !proposal.steps.some(needsDetails) && (
-          <button type="button" disabled={busy} onClick={() => act(() => api.accept(proposal).then(({ proposal: done }) => onDecided(outcomeText(done))))}>
+          <button type="button" disabled={busy} onClick={() => act(() => accept(proposal).then(({ proposal: done }) => onDecided(outcomeText(done))))}>
             {proposal.steps.length > 1 ? t("inbox.acceptN", { n: proposal.steps.length }) : t("inbox.accept")}
           </button>
         )}
