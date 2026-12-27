@@ -32,11 +32,11 @@ export function snapshotOf<K extends ModuleId>(state: { modules: Record<string, 
 
 /** Where the pages of goals are (docs/design/desk.md §17.1). Each goal keeps one folder of the
  * notes; its pages are reached from that goal's own place, so the Notes page leaves them out of its lists (the
- * tree, 「最近」, the pages under a page). The files stay where they are, ⌘K still finds them and links still lead to
+ * tree, "Recent", the pages under a page). The files stay where they are, ⌘K still finds them and links still lead to
  * them. This is the one place that says which pages those are. */
 export interface PagesOfGoals {
   /** What the Notes page does not list: each goal's folder and every page in it, and the category above them
-   * (目标 / Goals) while nothing else is in it: a page the user keeps there themselves stays listed, under it. */
+   * (Goals) while nothing else is in it: a page the user keeps there themselves stays listed, under it. */
   hidden: ReadonlySet<string>;
   /** The covers among them: each folder's overview, and its workbenches' pages under it (docs/design/desk.md §17.7),
    * which no list of pages shows, a search included. A page the user keeps under one is a page like any other. (`covers` is the notes editor's name for them.) */

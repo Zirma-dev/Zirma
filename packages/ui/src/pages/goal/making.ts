@@ -10,16 +10,16 @@ import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { useTell, type Tell } from "../../shell/Tell.tsx";
 import { useNotesAddresses, type NotesAddresses } from "../note/addresses.ts";
-import type { NotesShared } from "../note/Notes.tsx";
 import { unfoldGroup } from "./folds.ts";
 import { webItem } from "./middle.ts";
+import { know, type NotesShared } from "./shared.ts";
 
-/** No more files than this at once, as on the notes' own page (Notes.tsx `DROP_MAX`). */
+/** No more files than this at once, as on the notes' own page (useNewPages.ts `DROP_MAX`). */
 const FILES_MAX = 40;
 
 export interface Making {
-  /** A new page in the goal's folder, called `name` when it was said. */
-  page(name?: string): Promise<string | null>;
+  /** A new page in the goal's folder, called `name` when it was said; or under a page of it. */
+  page(name?: string, under?: string): Promise<string | null>;
   /** Each file as a page of the goal's folder. */
   files(files: readonly File[]): Promise<string[]>;
   /** The address in what was typed, pasted or dragged, saved in Links; `undo` takes that back, when it was not there
@@ -30,11 +30,11 @@ export interface Making {
 /** `came`: a page was put in the folder. */
 export function making(api: Pick<Client, "op">, notes: Pick<NotesAddresses, "drop">, tell: Pick<Tell, "say" | "failed">, folder: string, shared: NotesShared, came: () => void): Making {
   /** Made a moment ago: there, though no list has it yet. */
-  const known = (page: string) => { shared.known.set(page, Date.now()); came(); return page; };
+  const known = (page: string) => { know(shared, page); came(); return page; };
   return {
-    async page(name) {
+    async page(name, under = folder) {
       try {
-        const { id } = (await api.op("note.create", { parent: folder, title: name ?? t("notes.untitled") })).result as { id?: string };
+        const { id } = (await api.op("note.create", { parent: under, title: name ?? t("notes.untitled") })).result as { id?: string };
         if (!id) return null;
         // Opened, its name is selected; left untouched, it is not kept.
         if (!name) shared.made.add(id);

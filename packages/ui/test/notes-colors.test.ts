@@ -6,11 +6,11 @@ import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, schema } fr
 // Coloured and highlighted words in the editor (notes-links-chats.md §3).
 
 test("a page's colours and highlights are the editor's marks, and come back from it the same", () => {
-  const blocks = readBlocks("<span style=\"color:green\">绿的 **粗**</span> ==黄== [<span style=\"color:gray\">灰链接</span>](https://example.com)");
+  const blocks = readBlocks("<span style=\"color:green\">green **bold**</span> ==yellow== [<span style=\"color:gray\">grey link</span>](https://example.com)");
   const doc = blocksToDoc(blocks);
   const marked = (name: string) => { const found: string[] = []; doc.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type.name === name)) found.push(node.text!); }); return found; };
-  assert.deepEqual(marked("color"), ["绿的 ", "粗", "灰链接"]);
-  assert.deepEqual(marked("highlight"), ["黄"]);
+  assert.deepEqual(marked("color"), ["green ", "bold", "grey link"]);
+  assert.deepEqual(marked("highlight"), ["yellow"]);
   assert.deepEqual(docToBlocks(doc).map(({ from: _from, ...block }) => block), blocks);
 });
 
@@ -23,20 +23,20 @@ test("a colour is drawn in the app's own hue, by name; code takes no colour", ()
 
 test("Markdown pasted with a highlight in it keeps it", () => {
   // Pasted as plain text, it is read as Markdown at all only when it looks like Markdown (NoteEditor's paste).
-  assert.ok(looksLikeMarkdown("先 ==这句== 后"));
+  assert.ok(looksLikeMarkdown("before ==this line== after"));
   assert.ok(!looksLikeMarkdown("a == b, and x = 1"));
-  const slice = markdownSlice("先 ==这句== 后");
+  const slice = markdownSlice("before ==this line== after");
   const found: string[] = [];
   slice.content.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type === schema.marks.highlight)) found.push(node.text!); });
-  assert.deepEqual(found, ["这句"]);
+  assert.deepEqual(found, ["this line"]);
 });
 
 test("Markdown pasted with a colour in it keeps it", () => {
-  const text = "先 <span style=\"color:red\">红的</span> 后";
+  const text = "before <span style=\"color:red\">red words</span> after";
   assert.ok(looksLikeMarkdown(text));
   const found: string[] = [];
   markdownSlice(text).content.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type === schema.marks.color && mark.attrs.color === "red")) found.push(node.text!); });
-  assert.deepEqual(found, ["红的"]);
+  assert.deepEqual(found, ["red words"]);
 });
 
 test("a link is drawn as one only to an address a page may open; a script link reads as its source", () => {

@@ -286,7 +286,7 @@ for (const locale of ["en", "zh"]) {
       await until(async () => (await card.count()) === 0, "closed");
     }
 
-    // 「在对话里看」: the conversation says which page and which words the question was about, in a quiet line over
+    // "Open in chat": the conversation says which page and which words the question was about, in a quiet line over
     // the message (desk.md v0.8 §15.1).
     await select(page, words.lines[1]);
     await z.first().waitFor();

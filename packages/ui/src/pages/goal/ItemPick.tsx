@@ -1,5 +1,5 @@
-/** The one way to choose an item for a goal (docs/design/desk.md §17.2, §17.4): 「添加」 on the overview, ＋ by a group's
- * name on a workbench's side, 「放在旁边」 in the middle. A small card with a field. Before anything is typed it lists what is
+/** The one way to choose an item for a goal (docs/design/desk.md §17.2, §17.4): "Add" on the overview, ＋ by a group's
+ * name on a workbench's side, "Put beside" in the middle. A small card with a field. Before anything is typed it lists what is
  * nearest (the rest of this goal's items); typed words search all the notes, Links and conversations; an address is
  * saved in Links and taken; words no note has can become one. What is there already is ticked. Enter takes the first. */
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -10,7 +10,7 @@ import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import type { PickChat } from "../note/chats.ts";
 import { hasWords } from "../note/pickLinks.ts";
-import { hostOf } from "../note/widgets/where.ts";
+import { hostOf } from "./where.ts";
 import { Float } from "./Float.tsx";
 import type { Making } from "./making.ts";
 import { ItemMark, type ItemKind, type ItemInfo } from "./names.tsx";

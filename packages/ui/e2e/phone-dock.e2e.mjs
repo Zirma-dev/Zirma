@@ -55,7 +55,7 @@ test("a paired phone can open Models and refresh its subscription usage", async 
   assert.equal(await meter.getAttribute("aria-valuenow"), "45");
 
   // Reloaded before /api/remote has answered, Settings opens on General, not the tab last looked at.
-  // Only usage may be requested, even during this handoff.
+  // Of the home node's connections only the usage may be requested, even during this handoff.
   const gate = Promise.withResolvers();
   identifyPhone = gate.promise;
   result = "empty";
@@ -79,7 +79,7 @@ test("a paired phone can open Models and refresh its subscription usage", async 
   assert.deepEqual(managementRequests, []);
 });
 
-test("the phone's fourth Dock shortcut can be changed or removed in General settings", async (t) => {
+test("the phone's two dock shortcuts start as Notes and Links, and can be changed or removed in General settings", async (t) => {
   const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const state = await serveBuild(page);
@@ -96,7 +96,6 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
   const pinnedPages = () => tabs.locator("[data-page]").evaluateAll((buttons) => buttons.map((button) => button.dataset.page));
   // The first three daily pages; with the Inbox page gone (status-and-speech.md §6) Todos is one of them.
   const primary = ["core.today", "calendar.week", "todo.list"];
-  const pinned = (shortcut) => [...primary, ...(shortcut ? [shortcut] : []), "core.chat"];
   // With a page just opened the three lines first bring the pages back, then are the menu.
   const showPages = async () => {
     const lines = dock.getByRole("button", { name: "Show the pages", exact: true });
@@ -107,13 +106,12 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
     await dock.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "Settings", exact: true }).click();
   };
-  const setting = page.getByRole("combobox", { name: /^Dock shortcut: / });
-  const shown = () => setting.locator(".choice-value").textContent();
-  const pick = async (name) => { await setting.click(); await page.getByRole("option", { name, exact: true }).click(); };
+  const setting = (place) => page.getByRole("combobox", { name: new RegExp(`^Dock shortcut ${place}: `) });
+  const shown = () => Promise.all([1, 2].map((place) => setting(place).locator(".choice-value").textContent()));
+  const pick = async (place, name) => { await setting(place).click(); await page.getByRole("option", { name, exact: true }).click(); };
   await page.goto("https://alfred.test/");
   await dock.getByRole("button", { name: "Todos" }).waitFor();
-  // The default shortcut is Notes, beside the three daily pages.
-  assert.deepEqual(await pinnedPages(), pinned("note.list"));
+  assert.deepEqual(await pinnedPages(), [...primary, "note.list", "link.list"]);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await settled(dock);
@@ -124,39 +122,55 @@ test("the phone's fourth Dock shortcut can be changed or removed in General sett
         [...nav.querySelectorAll(".dock-tabs button")].every((button) => button.getBoundingClientRect().right <= pill.right && button.getBoundingClientRect().width >= 36);
     }), `all six dock buttons fit at ${width}px, none narrower than 36px`);
   }
-  await dock.getByRole("button", { name: "Todos" }).click();
-  await page.getByRole("heading", { name: "Todos", exact: true, level: 1 }).waitFor();
-  await openSettings();
-  assert.equal(await shown(), "Notes");
-  await setting.click();
-  await page.getByRole("option", { name: "Links", exact: true }).waitFor();
-  for (const label of ["Today", "Calendar", "Todos", "Chats"]) assert.equal(await page.getByRole("option", { name: label, exact: true }).count(), 0);
-  await setting.press("Escape");
-  await pick("Links");
+  // Links is one tap from the page the app opens on.
   const links = dock.getByRole("button", { name: "Links", exact: true });
-  await showPages();
   await links.click();
   await page.getByRole("heading", { name: "Links", exact: true, level: 1 }).waitFor();
   assert.equal(await links.getAttribute("aria-current"), "page");
-  await page.reload();
-  await links.waitFor();
-  assert.deepEqual(await pinnedPages(), pinned("link.list"));
-  await openSettings();
-  assert.equal(await shown(), "Links");
-  await pick("None");
-  await page.reload();
-  await setting.waitFor();
-  assert.equal(await shown(), "None");
-  assert.deepEqual(await pinnedPages(), pinned());
-  assert.equal(await tabs.locator(":scope > *").count(), 2 + primary.length, "only the menu, primary pages and Chats occupy the pill");
 
-  // On a home without Calendar, the daily pages are Today and Todos; the shortcut still comes after them.
-  await pick("Notes");
+  await openSettings();
+  assert.deepEqual(await shown(), ["Notes", "Links"]);
+  await setting(1).click();
+  await page.getByRole("option", { name: "Chats", exact: true }).waitFor();
+  // Neither the daily pages nor what the other place holds.
+  for (const label of ["Today", "Calendar", "Todos", "Links"]) assert.equal(await page.getByRole("option", { name: label, exact: true }).count(), 0, label);
+  await setting(1).press("Escape");
+  await pick(1, "Chats");
+  await page.reload();
+  await setting(1).waitFor();
+  assert.deepEqual(await shown(), ["Chats", "Links"]);
+  assert.deepEqual(await pinnedPages(), [...primary, "core.chat", "link.list"]);
+  await pick(1, "None");
+  await page.reload();
+  await setting(1).waitFor();
+  assert.deepEqual(await shown(), ["None", "Links"]);
+  assert.deepEqual(await pinnedPages(), [...primary, "link.list"]);
+  await pick(2, "None");
+  assert.equal(await tabs.locator(":scope > *").count(), 1 + primary.length, "only the menu and the daily pages are left in the pill");
+
+  // On a home without Calendar, the daily pages are Today and Todos; the shortcuts still come after them.
+  await pick(1, "Links");
+  await pick(2, "Notes");
   delete state.views.calendar;
   delete state.modules.calendar;
   await page.reload();
-  await setting.waitFor();
-  assert.deepEqual(await pinnedPages(), ["core.today", "todo.list", "note.list", "core.chat"]);
+  await setting(1).waitFor();
+  assert.deepEqual(await pinnedPages(), ["core.today", "todo.list", "link.list", "note.list"]);
+});
+
+test("a phone that had chosen its one shortcut keeps it first, with the default it is not beside it", async (t) => {
+  const browser = await chrome(t);
+  for (const [chosen, pinned] of [["mail.inbox", ["mail.inbox", "link.list"]], ["link.list", ["link.list", "note.list"]], ["", ["link.list"]]]) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const state = await serveBuild(page);
+    // Calendar, Todos and Today are the daily three, so Mail is one of the others.
+    state.views = Object.fromEntries([["calendar", "week"], ["todo", "list"], ["mail", "inbox"], ["note", "list"], ["link", "list"]].map(([module, id]) => [module, [{ id, title: module }]]));
+    await page.addInitScript((key) => localStorage.setItem("zirma.dockShortcut", key), chosen);
+    await page.goto("https://alfred.test/");
+    await page.locator('.dock [data-page="todo.list"]').waitFor();
+    assert.deepEqual(await page.locator(".dock-tabs [data-page]").evaluateAll((buttons) => buttons.slice(3).map((button) => button.dataset.page)), pinned, chosen || "left out");
+    await page.close();
+  }
 });
 
 for (const locale of ["en", "zh"]) for (const width of [320, 390]) {
@@ -169,7 +183,7 @@ for (const locale of ["en", "zh"]) for (const width of [320, 390]) {
     state.modules = { todo: { today: "2026-11-21", todos: [] } };
     await page.goto("https://alfred.test/");
     const dock = page.locator(".dock"), lines = dock.locator(".dock-tabs > button").first(), field = dock.locator(".ask-form [role=combobox]");
-    const todos = dock.locator('[data-page="todo.list"]'), chats = dock.locator('[data-page="core.chat"]');
+    const todos = dock.locator('[data-page="todo.list"]'), chats = page.locator('[data-sheet="nav"] .side-nav [data-page="core.chat"]');
     const boxes = async () => {
       await settled(dock);
       return dock.evaluate((nav) => {
@@ -211,7 +225,8 @@ for (const locale of ["en", "zh"]) for (const width of [320, 390]) {
     await dock.locator('[data-page="core.today"]').tap();
     assert.equal(await field.inputValue(), "half a line");
 
-    // Chats has an input of its own: the tabs stay.
+    // Chats, opened from the menu, has an input of its own: the tabs stay.
+    await lines.tap();
     await lines.tap();
     await chats.tap();
     await page.locator('main.page[data-page="core.chat"]').waitFor();
@@ -382,7 +397,7 @@ test("a line with a day and an hour is said to Zirma like any other: the bar rea
   const asked = Promise.withResolvers();
   await page.route("**/api/runs", (route) => {
     asked.resolve(route.request().postDataJSON());
-    return route.fulfill({ json: { run: { conversationId: "new-conversation" } } });
+    return route.fulfill({ json: { run: { id: "new-run", conversationId: "new-conversation" } } });
   });
   const writes = [];
   page.on("request", (request) => { if (request.url().includes("/api/ops/")) writes.push(request.url()); });
@@ -409,7 +424,7 @@ test("a file stays with a dated question in the phone ask bar", async (t) => {
   const asked = Promise.withResolvers();
   await page.route("**/api/runs", (route) => {
     asked.resolve(route.request().postDataJSON());
-    return route.fulfill({ json: { run: { conversationId: "new-conversation" } } });
+    return route.fulfill({ json: { run: { id: "new-run", conversationId: "new-conversation" } } });
   });
   const quickWrites = [];
   page.on("request", (request) => { if (request.url().includes("/api/ops/")) quickWrites.push(request.url()); });

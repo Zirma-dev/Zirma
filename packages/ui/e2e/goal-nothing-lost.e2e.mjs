@@ -134,11 +134,11 @@ test("What is kept in the window (zh, 1280px): words in the ask bar stay from on
   // The page is open and has the bar at its foot: the one under the overview is another field, gone in a moment.
   await page.locator(".ask-host textarea").waitFor();
   const bar = page.locator(".ask textarea").first();
-  await bar.fill("问到一半");
-  await world.becomes(() => bar.inputValue(), "问到一半", "written");
+  await bar.fill("Half a question");
+  await world.becomes(() => bar.inputValue(), "Half a question", "written");
   for (const next of [w.loss, w.overview, w.papers]) {
     await world.press(next);
-    await world.becomes(() => bar.inputValue(), "问到一半", next);
+    await world.becomes(() => bar.inputValue(), "Half a question", next);
   }
 
   // Another window folds one group, this one then the other: both are folded, and so after a reload.

@@ -55,6 +55,7 @@ import { loadZirmaMcpConfig, mcpPath } from "./mcp-config.ts";
 import { createMcpTransport, createMcpVault, type McpSecrets } from "./mcp-store.ts";
 import { modelTurn, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
 import { Skills } from "./skills.ts";
+import { thoughtReader } from "./thoughts.ts";
 import { titleThinkingLevel } from "./title-thinking.ts";
 import { failureCode, turnFailure } from "./turn-failure.ts";
 import { placeFor, readRecord, recordEnd } from "./turns.ts";
@@ -445,8 +446,19 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
   const flush = () => { timer = null; if (latest !== null) { send({ type: "text", run, text: latest }); latest = null; } };
   // What the model is doing before anything shows (doing.ts): told once per change.
   const tellDoing = doingSender((doing) => send({ type: "doing", run, doing }));
+  // Each of the model's thoughts (thoughts.ts): its words go to the core, never into the reply. While it is written,
+  // whole so far, at most every 80 ms like the reply; once it has ended, whole, and nothing of it after that.
+  let thinking: string | null = null;
+  let thinkingTimer: NodeJS.Timeout | null = null;
+  const flushThinking = () => { thinkingTimer = null; if (thinking !== null) { send({ type: "thinking", run, text: thinking }); thinking = null; } };
+  const thoughts = thoughtReader(
+    (thought) => { thinking = null; send({ type: "thought", run, ...thought }); },
+    Date.now,
+    (text) => { thinking = text; thinkingTimer ??= setTimeout(flushThinking, 80); },
+  );
   const unsubscribe = session.subscribe((event) => {
     tellDoing(doingOf(event, (name) => describeTool(name).label));
+    thoughts.read(event);
     if ((event.type !== "message_update" && event.type !== "message_end") || event.message.role !== "assistant") return;
     const text = wordsOf(event.message).trim();
     if (!text) return;
@@ -482,6 +494,9 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
   } finally {
     unsubscribe();
     if (timer) clearTimeout(timer);
+    if (thinkingTimer) clearTimeout(thinkingTimer);
+    // A turn that ended with a thought still open (stopped, or failed before its answer closed) reports it as it is.
+    thoughts.end();
     // Where this turn ended, for a later turn that goes on from it after another version was made (turns.ts).
     const file = session.sessionManager.getSessionFile(), leaf = session.sessionManager.getLeafId();
     if (job.turn && file && leaf) {
@@ -563,12 +578,12 @@ process.on("message", async (message: ToWorker) => {
     for (const [call, waiting] of pending) { pending.delete(call); waiting.reject(Object.assign(new Error("aborted"), { name: "AbortError" })); }
   } else if (message.type === "steer") {
     const entry = [...warm.values()].find((candidate) => candidate.run === message.run);
-    if (!entry) { send({ type: "steered", run: message.run, ok: false }); return; }
+    if (!entry) { send({ type: "steered", run: message.run, requestId: message.requestId, ok: false }); return; }
     try {
       await entry.session.steer(entry.development ? skills.expandCommand(message.text) : message.text);
-      send({ type: "steered", run: message.run, ok: true });
+      send({ type: "steered", run: message.run, requestId: message.requestId, ok: true });
     } catch {
-      send({ type: "steered", run: message.run, ok: false });
+      send({ type: "steered", run: message.run, requestId: message.requestId, ok: null });
     }
   } else if (message.type === "release") {
     void close(message.thread);

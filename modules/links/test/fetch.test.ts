@@ -27,7 +27,7 @@ test("a page's head is read for what it says of itself; a wall's title is not ta
     <meta name="author" content="L. Martin"><meta name=description content="Chunking,   embedding &#38; retrieval.">
     </head><body><title>not this one</title></body></html>`),
   { title: "RAG from scratch", site: "Example Video", author: "L. Martin", description: "Chunking, embedding & retrieval." });
-  assert.deepEqual(readHead("<title>手冲新手参数</title>"), { title: "手冲新手参数" });
+  assert.deepEqual(readHead("<title>Pour-over settings</title>"), { title: "Pour-over settings" });
   assert.deepEqual(readHead("<title>Just a moment...</title><meta name='description' content='x'>"), { description: "x" });
   for (const wall of ["Sign in - Google Accounts", "404 Not Found", "安全验证", "小红书 - 你访问的页面不见了", "出错啦! - bilibili.com", "Attention Required! | Cloudflare", "登录 - rednote - share, connect, love"]) assert.equal(looksLikeWall(wall), true, wall);
   for (const real of ["How to design a login form", "Error Handling in Rust", "Forbidden City travel guide", "手冲咖啡入门"]) assert.equal(looksLikeWall(real), false, real);
@@ -72,9 +72,9 @@ test("a page is fetched through redirects, in its own encoding, without cookies,
 });
 
 test("a compressed video head supplies its title, poster and duration even when the server ignores identity", async () => {
-  const title = "[Agent记忆] 公开记忆架构";
+  const title = "[Agent memory] A memory design made public";
   const html = `<meta property="og:title" content="${title}_哔哩哔哩_bilibili"><meta property="og:image" content="//i.example/poster.jpg">
-    <meta property="og:image:secure_url" content="https://i.example/poster.jpg"><meta property="video:duration" content="204"><meta name="author" content="作者">`;
+    <meta property="og:image:secure_url" content="https://i.example/poster.jpg"><meta property="video:duration" content="204"><meta name="author" content="Author">`;
   const lookup: NonNullable<Parameters<typeof fetchPage>[2]> = (_host, _options, respond) => respond(null, [{ address: "127.0.0.1", family: 4 }]);
   const { base, server } = await site((req, res) => {
     const kind = req.url?.split("/").at(-1);
@@ -86,7 +86,7 @@ test("a compressed video head supplies its title, poster and duration even when 
   try {
     for (const coding of ["gzip", "br", "deflate"]) {
       const url = host + "/video/BV1example/" + coding;
-      assert.deepEqual(await fetchPage(url, undefined, lookup), { url, title, author: "作者", cover: "https://i.example/poster.jpg", durationSeconds: 204 });
+      assert.deepEqual(await fetchPage(url, undefined, lookup), { url, title, author: "Author", cover: "https://i.example/poster.jpg", durationSeconds: 204 });
     }
     await assert.rejects(fetchPage(host + "/invalid", undefined, lookup), (e: PageFetchError) => e.code === "network");
     await assert.rejects(fetchPage(host + "/unknown", undefined, lookup), (e: PageFetchError) => e.code === "not_html");
@@ -148,12 +148,12 @@ test("a Xiaohongshu note is asked for as a phone, which it shows; anyone else is
     if (!/iPhone/.test(String(req.headers["user-agent"]))) { res.writeHead(302, { Location: "/login?redirectPath=x" }).end(); return; }
     if (req.url === "/explore/1") { res.writeHead(200, { "Content-Type": "text/html" }).end("<title>rednote (小红书) - global lifestyle hub</title>"); return; }
     res.writeHead(200, { "Content-Type": "text/html" }).end(`<meta property="og:site_name" content="rednote">
-      <meta property="og:title" content="手冲咖啡入门 - rednote"><meta property="og:description" content="三个参数就够">`);
+      <meta property="og:title" content="Pour-over basics - rednote"><meta property="og:description" content="Three settings are enough">`);
   });
   const port = new URL(base).port;
   try {
     assert.deepEqual(await fetchPage(`http://www.xiaohongshu.com:${port}/explore/1?xsec_token=A`, undefined, lookup),
-      { url: `http://www.xiaohongshu.com:${port}/explore/1?xsec_token=A`, title: "手冲咖啡入门", description: "三个参数就够" });
+      { url: `http://www.xiaohongshu.com:${port}/explore/1?xsec_token=A`, title: "Pour-over basics", description: "Three settings are enough" });
     assert.deepEqual(await fetchPage(`http://www.xiaohongshu.com:${port}/explore/1`, undefined, lookup), { url: `http://www.xiaohongshu.com:${port}/explore/1` },
       "without its token a note address lands on the front page, whose title is not the note's");
     assert.ok(agents.every((agent) => /iPhone/.test(agent) && /Zirma link reader/.test(agent)));

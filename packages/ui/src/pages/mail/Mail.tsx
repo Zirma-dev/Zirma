@@ -3,8 +3,8 @@
  * Under an open mail: draft a reply (Zirma writes one), reply in a line (a few words in the bar under the page, and
  * Zirma writes it out), or write it yourself. A draft is shown where it will go, under the mail it answers, and its
  * text can be changed by hand before it is sent. Zirma's drafts are proposals (they wait on the home node, and show
- * in 通知 too); a draft the user wrote, or took over by editing Zirma's, is kept on this device until it is sent.
- * Nothing goes out without a press on 发送: Zirma's as it stands is the proposal accepted, anything else is the
+ * in Notifications too); a draft the user wrote, or took over by editing Zirma's, is kept on this device until it is sent.
+ * Nothing goes out without a press on Send: Zirma's as it stands is the proposal accepted, anything else is the
  * user's own `mail.send`.
  *
  * The page puts its pieces together and draws the pane; each piece is beside it: which place and message are on
@@ -45,6 +45,8 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
   const sources = snapshot?.sources ?? [];
   const sentMail = snapshot?.sent ?? [];
   const senders = sources.filter((source) => source.canSend).map((source) => source.account);
+  // Where a new email goes from until another is picked: the user's default (an older home node names none).
+  const from = snapshot?.defaultFrom ?? senders[0] ?? "";
 
   const notice = useNotice();
   const view = useMailView({ snapshot, line, focus, onFocused });
@@ -53,7 +55,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
   const runs = useWritingRuns(state.runs);
   const actions = useMessageActions({ sources, watched: state.settings.reminders?.mail.senders ?? [], refresh, notice });
   const { acts, sendOwn, draftReply, ownReply } = useDraftActs({ messages, drafts, own, line, view, runs, notice });
-  const newMail = useNewMail({ messages, senders, drafts, own, line, view, runs, sendOwn });
+  const newMail = useNewMail({ messages, from, drafts, own, line, view, runs, sendOwn });
 
   const { open, picked } = view;
   const close = () => view.pick(null);
@@ -67,7 +69,7 @@ export function Mail({ snapshot, state, line, focus, onFocused, refresh }: {
       line={line} acts={acts} {...drafts.shownWritten(underOpen)} onDraft={draftReply(open)} onOwn={ownReply(open)} onBack={close} />
   ) : newMail.letter ? (
     <article className="mail-read" aria-label={newMail.letter.input.subject || t("mail.compose.about")}>
-      <NewMail key={newMail.letter.key} input={newMail.letter.input} accounts={senders} busy={newMail.sending(newMail.letter.key)} onBack={close}
+      <NewMail key={newMail.letter.key} input={newMail.letter.input} accounts={senders} from={from} busy={newMail.sending(newMail.letter.key)} onBack={close}
         onChange={(input) => own.edit(newMail.letter!, input)}
         onDiscard={() => { own.drop(newMail.letter!); close(); }}
         onSend={(input) => newMail.send(newMail.letter!, input)} />

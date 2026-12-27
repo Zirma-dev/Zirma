@@ -1,6 +1,6 @@
 /** The card that puts things from elsewhere in a page (docs/design/links-notes.md §2, notes-links-chats.md §4): over
  * the blurred page (item cards are pop-ups), a search field, then the things one to a row in the order given; a row
- * pressed is chosen, and 「放进来」 hands over the chosen ones in the order they were chosen. Links and conversations
+ * pressed is chosen, and "Put in" hands over the chosen ones in the order they were chosen. Links and conversations
  * each say what a row shows and what is typed matches (LinkPick.tsx, ChatPick.tsx); the card is the same. */
 import { useMemo, useState } from "react";
 import { t } from "../../i18n/index.ts";
@@ -15,7 +15,7 @@ const SHOWN = 80;
 export interface PickRow { icon: IconName; title: string; sub: string }
 
 /** What the card says, in the caller's words. */
-export interface PickWords { title: string; find: string; none: string; chosen(n: number): string; /** The button that hands them over; 「放进来」 when not said. */ put?: string }
+export interface PickWords { title: string; find: string; none: string; chosen(n: number): string; /** The button that hands them over; "Put in" when not said. */ put?: string }
 
 export function PickCard<T extends { id: string }>({ items, row, matches, words, one = false, onPut, onClose }: {
   /** The things, in the order the card lists them. */
@@ -24,7 +24,7 @@ export function PickCard<T extends { id: string }>({ items, row, matches, words,
   /** Whether everything typed is found in the thing. */
   matches(item: T, query: string): boolean;
   words: PickWords;
-  /** One thing only: a row pressed is handed over at once, and there is no 「放进来」. */
+  /** One thing only: a row pressed is handed over at once, and there is no "Put in". */
   one?: boolean;
   onPut(chosen: readonly T[]): void;
   onClose(): void;

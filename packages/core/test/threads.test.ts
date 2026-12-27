@@ -316,21 +316,21 @@ test("a run remembers the page it was asked from and hands it to the engine; a m
   assert.equal(submitRun(w, { requestId: "r2", goal: "hi", profile: "tasks" }).run.context, null);
 
   // Said out loud: kept, and only as `true`.
-  assert.deepEqual(submitRun(w, { requestId: "r3", goal: "明天三点交材料", profile: "tasks", context: { view: "core.voice", spoken: true } }).run.context, { view: "core.voice", spoken: true });
+  assert.deepEqual(submitRun(w, { requestId: "r3", goal: "Hand in the form tomorrow at three", profile: "tasks", context: { view: "core.voice", spoken: true } }).run.context, { view: "core.voice", spoken: true });
   // What is open on the page (a note, named by its path, which may be long) comes along too.
-  const open = { view: "note.list", title: "Notes", open: { id: `手冲/${"参数".repeat(60)}`, title: "参数" } };
-  assert.deepEqual(submitRun(w, { requestId: "r4", goal: "总结这一页", profile: "tasks", context: open }).run.context, open);
+  const open = { view: "note.list", title: "Notes", open: { id: `Pour-over/${"V60".repeat(40)}`, title: "V60 settings" } };
+  assert.deepEqual(submitRun(w, { requestId: "r4", goal: "Sum up this page", profile: "tasks", context: open }).run.context, open);
   // Words selected in a note come along with the page they are in.
-  const picked = { view: "note.list", selection: { id: `手冲/${"参数".repeat(60)}`, title: "《参数》里的 2 行", text: "水温 92 度。\n粉水比 1:15。" } };
-  assert.deepEqual(submitRun(w, { requestId: "r5", goal: "改短", profile: "tasks", context: picked }).run.context, picked);
+  const picked = { view: "note.list", selection: { id: `Pour-over/${"V60".repeat(40)}`, title: "2 lines in “V60 settings”", text: "Water at 92 C.\nRatio 1:15." } };
+  assert.deepEqual(submitRun(w, { requestId: "r5", goal: "Make it shorter", profile: "tasks", context: picked }).run.context, picked);
   // One click on them says what it asks (explain, translate) and, for a translation, where to.
-  const translate = { view: "note.list", selection: { id: "手冲", text: "Swirl gently.", action: "translate", to: "zh" } };
-  assert.deepEqual(submitRun(w, { requestId: "r6", goal: "翻成中文", profile: "tasks", context: translate }).run.context, translate);
+  const translate = { view: "note.list", selection: { id: "Pour-over", text: "Swirl gently.", action: "translate", to: "zh" } };
+  assert.deepEqual(submitRun(w, { requestId: "r6", goal: "Put it in Chinese", profile: "tasks", context: translate }).run.context, translate);
   // A page that shows another module's things says whose they are (Goals: a thing's pages are notes), and which web pages
   // are in sight, by their panes.
-  const desk = { view: "goal.home", title: "Goals", open: { id: "目标/面试/计划", title: "计划" }, things: "note", panes: { asked: "goal.g1.a1", beside: "goal.g1.b2" } };
-  assert.deepEqual(submitRun(w, { requestId: "r7", goal: "这一页还差什么", profile: "tasks", context: desk }).run.context, desk);
-  for (const bad of [{ view: "note.list", selection: { id: "a", text: "x".repeat(4001) } }, { view: "note.list", selection: { id: "a", text: 3 } }, { view: "note.list", selection: null }, { view: "Todo List" }, { view: "todo.list", summary: "x".repeat(301) }, { view: "todo.list", selection: {} }, { view: "note.list", open: { id: "" } }, { view: "note.list", open: "手冲" },
+  const desk = { view: "goal.home", title: "Goals", open: { id: "goals/interview/Plan", title: "Plan" }, things: "note", panes: { asked: "goal.g1.a1", beside: "goal.g1.b2" } };
+  assert.deepEqual(submitRun(w, { requestId: "r7", goal: "What is this page missing", profile: "tasks", context: desk }).run.context, desk);
+  for (const bad of [{ view: "note.list", selection: { id: "a", text: "x".repeat(4001) } }, { view: "note.list", selection: { id: "a", text: 3 } }, { view: "note.list", selection: null }, { view: "Todo List" }, { view: "todo.list", summary: "x".repeat(301) }, { view: "todo.list", selection: {} }, { view: "note.list", open: { id: "" } }, { view: "note.list", open: "Pour-over" },
     { view: "goal.home", things: "Note" }, { view: "goal.home", things: "" }, { view: "goal.home", things: 3 }, { view: "goal.home", things: "note:x" },
     { view: "goal.home", panes: "a" }, { view: "goal.home", panes: { asked: "" } }, { view: "goal.home", panes: { beside: "x".repeat(301) } },
     { view: "note.list", open: { id: "x".repeat(1001) } }, { view: "core.voice", spoken: "yes" }, "todo.list", [1],
@@ -347,20 +347,20 @@ test("a run remembers the page it was asked from and hands it to the engine; a m
 
 test("a conversation about some pages keeps them for every turn until a message brings others, named after the first; a malformed scope is refused", async () => {
   const w = world();
-  const scope = { title: "规整：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
-  const first = submitRun(w, { requestId: "s1", goal: "先讲个大概", profile: "tasks", context: { view: "note.list", scope } }).run;
+  const scope = { title: "Tidy: Machine learning", pages: ["Machine learning/Lecture 1", "Machine learning/Lecture 2"] };
+  const first = submitRun(w, { requestId: "s1", goal: "Give me the outline", profile: "tasks", context: { view: "note.list", scope } }).run;
   assert.deepEqual(first.context?.scope, scope);
-  assert.equal(getConversation(w, first.conversationId).title, "规整：机器学习", "named after the scope, not the first words");
+  assert.equal(getConversation(w, first.conversationId).title, "Tidy: Machine learning", "named after the scope, not the first words");
   assert.deepEqual(runScope(w, first.id), scope);
   // A later message from anywhere (the Chats page, the phone) is about the same pages; one that brings other pages (picked
   // in the input, notes-agent.md §3.5) is about those, and so is the next; the conversation keeps its name.
-  const later = submitRun(w, { requestId: "s2", goal: "再说一遍", profile: "tasks", conversationId: first.conversationId }).run;
+  const later = submitRun(w, { requestId: "s2", goal: "Say that again", profile: "tasks", conversationId: first.conversationId }).run;
   assert.deepEqual(later.context, { view: "note.list", scope });
-  const wider = { title: "规整：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲", "机器学习/第 3 讲"] };
-  const elsewhere = submitRun(w, { requestId: "s3", goal: "还有呢", profile: "tasks", conversationId: first.conversationId, context: { view: "core.chat", scope: wider } }).run;
+  const wider = { title: "Tidy: Machine learning", pages: ["Machine learning/Lecture 1", "Machine learning/Lecture 2", "Machine learning/Lecture 3"] };
+  const elsewhere = submitRun(w, { requestId: "s3", goal: "What else", profile: "tasks", conversationId: first.conversationId, context: { view: "core.chat", scope: wider } }).run;
   assert.deepEqual(elsewhere.context, { view: "core.chat", scope: wider });
-  assert.deepEqual(runScope(w, submitRun(w, { requestId: "s3b", goal: "再来", profile: "tasks", conversationId: first.conversationId }).run.id), wider);
-  assert.equal(getConversation(w, first.conversationId).title, "规整：机器学习");
+  assert.deepEqual(runScope(w, submitRun(w, { requestId: "s3b", goal: "Again", profile: "tasks", conversationId: first.conversationId }).run.id), wider);
+  assert.equal(getConversation(w, first.conversationId).title, "Tidy: Machine learning");
   // An ordinary conversation has none.
   assert.equal(runScope(w, submitRun(w, { requestId: "s4", goal: "hi", profile: "tasks" }).run.id), null);
   for (const bad of [{ title: "", pages: ["a"] }, { title: "x", pages: [] }, { title: "x", pages: ["a", "a"] }, { title: "x", pages: Array.from({ length: 201 }, (_, i) => `p${i}`) },
@@ -368,22 +368,22 @@ test("a conversation about some pages keeps them for every turn until a message 
     assert.throws(() => submitRun(w, { requestId: `bad-scope-${JSON.stringify(bad).length}`, goal: "x", profile: "tasks", context: { view: "note.list", scope: bad } }), /Invalid view context/);
   }
   // Its words, oldest first, as a run that saves it reads them; the latest kept when it is long.
-  await createRunDrain(w, { submit: async (request) => ({ reply: `答：${request.goal}` }) }, { owner: "home", profiles: profiles(w) }).kick();
+  await createRunDrain(w, { submit: async (request) => ({ reply: `Re: ${request.goal}` }) }, { owner: "home", profiles: profiles(w) }).kick();
   const words = conversationWords(w, first.conversationId)!;
-  assert.deepEqual(words.turns.map((turn) => turn.said), ["先讲个大概", "再说一遍", "还有呢", "再来"]);
-  assert.equal(words.turns[0].reply, "答：先讲个大概");
+  assert.deepEqual(words.turns.map((turn) => turn.said), ["Give me the outline", "Say that again", "What else", "Again"]);
+  assert.equal(words.turns[0].reply, "Re: Give me the outline");
   const short = conversationWords(w, first.conversationId, 10)!;
-  assert.deepEqual([short.turns.map((turn) => turn.said), short.cut], [["再来"], 3]);
+  assert.deepEqual([short.turns.map((turn) => turn.said), short.cut], [["Again"], 3]);
   assert.equal(conversationWords(w, "nope"), null);
 });
 
 test("links brought to a message go with that message only, web addresses each once; malformed ones are refused", () => {
   const w = world();
   const links = [{ url: "https://example.com/a", title: "A page" }, { url: "http://example.org/b?x=1" }];
-  const first = submitRun(w, { requestId: "l1", goal: "这两篇说了什么", profile: "tasks", context: { view: "core.chat", links } }).run;
+  const first = submitRun(w, { requestId: "l1", goal: "What do these two say", profile: "tasks", context: { view: "core.chat", links } }).run;
   assert.deepEqual(first.context, { view: "core.chat", links });
   // The next message brings none of its own: they are not carried on, as a scope is.
-  const later = submitRun(w, { requestId: "l2", goal: "再说说第二篇", profile: "tasks", conversationId: first.conversationId, context: { view: "core.chat" } }).run;
+  const later = submitRun(w, { requestId: "l2", goal: "More on the second one", profile: "tasks", conversationId: first.conversationId, context: { view: "core.chat" } }).run;
   assert.deepEqual(later.context, { view: "core.chat" });
   for (const bad of [[], "x", [{ url: "ftp://example.com/a" }], [{ url: "javascript:alert(1)" }], [{ url: "https://example.com/a b" }], [{ title: "no address" }],
     [{ url: "https://example.com/a" }, { url: "https://example.com/a" }], [{ url: "https://example.com/a", title: "x".repeat(201) }],
@@ -426,12 +426,12 @@ test("a conversation without its own model uses the user's default model and thi
 
 test("words put down on a page as typed are a turn of their own, kept out of the user's chats from the start", () => {
   const w = world();
-  const landed = { view: "todo.list", title: "Todos", selection: { id: "todo:abc", title: "取快递", action: "landed" } };
-  const { run } = submitRun(w, { requestId: "landed-1", goal: "取快递", profile: "tasks", context: landed });
+  const landed = { view: "todo.list", title: "Todos", selection: { id: "todo:abc", title: "Pick up the parcel", action: "landed" } };
+  const { run } = submitRun(w, { requestId: "landed-1", goal: "Pick up the parcel", profile: "tasks", context: landed });
   assert.deepEqual(run.context, landed);
   assert.ok(getConversation(w, run.conversationId).archivedAt, "its conversation is archived as it is made");
   // Anything else asked from the same page is a chat like any other.
-  const asked = submitRun(w, { requestId: "asked-1", goal: "今天先做哪件？", profile: "tasks", context: { view: "todo.list", selection: { id: "todo:abc" } } }).run;
+  const asked = submitRun(w, { requestId: "asked-1", goal: "Which one first today?", profile: "tasks", context: { view: "todo.list", selection: { id: "todo:abc" } } }).run;
   assert.equal(getConversation(w, asked.conversationId).archivedAt, null);
   assert.deepEqual(listConversations(w).map((conversation) => conversation.id), [asked.conversationId]);
   // The run itself is listed with the rest: the page follows it to say the todo is being read.

@@ -111,7 +111,7 @@ export interface Situation {
   scratch: readonly string[];
   /** Files outside the project this conversation's runs changed, with the user's yes: free to read back. */
   written: readonly string[];
-  /** Folders the user let this conversation read (「这次对话都允许」, grants.ts). */
+  /** Folders the user let this conversation read ("Allow in this chat", grants.ts). */
   folders: readonly string[];
   /** The connectors' tools the user always allows, as `server/tool` (grants.ts `toolKey`). */
   tools: readonly string[];
@@ -142,7 +142,7 @@ export function sensitivePath(path: string, home: string, protectedDirs: readonl
   });
 }
 
-/** The folder 「这次对话都允许」 would let a conversation read for this look: a file's own folder, or the folder
+/** The folder "Allow in this chat" would let a conversation read for this look: a file's own folder, or the folder
  * listed or searched. None when that is the root, the home folder or above it: too wide to allow in one click. */
 function folderGrantFor(call: { how: "read" | "search" | "find" | "list"; path: string }, home: string): string | undefined {
   const folder = call.how === "read" ? dirname(call.path) : call.path;

@@ -54,7 +54,7 @@ test("a goal's main thread is the conversation about it last going on from its o
   ask("and I want to build a small one", undefined, first.conversationId);
   assert.equal(detail(id).thread, first.conversationId);
   assert.equal(detail(other).thread, null);
-  // A new conversation begun on the overview (its 「对话」 +) takes the place of the old one; going on with the old one
+  // A new conversation begun on the overview (its "Chats" +) takes the place of the old one; going on with the old one
   // brings it back.
   // (A moment apart, as two questions are: which is the newer is by when each was last going on.)
   const later = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -110,7 +110,7 @@ test("a draft waits quietly in the thread; only the newest of a page stands; agr
   assert.equal(draft.steps[0]!.op, "goal.write");
   // The same words again: already waiting. New words: the older draft leaves, the newer stands alone.
   assert.match(await tool(run, "goal_draft", { page: "picture", text: "Why large models work, not only how to use them." }), /already waiting/);
-  // 「改一下」: a turn in the thread is asked to write it again; the thread shows that turn as the user's own words.
+  // "Change it": a turn in the thread is asked to write it again; the thread shows that turn as the user's own words.
   const again = ask("Change your earlier proposal …", undefined, run.conversationId);
   markRevising(world, draft.id, "add: build a small one", again.id);
   assert.deepEqual(detail(id).revised, [{ runId: again.id, request: "add: build a small one" }]);
@@ -140,36 +140,36 @@ test("a draft waits quietly in the thread; only the newest of a page stands; agr
 
 test("an agreed draft is not written over what the user changed in the page since it was drafted", async () => {
   const { world, library, libraryId, op, goal, ask, onThread, tool, accept } = setup("zh");
-  const id = goal("三月前能把注意力讲清楚", "读懂 Transformer");
+  const id = goal("Explain attention clearly by March", "Understand transformers");
   const { page } = op("goal.page", { id, which: "route" }) as { page: string };
-  const run = ask("就这样", onThread(id));
-  await tool(run, "goal_draft", { page: "route", text: "## 打底\n- 线代过一遍" });
+  const run = ask("Just so", onThread(id));
+  await tool(run, "goal_draft", { page: "route", text: "## Groundwork\n- Linear algebra again" });
   const [draft] = listOpenProposals(world);
   assert.ok(draft);
   const read = library.read(page)!;
-  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text: `${read.text}我自己写的一句。\n` }).ok);
+  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text: `${read.text}A line of my own.\n` }).ok);
   // The page was the subject of the draft: the core finds it changed, and accepting runs nothing.
   assert.equal(accept(draft.id).state, "stale");
-  assert.match(library.read(page)!.text, /我自己写的一句。/);
-  assert.doesNotMatch(library.read(page)!.text, /线代过一遍/);
+  assert.match(library.read(page)!.text, /A line of my own./);
+  assert.doesNotMatch(library.read(page)!.text, /Linear algebra again/);
 });
 
 test("a draft made before its page was there is not written over a page the user wrote meanwhile", async () => {
   const { world, library, libraryId, goal, ask, onThread, tool, op, accept } = setup("zh");
-  const id = goal("三月前能把注意力讲清楚", "读懂 Transformer");
-  const run = ask("帮我写个世界观", onThread(id));
-  await tool(run, "goal_draft", { page: "picture", text: "想弄明白大模型为什么能工作。" });
+  const id = goal("Explain attention clearly by March", "Understand transformers");
+  const run = ask("Write me a big picture", onThread(id));
+  await tool(run, "goal_draft", { page: "picture", text: "To see why large models work." });
   const [draft] = listOpenProposals(world);
   assert.ok(draft);
   assert.equal((draft.steps[0]!.input as { base: string | null }).base, null);
   // Meanwhile the user makes the page and writes in it.
   const page = (op("goal.page", { id, which: "picture" }) as { page: string }).page;
   const read = library.read(page)!;
-  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text: `${read.text}我自己写的世界观。\n` }).ok);
+  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text: `${read.text}A big picture of my own.\n` }).ok);
   // Agreeing writes nothing over it.
   assert.equal(accept(draft.id).state, "stale");
-  assert.match(library.read(page)!.text, /我自己写的世界观。/);
-  assert.doesNotMatch(library.read(page)!.text, /为什么能工作/);
+  assert.match(library.read(page)!.text, /A big picture of my own./);
+  assert.doesNotMatch(library.read(page)!.text, /why large models work/);
 });
 
 test("a goal renamed keeps its main thread: the conversation was asked on its overview, which went with the folder", () => {

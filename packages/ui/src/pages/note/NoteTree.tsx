@@ -1,8 +1,8 @@
-/** The notes page's side: 「搜索或新建」, Recent, the user's pages as a tree, the pages Zirma keeps, and 「最近删除」
- * while the trash has something to put back. The user's pages can be dragged into place (notes.md 4.5). Inside a
- * long-term thing's folder on a phone (Notes' `scope`) it is that folder's side: the way out above, the folder's cover
- * where Recent is, and the folder's pages as the tree. A goal's own side (Notes' `scope.side`) has the same tree in it,
- * with what else can be done with a page there (`FolderTree`). */
+/** The notes page's side: "Search or create", Recent, the user's pages as a tree, the pages Zirma keeps, and "Recently deleted"
+ * while the trash has something to put back. The user's pages can be dragged into place (notes.md 4.5). A goal's folder
+ * open on a phone (`scope`) has the same side: the way out above, the goal's overview where Recent is, and the folder's
+ * pages as the tree. A goal's own side has the same tree in it, with what else can be done with a page there
+ * (`FolderTree`). */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { NotePage } from "@zirma/module-notes/types";
@@ -42,9 +42,9 @@ interface TreeProps {
   marked?: ReadonlySet<string>;
   /** A page of Zirma's it changed just now, not yet looked at: the same dot (notes-interaction.md §3.4). */
   fresh?: string | null;
-  /** Pages chosen to talk about together (规整, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
+  /** Pages chosen to talk about together (Connect, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
   chosen?: ReadonlySet<string>;
-  /** Choosing pages to 规整 (its row on the left): a click on a page picks it, and each page has a box to tick. */
+  /** Choosing pages to Connect (its row on the left): a click on a page picks it, and each page has a box to tick. */
   choosing?: boolean;
   onOpen(id: string): void; onChoose?(id: string): void; onToggle(id: string): void; onAdd?(parent: string): void;
   /** A right-click on a page, or a finger held on it (HOLD_MS): its menu, where the pointer is. */
@@ -139,7 +139,7 @@ function RowName({ name, icon, done }: { name: string; icon: NotePage["icon"]; d
   return <span className="nt-node-main"><PageGlyph name={icon} /><input {...field} className="nt-node-rename" defaultValue={name} aria-label={t("notes.tree.rename")} /></span>;
 }
 
-/** 规整's part of the side (Connect.tsx): its bar above the tree, the pages chosen in it, and 「和 Zirma 一起看」 from a
+/** Connect's part of the side (Connect.tsx): its bar above the tree, the pages chosen in it, and "Look at it with Zirma" from a
  * page's right-click (notes-interaction.md §4.2): the pages it would bring (the chosen ones with this one, or this one
  * alone), and bringing them into the input. */
 export interface SideConnect {
@@ -149,7 +149,7 @@ export interface SideConnect {
 
 /** One row of a page's menu in the tree. */
 export interface RowAct { icon: IconName; name: string; bad?: boolean; run(): void }
-/** 「和 Zirma 一起看」. */
+/** "Look at it with Zirma". */
 const togetherAct = (id: string, together: NonNullable<SideConnect["together"]>): RowAct => {
   const pages = together.pages(id);
   return { icon: "zirma", name: pages.length > 1 ? t("notes.tree.togetherN", { n: pages.length }) : t("notes.tree.together"), run: () => together.go(pages) };
@@ -222,10 +222,10 @@ export function NotesSide({ pages, yours, kept, at, open, marked, fresh, deleted
   deleted: number;
   connect: SideConnect; drag: TreeDrag;
   onOpen(id: string | null): void; onNew(parent: string | null, name?: string): void; onToggle(id: string): void; onDeleted(): void;
-  /** 「从链接导入」 (links-notes.md §2); absent without Links. */
+  /** "Import from Links" (links-notes.md §2); absent without Links. */
   onLinks?(): void;
 }) {
-  // 「搜索或新建」 (notes-interaction.md §4.2): typed words list the pages whose names have them; Enter opens the first,
+  // "Search or create" (notes-interaction.md §4.2): typed words list the pages whose names have them; Enter opens the first,
   // or, when none has them, makes a page of that name.
   const [find, setFind] = useState("");
   const found = pagesNamed(pages, find);

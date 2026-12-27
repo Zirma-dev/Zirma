@@ -1,4 +1,4 @@
-/** Settings → Connectors and 「以后都允许」 (docs/design/engine-seam.md §3.1.2): each connector lists the tools the
+/** Settings → Connectors and "Always allow" (docs/design/engine-seam.md §3.1.2): each connector lists the tools the
  * user always allows, each can be taken back, and removing the connector forgets them. */
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

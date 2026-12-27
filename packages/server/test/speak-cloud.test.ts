@@ -40,24 +40,24 @@ test("ElevenLabs: voices from /v2/voices with the key in xi-api-key; a WAV at 24
   const voices = await elevenlabs.voices("sk_test", fetch, signal());
   assert.deepEqual(voices.map((voice) => [voice.id, voice.lang]), [["elevenlabs:v1", "zh"], ["elevenlabs:v2", "en"], ["elevenlabs:v3", "any"]]);
   assert.equal(seen[0]!.headers["xi-api-key"], "sk_test");
-  const wav = await elevenlabs.synthesize("sk_test", { text: "好，加上了。", voice: "v1", rate: 1.4, lang: "zh" }, fetch, signal());
+  const wav = await elevenlabs.synthesize("sk_test", { text: "Added.", voice: "v1", rate: 1.4, lang: "zh" }, fetch, signal());
   assert.deepEqual(wav, WAV);
   const said = seen[1]!;
   assert.equal(said.method, "POST");
   assert.equal(said.url, "https://api.elevenlabs.io/v1/text-to-speech/v1?output_format=wav_24000");
-  assert.deepEqual(said.body, { text: "好，加上了。", model_id: "eleven_flash_v2_5", voice_settings: { speed: 1.2 } }, "its speed stops at 1.2");
+  assert.deepEqual(said.body, { text: "Added.", model_id: "eleven_flash_v2_5", voice_settings: { speed: 1.2 } }, "its speed stops at 1.2");
 });
 
 test("Inworld: Basic auth with the key as given; Chinese asked as zh-CN; the Base64 WAV decoded", async () => {
   const { fetch, seen } = web((request) => request.url.includes("/voices/v1/voices")
-    ? jsonResponse({ voices: [{ voiceId: "Xiaoyin", displayName: "晓音", languageCode: "zh-CN" }, { voiceId: "Ashley", displayName: "Ashley", languageCode: "en-US" }] })
+    ? jsonResponse({ voices: [{ voiceId: "Xiaoyin", displayName: "Xiaoyin", languageCode: "zh-CN" }, { voiceId: "Ashley", displayName: "Ashley", languageCode: "en-US" }] })
     : jsonResponse({ audioContent: WAV.toString("base64"), usage: { processedCharactersCount: 6 } }));
   const voices = await inworld.voices("aW53b3JsZA==", fetch, signal());
-  assert.deepEqual(voices.map((voice) => [voice.id, voice.name, voice.lang]), [["inworld:Xiaoyin", "晓音", "zh"], ["inworld:Ashley", "Ashley", "en"]]);
+  assert.deepEqual(voices.map((voice) => [voice.id, voice.name, voice.lang]), [["inworld:Xiaoyin", "Xiaoyin", "zh"], ["inworld:Ashley", "Ashley", "en"]]);
   assert.equal(seen[0]!.headers.authorization, "Basic aW53b3JsZA==", "the portal's key is already Base64: not encoded again");
   assert.match(new URL(seen[0]!.url).searchParams.get("filter")!, /lang_code = "zh"/);
-  assert.deepEqual(await inworld.synthesize("aW53b3JsZA==", { text: "好的。", voice: "Xiaoyin", rate: 1, lang: "zh" }, fetch, signal()), WAV);
-  assert.deepEqual(seen[1]!.body, { text: "好的。", voiceId: "Xiaoyin", modelId: "inworld-tts-2", language: "zh-CN", audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000, speakingRate: 1 } });
+  assert.deepEqual(await inworld.synthesize("aW53b3JsZA==", { text: "OK.", voice: "Xiaoyin", rate: 1, lang: "zh" }, fetch, signal()), WAV);
+  assert.deepEqual(seen[1]!.body, { text: "OK.", voiceId: "Xiaoyin", modelId: "inworld-tts-2", language: "zh-CN", audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000, speakingRate: 1 } });
 });
 
 test("Boson AI: the presets and the user's own voices; higgs-tts-3 as WAV; pace as an inline tag", async () => {
@@ -67,9 +67,9 @@ test("Boson AI: the presets and the user's own voices; higgs-tts-3 as WAV; pace 
   const voices = await boson.voices("bai-test", fetch, signal());
   assert.deepEqual(voices.map((voice) => voice.id), ["boson:chloe", "boson:eleanor", "boson:nora", "boson:jake", "boson:marcus", "boson:oliver", "boson:voice_abc12345"]);
   assert.equal(seen[0]!.headers.authorization, "Bearer bai-test");
-  await boson.synthesize("bai-test", { text: "现在是下午两点。", voice: "oliver", rate: 0.85, lang: "zh" }, fetch, signal());
+  await boson.synthesize("bai-test", { text: "It is two in the afternoon.", voice: "oliver", rate: 0.85, lang: "zh" }, fetch, signal());
   assert.equal(seen[1]!.url, "https://api.boson.ai/v1/audio/speech");
-  assert.deepEqual(seen[1]!.body, { model: "higgs-tts-3", input: "<|prosody:speed_slow|>现在是下午两点。", voice: "oliver", response_format: "wav", stream: false });
+  assert.deepEqual(seen[1]!.body, { model: "higgs-tts-3", input: "<|prosody:speed_slow|>It is two in the afternoon.", voice: "oliver", response_format: "wav", stream: false });
   await boson.synthesize("bai-test", { text: "Done.", voice: "oliver", rate: 1, lang: "en" }, fetch, signal());
   assert.equal((seen[2]!.body as { input: string }).input, "Done.", "no tag at the normal pace");
 });

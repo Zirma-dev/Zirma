@@ -257,3 +257,26 @@ for (const [locale, width] of [["en", 390], ["zh", 390], ["en", 1280]]) {
     assert.notEqual(sent.requestId, "attempt");
   });
 }
+
+test("a missing queue receipt leaves the draft editable and reuses its send id", async (t) => {
+  const { world, page, open } = await inbox(t, "en", 1280);
+  const ids = [];
+  await page.context().route("**/api/ops/mail.send", async (route) => {
+    const data = route.request().postDataJSON();
+    const result = invokeOp(world, [mailModule], { op: "mail.send", ...data });
+    ids.push(data.requestId);
+    await route.fulfill({ json: ids.length === 1 ? { result: {} } : result });
+  });
+  await open();
+  await page.locator(".mail-reply .inbox-actions button").last().click();
+  const body = page.locator(".mail-draft textarea");
+  const send = page.locator(".mail-draft .inbox-actions button").first();
+  await body.fill("Check with me first.");
+  await send.click();
+  await page.locator(".mail-draft [role=alert]").waitFor();
+  assert.equal(await body.inputValue(), "Check with me first.");
+  await send.click();
+  await page.locator(".mail-draft").waitFor({ state: "hidden" });
+  assert.deepEqual(ids, [ids[0], ids[0]]);
+  assert.equal(listOutbound(world).length, 1);
+});

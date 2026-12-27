@@ -74,7 +74,7 @@ export function withOrder(orders: PageOrders, parent: string | null, order: Page
 /** This device's orders where a page shows pages, and the way to choose one level's. */
 export interface OrdersHere { readonly orders: PageOrders; set(parent: string | null, order: PageOrder): void }
 export const PageOrdersContext = createContext<OrdersHere | null>(null);
-function useOrdersHere(): OrdersHere {
+export function useOrdersHere(): OrdersHere {
   const here = useContext(PageOrdersContext);
   if (!here) throw new Error("No page orders here: render inside the Notes page's <PageOrdersContext>.");
   return here;

@@ -1,4 +1,4 @@
-/** A small card beside the button that opened it (a row's ···, a group's ＋, 「放进工作台」): over the whole window, not
+/** A small card beside the button that opened it (a row's ···, a group's ＋, "Put beside"): over the whole window, not
  * inside the side it was opened from, and always inside the window. A press elsewhere, a scroll or Esc shuts it, and gives
  * the cursor back; ↑ ↓ go through what it lists. */
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";

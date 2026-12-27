@@ -1,29 +1,27 @@
 /** Notes in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { goalOf, pagesOfGoals, snapshotOf } from "../../modules.ts";
+import { goalOf, pagesOfGoals, snapshotOf, type AppState } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
+import type { NotesGoals } from "./listed.ts";
 import type { PickLink } from "./pickLinks.ts";
 
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
 const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes));
-/** The long-term things a page can be put into: the ones being worked on, each by its folder (the goals say which in
- * their snapshot). One list per snapshot. */
-const listedThings = new WeakMap<object, ReadonlyArray<{ id: string; name: string; folder: string }>>();
-function thingsOf(goals: ReturnType<typeof snapshotOf<"goal">>) {
-  if (!goals) return undefined;
-  let list = listedThings.get(goals);
-  if (!list) {
-    list = goals.goals.filter((goal) => goal.state === "active").map((goal) => ({ id: goal.id, name: goal.name, folder: goal.folder }));
-    listedThings.set(goals, list);
-  }
-  return list;
+
+/** What the notes know of goals (listed.ts); undefined without Goals. A page can be put into the ones being worked on. */
+function goalsHere(state: AppState, go: (page: string, item?: string) => void): NotesGoals | undefined {
+  const goals = snapshotOf(state, "goal")?.goals;
+  return goals && {
+    ...pagesOfGoals(state), list: goals.filter((goal) => goal.state === "active"),
+    of: (page) => { const goal = goalOf(state, page); return goal && { name: goal.name, open: () => go("goal.home", goal.address) }; },
+  };
 }
 
-// Its part of Settings (the 笔记 tab), loaded when that tab is first opened.
+// Its part of Settings (the Notes tab), loaded when that tab is first opened.
 const NotesFolder = lazyPage(() => import("./NotesFolder.tsx").then((module) => module.NotesFolder));
 
-/** The links saved in Links as 「从链接里选」 lists them (docs/design/links-notes.md §2): only what it needs, read from
+/** The links saved in Links as "From Links" lists them (docs/design/links-notes.md §2): only what it needs, read from
  * the Links snapshot the workspace already holds, as the todos are; one list per snapshot. Undefined without Links. */
 const linksOf = new WeakMap<object, readonly PickLink[]>();
 export function savedLinks(links: ReturnType<typeof snapshotOf<"link">>): readonly PickLink[] | undefined {
@@ -65,8 +63,8 @@ export const notePages = [
     // Tidying is first among the sayings until the page has a button of its own for it (7.6, D3).
     hint: (snapshot, _state, item) => pageAt(snapshot, item) ? ["line.notes.job", "line.notes.rest"] : undefined,
     suggestions: (snapshot, _state, item) => pageAt(snapshot, item) ? ["sug.notes.tidy", "sug.notes.points", "sug.notes.about"] : [],
-    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} hidden={pagesOfGoals(state).hidden} covers={pagesOfGoals(state).covers} things={thingsOf(snapshotOf(state, "goal"))}
-      thingOf={(page) => { const goal = goalOf(state, page); return goal && { name: goal.name, open: () => go("goal.home", goal.address) }; }} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
+    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} goals={goalsHere(state, go)}
+      runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];

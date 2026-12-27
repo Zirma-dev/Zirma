@@ -19,7 +19,7 @@ function making() {
   const asked: unknown[] = [];
   const made: Making = {
     page: async () => null,
-    files: async (files) => { asked.push(files.map((file) => file.name)); return files.map((file) => `目标/求职/${file.name}`); },
+    files: async (files) => { asked.push(files.map((file) => file.name)); return files.map((file) => `Goals/Job/${file.name}`); },
     link: async (said) => { asked.push(said); return said.includes("fails") ? null : { item: said }; },
   };
   return { made, asked };
@@ -32,9 +32,9 @@ const origin = (t: TestContext) => {
 
 test("an item is carried as it is named, whatever kind it is, and held until the drag ends", async () => {
   const { made, asked } = making();
-  for (const item of ["目标/求职/计划", "https://example.org/a?b=c#d", "talk:c1"]) {
+  for (const item of ["Goals/Job/Plan", "https://example.org/a?b=c#d", "talk:c1"]) {
     const { event, end } = drag();
-    holdItem(event, item, "名字");
+    holdItem(event, item, "Name");
     assert.deepEqual([carried(event.dataTransfer), heldItem(), heldBench()], ["item", item, null], item);
     assert.deepEqual(await dropped(event, made), [item]);
     end();
@@ -43,15 +43,15 @@ test("an item is carried as it is named, whatever kind it is, and held until the
   assert.deepEqual(asked, [], "nothing is saved for what is there already");
   // Another place reads it too: a question takes a page, another app a web page's address.
   const page = drag(), web = drag();
-  holdItem(page.event, "目标/求职/计划", "计划");
-  holdItem(web.event, "https://example.org", "例子");
-  assert.deepEqual([page.event.dataTransfer.getData("text/plain"), web.event.dataTransfer.getData("text/uri-list")], ["计划", "https://example.org"]);
+  holdItem(page.event, "Goals/Job/Plan", "Plan");
+  holdItem(web.event, "https://example.org", "Example");
+  assert.deepEqual([page.event.dataTransfer.getData("text/plain"), web.event.dataTransfer.getData("text/uri-list")], ["Plan", "https://example.org"]);
   web.end();
 });
 
 test("a workbench is not an item: nothing is let go for it", async () => {
   const { event, end } = drag();
-  holdBench(event, "b1", "投简历");
+  holdBench(event, "b1", "Applying");
   assert.deepEqual([carried(event.dataTransfer), heldBench(), heldItem()], ["bench", "b1", null]);
   assert.deepEqual(await dropped(event, making().made), []);
   end();
@@ -66,7 +66,7 @@ test("an address from elsewhere is saved first, files are put in the folder; wor
   assert.deepEqual(asked.splice(0), ["https://example.org/post", "https://fails.example.org/"]);
   for (const own of ["http://127.0.0.1:7520/api/files/a.png", "file:///tmp/a.png", "javascript:alert(1)", ""]) assert.deepEqual(await dropped(address(own), made), [], own);
   assert.deepEqual(asked, []);
-  assert.deepEqual(await dropped(drag({}, ["讲义.pdf", "a.md"]).event, made), ["目标/求职/讲义.pdf", "目标/求职/a.md"]);
+  assert.deepEqual(await dropped(drag({}, ["Lecture.pdf", "a.md"]).event, made), ["Goals/Job/Lecture.pdf", "Goals/Job/a.md"]);
   assert.equal(carried(drag({ "text/plain": "words" }).event.dataTransfer), null);
   assert.equal(carried(null), null);
 });

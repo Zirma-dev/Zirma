@@ -26,7 +26,7 @@ const outside = () => {
 };
 const read = (path: string): ExternalCall => ({ kind: "look", how: "read", path });
 
-test("「这次对话都允许」: the folder is read without asking for the rest of that conversation, not in another, and goes with the device", async () => {
+test("“Allow in this chat”: the folder is read without asking for the rest of that conversation, not in another, and goes with the device", async () => {
   const w = world();
   const { dir, file } = outside();
   const calls: ExternalCall[][] = [[read(file), read(join(dir, "notes", "b.md"))], [read(join(dir, "c.md"))], [read(join(dir, "c.md"))]];
@@ -74,7 +74,7 @@ test("「这次对话都允许」: the folder is read without asking for the res
   assert.deepEqual(listFolderGrants(w, first.conversationId), [], "a removed device's word goes with it");
 });
 
-test("「以后都允许」: a connector's tool runs without asking from then on, in any conversation, until taken back", async () => {
+test("“Always allow”: a connector's tool runs without asking from then on, in any conversation, until taken back", async () => {
   const w = world();
   const save: ExternalCall = { kind: "tool", tool: "save_note", server: "notes", input: { title: "x" } };
   const runs: string[][] = [];

@@ -32,10 +32,10 @@ function setup() {
 
 test("every refusal of the notes is a shared reason, thrown, and leaves no command and no event behind", () => {
   const { module, world, library, libraryId, write, refused, commands } = setup();
-  write("V60", "水温 92 度\n");
-  savePage(world, library, libraryId, { library: libraryId, id: "V60", base: library.read("V60")!.fp, text: "水温 94 度\n" });
+  write("V60", "Water 92 degrees\n");
+  savePage(world, library, libraryId, { library: libraryId, id: "V60", base: library.read("V60")!.fp, text: "Water 94 degrees\n" });
   const [edit] = listHistory(world, "V60");
-  write("V60", "全部重写了\n");
+  write("V60", "All rewritten\n");
   const before = { commands: commands(), events: listEvents(world).events.length };
 
   // Taken back after its lines changed again: it says so (refusals.md 1.3 #1), with the page's reason.
@@ -56,31 +56,31 @@ test("every refusal of the notes is a shared reason, thrown, and leaves no comma
 
   assert.equal(commands(), before.commands, "no refusal is kept as a command done");
   assert.equal(listEvents(world).events.length, before.events, "nor told as an event");
-  assert.equal(library.read("V60")!.text, "全部重写了\n", "and the page is as it was");
+  assert.equal(library.read("V60")!.text, "All rewritten\n", "and the page is as it was");
 });
 
 test("an answer put into a page with no words, or into no page, is refused by its reason", () => {
   const { refused, write } = setup();
-  write("Kafka", "我的第一行\n");
+  write("Kafka", "My first line\n");
   assert.deepEqual(refused("note.put", { id: "Kafka", text: "   ", from: { conversation: "c1" } }), { name: "Refused", code: "invalid" });
-  assert.deepEqual(refused("note.put", { id: "Nowhere", text: "一行", from: { conversation: "c1" } }), { name: "Refused", code: "missing" });
+  assert.deepEqual(refused("note.put", { id: "Nowhere", text: "one line", from: { conversation: "c1" } }), { name: "Refused", code: "missing" });
 });
 
 test("a yes to a suggestion that no longer fits is done: the suggestion is put away, and the page says it was stale", () => {
   const { world, write, op } = setup();
-  write("V60", "水温 92 度，焖蒸 30 秒。\n");
+  write("V60", "Water 92 degrees, bloom 30 seconds.\n");
   // A suggestion as the tidying left them before they were proposals (layer.ts `decideSuggestion` still answers them).
-  world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, reason, key, state, at) VALUES ('s1', 'V60', 'edit', '水温 92 度', '水温 94 度', 'r', 'k', 'open', '2026-12-01T00:00:00Z')").run();
+  world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, reason, key, state, at) VALUES ('s1', 'V60', 'edit', 'Water 92 degrees', 'Water 94 degrees', 'r', 'k', 'open', '2026-12-01T00:00:00Z')").run();
   const id = "s1";
-  write("V60", "全部重写了\n");
+  write("V60", "All rewritten\n");
   assert.deepEqual(op("note.suggestion", { id, accept: true }), { ok: true, id: "V60", entry: null, stale: true });
   assert.equal(world.db.prepare("SELECT state FROM note_suggestions WHERE id = ?").get(id)!.state, "stale", "kept put away: it is not offered again");
 });
 
 test("the notes' addresses refuse the same way, with the notes' own reason beside the shared one (refusals R4)", async () => {
   const { module, world, library, libraryId, write } = setup();
-  write("V60", "水温 92 度\n");
-  write("链接", "https://example.com/brew\n");
+  write("V60", "Water 92 degrees\n");
+  write("Link", "https://example.com/brew\n");
   const routes = module.routes!;
   let told = 0;
   const call = async (path: string, body: unknown, web = false) => routes.find((one) => one.path === path)!.handle({
@@ -96,17 +96,17 @@ test("the notes' addresses refuse the same way, with the notes' own reason besid
   const now = library.read("V60")!;
 
   // A save over a page changed since: the page as it is now goes with the refusal, for the editor to bring in.
-  assert.deepEqual(await refusedAt("/api/notes/save", { library: libraryId, id: "V60", base: "f-old", text: "水温 94 度\n" }),
+  assert.deepEqual(await refusedAt("/api/notes/save", { library: libraryId, id: "V60", base: "f-old", text: "Water 94 degrees\n" }),
     { name: "Refused", code: "changed", detail: { reason: "changed", current: { text: now.text, fp: now.fp } } });
   assert.deepEqual(await refusedAt("/api/notes/save", { library: "elsewhere", id: "V60", base: now.fp, text: "x\n" }),
     { name: "Refused", code: "state", detail: { reason: "library" } });
   assert.deepEqual(await refusedAt("/api/notes/save", { library: libraryId, id: "zirma_notes/x", base: null, text: "x\n" }),
     { name: "Refused", code: "no_permission", detail: { reason: "zirma" } });
-  assert.equal(library.read("V60")!.text, "水温 92 度\n", "nothing written");
+  assert.equal(library.read("V60")!.text, "Water 92 degrees\n", "nothing written");
   assert.equal(told, 0);
 
   // The same shared reason, told apart by the notes' own: the web is off, or the address cannot be read.
-  assert.deepEqual(await refusedAt("/api/notes/tidy", { library: libraryId, id: "链接", fp: library.read("链接")!.fp }),
+  assert.deepEqual(await refusedAt("/api/notes/tidy", { library: libraryId, id: "Link", fp: library.read("Link")!.fp }),
     { name: "Refused", code: "state", detail: { reason: "web_off" } });
   assert.deepEqual(await refusedAt("/api/notes/web", { url: "https://example.com/brew" }),
     { name: "Refused", code: "state", detail: { reason: "web_off" } });
@@ -114,7 +114,7 @@ test("the notes' addresses refuse the same way, with the notes' own reason besid
     { name: "Refused", code: "invalid", detail: { reason: "unreadable" } });
 
   // Done is still an answer.
-  const saved = await call("/api/notes/save", { library: libraryId, id: "V60", base: now.fp, text: "水温 94 度\n" }) as { status: number; json: { ok: boolean } };
+  const saved = await call("/api/notes/save", { library: libraryId, id: "V60", base: now.fp, text: "Water 94 degrees\n" }) as { status: number; json: { ok: boolean } };
   assert.equal(saved.status, 200);
   assert.equal(saved.json.ok, true);
   assert.equal(told, 1);

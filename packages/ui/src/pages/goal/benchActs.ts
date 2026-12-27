@@ -11,10 +11,10 @@ import { middleScope, entriesOf } from "./middle.ts";
 import { storeShare, readShare } from "./split.ts";
 
 export interface BenchActs {
-  /** 「留作工作台」: these two, called `name`, as wide as they stand now. */
+  /** "Keep as a workbench": these two, called `name`, as wide as they stand now. */
   save(name: string, pair: readonly [string, string]): void;
   rename(id: string, name: string): void;
-  /** 「不留了」. */
+  /** "Don't keep". */
   drop(id: string, name: string): void;
   /** One archived, back among the others. */
   restore(id: string): void;

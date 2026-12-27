@@ -1,9 +1,9 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/links-autofile.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). links-autofile.md §2, §4: the Auto-file
  * button asks once before it turns on, and turning it on goes through what is already in Not filed (off stops that,
- * §2 【改 2026-12-20】); the line says what the passes not seen yet did, categories put in an area too (§3.1), and
+ * §2 changed 2026-12-20); the line says what the passes not seen yet did, categories put in an area too (§3.1), and
  * can undo it, an opened link Zirma filed can be put back, and Not filed offers to go through the rest, at once
- * (§2 【改 2026-12-24】). In both languages, wide and at a phone's width, with no text on top of other text. */
+ * (§2 changed 2026-12-24). In both languages, wide and at a phone's width, with no text on top of other text. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";

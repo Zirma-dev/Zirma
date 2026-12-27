@@ -124,26 +124,26 @@ test("a goal's links are read as their rows say them, with what Links says of ea
 
 test("asked from a goal, it needs no name, and the page open there is said", async () => {
   const { world, goal, detail, write, tool } = setup("zh");
-  const id = goal("三月前把常见题型过一遍", "面试"), other = goal("学日语", "日语");
+  const id = goal("Go through the usual problems by March", "Interviews"), other = goal("Learn Japanese", "Japanese");
   const folder = detail(id).folder, overview = detail(id).pages.overview!;
-  write(`${folder}/Plan`, "十二月：哈希表。");
+  write(`${folder}/Plan`, "December: hash maps.");
 
   // On one of the folder's pages: the question is from this goal, and that page is the one open.
   const onPage = await tool("goal_read", {}, { view: "goal.home", things: "note", open: { id: `${folder}/Plan` } });
-  assert.match(onPage, new RegExp(`^面试 \\(${id}\\): 三月前把常见题型过一遍\\nOpen now: Plan \\[page:${folder}/Plan\\]\\n`));
+  assert.match(onPage, new RegExp(`^Interviews \\(${id}\\): Go through the usual problems by March\\nOpen now: Plan \\[page:${folder}/Plan\\]\\n`));
   // On the overview: its overview, or its main thread.
   assert.match(await tool("goal_read", {}, { view: "goal.home", things: "note", open: { id: overview } }), /\nThe user is on its overview or in its main thread\.\n/);
   // Another goal named from this one: read, with nothing said to be open on it.
   const named = await tool("goal_read", { goal: other }, { view: "goal.home", things: "note", open: { id: overview } });
-  assert.match(named, /^日语 \(/);
+  assert.match(named, /^Japanese \(/);
   assert.doesNotMatch(named, /Open now|The user is/);
 
   // From anywhere else there is no goal to mean: the tool says so, and reads one when it is named.
   for (const context of [undefined, { view: "core.today" }, { view: "note.list", open: { id: `${folder}/Plan` } }, { view: "goal.home" }]) {
     assert.equal(await tool("goal_read", {}, context), "Say which goal: the user is not asking from a goal");
   }
-  assert.match(await tool("goal_read", { goal: "面试" }, { view: "core.today" }), /^面试 \(/);
-  assert.equal(await tool("goal_read", { goal: "没有这件事" }), "No such goal");
+  assert.match(await tool("goal_read", { goal: "Interviews" }, { view: "core.today" }), /^Interviews \(/);
+  assert.equal(await tool("goal_read", { goal: "No goal of mine" }), "No such goal");
   assert.equal(askedFrom(world), null, "outside a turn nobody is asking from a goal");
 });
 

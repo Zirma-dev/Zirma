@@ -3,9 +3,17 @@
  * A reply is written a few words at a time, a dozen times a second. Held in the app's state, each of those turned
  * the whole window over again (the sidebar, the page, the bar). Here only what shows the reply follows it
  * (`useLiveText`), and the rest of the app hears just that a run began or stopped writing (`useWriting`).
+ *
+ * The thought a run's model is in the middle of is kept here too, apart from the reply (docs/design/thinking.md
+ * §4.6); the line that shows it follows it the same way (`useLiveThinking`).
  */
 import { useCallback, useSyncExternalStore } from "react";
 import type { LiveUpdate, RunDoing } from "@zirma/protocol";
+
+/** A thought as it is being written: which of the run's thoughts it is (the number its record will have), its
+ * words so far, and when this window first heard of it (a development session shows it once it has been written for
+ * a while, turnFacts.ts `THOUGHT_LINE_MS`). */
+export interface LiveThought { thought: number; text: string; since: number }
 
 /** How long a finished reply's last words are kept, for whoever is still showing them. */
 const KEEP_MS = 60_000;
@@ -20,16 +28,23 @@ export interface LiveReplies {
   text(runId: string, busy?: boolean): string | undefined;
   /** What the model is doing before anything of it shows (RunDoing); undefined when not told, or once the run ended. */
   doing(runId: string): RunDoing | undefined;
+  /** The thought the run's model is writing, or the last one it was: it stays until the next one begins or the run
+   * ends, so whoever shows it sets it against the run's recorded thoughts by number. The same object until more
+   * of it comes. `busy` as for `text`: the run has just ended and its record is still loading, so the thought it
+   * ended in is given too (the line that shows it then stays up until its record takes its place). */
+  thinking(runId: string, busy?: boolean): LiveThought | undefined;
   /** The runs being written right now. The same set until one begins or ends. */
   writing(): ReadonlySet<string>;
   onText(runId: string, listener: () => void): () => void;
   onWriting(listener: () => void): () => void;
 }
 
-export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
+export function createLiveReplies(keepMs: number = KEEP_MS, now: () => number = Date.now): LiveReplies {
   const texts = new Map<string, string>();
   const doings = new Map<string, RunDoing>();
+  const thoughts = new Map<string, LiveThought>();
   const last = new Map<string, string>();
+  const lastThoughts = new Map<string, LiveThought>();
   const byRun = new Map<string, Set<() => void>>();
   const any = new Set<() => void>();
   let writing: ReadonlySet<string> = new Set();
@@ -40,6 +55,20 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
     apply(update) {
       if (update.doing) {
         doings.set(update.runId, update.doing);
+        told(update.runId);
+        return;
+      }
+      if (update.thinking) {
+        // Apart from the reply, and taken the same way: the whole, or what was written since when it goes on from
+        // what is here of that same thought.
+        const { thought, text, at, add } = update.thinking;
+        const had = thoughts.get(update.runId);
+        let next: string;
+        if (typeof text === "string") next = text;
+        else if (typeof add === "string" && had?.thought === thought && at === had.text.length) next = had.text + add;
+        else return;
+        if (had?.thought === thought && had.text === next) return;
+        thoughts.set(update.runId, { thought, text: next, since: had?.thought === thought ? had.since : now() });
         told(update.runId);
         return;
       }
@@ -57,7 +86,13 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
       told(update.runId);
     },
     end(runId) {
-      if (doings.delete(runId) && !texts.has(runId)) told(runId);
+      const thought = thoughts.get(runId);
+      if (thought) {
+        thoughts.delete(runId);
+        lastThoughts.set(runId, thought);
+        setTimeout(() => { if (lastThoughts.get(runId) === thought) lastThoughts.delete(runId); }, keepMs);
+      }
+      if ((doings.delete(runId) || thought) && !texts.has(runId)) told(runId);
       if (!texts.delete(runId)) return;
       setTimeout(() => { if (!texts.has(runId)) last.delete(runId); }, keepMs);
       count();
@@ -65,6 +100,7 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
     },
     text: (runId, busy) => texts.get(runId) ?? (busy ? last.get(runId) : undefined),
     doing: (runId) => doings.get(runId),
+    thinking: (runId, busy) => thoughts.get(runId) ?? (busy ? lastThoughts.get(runId) : undefined),
     writing: () => writing,
     onText(runId, listener) {
       let listeners = byRun.get(runId);
@@ -91,6 +127,13 @@ export function useLiveText(runId: string | undefined, busy = false): string | u
 export function useLiveDoing(runId: string | undefined): RunDoing | undefined {
   const subscribe = useCallback((listener: () => void) => (runId ? liveReplies.onText(runId, listener) : nothing()), [runId]);
   return useSyncExternalStore(subscribe, () => (runId ? liveReplies.doing(runId) : undefined));
+}
+
+/** The thought a run's model is writing, or the last one it was (`LiveReplies.thinking`); undefined when none.
+ * `busy` as in `LiveReplies.thinking`. */
+export function useLiveThinking(runId: string | undefined, busy = false): LiveThought | undefined {
+  const subscribe = useCallback((listener: () => void) => (runId ? liveReplies.onText(runId, listener) : nothing()), [runId]);
+  return useSyncExternalStore(subscribe, () => (runId ? liveReplies.thinking(runId, busy) : undefined));
 }
 
 /** The runs whose reply is being written right now. */

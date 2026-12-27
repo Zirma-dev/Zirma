@@ -5,7 +5,7 @@
  * lists pages only, and the panel's button and ⌘K go to the Chats page. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chrome, withoutNode } from "./browser.mjs";
+import { chrome, settled, withoutNode } from "./browser.mjs";
 
 const now = Date.now();
 const iso = (days, hours = 0) => new Date(now - days * 86_400_000 - hours * 3_600_000).toISOString();
@@ -141,17 +141,27 @@ for (const locale of ["en", "zh"]) {
     await page.locator(".chats .talk-head > .icon-btn").click();
     await page.locator(".chats > .ch-list").waitFor();
 
-    // The page pill has Chats, with the count waiting; the sheet lists pages, not conversations.
-    const chatsTab = page.locator('.dock-tabs [data-page="core.chat"]');
-    assert.equal(await chatsTab.getAttribute("aria-current"), "page");
-    assert.equal(await chatsTab.locator(".count").textContent(), "2");
+    // The page pill has no Chats of its own: what waits on you there is counted on the three lines. The way in is
+    // Zirma's sheet, over any page, whose head goes to the list of them all.
+    const lines = page.locator(".dock-tabs > button:not([data-page])");
+    assert.equal(await page.locator('.dock-tabs [data-page="core.chat"]').count(), 0);
+    assert.equal(await lines.locator(".count").textContent(), "2");
     await page.locator('.dock-tabs [data-page="core.today"]').click();
     await page.waitForFunction(() => !location.hash.includes("core.chat"));
-    // The page opened has the ask bar in the tabs' place; the three lines bring them back.
-    await page.locator(".dock-tabs > button:not([data-page])").click();
-    await chatsTab.click();
+    // The page opened has the ask bar in the tabs' place, with Zirma at its head: a tap opens the whole conversation.
+    await page.locator(".dock-zirma").click();
+    const all = page.locator(".workspace > .zirma .talk-head-tools button").first();
+    assert.equal(await all.getAttribute("aria-label"), locale === "zh" ? "所有对话" : "All chats");
+    await settled(page);
+    const sizes = await page.locator(".workspace > .zirma .talk-head-tools button").evaluateAll((buttons) => buttons.map((one) => { const box = one.getBoundingClientRect(); return [box.width, box.height]; }));
+    assert.deepEqual(sizes, [[44, 44], [44, 44]], "two buttons side by side, each a finger's size");
+    await shot("phone-sheet-chats");
+    await all.click();
     await page.locator(".chats[data-narrow] > .ch-list").waitFor();
-    await page.locator(".dock-tabs > button:not([data-page])").click();
+    await page.locator(".workspace > .zirma").waitFor({ state: "detached" });
+    assert.equal(await page.locator(".chats .ch-open").count(), 0, "the list, not the conversation that was open in the sheet");
+    // The sheet lists pages, not conversations.
+    await lines.click();
     await page.locator('[data-sheet="nav"] .side-nav .nav-item[data-page="core.chat"]').waitFor();
     assert.equal(await page.locator(".side-nav .conv").count(), 0, "no conversations in the phone's sheet");
     await shot("phone-sheet");

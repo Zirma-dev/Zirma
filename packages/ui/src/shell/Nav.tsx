@@ -72,7 +72,7 @@ export function SettingsRow({ page, connection, onPage }: Pick<NavProps, "page" 
 
 /** The sidebar: the workspace's pages (conversations are on the Chats page; a phone still lists them here); in Code,
  * the projects' sessions. */
-/** Light or dark, and 中文 / English, at the foot of the phone's sidebar. */
+/** Light or dark, and Chinese / English, at the foot of the phone's sidebar. */
 export function ViewButtons({ onLanguage }: { onLanguage(): void }) {
   const scheme = useScheme();
   const other = scheme === "dark" ? "light" : "dark";

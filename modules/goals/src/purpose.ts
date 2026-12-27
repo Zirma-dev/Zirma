@@ -17,7 +17,7 @@ const plain = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[^
 export function exactWords(said: Pick<SaidHere, "words"> | null, quote: string): string | null {
   const wanted = plain(quote);
   if (!said || !wanted) return null;
-  for (const message of said.words.toReversed()) {
+  for (const { text: message } of said.words.toReversed()) {
     // Each letter of the message as compared, with where it stands in it.
     let text = "";
     const at: Array<{ from: number; to: number }> = [];

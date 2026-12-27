@@ -105,6 +105,27 @@ test("a run suggests through todo_suggest, unattended too, and sees suggestions 
   assert.deepEqual(listEvents(w).events.filter((entry) => entry.kind === "todo.sources_set").map((entry) => entry.payload), [{ fromCalendar: "all", was: "allday" }]);
 });
 
+test("a suggestion says which mailbox its mail is in when there are several; one mail is one source however it was written down", () => {
+  const w = world();
+  const suggest = runTools(w, [todoModule], { askFor: [] }).find((tool) => tool.name === "todo_suggest")!;
+  const say = (params: Record<string, unknown>) => String(suggest.execute({ subject: "Form", ...params }, new AbortController().signal));
+  const refs = () => listTodos(w).map((todo) => todo.source?.ref);
+
+  assert.match(say({ title: "Submit the form", mailId: "m1", mailbox: "Me@School.example" }), /^Suggested /);
+  assert.deepEqual(refs(), ["mail:me@school.example:m1"]);
+  assert.match(say({ title: "Again", mailId: "m1", mailbox: "me@school.example" }), /already suggested/);
+  assert.match(say({ title: "Again", mailId: "m1" }), /already suggested/, "the same mail with its mailbox left out");
+  assert.match(say({ title: "Pay the deposit", mailId: "m1", mailbox: "me@gmail.com" }), /^Suggested /, "another mailbox's m1 is another mail");
+
+  // A mail suggested before mailboxes were told apart, or while there was one: not suggested again under its mailbox.
+  assert.match(say({ title: "Book the room", mailId: "m2" }), /^Suggested /);
+  assert.match(say({ title: "Again", mailId: "m2", mailbox: "me@gmail.com" }), /already suggested/);
+  assert.match(say({ title: "Longer id", mailId: "xm2" }), /^Suggested /, "an id that only ends the same is another mail");
+  assert.deepEqual(refs().sort(), ["mail:m2", "mail:me@gmail.com:m1", "mail:me@school.example:m1", "mail:xm2"]);
+
+  assert.throws(() => say({ title: "x", mailId: "m9", mailbox: "school" }), /Invalid parameters/, "the mailbox is its address: a name can change");
+});
+
 // A weekly class on Tuesdays and Thursdays at 19:00, as Google hands it over: one event a time, the same `recurring`.
 const at = (date: string, hour: number) => { const [y, m, d] = date.split("-").map(Number); return new Date(y, m - 1, d, hour).toISOString(); };
 const classes = (dates: string[], patch: Partial<SourceEvent> = {}): SourceEvent[] => dates.map((date) =>
@@ -248,28 +269,28 @@ test("a proposed meeting goes on the todo list at once, and moves with a correct
   // Local wall-clock times, as the calendar module pins them (an instant).
   const at = (local: string) => new Date(local).toISOString();
   const add = (title: string, when: unknown, extra: object = {}) => ({ op: "calendar.add", input: { title, when, ...extra } });
-  const meet = add("和张伟见面", { start: at("2026-11-26T14:00"), end: at("2026-11-26T15:00") });
+  const meet = add("Meet Sam", { start: at("2026-11-26T14:00"), end: at("2026-11-26T15:00") });
 
   assert.match(todosForProposedEvents(w, [meet, { op: "mail.send", input: {} }])[0], /added/);
-  assert.deepEqual(listTodos(w).map((todo) => [todo.title, todo.due, todo.at]), [["和张伟见面", "2026-11-26", "14:00"]]);
+  assert.deepEqual(listTodos(w).map((todo) => [todo.title, todo.due, todo.at]), [["Meet Sam", "2026-11-26", "14:00"]]);
   // Proposed again (the run asked twice), or already written by the run: not twice.
   assert.match(todosForProposedEvents(w, [meet])[0], /already/);
   assert.equal(listTodos(w).length, 1);
 
-  // "改成3点到4点": the todo follows the correction.
-  const later = add("和张伟见面", { start: at("2026-11-26T15:00"), end: at("2026-11-26T16:00") });
+  // "Make it 3 to 4": the todo follows the correction.
+  const later = add("Meet Sam", { start: at("2026-11-26T15:00"), end: at("2026-11-26T16:00") });
   assert.match(todosForProposedEvents(w, [later], [meet])[0], /moved/);
   assert.deepEqual(listTodos(w).map((todo) => [todo.due, todo.at]), [["2026-11-26", "15:00"]]);
 
   // An all-day one becomes a todo by itself once in the calendar (the default setting); what repeats is not one todo.
-  assert.deepEqual(todosForProposedEvents(w, [add("出差", { date: "2026-11-30", endDate: "2026-12-02" }), add("课", { start: at("2026-11-24T15:00"), end: at("2026-11-24T16:00") }, { repeat: { every: "week" } })]), []);
+  assert.deepEqual(todosForProposedEvents(w, [add("Work trip", { date: "2026-11-30", endDate: "2026-12-02" }), add("Course", { start: at("2026-11-24T15:00"), end: at("2026-11-24T16:00") }, { repeat: { every: "week" } })]), []);
   setTodoSettings(w, { fromCalendar: "off" });
-  todosForProposedEvents(w, [add("出差", { date: "2026-11-30", endDate: "2026-12-02" })]);
-  const trip = listTodos(w).find((todo) => todo.title === "出差");
+  todosForProposedEvents(w, [add("Work trip", { date: "2026-11-30", endDate: "2026-12-02" })]);
+  const trip = listTodos(w).find((todo) => todo.title === "Work trip");
   assert.deepEqual([trip?.startDate, trip?.due], ["2026-11-30", "2026-12-02"]);
   // Every event becomes a todo by itself: nothing here.
   setTodoSettings(w, { fromCalendar: "all" });
-  assert.deepEqual(todosForProposedEvents(w, [add("晚饭", { start: at("2026-11-27T19:00"), end: at("2026-11-27T20:00") })]), []);
+  assert.deepEqual(todosForProposedEvents(w, [add("Dinner", { start: at("2026-11-27T19:00"), end: at("2026-11-27T20:00") })]), []);
 });
 
 test("a calendar the user keeps off the list gives no todos; its untouched ones go, its days off still count", () => {
@@ -347,12 +368,12 @@ test("a repeated title reserves the unchanged meeting before moving its sibling"
 
 test("a correction that keeps a meeting and adds one more of the same name gives the new one its own todo", () => {
   const w = world();
-  const monday = meeting("组会", 9);
+  const monday = meeting("Team meeting", 9);
   const wednesday = { ...monday, input: { ...monday.input, when: { start: new Date(2026, 10, 28, 9).toISOString(), end: new Date(2026, 10, 28, 10).toISOString() } } };
   todosForProposedEvents(w, [monday], [], undefined, "first");
   const [kept] = listTodos(w);
   const lines = todosForProposedEvents(w, [monday, wednesday], [{ ...monday, origin: { id: "first", index: 0 } }], undefined, "second");
-  assert.deepEqual(listTodos(w).map(({ id, title, due, at }) => [id === kept.id, title, due, at]), [[true, "组会", kept.due, "09:00"], [false, "组会", "2026-11-28", "09:00"]]);
+  assert.deepEqual(listTodos(w).map(({ id, title, due, at }) => [id === kept.id, title, due, at]), [[true, "Team meeting", kept.due, "09:00"], [false, "Team meeting", "2026-11-28", "09:00"]]);
   assert.doesNotMatch(lines.join("\n"), /ambiguous/);
   // Still a doubt when an earlier meeting of that name is left over: neither new one takes it, nor is added.
   const tuesday = { ...monday, input: { ...monday.input, when: { start: new Date(2026, 10, 27, 9).toISOString(), end: new Date(2026, 10, 27, 10).toISOString() } } };

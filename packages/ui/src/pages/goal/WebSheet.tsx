@@ -1,7 +1,7 @@
 /** A web page in the middle of an open goal (docs/design/desk.md §17.5; dev-terminal-browser.md §5). In the Mac app it is
  * in a browser pane of its own (webPanes.ts), laid over the place this keeps for it, with a bar over it: back, the
- * address, reload, 「在浏览器里打开」, and, for a page come to from a link, 「收进这个主题」. Without panes (another device,
- * an older app) it is a card: the page's name, its address and 「在浏览器里打开」. In use, the ask bar is at its foot.
+ * address, reload, "Open in your browser", and, for a page come to from a link, "Keep in this folder". Without panes (another device,
+ * an older app) it is a card: the page's name, its address and "Open in your browser". In use, the ask bar is at its foot.
  *
  * The middle remembers where the page was browsed to (middle.ts `browsed`), for the side to name it by and for when the app is
  * opened anew; until then its pane is where it was left. Zirma reads the page only for a site the user let it read in this
@@ -11,7 +11,7 @@ import type { BrowserPane, BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { useBrowserPlace } from "../../shell/browserPlace.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { hostOf } from "../note/widgets/where.ts";
+import { hostOf } from "./where.ts";
 import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
 
 export function WebSheet({ pane, url, title, sheet, foot, onKeep, onBrowsed, start, end }: {

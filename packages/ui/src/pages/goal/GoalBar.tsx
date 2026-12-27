@@ -1,5 +1,5 @@
 /** The top bar while a goal is open (docs/design/desk.md §17.1, §17.4): the goal's icon and name; with a workbench open,
- * its name too; with two side by side that have no name, 「留作工作台」. Pressed, that is a field with a name in it already:
+ * its name too; with two side by side that have no name, "Keep as a workbench". Pressed, that is a field with a name in it already:
  * Enter, or going elsewhere, saves the two under it; Esc lets it be. */
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";

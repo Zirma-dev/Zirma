@@ -1,7 +1,7 @@
 /** Goals in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
 import { pageAt, isChat, isWeb, snapshotOf, goalAt, pagesOfGoals, goalPlace, type AppState } from "../../modules.ts";
-import { hostOf } from "../note/widgets/where.ts";
+import { hostOf } from "./where.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import { savedLinks } from "../note/page.tsx";
@@ -72,8 +72,8 @@ export const goalPages = [
     open: (_snapshot, address, state) => askedAt(state, address).at?.page ?? undefined,
     panes: panesAt,
     // An open folder shows the notes' own page inside it, so it is handed what that page is.
-    render: ({ snapshot, refresh, item, go, side, bar, head, state, areas, line, chat }) => (
-      <Goals snapshot={snapshot} refresh={refresh} notes={snapshotOf(state, "note")} goalPages={pagesOfGoals(state)} modules={state.modules} areas={areas} address={item} go={go} side={side} bar={bar} head={head} chat={chat}
+    render: ({ snapshot, refresh, item, go, side, bar, head, state, line, chat }) => (
+      <Goals snapshot={snapshot} refresh={refresh} notes={snapshotOf(state, "note")} goalPages={pagesOfGoals(state)} modules={state.modules} address={item} go={go} side={side} bar={bar} head={head} chat={chat}
         todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} conversations={state.conversations} receipts={state.receipts} proposals={state.proposals} line={line} />
     ),
   }),

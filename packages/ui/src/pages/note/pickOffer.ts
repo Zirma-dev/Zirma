@@ -1,6 +1,6 @@
 /** What the notes page offers to bring into a question (docs/design/notes-agent.md §3.5; shell/pagePick.ts): the
  * user's pages in the tree's order, the likely ones first (what the open page links to and is linked from, then what
- * changed lately), and what a set of them is called (as 规整 names one, Connect.tsx). */
+ * changed lately), and what a set of them is called (as Connect names one, Connect.tsx). */
 import { useEffect, useMemo, useRef } from "react";
 import type { NotePage, PageDetail } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -50,7 +50,7 @@ export function usePickOffer({ line, pages, at, detail, begin, blank, orders }: 
     return {
       pages: walk(null, 0), suggested, at,
       titleOf: (ids) => scopeTitle(pages, ids),
-      // With pages brought in: what 规整 does, said as a start (notes-agent.md §3.3b #4).
+      // With pages brought in: what Connect does, said as a start (notes-agent.md §3.3b #4).
       starters: [t("notes.connect.chip.overview"), t("notes.connect.chip.compare"), t("notes.connect.chip.table"), t("notes.connect.chip.teach"), t("notes.connect.chip.quiz")],
       begin: beginNow.current,
       alone: !at || blank ? beginNow.current[0] ?? null : null,

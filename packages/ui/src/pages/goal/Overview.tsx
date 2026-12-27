@@ -1,9 +1,9 @@
 /** A goal's overview (docs/design/desk.md §17.2): only what its side does not already say. The icon and the user's own
- * sentence over three things: where to go back to (接着做: the last two side by side, then the workbenches kept, a picture
- * each, in the order the user drags them to), what can be done (接下来, NextUp.tsx), and the few notes and links the user
- * keeps at hand (手边). Nothing on it is put there or sorted by Zirma, and nothing on it is asked of a model. A question in
- * the bar goes to the main thread, which opens. A phone (OnPhone.tsx) has no middle to go back to and no side: there 接着做
- * is left out, and what the goal has from elsewhere is under 手边. */
+ * sentence over three things: where to go back to ("Pick up": the last two side by side, then the workbenches kept, a picture
+ * each, in the order the user drags them to), what can be done ("Next", NextUp.tsx), and the few notes and links the user
+ * keeps "At hand". Nothing on it is put there or sorted by Zirma, and nothing on it is asked of a model. A question in
+ * the bar goes to the main thread, which opens. A phone (OnPhone.tsx) has no middle to go back to and no side: there "Pick up"
+ * is left out, and what the goal has from elsewhere is under "At hand". */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { SENTENCE_MAX, type GoalSummary } from "@zirma/module-goals/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
@@ -30,7 +30,7 @@ import "./overview.css";
 
 /** What there is to go back to in the middle. */
 interface Work {
-  /** 「上次」; null when there is none, or it is a workbench. */
+  /** "Last time"; null when there is none, or it is a workbench. */
   last: Pair | null;
   benches: readonly Bench[];
   acts: BenchActs;
@@ -44,7 +44,7 @@ export function Overview({ opened, refresh, overview, icon, work, near, failed, 
   overview: string | null; icon: string | null;
   /** Null where there is no middle. */
   work: Work | null;
-  /** What 手边's ＋ offers first: the goal's own. */
+  /** What "At hand"'s ＋ offers first: the goal's own. */
   near: readonly string[];
   failed: ListsFailed;
   /** That the goal itself could not be read, with the way to try again; null while it could. */
@@ -132,7 +132,7 @@ function SentenceField({ starts, done }: { starts: string; done(said: string | n
   return <textarea {...field} className="ov-for" rows={1} defaultValue={starts} maxLength={SENTENCE_MAX} placeholder={t("over.for")} aria-label={t("over.for")} />;
 }
 
-/* ── 接着做 ── */
+/* ── "Pick up" ── */
 
 function PickUp({ opened, last, benches, acts, onLast, onBench }: Work & { opened: OpenGoal }) {
   const live = benches.filter((one) => !one.archived), away = benches.filter((one) => one.archived);
@@ -194,7 +194,7 @@ function Picture({ opened, sheets, name, naming, onOpen, onMenu, onDrag, drop }:
   );
 }
 
-/* ── 手边 ── */
+/* ── "At hand" ── */
 
 const NONE: readonly string[] = [];
 /** One of the goal's lists: what is at hand, or what it has from elsewhere that is not (a phone's, in place of the side). */

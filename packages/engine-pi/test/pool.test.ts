@@ -44,6 +44,27 @@ test("a tool call travels to the home node and its result goes back to the model
   assert.deepEqual(texts, ["thinking"]);
 });
 
+test("the model's thoughts reach the core one by one, whole, before the reply; an engine asked by nobody who listens just answers", async () => {
+  const pool = engine({ abortGraceMs: 2000 });
+  const thoughts: unknown[] = [];
+  const result = await pool.submit({
+    ...request("think about the kite"),
+    onThinking: (text) => thoughts.push(`writing: ${text}`),
+    onThought: (thought) => thoughts.push(thought),
+  }, signal());
+  assert.equal(result.reply, "thought it over", "a thought is not part of the reply");
+  assert.deepEqual(thoughts, ["writing: about t", "writing: about the kite", { text: "about the kite", ms: 12 }, { text: "", ms: 3, hidden: true }],
+    "its words while it is written, then the thought itself");
+  assert.equal((await pool.submit(request("think unheard"), signal())).reply, "thought it over");
+
+  // Stopped in the middle of a thought: what there is of it arrives before the turn's end.
+  const stop = new AbortController();
+  const musing = pool.submit({ ...request("muse"), onThought: (thought) => thoughts.push(thought) }, stop.signal);
+  setTimeout(() => stop.abort(), 50);
+  await assert.rejects(musing);
+  assert.deepEqual(thoughts.at(-1), { text: "half a thou", ms: 70 });
+});
+
 test("a tool that fails reports its error to the model instead of crashing the run", async () => {
   const broken: EngineTool = { name: "broken", label: "", description: "", parameters: {}, execute: () => { throw new Error("disk full"); } };
   const result = await engine().submit(request("tool broken {}", [broken]), new AbortController().signal);
@@ -267,4 +288,24 @@ test("a title is one request to a worker, with the words Zirma wrote and the con
   assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: "openai/gpt-5.4", ask: ask("User: trip") }), "「User: trip」 with openai/gpt-5.4");
   assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: null, ask: ask("User: trip") }), "「User: trip」 with default");
   await assert.rejects(() => pool.title!({ goal: "trip", reply: "ok", model: null, ask: ask("fail") }), /no key/);
+});
+
+test("two simultaneous steers of one turn receive their own answers", async () => {
+  const pool = engine();
+  const done = pool.submit(request("slow"), signal());
+  const answers = await Promise.all([pool.steer!("t1", "accepted"), pool.steer!("t1", "refuse this steer")]);
+  assert.equal((await done).reply, "you added: accepted");
+  assert.deepEqual(answers, [true, false]);
+});
+
+test("a late receipt after timeout cannot acknowledge the next steer", async (t) => {
+  const pool = engine();
+  const done = pool.submit(request("slow"), signal());
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const lost = pool.steer!("t1", "delivered late");
+  t.mock.timers.tick(5000);
+  t.mock.timers.reset();
+  await assert.rejects(lost, { name: "EngineError", code: "timeout" });
+  assert.equal(await pool.steer!("t1", "refuse this steer"), false);
+  assert.equal((await done).reply, "you added: delivered late");
 });

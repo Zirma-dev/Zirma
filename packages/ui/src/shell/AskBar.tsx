@@ -18,7 +18,7 @@
  * hour (shell/read.ts) only check what Zirma read, where something may be written without a tap (one-line.md 2.4).
  *
  * While it is empty it says what it is for on the page in view: the page's job in Zirma's colour, then the rest
- * (「**加一件待办**，或说一句…」), and once it has the cursor, three things that can be said there. Tapping one puts it
+ * ("**Add a todo**, or say…"), and once it has the cursor, three things that can be said there. Tapping one puts it
  * in the field, to be changed or sent with Enter like anything typed (docs/design/one-line.md 7.4).
  *
  * A page's door (shell/Door.tsx, one-line.md 7.3), the Zirma-coloured pill in its own row, sends you here: its label
@@ -208,7 +208,7 @@ export interface AskBarProps {
   onAbout?(about: null): void;
   /** Sends the words: to the open conversation while it is recent, else as a new one. */
   /** `attachments`: ids of files uploaded for this message. */
-  /** `links`: saved links brought to the message (「从链接里选」, shell/bringLinks.ts). */
+  /** `links`: saved links brought to the message ("From Links", shell/bringLinks.ts). */
   onAsk(text: string, attachments?: string[], links?: readonly BroughtLink[]): Promise<void>;
   /** Opens the conversation in Zirma's panel. */
   onOpen(): void;

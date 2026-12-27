@@ -10,9 +10,8 @@ import { t } from "../../i18n/index.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import { snapshotOf } from "../../modules.ts";
 import { pickChats } from "../note/chats.ts";
-import type { NotesShared } from "../note/Notes.tsx";
 import type { RowAct } from "../note/NoteTree.tsx";
-import { useWidgetWorld } from "../note/widgets/world.ts";
+import { useGoalWorld } from "./world.ts";
 import { doHere, NO_LISTS, type ListOf } from "./benchBook.ts";
 import { unfoldGroup } from "./folds.ts";
 import { useLists } from "./lists.ts";
@@ -20,6 +19,7 @@ import { useMaking, type Making } from "./making.ts";
 import type { ItemKind, ItemInfo } from "./names.tsx";
 import { hasRoom, isPage, isChat, isItem, isWeb, entryOf, entriesOf, THREAD_ITEM, webItem, type MiddleState } from "./middle.ts";
 import type { Pool } from "./ItemPick.tsx";
+import type { NotesShared } from "./shared.ts";
 
 const NO_CLIPS: readonly Clip[] = [];
 const NO_PAGES: readonly NotePage[] = [];
@@ -46,7 +46,7 @@ export interface OpenGoal extends OpenGoalActs {
   there(page: string): boolean;
   /** Pressed: it fills the middle. */
   open(item: string): void;
-  /** 「放在旁边」, at the right of the only one out. */
+  /** "Put beside", at the right of the only one out. */
   beside(item: string): void;
 }
 
@@ -58,7 +58,7 @@ export type ListsFailed = { error: unknown; again(): void } | null;
 export function useGoalItems(goal: GoalSummary, { pages, covers, info, conversations, shared }: {
   pages: readonly NotePage[] | undefined; covers: ReadonlySet<string>; info: ItemInfo; conversations: readonly Conversation[] | undefined; shared: NotesShared;
 }): { has: OpenGoalActs & Pick<OpenGoal, "pool" | "making" | "lists">; listed: boolean; failed: ListsFailed } {
-  const clips = snapshotOf(useWidgetWorld(), "link")?.clips ?? NO_CLIPS;
+  const clips = snapshotOf(useGoalWorld(), "link")?.clips ?? NO_CLIPS;
   const pool = useMemo<Pool>(() => ({
     info, clips, chats: pickChats(conversations ?? []),
     pages: (pages ?? NO_PAGES).filter((one) => one.file !== false && !one.zirma && !covers.has(one.id) && one.id !== goal.page),

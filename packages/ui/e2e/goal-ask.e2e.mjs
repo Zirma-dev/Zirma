@@ -4,7 +4,7 @@
  * the notes), and the tool that reads a goal then needs none named. Asked on the overview, it is said in the main thread,
  * which fills the middle; asked under a page, it is a conversation beside it, in use, named by the question in its head;
  * asked again under it, it goes on; closed, the middle is as it was, and ‹ in the top bar brings it back. A conversation
- * begun on a folder's page is that page's, listed in its 「N 段对话」, and the goal's: the head of its main thread changes
+ * begun on a folder's page is that page's, listed in its "N conversations", and the goal's: the head of its main thread changes
  * to it. In Chinese and English, wide and narrow, nothing overlaps; on a phone the page keeps its dock. A real home node
  * on a throwaway world; a stand-in answers for the model.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
@@ -20,12 +20,12 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 const WORDS = {
   zh: {
     root: "Goals", overviewPage: "Overview", plan: "Plan", name: "面试", sentence: "三月前把常见题型过一遍", todo: "做完 146，补上 put 的淘汰", placeholder: /^问 /, ask: "桌上现在有什么？", askPage: "这一页还差什么？",
-    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintGoal: "跟主线说…", hintPage: "问这一页…", hintMore: "接着说…", about: "Plan", over: "总览", main: "主线", back: "上一页",
+    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintGoal: "跟主线说…", hintPage: "问这一页…", hintMore: "接着说…", about: "Plan", over: "总览", main: "主线", back: "上一页", askMake: "把这些整理成一页", made: "常见题型",
   },
   en: {
     root: "Goals", overviewPage: "Overview", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", todo: "Finish 146: eviction in put", placeholder: /^Ask /, ask: "What is on the desk now?",
     askPage: "What is this page missing?", askMore: "What next, then?", reply: "One thing is on the list.", goals: "Goals", hintGoal: "Tell the main thread…", hintPage: "Ask about this page…", hintMore: "Go on…",
-    about: "Plan", over: "Overview", main: "Main thread", back: "Previous page",
+    about: "Plan", over: "Overview", main: "Main thread", back: "Previous page", askMake: "Make a page of these", made: "Patterns",
   },
 };
 
@@ -75,9 +75,13 @@ async function open(t, locale, width, height = 800) {
   const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }) });
   const w = WORDS[locale];
   const asked = [];
+  let letGo;
+  const wanted = new Promise((done) => { letGo = done; });
   const { home, base, op } = await serve({ modules: [todoModule, notes, goals], engine: { submit: async (request, signal) => {
     const read = await request.tools.find((tool) => tool.name === "goal_read").execute({}, signal);
     asked.push({ goal: request.goal, context: request.context, thread: request.thread, read: String(read) });
+    // Asked for a page, it makes one under the plan, once the test lets it.
+    if (request.goal === w.askMake) { await wanted; await request.tools.find((tool) => tool.name === "note_add").execute({ title: w.made, text: `${w.sentence}\n`, under: `${folder}/${w.plan}` }, signal); }
     return { reply: w.reply };
   } } });
   updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
@@ -95,7 +99,7 @@ async function open(t, locale, width, height = 800) {
   const bar = page.locator("main.page > .ask");
   const field = bar.locator(".ask-form [role=combobox]");
   return {
-    page, base, w, broke, goal, folder, bar, field,
+    page, base, w, broke, goal, folder, bar, field, letGo,
     /** The question that reached the stand-in, once `count` have. */
     async got(count) {
       const until = Date.now() + 5000;
@@ -229,12 +233,12 @@ for (const locale of ["zh", "en"]) {
       await chatSheet.locator(".conversation").getByText(w.askMore).waitFor();
       assert.equal(await chatSheet.count(), 1);
 
-      // 「收起」: the middle as it was before the question, the bar back at the page.
+      // "Close": the middle as it was before the question, the bar back at the page.
       await chatSheet.locator(".dk-close").click();
       await chatSheet.waitFor({ state: "detached" });
       await pageField.waitFor();
       await until(async () => (await item()) === `${goal}/p/${w.plan}`, "the address names the page again");
-      // The conversation begun here is this page's: the home node files it under the note, and the page's 「N 段对话」
+      // The conversation begun here is this page's: the home node files it under the note, and the page's "N conversations"
       // lists it (a page in the middle has no list of conversations at its foot).
       const refs = async (module) => (await (await fetch(`${base}/api/refs?${new URLSearchParams({ module, id: `${folder}/${w.plan}` })}`)).json()).conversations.length;
       for (const end = Date.now() + 3000; (await refs("note")) < 1 && Date.now() < end;) await page.waitForTimeout(50);
@@ -270,6 +274,28 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(broke, []);
     });
   }
+
+  test(`A page Zirma makes (${locale}, 1180px): asked for beside a page, it takes the place of that page once it is in use again`, async (t) => {
+    const { page, base, w, broke, goal, got, letGo, shot } = await open(t, locale, 1180);
+    const item = () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item"));
+    await page.goto(`${base}/#p=goal.home&item=${encodeURIComponent(`${goal}/p/${w.plan}`)}`);
+    const field = footField(page, ".dk-sheet[data-use]");
+    await field.waitFor();
+    await field.fill(w.askMake);
+    await field.press("Enter");
+    await got(1);
+    // The answer has its own sheet beside the page. The page is gone back to while Zirma is at it, by its head: the
+    // cursor is in no words, so the new page opens instead of only being told.
+    await page.locator(".dk-sheet.dk-talk").waitFor();
+    await page.locator(".dk-sheet:not(.dk-talk) .nt-top").click({ position: { x: 300, y: 12 } });
+    await page.locator(".dk-sheet:not(.dk-talk)[data-use]").waitFor();
+    letGo();
+    await page.waitForFunction((title) => document.querySelector(".dk-sheet[data-use] .nt-title")?.value === title, w.made);
+    assert.equal(await item(), `${goal}/p/${w.plan}/${w.made}`);
+    assert.deepEqual(await untidy(page), TIDY);
+    await shot("made");
+    assert.deepEqual(broke, []);
+  });
 
   test(`Goals (${locale}, a phone): the page keeps its dock, and nothing overlaps`, async (t) => {
     const { page, base, goal, broke, shot } = await open(t, locale, 390, 780);

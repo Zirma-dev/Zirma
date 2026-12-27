@@ -142,10 +142,10 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
     /** The goal's two lists, and its workbenches, as the home node has them. */
     items: async () => (await (await fetch(`${base}/api/queries/goal.items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: goal } }) })).json()).result,
     benches: async () => (await (await fetch(`${base}/api/state`)).json()).modules.goal.goals.find((one) => one.id === goal).benches,
-    /** 接着做: the names of the pictures, 上次 among them; and one of them. */
+    /** "Pick up": the names of the pictures, "Last time" among them; and one of them. */
     pictures: () => tab.locator(".ov-card-main > b").allTextContents(),
     picture: (name) => tab.locator(".ov-card").filter({ has: tab.locator(".ov-card-main > b", { hasText: only(name) }) }),
-    /** 接下来 and 手边, as they stand. */
+    /** "Next" and "At hand", as they stand. */
     todos: () => tab.locator(".ov-todo-name").allTextContents(),
     todo: (name) => tab.locator(".ov-todo").filter({ has: tab.locator(".ov-todo-name", { hasText: only(name) }) }),
     hand: () => tab.locator(".ov-hand-main > span").allTextContents(),

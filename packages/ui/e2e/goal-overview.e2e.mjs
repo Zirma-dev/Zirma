@@ -1,7 +1,7 @@
 /** A goal's overview (docs/design/desk.md §17.1, §17.2): what opening its folder shows first on a wide window (760px
- * and up). Its icon and the user's sentence, both changed in place; then only what the side does not say: 接着做, a picture
- * for each workbench in the order it is dragged to, renamed and let go from its ···, the archived ones folded; 接下来, the
- * goal's own to-dos, the todo list's own, at most five until unfolded, none waited on, a day past as quiet as any; 手边,
+ * and up). Its icon and the user's sentence, both changed in place; then only what the side does not say: "Pick up", a picture
+ * for each workbench in the order it is dragged to, renamed and let go from its ···, the archived ones folded; "Next", the
+ * goal's own to-dos, the todo list's own, at most five until unfolded, none waited on, a day past as quiet as any; "At hand",
  * the notes and links the user put there, from the ＋, dragged from the side, or from a row's menu. An empty goal draws
  * no more than the names. What cannot be read says so and is tried again.
  * A folder's address opens it even while the page's list of goals does not have it yet: one deleted from its card and

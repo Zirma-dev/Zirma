@@ -12,7 +12,7 @@ const { setLocale } = await import("@zirma/words/dict");
 
 test("not reached: said as not connected, in the interface's language, with nothing to try", () => {
   setLocale("zh");
-  assert.deepEqual(failureText(new ApiError(0, "连不上 Zirma 主节点")), { kind: "offline", text: "没连上", retryable: false });
+  assert.deepEqual(failureText(new ApiError(0, "Can't reach the Zirma home node")), { kind: "offline", text: "没连上", retryable: false });
   setLocale("en");
   assert.equal(failureText(new ApiError(0, "Can't reach the Zirma home node")).text, "Not connected");
 });
@@ -61,15 +61,15 @@ test("Retry only where trying again could help: something broke, or the home nod
 });
 
 test("our own words are said as they are, and never offer Retry", () => {
-  assert.deepEqual(failureText(new Explained("那个日程已经不在了")), { kind: "refused", text: "那个日程已经不在了", retryable: false });
+  assert.deepEqual(failureText(new Explained("That event is already gone")), { kind: "refused", text: "That event is already gone", retryable: false });
 });
 
 test("only the why, for a sentence that already says what did not work", () => {
   setLocale("zh");
-  assert.equal(failureWhy(new ApiError(0, "连不上 Zirma 主节点")), "没连上");
+  assert.equal(failureWhy(new ApiError(0, "Can't reach the Zirma home node")), "没连上");
   assert.equal(failureWhy(new ApiError(404, "Conversation not found", "missing")), "它已经不在了");
   assert.equal(failureWhy(new ApiError(400, "The folder needs a full path", "bad_name")), "出了点问题");
-  assert.equal(failureWhy(new Explained("那个日程已经不在了")), "那个日程已经不在了");
+  assert.equal(failureWhy(new Explained("That event is already gone")), "That event is already gone");
   setLocale("en");
   assert.equal(failureWhy(new TypeError("x is undefined")), "Something went wrong");
 });
@@ -96,4 +96,14 @@ test("a page that says a refusal in its own words gets its code; anything else g
   for (const other of [new ApiError(0, "not reached"), new ApiError(500, "broke"), new TypeError("ours")]) {
     assert.throws(() => refusedCode(other), (thrown) => thrown === other);
   }
+});
+
+test("uncertain delivery and incomplete receipts ask for a check instead of offering a blind retry", () => {
+  setLocale("zh");
+  for (const code of ["incomplete", "delivery_unknown"]) {
+    const shown = failureText(new ApiError(502, "not for display", code));
+    assert.match(shown.text, /核对|查看对话/);
+    assert.equal(shown.retryable, false);
+  }
+  setLocale("en");
 });

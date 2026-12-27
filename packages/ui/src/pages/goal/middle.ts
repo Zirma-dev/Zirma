@@ -10,7 +10,7 @@
  * - ‹ › go back to the view before, and forward again (`back`, `forward`): remembered while the goal is open, not stored.
  *
  * A workbench is only a name for two items side by side (§17.4): one is open whenever its two are what is out
- * (`benchOut`), however they came to be. `last` is 「上次」: the last two side by side, else the last item open.
+ * (`benchOut`), however they came to be. `last` is "Last time": the last two side by side, else the last item open.
  *
  * Every change is a function from one state to the next; nothing here draws. Which item is in use is also the page's
  * address (modules.ts `itemAddress`), so Zirma is told about that one. Stored on this device: it changes many times a day,
@@ -90,7 +90,7 @@ export function pairOf(middle: MiddleState): readonly [string, string] | null {
 
 /** The middle as its rules have it after any change: one alone is the left one; nothing is there twice; the one in
  * use is one that is there. Another conversation of the goal's being out, the one asked for is forgotten.
- * And what is out is 「上次」 from now on, unless it is one alone after two; the main thread alone is none, as its row is
+ * And what is out is "Last time" from now on, unless it is one alone after two; the main thread alone is none, as its row is
  * always in the side. */
 function settled(middle: MiddleState): MiddleState {
   let { left, right, use, last } = middle;
@@ -138,7 +138,7 @@ export const replaced = (middle: MiddleState, half: Half, item: string): MiddleS
 
 /** Whether an item can go beside the only one out. */
 export const hasRoom = (middle: MiddleState, item: string): boolean => !!middle.left && !middle.right && middle.left.page !== item;
-/** An item let go at one side of the only one out, or put beside it (「放在旁边」: at its right), in use there. Where there
+/** An item let go at one side of the only one out, or put beside it ("Put beside": at its right), in use there. Where there
  * is no room beside, it fills the middle. */
 export function placed(middle: MiddleState, item: string, side: Half = "right"): MiddleState {
   if (!hasRoom(middle, item)) return filled(middle, item);
@@ -184,12 +184,6 @@ export function browsed(middle: MiddleState, item: string, url: string, title: s
   const rest = Object.entries(middle.web ?? {}).filter(([one]) => one !== item);
   return { ...middle, web: Object.fromEntries([...rest, [item, { url, title }]].slice(-BROWSED_MAX)) };
 }
-/** The web page `item` is where it was first opened again: opened anew from a link. */
-export function forgot(middle: MiddleState, item: string): MiddleState {
-  if (!middle.web?.[item]) return middle;
-  const { [item]: _gone, ...rest } = middle.web;
-  return { ...middle, web: rest };
-}
 /** Where the web page `item` is now: the address it was browsed to, else the one it was opened at. */
 export const webAt = (middle: MiddleState, item: string): string => middle.web?.[item]?.url ?? item;
 
@@ -222,7 +216,7 @@ export function arrived(middle: MiddleState, item: string | null): MiddleState {
   const half = halfOf(middle, item);
   return half ? using(middle, half) : filled(middle, item);
 }
-/** Two opened together, the left one first (a workbench, 「上次」). What is not there any more (`has`) is left out. */
+/** Two opened together, the left one first (a workbench, "Last time"). What is not there any more (`has`) is left out. */
 export function laid(middle: MiddleState, pair: readonly (string | null)[], has: (page: string) => boolean): MiddleState {
   const [first, second] = pair.filter((one): one is string => !!one && (!isPage(one) || has(one)));
   if (!first) return middle;

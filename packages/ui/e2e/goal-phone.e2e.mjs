@@ -1,5 +1,5 @@
 /** An open goal on a phone (docs/design/desk.md §17.9): its overview in one column, on a touch screen at 390px and at
- * 320px. The user's sentence, the to-dos, what is at hand, and under 链接 what the goal has from elsewhere that is not at
+ * 320px. The user's sentence, the to-dos, what is at hand, and under "Links" what the goal has from elsewhere that is not at
  * hand: a phone has no side to list it. There is no middle for two, so there are no workbenches: a page opens on the
  * notes' own page, a link in the user's own browser. The goal's card opens by its name. A question in the bar goes to the
  * goal's main thread. Nothing overlaps or leaves the page, in Chinese and English. A real home node on a throwaway world,
@@ -22,7 +22,7 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
     const hand = async () => (await world.items()).hand.length;
     await world.go();
     await page.locator(".ov-todo").first().waitFor();
-    // The goal's name, the sentence, the to-dos; at hand what is at hand, and under 链接 the one that is not. No picture
+    // The goal's name, the sentence, the to-dos; at hand what is at hand, and under "Links" the one that is not. No picture
     // of a workbench, no side.
     assert.equal(await page.locator(".dk-chip b").textContent(), w.name);
     assert.equal(await page.locator(".ov-head h1").textContent(), w.sentence);

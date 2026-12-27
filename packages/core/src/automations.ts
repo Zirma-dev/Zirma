@@ -118,7 +118,7 @@ export function getAutomation(world: World, id: string): Automation {
   return load(world.db, id);
 }
 
-/** A result in sections keeps enough of its start for its lead (the 「今天」 page shows it) to be read whole. */
+/** A result in sections keeps enough of its start for its lead (the "Today" page shows it) to be read whole. */
 const LEAD_CHARS = 1200;
 
 export function listAutomations(world: World, now: number = world.now()): AutomationView[] {

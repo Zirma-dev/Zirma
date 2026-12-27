@@ -92,7 +92,7 @@
 .gl-auto b { color: var(--ink); font-weight: 500; }
 .gl-auto small { color: var(--muted); font-size: .75rem; }
 .gl-auto .nt-btn { width: auto; min-height: 28px; flex: none; }
-/* A group's ＋, 「放在旁边」: a field over what it finds. */
+/* A group's ＋, "Put beside": a field over what it finds. */
 .gl-pick { width: 340px; padding: 0; overflow: hidden; }
 .gl-pick-find { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--line-soft); color: var(--muted); }
 .gl-pick-find svg { flex: none; width: 16px; height: 16px; }

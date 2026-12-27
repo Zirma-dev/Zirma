@@ -3,8 +3,8 @@
  * (N6): an empty page of the user's says what can be done, takes files, and offers the user's ways to start it; a
  * click puts the words in the bar, files go to the bar and the same ways show above it; sent with no words, the first
  * is meant. On a page with words, files sent with no words are only looked at, from the bar and from Zirma's panel, and
- * the page stays as it is until one of the ways is pressed. What Zirma then writes into the empty page is said at its top, 「起草了这一页」, and taking it back
- * leaves the page empty again. The 「页」 button explains itself once. Nothing overlaps, in Chinese and English, at a
+ * the page stays as it is until one of the ways is pressed. What Zirma then writes into the empty page is said at its top, "Drafted this page", and taking it back
+ * leaves the page empty again. The "Pages" button explains itself once. Nothing overlaps, in Chinese and English, at a
  * desk's width and on a phone. The model is a stand-in that writes the page with note_put, as the real one is told to. */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -77,7 +77,7 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await start.locator(".nt-start-chips .suggestion").allInnerTexts(), words.starters);
     assert.deepEqual(await overlaps(page, START), []);
 
-    // The 「页」 button explains itself, once: closed, it stays closed after a reload.
+    // The "Pages" button explains itself, once: closed, it stays closed after a reload.
     const tip = page.locator("main.page > .ask .pick-tip");
     await tip.getByText(words.tip).waitFor();
     assert.deepEqual(await overlaps(page, ".pick-tip, .ask-form > *"), []);

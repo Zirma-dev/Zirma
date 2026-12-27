@@ -41,8 +41,8 @@ test("a brief is left under the reply for the project named, and says that nothi
   project("new", "Unread", false);
   assert.deepEqual(choices(tool()), ["Shop"], "a folder not trusted yet can hold no session");
 
-  assert.match(hand({ project: "Shop", brief: "  修导出\n逗号要转义。 " }), /opens a new session in Shop .*Nothing has started/);
-  assert.deepEqual(notes, [{ kind: "handoff", payload: { project: shop, name: "Shop", brief: "修导出\n逗号要转义。" } }]);
+  assert.match(hand({ project: "Shop", brief: "  Fix the export\nCommas need escaping. " }), /opens a new session in Shop .*Nothing has started/);
+  assert.deepEqual(notes, [{ kind: "handoff", payload: { project: shop, name: "Shop", brief: "Fix the export\nCommas need escaping." } }]);
 });
 
 test("with no project named the user picks it; one that is not there, or no brief, leaves nothing", (t) => {
@@ -53,8 +53,8 @@ test("with no project named the user picks it; one that is not there, or no brie
   assert.match(hand({ project: "Shpo", brief: "x" }), /^No such project\. Use one of: Shop;/);
   assert.match(hand({ project: "Shop", brief: "  " }), /^Write the brief/);
   assert.deepEqual(notes, []);
-  hand({ brief: "做一个记账的小网站" });
-  assert.deepEqual(notes, [{ kind: "handoff", payload: { project: null, name: null, brief: "做一个记账的小网站" } }]);
+  hand({ brief: "Build a small site for keeping accounts" });
+  assert.deepEqual(notes, [{ kind: "handoff", payload: { project: null, name: null, brief: "Build a small site for keeping accounts" } }]);
   removeProject(world, shop);
   assert.equal(choices(tool()), undefined, "a project removed is not offered");
 });

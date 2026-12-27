@@ -11,7 +11,7 @@ import { Icon } from "../../shell/icons.tsx";
 export function StartPage({ starters, bring, onLinks }: {
   starters: readonly string[];
   bring: PageLine["bring"];
-  /** 「从链接里选」: links saved in Links put in this page (links-notes.md §2); absent without Links. */
+  /** "From Links": links saved in Links put in this page (links-notes.md §2); absent without Links. */
   onLinks?(): void;
 }) {
   const [over, setOver] = useState(false);

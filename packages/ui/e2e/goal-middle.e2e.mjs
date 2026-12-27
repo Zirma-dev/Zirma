@@ -1,5 +1,5 @@
 /** Inside a goal (docs/design/desk.md §17.1, §17.4): its side is the same whatever is open, and the middle has one item
- * or two. One rule: a press fills the middle; dragged in, or 「放在旁边」, makes two. Each of the two has a ×, and the other
+ * or two. One rule: a press fills the middle; dragged in, or "Put beside", makes two. Each of the two has a ×, and the other
  * then has the middle. What is dragged in is the goal's first. Two kept under a name are a workbench: opened again with
  * the same two, changed by dragging another into it, left by a press in the side, all of it undone from the line at the
  * foot. A question about a page is answered beside it, and what had that place comes back when the conversation is closed;
@@ -31,7 +31,7 @@ const field = (page) => page.locator(".dk-sheet[data-use] > .dk-ask .ask-form [r
 const zones = (page) => page.locator(".dk-zone").evaluateAll((all) => all.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((one) => one.querySelector("b").textContent));
 
 for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
-  test(`Opening (${locale}, 1180px, ${colorScheme}): a press fills the middle, 「放在旁边」 makes two, × leaves the other, ‹ › go back; the side stays the same`, { concurrency: true }, async (t) => {
+  test(`Opening (${locale}, 1180px, ${colorScheme}): a press fills the middle, "Put beside" makes two, × leaves the other, ‹ › go back; the side stays the same`, { concurrency: true }, async (t) => {
     const world = await goalWorld(t, { locale, width: 1180, colorScheme, shots: "middle" });
     const { page, w, goal, shows, press, sheet } = world, said = SAID[locale];
     await world.go();
@@ -65,7 +65,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await page.getByRole("button", { name: said.next }).click();
     await shows([`${w.loss}:use`], "›");
 
-    // 「放在旁边」: from the head of the only one out, and from a row's menu.
+    // "Put beside": from the head of the only one out, and from a row's menu.
     await page.locator(".dk-beside").click();
     await page.locator(".gl-pick").waitFor();
     await world.tidy("choosing what goes beside");
@@ -247,7 +247,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     assert.deepEqual([await world.top(), (await benches()).at(-1)], [[w.name], [said.named, w.derive, w.symbols]]);
     // From the overview: the same two, the same sides.
     await press(w.overview);
-    await world.becomes(world.pictures, [w.benches.first, w.benches.second, said.named], "the last two are a workbench: 上次 does not say them twice");
+    await world.becomes(world.pictures, [w.benches.first, w.benches.second, said.named], "the last two are a workbench: \"Last time\" does not say them twice");
     await world.picture(said.named).locator(".ov-card-main").click();
     await shows([`${w.derive}:use`, w.symbols]);
     assert.deepEqual(await world.top(), [w.name, said.named]);
@@ -257,7 +257,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await world.go(`${goal}/d/nowhere`);
     await world.told(said.missing);
     await page.locator(".ov").waitFor();
-    // Two that are not kept are 「上次」, beside the workbenches.
+    // Two that are not kept are "Last time", beside the workbenches.
     await world.go(`${goal}/p/${w.week}`);
     await shows([`${w.week}:use`]);
     await world.drag(row(w.papers), page.locator(".dk-mid"), [0.75, 0.4]);
@@ -353,7 +353,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await shows([`${w.papers}:use`, w.week]);
     await page.reload();
     await shows([`${w.papers}:use`, w.week], "after a reload");
-    // Opened again from the shelf, the overview is first, and has them as 「上次」.
+    // Opened again from the shelf, the overview is first, and has them as "Last time".
     await page.locator(".gl-back").click();
     await page.locator(`.gl-folder[data-id="${goal}"]`).click();
     await page.locator(".ov").waitFor();

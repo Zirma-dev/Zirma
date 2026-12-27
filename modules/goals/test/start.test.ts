@@ -52,13 +52,14 @@ function setup(locale: "zh" | "en" = "en", links: LinkLike[] = LINKS) {
 }
 
 test("the user's words are copied from their message, whatever the model made of the commas", () => {
-  const said = { words: ["前面说过的", "想学机器学习，能自己推一遍，再从零写出来！别的不急。"] };
+  const wrote = (...words: string[]) => ({ words: words.map((text) => ({ text, at: "2026-12-01T09:00:00.000Z" })) });
+  const said = wrote("前面说过的", "想学机器学习，能自己推一遍，再从零写出来！别的不急。");
   assert.equal(exactWords(said, "能自己推一遍,再从零写出来"), "能自己推一遍，再从零写出来！");
   assert.equal(exactWords(said, "前面说过的"), "前面说过的");
   assert.equal(exactWords(said, "能自己推两遍"), null);
   assert.equal(exactWords(said, "，。"), null);
-  assert.equal(exactWords({ words: ["I want to “Explain attention” by March."] }, "explain attention"), "Explain attention”");
-  assert.equal(exactWords({ words: ["😀 ship ２ apps"] }, "ship 2 apps"), "ship ２ apps");
+  assert.equal(exactWords(wrote("I want to “Explain attention” by March."), "explain attention"), "Explain attention”");
+  assert.equal(exactWords(wrote("😀 ship ２ apps"), "ship 2 apps"), "ship ２ apps");
   assert.equal(exactWords(null, "anything"), null);
 });
 

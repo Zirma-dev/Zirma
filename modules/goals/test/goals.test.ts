@@ -29,25 +29,25 @@ function setup(locale: "zh" | "en" = "zh") {
 }
 
 test("the goal's file: the sentence, then why; rewriting one leaves the rest as it was", () => {
-  const text = "---\nzirma-goal: gabc\ndeadline: \"2027-05-31\"\npace: 3\ntags: [a]\n---\n学会线性代数，\n到能看懂论文\n\n## 我为什么要它\n\n想看懂推导。\n\n## 别的\n我自己记的。\n";
-  assert.deepEqual(readGoal(text), { id: "gabc", sentence: "学会线性代数， 到能看懂论文", why: "想看懂推导。", deadline: "2027-05-31", pace: 3, state: null, color: null, group: null, reads: [], created: null, tidy: true });
+  const text = "---\nzirma-goal: gabc\ndeadline: \"2027-05-31\"\npace: 3\ntags: [a]\n---\nLearn linear algebra,\nwell enough to read papers\n\n## What I want it for\n\nTo follow the proofs.\n\n## Other\nMy own note.\n";
+  assert.deepEqual(readGoal(text), { id: "gabc", sentence: "Learn linear algebra, well enough to read papers", why: "To follow the proofs.", deadline: "2027-05-31", pace: 3, state: null, color: null, group: null, reads: [], created: null, tidy: true });
   // The sites Zirma may read for the goal: each once, by its site, whatever else the line holds.
   assert.deepEqual(readGoal("---\nreads: problems.example.com, Course.example.edu,  , problems.example.com, not a site!\n---\nx\n").reads, ["problems.example.com", "course.example.edu"]);
   // Where the folder stands on the shelf and its colour are two more properties, read as written.
   assert.deepEqual([readGoal("---\nstate: Paused\ncolor: teal\n---\nx\n").state, readGoal("---\nstate: Paused\ncolor: teal\n---\nx\n").color], ["paused", "teal"]);
-  const next = writeGoal(text, { why: "为了换工作。\n也为了好奇。" }, "Why");
-  assert.equal(readGoal(next).why, "为了换工作。\n也为了好奇。");
-  assert.match(next, /tags: \[a\]\n---\n学会线性代数， 到能看懂论文\n\n## 我为什么要它\n\n为了换工作。\n也为了好奇。\n\n## 别的\n我自己记的。\n$/);
+  const next = writeGoal(text, { why: "For a new job.\nAnd out of curiosity." }, "Why");
+  assert.equal(readGoal(next).why, "For a new job.\nAnd out of curiosity.");
+  assert.match(next, /tags: \[a\]\n---\nLearn linear algebra, well enough to read papers\n\n## What I want it for\n\nFor a new job.\nAnd out of curiosity.\n\n## Other\nMy own note.\n$/);
   // A file with no heading gets the one named; a deadline that is not a date is none.
-  assert.equal(writeGoal("一句话\n", { why: "因为" }, "Why I want it"), "一句话\n\n## Why I want it\n\n因为\n");
+  assert.equal(writeGoal("One line\n", { why: "Because" }, "Why I want it"), "One line\n\n## Why I want it\n\nBecause\n");
   // …but no empty heading when there is no why: changing the sentence of a file without one adds none.
-  assert.equal(writeGoal("一句话\n", { sentence: "两句话" }, "Why I want it"), "两句话\n");
+  assert.equal(writeGoal("One line\n", { sentence: "Two lines" }, "Why I want it"), "Two lines\n");
   assert.equal(readGoal("---\ndeadline: someday\npace: 12\n---\nx\n").deadline, null);
   assert.equal(readGoal("---\ndeadline: someday\npace: 12\n---\nx\n").pace, null);
   // A file written by hand with a title at its top: the sentence is what follows it, and the title stays.
-  const titled = "# 日语\n\n一年内能看懂工作邮件\n\n## 为什么\n工作要用。\n";
-  assert.deepEqual([readGoal(titled).sentence, readGoal(titled).why], ["一年内能看懂工作邮件", "工作要用。"]);
-  assert.equal(writeGoal(titled, { sentence: "半年内能看懂工作邮件" }, "Why"), "# 日语\n\n半年内能看懂工作邮件\n\n## 为什么\n\n工作要用。\n");
+  const titled = "# Japanese\n\nRead work mail within a year\n\n## Why it matters\nNeeded at work.\n";
+  assert.deepEqual([readGoal(titled).sentence, readGoal(titled).why], ["Read work mail within a year", "Needed at work."]);
+  assert.equal(writeGoal(titled, { sentence: "Read work mail within six months" }, "Why"), "# Japanese\n\nRead work mail within six months\n\n## Why it matters\n\nNeeded at work.\n");
 });
 
 test("a folder's name comes from the sentence, cut at a clause", () => {
@@ -61,18 +61,18 @@ test("a folder's name comes from the sentence, cut at a clause", () => {
 
 test("a new goal is a folder of the notes with its own file and its overview and nothing else, named in English whatever the user's language", () => {
   const { op, goals, file, root, detail } = setup();
-  const made = op("goal.create", { sentence: "学会线性代数，到能看懂机器学习论文里的推导" });
+  const made = op("goal.create", { sentence: "Learn linear algebra, well enough to follow a paper" });
   assert.ok(made.id);
-  assert.deepEqual(readdirSync(join(root, "Goals/学会线性代数")).sort(), ["Goal.md", "Overview.md"].sort());
-  assert.match(file("Goals/学会线性代数/Overview"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n$/, "the overview lists nothing yet");
-  assert.match(file("Goals/学会线性代数/Goal"), new RegExp(`^---\\nzirma-goal: ${made.id}\\ncreated: \\d{4}-\\d\\d-\\d\\d\\ncolor: blue\\n---\\n学会线性代数，到能看懂机器学习论文里的推导\\n$`), "nothing asked of it: no heading waiting for why");
-  assert.deepEqual(goals().map((goal) => [goal.id, goal.name, goal.sentence, goal.deadline, goal.pace]), [[made.id, "学会线性代数", "学会线性代数，到能看懂机器学习论文里的推导", null, null]]);
-  assert.deepEqual(detail(made.id as string).pages, { folder: "Goals/学会线性代数", goal: "Goals/学会线性代数/Goal", picture: null, route: null, overview: "Goals/学会线性代数/Overview" });
+  assert.deepEqual(readdirSync(join(root, "Goals/Learn linear algebra")).sort(), ["Goal.md", "Overview.md"].sort());
+  assert.match(file("Goals/Learn linear algebra/Overview"), /^---\ncreated: \d{4}-\d\d-\d\d\n---\n$/, "the overview lists nothing yet");
+  assert.match(file("Goals/Learn linear algebra/Goal"), new RegExp(`^---\\nzirma-goal: ${made.id}\\ncreated: \\d{4}-\\d\\d-\\d\\d\\ncolor: blue\\n---\\nLearn linear algebra, well enough to follow a paper\\n$`), "nothing asked of it: no heading waiting for why");
+  assert.deepEqual(goals().map((goal) => [goal.id, goal.name, goal.sentence, goal.deadline, goal.pace]), [[made.id, "Learn linear algebra", "Learn linear algebra, well enough to follow a paper", null, null]]);
+  assert.deepEqual(detail(made.id as string).pages, { folder: "Goals/Learn linear algebra", goal: "Goals/Learn linear algebra/Goal", picture: null, route: null, overview: "Goals/Learn linear algebra/Overview" });
   // Devices are told which folder is the goal's: a page in it is on its bench.
-  assert.deepEqual(goals().map((goal) => goal.folder), ["Goals/学会线性代数"]);
+  assert.deepEqual(goals().map((goal) => goal.folder), ["Goals/Learn linear algebra"]);
   // A second goal with the same words gets a folder of its own.
-  op("goal.create", { sentence: "学会线性代数，再学一遍" });
-  assert.deepEqual(goals().map((goal) => goal.name), ["学会线性代数", "学会线性代数 2"]);
+  op("goal.create", { sentence: "Learn linear algebra, once more" });
+  assert.deepEqual(goals().map((goal) => goal.name), ["Learn linear algebra", "Learn linear algebra 2"]);
   // The same names when the user reads Zirma in English.
   const english = setup("en");
   english.op("goal.create", { sentence: "Read papers", name: "Papers" });
@@ -83,85 +83,85 @@ test("a new goal is a folder of the notes with its own file and its overview and
 
 test("a goal's overview is the one page of its name in the folder, made once", () => {
   const { op, file, detail, write, index, goals } = setup();
-  const id = op("goal.create", { sentence: "一年内能用日语看懂工作邮件", name: "日语" }).id as string;
+  const id = op("goal.create", { sentence: "Read work mail in Japanese within a year", name: "Japanese" }).id as string;
   // Asked for again, it is the one there is: what the user put on it stays.
-  write("Goals/日语/Overview", "我的桌子。\n\n```zirma\nwidget: doors\n- https://example.com\n```\n");
-  assert.deepEqual(op("goal.page", { id, which: "overview" }), { page: "Goals/日语/Overview" });
-  assert.match(file("Goals/日语/Overview"), /^我的桌子。/);
+  write("Goals/Japanese/Overview", "My table.\n\n```zirma\nwidget: doors\n- https://example.com\n```\n");
+  assert.deepEqual(op("goal.page", { id, which: "overview" }), { page: "Goals/Japanese/Overview" });
+  assert.match(file("Goals/Japanese/Overview"), /^My table./);
   // A folder made by hand, or before goals had overviews, has none until the user asks; then it is made, once.
-  write("Goals/跑步/Goal", "每周跑三次\n");
+  write("Goals/Running/Goal", "Run three times a week\n");
   index();
-  const hand = goals().find((goal) => goal.name === "跑步")!;
+  const hand = goals().find((goal) => goal.name === "Running")!;
   assert.equal(detail(hand.id).pages.overview, null);
-  assert.deepEqual(op("goal.page", { id: hand.id, which: "overview" }), { page: "Goals/跑步/Overview" });
-  assert.equal(detail(hand.id).pages.overview, "Goals/跑步/Overview");
+  assert.deepEqual(op("goal.page", { id: hand.id, which: "overview" }), { page: "Goals/Running/Overview" });
+  assert.equal(detail(hand.id).pages.overview, "Goals/Running/Overview");
   // One by the name it had before is found as well (old-names.test.ts renames those there were).
-  write("Goals/读书/Goal", "一个月一本\n");
-  write("Goals/读书/Workbench", "```zirma\nwidget: note\n```\n");
+  write("Goals/Reading/Goal", "A book a month\n");
+  write("Goals/Reading/Workbench", "```zirma\nwidget: note\n```\n");
   index();
-  const other = goals().find((goal) => goal.name === "读书")!;
-  assert.equal(detail(other.id).pages.overview, "Goals/读书/Workbench");
-  assert.deepEqual(op("goal.page", { id: other.id, which: "overview" }), { page: "Goals/读书/Workbench" });
+  const other = goals().find((goal) => goal.name === "Reading")!;
+  assert.equal(detail(other.id).pages.overview, "Goals/Reading/Workbench");
+  assert.deepEqual(op("goal.page", { id: other.id, which: "overview" }), { page: "Goals/Reading/Workbench" });
   // Renaming the goal's folder takes its overview with it.
-  op("goal.update", { id, name: "日本語" });
-  assert.equal(detail(id).pages.overview, "Goals/日本語/Overview");
+  op("goal.update", { id, name: "Nihongo" });
+  assert.equal(detail(id).pages.overview, "Goals/Nihongo/Overview");
 });
 
 test("the user changes the sentence, the why, the deadline, the pace and the name; the files follow", () => {
   const { op, goals, file, detail, moved, root } = setup();
-  const id = op("goal.create", { sentence: "做一个能收款的小产品" }).id as string;
-  assert.deepEqual(op("goal.update", { id, why: "想有自己的东西。", deadline: "2027-06-30", pace: 3 }), { ok: true });
-  assert.deepEqual([detail(id).why, goals()[0].deadline, goals()[0].pace], ["想有自己的东西。", "2027-06-30", 3]);
-  assert.match(file("Goals/做一个能收款的小产品/Goal"), /deadline: "2027-06-30"\npace: "?3"?\n---\n做一个能收款的小产品\n\n## Why I want it\n\n想有自己的东西。\n$/);
-  op("goal.update", { id, deadline: null, sentence: "做一个有人付费的小产品" });
-  assert.deepEqual([goals()[0].deadline, goals()[0].sentence, goals()[0].pace], [null, "做一个有人付费的小产品", 3]);
+  const id = op("goal.create", { sentence: "Sell a small product" }).id as string;
+  assert.deepEqual(op("goal.update", { id, why: "To have something of my own.", deadline: "2027-06-30", pace: 3 }), { ok: true });
+  assert.deepEqual([detail(id).why, goals()[0].deadline, goals()[0].pace], ["To have something of my own.", "2027-06-30", 3]);
+  assert.match(file("Goals/Sell a small product/Goal"), /deadline: "2027-06-30"\npace: "?3"?\n---\nSell a small product\n\n## Why I want it\n\nTo have something of my own.\n$/);
+  op("goal.update", { id, deadline: null, sentence: "Sell a product people pay for" });
+  assert.deepEqual([goals()[0].deadline, goals()[0].sentence, goals()[0].pace], [null, "Sell a product people pay for", 3]);
   // Renaming moves the folder; the id, and so everything recorded, stays.
   op("goal.page", { id, which: "route" });
-  op("goal.update", { id, name: "小产品" });
-  assert.ok(existsSync(join(root, "Goals/小产品/Plan.md")) && !existsSync(join(root, "Goals/做一个能收款的小产品")));
-  assert.deepEqual([goals()[0].id, goals()[0].name, detail(id).pages.route], [id, "小产品", "Goals/小产品/Plan"]);
+  op("goal.update", { id, name: "Product" });
+  assert.ok(existsSync(join(root, "Goals/Product/Plan.md")) && !existsSync(join(root, "Goals/Sell a small product")));
+  assert.deepEqual([goals()[0].id, goals()[0].name, detail(id).pages.route], [id, "Product", "Goals/Product/Plan"]);
   // The folder's move comes first, with the pages under it; reading the folder again may tell of them once more.
-  assert.equal(moved[0], "Goals/做一个能收款的小产品 -> Goals/小产品");
+  assert.equal(moved[0], "Goals/Sell a small product -> Goals/Product");
   assert.throws(() => op("goal.update", { id: "nope", pace: 2 }), { name: "Refused", code: "missing" });
 });
 
 test("a goal whose file is gone is refused before its folder is renamed: nothing was written", () => {
   const { op, goals, moved, root } = setup();
-  const { id } = op("goal.create", { sentence: "学会配色" }) as { id: string };
+  const { id } = op("goal.create", { sentence: "Learn colour" }) as { id: string };
   const [{ folder }] = goals();
   rmSync(join(root, `${folder}/Goal.md`));
-  assert.throws(() => op("goal.update", { id, name: "配色", pace: 3 }), { name: "Refused", code: "missing" });
+  assert.throws(() => op("goal.update", { id, name: "Colour", pace: 3 }), { name: "Refused", code: "missing" });
   assert.ok(existsSync(join(root, folder)), "the folder keeps its name");
   assert.deepEqual(moved, []);
 });
 
 test("a folder made by hand is a goal; a copy gets its own id; a removed goal comes back as it was", () => {
   const { op, goals, detail, write, file, index, root } = setup();
-  write("Goals/日语/Goal", "一年内能用日语看懂工作邮件\n");
-  write("Goals/不是Goals/随便一页", "x\n");
+  write("Goals/Japanese/Goal", "Read work mail in Japanese within a year\n");
+  write("Goals/Not goals/Any page", "x\n");
   index();
   const [hand] = goals();
-  assert.deepEqual([goals().length, hand.name, hand.sentence], [1, "日语", "一年内能用日语看懂工作邮件"]);
-  assert.match(file("Goals/日语/Goal"), new RegExp(`^---\\nzirma-goal: ${hand.id}\\n---\\n`));
+  assert.deepEqual([goals().length, hand.name, hand.sentence], [1, "Japanese", "Read work mail in Japanese within a year"]);
+  assert.match(file("Goals/Japanese/Goal"), new RegExp(`^---\\nzirma-goal: ${hand.id}\\n---\\n`));
   // Copied in the Finder: two folders with one id in their files.
-  write("Goals/日语 副本/Goal", file("Goals/日语/Goal"));
+  write("Goals/Japanese copy/Goal", file("Goals/Japanese/Goal"));
   index();
   assert.equal(new Set(goals().map((goal) => goal.id)).size, 2);
-  assert.equal(goals().find((goal) => goal.name === "日语")!.id, hand.id);
+  assert.equal(goals().find((goal) => goal.name === "Japanese")!.id, hand.id);
   // A copy that sorts before the original does not take the original's id either: the index knows whose it is.
-  write("Goals/0 日语/Goal", file("Goals/日语/Goal"));
+  write("Goals/0 Japanese/Goal", file("Goals/Japanese/Goal"));
   index();
-  assert.equal(goals().find((goal) => goal.name === "日语")!.id, hand.id);
+  assert.equal(goals().find((goal) => goal.name === "Japanese")!.id, hand.id);
   assert.equal(new Set(goals().map((goal) => goal.id)).size, 3);
 
-  assert.deepEqual(op("goal.page", { id: hand.id, which: "route" }), { page: "Goals/日语/Plan" });
+  assert.deepEqual(op("goal.page", { id: hand.id, which: "route" }), { page: "Goals/Japanese/Plan" });
   const removed = op("goal.remove", { id: hand.id });
   assert.ok(removed.entry);
-  assert.ok(!existsSync(join(root, "Goals/日语")));
-  assert.deepEqual(goals().map((goal) => goal.name).sort(), ["0 日语", "日语 副本"]);
+  assert.ok(!existsSync(join(root, "Goals/Japanese")));
+  assert.deepEqual(goals().map((goal) => goal.name).sort(), ["0 Japanese", "Japanese copy"]);
   assert.deepEqual(op("goal.restore", { entry: removed.entry }), { ok: true });
-  const back = goals().find((goal) => goal.name === "日语")!;
-  assert.deepEqual([back.id, detail(back.id).pages.route], [hand.id, "Goals/日语/Plan"]);
+  const back = goals().find((goal) => goal.name === "Japanese")!;
+  assert.deepEqual([back.id, detail(back.id).pages.route], [hand.id, "Goals/Japanese/Plan"]);
 });
 
 test("a property of the goal's file is read among its properties only, whatever the file's line ends", () => {

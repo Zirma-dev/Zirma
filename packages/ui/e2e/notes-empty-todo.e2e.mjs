@@ -17,7 +17,7 @@ for (const [locale, width] of [["zh", 390], ["en", 1100]]) {
     const { home, base, op } = await serve({ modules: [createNotesModule({ defaultRoot: root })] });
     await op("note.create", { title: "Progress" });
     const file = join(root, "Progress.md");
-    appendFileSync(file, "\nharder better faster stronger\n\nJust do it\n\n\n学习list\n");
+    appendFileSync(file, "\nharder better faster stronger\n\nJust do it\n\n\nStudy list\n");
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
 
     const touch = width < 500;
@@ -26,7 +26,7 @@ for (const [locale, width] of [["zh", 390], ["en", 1100]]) {
     await page.goto(base + "/#p=note.list");
     const row = page.locator(".nt-row", { hasText: "Progress" });
     if (touch) await row.tap(); else await row.click();
-    const last = page.locator(".nt-doc p", { hasText: "学习list" });
+    const last = page.locator(".nt-doc p", { hasText: "Study list" });
     if (touch) await last.tap(); else await last.click();
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
@@ -42,11 +42,11 @@ for (const [locale, width] of [["zh", 390], ["en", 1100]]) {
     let text = "";
     while (Date.now() < deadline) {
       text = readFileSync(file, "utf8");
-      if (text.includes("Just do it!") && /学习list\n\n- \[ \] ?\n$/.test(text)) break;
+      if (text.includes("Just do it!") && /Study list\n\n- \[ \] ?\n$/.test(text)) break;
       await page.waitForTimeout(100);
     }
     assert.match(text, /Just do it!/, "the other words were saved");
-    assert.match(text, /学习list\n\n- \[ \] ?\n$/, "the empty to-do was saved");
+    assert.match(text, /Study list\n\n- \[ \] ?\n$/, "the empty to-do was saved");
     assert.equal(await page.locator(".nt-banner").count(), 0, "no 'not saved' banner");
 
     // Opened again, it is still an empty to-do.

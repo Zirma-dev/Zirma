@@ -8,7 +8,7 @@ import { t } from "../i18n/index.ts";
 import { Icon, type IconName } from "../shell/icons.tsx";
 import { TalksMenu, type TalkList } from "../shell/TalksMenu.tsx";
 
-/** Where a conversation was opened: the page's icon and its name, the thing's first (「笔记 · 学习计划」). */
+/** Where a conversation was opened: the page's icon and its name, the thing's first ("Notes · Study plan"). */
 export interface TalkPlace { icon: IconName; text: string }
 
 export type TalkChoice = TalkList & { fresh?(): void; freshName?: string };
@@ -18,8 +18,8 @@ export function TalkHead({ title, place, used, talks, lead, children }: {
   place?: TalkPlace | null;
   /** The pages of the notes it is used in (shell/UsedIn.tsx), under where it was opened. */
   used?: ReactNode;
-  /** The place's conversations, when there is more than one to change to; `fresh` adds 「新对话」 at the foot, or what
-   * `freshName` calls it. */
+  /** The place's conversations, when there is more than one to change to; `fresh` adds "New conversation" at the foot, or
+   * what `freshName` calls it. */
   talks?: TalkChoice | null;
   /** Before the name: Zirma's figure in the panel, the way back to the list on a narrow Chats page. */
   lead?: ReactNode;

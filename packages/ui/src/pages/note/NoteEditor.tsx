@@ -2,18 +2,18 @@
  * shortcuts (editorKeys.ts). It saves a moment after you stop typing, and a file changed elsewhere is never written
  * over (usePageSave.ts). The menu typed into the words is useSlashMenu.ts; what is picked to put in, Pickers.tsx. */
 import { useKeepLink } from "../../shell/keepLink.ts";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { baseKeymap } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
 import { history, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import { Fragment, Slice, type Node as PmNode } from "prosemirror-model";
+import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
-import { EditorView, type Decoration } from "prosemirror-view";
-import { blanksBefore, isImageName, newWidget, opensSafely, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
+import { EditorView } from "prosemirror-view";
+import { blanksBefore, isImageName, opensSafely, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
-import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
+import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema, textSlice, wordsSlice } from "./schema.ts";
 import { iconMarkup } from "../../shell/icons.tsx";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import type { AskOn, Material } from "./square.ts";
@@ -29,19 +29,15 @@ import { fileTarget, studyPlugin } from "./study.ts";
 import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
-import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { editingRaw, RawView } from "./math.ts";
 import { cardsPlugin, stampsPlugin } from "./materials.ts";
 import type { PickLink } from "./LinkPick.tsx";
 import type { NoteChats } from "./chats.ts";
 import { KeyboardBar } from "./keyboardBar.tsx";
-import { arrangeIn, benchPlugin, codeView, unfoldBench, widgetKey, type Face, type Faces } from "./widgets/view.ts";
-import { BenchTray, WidgetFace } from "./widgets/Widget.tsx";
-import { folderOf } from "./widgets/where.ts";
-import { WidgetPageContext, type WidgetPage } from "./widgets/world.ts";
 import { heldEdits } from "./heldEdits.ts";
 import { isTextish, keys, rules, trailing } from "./editorKeys.ts";
 import { ItemView } from "./itemView.ts";
+import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { ELSEWHERE, standingOn, usePageSave, type SaveState } from "./usePageSave.ts";
 import { useSlashMenu } from "./useSlashMenu.ts";
 import { FileChooser, Pickers, putLinks, type FileChooserHandle, type Picking } from "./Pickers.tsx";
@@ -64,11 +60,6 @@ function revealCaret(view: EditorView): boolean {
   }
   return true;
 }
-
-/** How a page is looked at. `page`: its words, written as they look. `bench`: a folder's cover as the workbench it
- * is (docs/design/workbench.md §4): its `zirma` blocks drawn as components in three places (widgets/view.ts), used
- * but not typed in. A cover looked at as a `page` is the code blocks it is written as. */
-export type EditorMode = "page" | "bench";
 
 export interface EditorHandle {
   readonly id: string;
@@ -101,11 +92,11 @@ export interface EditorHandle {
    * like typing: ⌘Z takes it back, and the page saves. False when the words are no longer marked. */
   putAsked(markdown: string, where: "replace" | "after", quote?: boolean): boolean;
   /** The fingerprint of the block the cursor is in (on an empty line, the nearest above with words), when the user has put it somewhere on this page since it was
-   * loaded; null otherwise (「放进这一页」 then goes under the part the question named, or at the end). */
+   * loaded; null otherwise ("Put on this page" then goes under the part the question named, or at the end). */
   cursorBlock(): string | null;
-  /** Scrolls to the heading a link names (`[[#小标题]]`) and flashes it; false when the page has no such heading. */
+  /** Scrolls to the heading a link names (`[[#heading]]`) and flashes it; false when the page has no such heading. */
   reveal(heading: string): boolean;
-  /** Saved links put in where the cursor is (or at the end), each on a line of its own (「从链接里选」 on an empty page). */
+  /** Saved links put in where the cursor is (or at the end), each on a line of its own ("From Links" on an empty page). */
   putLinks(links: readonly PickLink[]): void;
   /** Where the page stands in `scroller`: its top block, and the cursor if it was put in the words (place.ts). */
   placeIn(scroller: HTMLElement): NotePlace | null;
@@ -134,11 +125,6 @@ const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|bloc
 export interface NoteEditorProps {
   detail: PageDetail;
   readOnly: boolean;
-  /** How the page is looked at; its words as they are, unless said. */
-  mode?: EditorMode;
-  /** A bench being arranged by hand (docs/design/workbench.md §4.3): each component shows what can be done to it,
-   * and under them what can be put on. */
-  arranging?: boolean;
   handle?: Ref<EditorHandle>;
   /** How saving goes (usePageSave.ts). */
   save: {
@@ -170,18 +156,18 @@ export interface NoteEditorProps {
     onSubpage?(): Promise<string | null>;
     /** The pages `[[` offers to link to. */
     pages?: readonly LinkPage[];
-    /** The links saved in Links, for 「从链接里选」 (absent when Links is not there). */
+    /** The links saved in Links, for "From Links" (absent when Links is not there). */
     savedLinks?: readonly PickLink[];
-    /** The user's conversations: those 「对话」 offers, and how a card put in the page reads and opens one. */
+    /** The user's conversations: those "Conversation" offers, and how a card put in the page reads and opens one. */
     chats?: NoteChats;
-    /** 「找相关的」: asks Zirma for what belongs with this page (absent where it cannot be asked). */
+    /** "Find related": asks Zirma for what belongs with this page (absent where it cannot be asked). */
     onFindRelated?(): void;
   };
   /** Words and files put into the page by pasting or dropping. */
   input?: {
     /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
     paste?: string | null;
-    /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (Notes.tsx). */
+    /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (NoteSheet.tsx). */
     onPasted?(text: string): void;
     /** Words were pasted into the page while it had words of its own (notes-study.md 3.1): it may offer to merge them. */
     onAdded?(text: string): void;
@@ -227,29 +213,22 @@ export interface NoteEditorProps {
 }
 
 export function NoteEditor(props: NoteEditorProps) {
-  const { detail, readOnly, mode = "page", arranging = false, handle, menu, ask, zirma, tasks } = props;
+  const { detail, readOnly, handle, menu, ask, zirma, tasks } = props;
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const chooser = useRef<FileChooserHandle>(null);
   /** A web address is being asked for (the list's Link or Video), to go where the cursor is. */
   const [addressAsk, setAddressAsk] = useState<AddressAsk | null>(null);
-  /** 「从链接里选」 or 「对话」 is open. */
+  /** "From Links" or "Conversation" is open. */
   const [picking, setPicking] = useState<Picking | null>(null);
   /** The cursor is in the page's words: the bar over a phone's keyboard is theirs (keyboardBar.tsx). */
   const [focused, setFocused] = useState(false);
   const view = useRef<EditorView | null>(null);
-  /** The components on the page, as the editor has them now: each is drawn into the place the editor made for it. */
-  const [faces, setFaces] = useState<readonly Face[]>([]);
-  const faceList = useRef<Faces>({
-    put: (face) => setFaces((was) => (was.some((one) => one.id === face.id) ? was.map((one) => (one.id === face.id ? face : one)) : [...was, face])),
-    drop: (id) => setFaces((was) => was.filter((one) => one.id !== id)),
-  });
-  /** The words as they stood when the page was last looked at another way (`mode`): what is not saved yet stays. */
+  /** The words as they stood when the editor was last made (the page turned read-only, or back): what is not saved
+   * yet stays. */
   const keptDoc = useRef<PmNode | null>(null);
-  /** A cover is used, not typed in; what its components change is still saved. */
-  const typed = !readOnly && mode !== "bench";
-  /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
+  /** The user put the cursor in the words (since the page was loaded): it marks where "Put on this page" goes. */
   const placed = useRef(false);
   /** The page as a paste into it while empty left it (EditorHandle.pastedAs). */
   const pastedAs = useRef<string | null>(null);
@@ -284,7 +263,7 @@ export function NoteEditor(props: NoteEditorProps) {
     ...(menu?.onFindRelated ? { findRelated: menu.onFindRelated } : {}),
   };
   // The editor's keys are set up once per page: they read the menu's choices as drawn now, not as they were then
-  // (saved links, conversations or 「找相关」 can arrive after the page opens).
+  // (saved links, conversations or "Find related" can arrive after the page opens).
   const slashNow = useRef(slashContext);
   slashNow.current = slashContext;
   const slash = useSlashMenu(() => slashNow.current, redraw);
@@ -297,11 +276,11 @@ export function NoteEditor(props: NoteEditorProps) {
   };
   const hooks = { list: () => latest.current.zirma?.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.zirma?.onDecide?.(one, accept), mark: iconMarkup("zirma") };
   const context = (): PageContext => ({
-    page: detail.id, library: detail.library, exists: (target) => latest.current.links.exists(target),
+    get page() { return latest.current.here; }, library: detail.library, exists: (target) => latest.current.links.exists(target),
     ...(latest.current.links.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.links.onSquare?.(at, material) } : {}),
     source: (target: string) => latest.current.links.onSource?.(target),
     card: notes.card,
-    // Without the conversations a card keeps the title the file wrote: never 「不在了」 for want of asking.
+    // Without the conversations a card keeps the title the file wrote: never as gone for want of asking.
     ...(latest.current.menu?.chats ? { chat: (id: string) => latest.current.menu?.chats?.read(id) ?? Promise.resolve(null) } : {}),
     ...(latest.current.menu?.chats?.open ? { openChat: (id: string) => latest.current.menu?.chats?.open?.(id) } : {}),
     // Read when the cursor comes to an address's line, so it says what is saved now.
@@ -309,7 +288,7 @@ export function NoteEditor(props: NoteEditorProps) {
   });
   /** Files into the page where they landed; then the page hears what was kept. */
   const putHere = (editor: EditorView, chosen: File[], at: number) => {
-    void putFiles(editor, chosen, at, detail.id, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.input?.onFiled?.(kept); });
+    void putFiles(editor, chosen, at, latest.current.here, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.input?.onFiled?.(kept); });
   };
 
   const load = (text: string, fp: string | null) => {
@@ -391,25 +370,26 @@ export function NoteEditor(props: NoteEditorProps) {
   }));
 
   // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
-  const pluginsFor = () => mode === "bench" ? [benchPlugin(), cardsPlugin({ forms: false }), stampsPlugin()]
-    : readOnly ? [studyPlugin(), marksPlugin(() => latest.current.zirma?.onMark), editingRaw, cardsPlugin({ forms: false }), stampsPlugin()] : [studyPlugin(), marksPlugin(() => latest.current.zirma?.onMark), editingRaw, cardsPlugin({ forms: true }), stampsPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+  const pluginsFor = () => readOnly ? [studyPlugin(), marksPlugin(() => latest.current.zirma?.onMark), editingRaw, cardsPlugin({ forms: false }), stampsPlugin()] : [studyPlugin(), marksPlugin(() => latest.current.zirma?.onMark), editingRaw, cardsPlugin({ forms: true }), stampsPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
       tasksPlugin(context), suggestPlugin(hooks), askedPlugin(() => latest.current.ask?.answer ?? null)];
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)), plugins: pluginsFor(),
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: made again only for another page, library, mode or read-only state: remaking it at every render would lose the cursor and the undo history
+  // biome-ignore lint/correctness/useExhaustiveDependencies: made again only for another library or read-only state: remaking it at every render would lose the cursor and the undo history
   useEffect(() => {
-    const editable = typed;
-    const key = JSON.stringify([detail.library, detail.id]);
+    const editable = !readOnly;
     // Words not saved when this page last closed (back or forward, another module): they are put back, and saved.
-    const taken = readOnly ? null : heldEdits.take(key);
+    const taken = readOnly ? null : heldEdits.take(detail.library, detail.id);
     if (taken) {
       keptDoc.current = taken.edit.doc;
-      saving.page.current = standingOn(taken.edit.text, taken.edit.fp);
+      saving.page.current = standingOn(taken.edit.page.text, taken.edit.page.fp);
     }
+    // Whether the paste in hand is of the words only (⇧⌘V). ProseMirror tells transformPasted, which runs just before
+    // handlePaste for every paste, and does not tell handlePaste.
+    let wordsOnly = false;
     const editor = new EditorView(host.current!, {
-      // Looked at another way: the same words, with what was not saved yet.
+      // Made again for the same page: the same words, with what was not saved yet.
       state: keptDoc.current ? EditorState.create({ doc: keptDoc.current, plugins: pluginsFor() }) : stateFor(saving.page.current.parsed),
       editable: () => editable,
       attributes: { class: "nt-doc", spellcheck: "false", "aria-label": t("notes.body") },
@@ -419,7 +399,6 @@ export function NoteEditor(props: NoteEditorProps) {
         wiki: (node, v, getPos) => embedView(node, context(), v, getPos),
         atom: (node, v, getPos, decorations) => embedView(node, context(), v, getPos, decorations),
         raw: (node, v, getPos) => new RawView(node, v, getPos),
-        ...(mode === "bench" ? { code_block: (node: PmNode, v: EditorView, getPos: () => number | undefined, decorations: readonly Decoration[]) => codeView(node, v, getPos, decorations, faceList.current) } : {}),
       },
       handleClickOn(_view, _pos, node) {
         if (node.type !== schema.nodes.wiki) return false;
@@ -429,7 +408,7 @@ export function NoteEditor(props: NoteEditorProps) {
         if (!node.attrs.embed && fileTarget(node.attrs.target as string)) return true;
         if (isFileName(name)) {
           if (node.attrs.embed && isImageName(name)) return false;
-          window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
+          window.open(fileUrl(name, latest.current.here), "_blank", "noopener,noreferrer");
           return true;
         }
         latest.current.links.onLink(node.attrs.target as string);
@@ -458,6 +437,7 @@ export function NoteEditor(props: NoteEditorProps) {
         },
       },
       handleScrollToSelection: revealCaret,
+      transformPasted(slice, _view, plain) { wordsOnly = plain; return slice; },
       handlePaste(view, event) {
         if (!editable) return false;
         // A picture copied out of a page comes with its bytes: it is the same picture, not a new file to keep.
@@ -479,14 +459,15 @@ export function NoteEditor(props: NoteEditorProps) {
         // Markdown copied from a code editor comes with HTML that is only its source, coloured: read the Markdown.
         const html = event.clipboardData?.getData("text/html") ?? "";
         const { $from } = view.state.selection;
-        if (html && !SEMANTIC_HTML.test(html) && looksLikeMarkdown(text) && !isTextish($from.parent) && $from.parent.type !== schema.nodes.table_cell) {
+        if (!wordsOnly && html && !SEMANTIC_HTML.test(html) && looksLikeMarkdown(text) && !isTextish($from.parent) && $from.parent.type !== schema.nodes.table_cell) {
           view.dispatch(view.state.tr.replaceSelection(markdownSlice(text)).scrollIntoView());
           return true;
         }
-        // An address pasted: a link on the words picked, or the address itself, which opens when clicked.
+        // An address pasted: a link on the words picked, or the address itself, which opens when clicked. Pasted as
+        // words only, it takes the place of the words picked.
         if (!ADDRESS.test(text)) return false;
         const { from, to, empty } = view.state.selection;
-        if (!empty && view.state.doc.resolve(from).parent.inlineContent && !isTextish(view.state.doc.resolve(from).parent)) {
+        if (!wordsOnly && !empty && view.state.doc.resolve(from).parent.inlineContent && !isTextish(view.state.doc.resolve(from).parent)) {
           view.dispatch(view.state.tr.addMark(from, to, schema.marks.link.create({ href: text })));
           return true;
         }
@@ -497,14 +478,8 @@ export function NoteEditor(props: NoteEditorProps) {
       // Lists from a web page stay lists (one block per item, with its depth); a table's cells keep their words.
       transformPastedHTML: (html) => pastedHTML(html),
       clipboardSerializer: clipboardSerializer(schema, () => latest.current.here),
-      // Plain text: Markdown is read as Markdown; other text is one block per line, as words only, and the formatting
-      // at the cursor is not put on it.
-      clipboardTextParser(text, $context) {
-        if ($context.parent.type !== schema.nodes.table_cell && looksLikeMarkdown(text)) return markdownSlice(text);
-        const lines = text.replace(/\r\n?/g, "\n").split("\n");
-        const blocks = lines.filter((line) => line.trim()).map((line) => schema.nodes.paragraph.create(null, schema.text(line)));
-        return new Slice(Fragment.from(blocks.length ? blocks : [schema.nodes.paragraph.create()]), 1, 1);
-      },
+      // Plain text: Markdown is read as Markdown, except in a table's cell and when only the words are wanted.
+      clipboardTextParser: (text, $context, plain) => plain || $context.parent.type === schema.nodes.table_cell ? wordsSlice(text) : textSlice(text),
       handleDrop(view, event) {
         if (!editable) return false;
         const transfer = (event as DragEvent).dataTransfer;
@@ -533,8 +508,7 @@ export function NoteEditor(props: NoteEditorProps) {
         redraw();
         if (transaction.docChanged && !readOnly && !transaction.getMeta(ELSEWHERE)) {
           latest.current.onEdit?.();
-          // What a component changed (a door put on) is saved now; typing, a moment after it stops.
-          saving.changed(!!transaction.getMeta(widgetKey));
+          saving.changed();
         }
       },
     });
@@ -544,7 +518,7 @@ export function NoteEditor(props: NoteEditorProps) {
       void taken.landed.then((written) => {
         // A save from heldEdits wrote them while the page opened: the page stands on that version, so its own save is
         // not refused as changed elsewhere.
-        if (written && saving.page.current === standing && standing.fp === taken.edit.fp && !standing.busy) {
+        if (written && saving.page.current === standing && standing.fp === taken.edit.page.fp && !standing.busy) {
           standing.text = written.text;
           standing.fp = written.fp;
           standing.parsed = parsePage(written.text);
@@ -553,7 +527,7 @@ export function NoteEditor(props: NoteEditorProps) {
       });
     }
     tellBlank(editor.state.doc);
-    if (mode !== "bench") editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(latest.current.zirma?.marks), lit: latest.current.zirma?.lit ?? null }).setMeta("addToHistory", false));
+    editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(latest.current.zirma?.marks), lit: latest.current.zirma?.lit ?? null }).setMeta("addToHistory", false));
     if (editable) editor.dispatch(editor.state.tr.setMeta(tasksKey, latest.current.tasks?.listed ?? new Set()).setMeta("addToHistory", false));
     const { focus, flash } = latest.current.opening ?? {};
     if (focus) {
@@ -562,7 +536,7 @@ export function NoteEditor(props: NoteEditorProps) {
     }
     // Opened from a source number on one of the assistant's pages: the line it came from flashes.
     if (flash) {
-      // Or, opened from a link to one of its headings (`[[页#小标题]]`), that heading.
+      // Or, opened from a link to one of its headings (`[[page#heading]]`), that heading.
       requestAnimationFrame(() => void flashAt(editor, typeof flash === "string" ? likeliestBlock(editor.state.doc, flash) : headingBlock(editor.state.doc, flash.heading)));
     }
     // A new page opens with the cursor in its first line.
@@ -572,7 +546,7 @@ export function NoteEditor(props: NoteEditorProps) {
     if (pasted && isBlank(editor.state.doc)) {
       latest.current.input?.onPasted?.(pasted);
       if (ADDRESS.test(pasted)) editor.dispatch(editor.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: pasted }), false));
-      else editor.pasteText(pasted);
+      else editor.dispatch(editor.state.tr.replaceSelection(textSlice(pasted)));
       pastedAs.current = writeBlocks(docToBlocks(editor.state.doc));
       void saving.flush();
     }
@@ -589,27 +563,28 @@ export function NoteEditor(props: NoteEditorProps) {
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("pagehide", leave);
       // Words not saved yet are held in this window (heldEdits.ts).
-      saving.close(editor, key);
+      saving.close(editor);
       keptDoc.current = editor.state.doc;
       editor.destroy();
       view.current = null;
     };
-    // One editor per page and way of looking at it: the page's id and library pick it; later changes to the detail are
-    // loaded on purpose.
-  }, [detail.id, detail.library, readOnly, mode]);
+    // One editor per page. Another page is another NoteEditor (its `key`); another id on the same one is this page
+    // renamed or moved elsewhere, and the editor stays, with the cursor, ⌘Z and a word half typed. Later changes to the
+    // detail are loaded on purpose.
+  }, [detail.library, readOnly]);
 
   // New or answered suggestions: drawn again.
   useEffect(() => {
     const editor = view.current;
-    if (editor && typed) editor.dispatch(editor.state.tr.setMeta(suggestKey, true).setMeta("addToHistory", false));
-  }, [zirma?.suggestions, typed]);
+    if (editor && !readOnly) editor.dispatch(editor.state.tr.setMeta(suggestKey, true).setMeta("addToHistory", false));
+  }, [zirma?.suggestions, readOnly]);
   const unplaced = view.current && zirma?.suggestions?.length ? placeEdits(view.current.state.doc, zirma.suggestions).unplaced : [];
 
   // The answer's card came or went: drawn again under the words.
   useEffect(() => {
     const editor = view.current;
-    if (editor && typed) editor.dispatch(editor.state.tr.setMeta("answer", true).setMeta("addToHistory", false));
-  }, [ask?.answer, typed]);
+    if (editor && !readOnly) editor.dispatch(editor.state.tr.setMeta("answer", true).setMeta("addToHistory", false));
+  }, [ask?.answer, readOnly]);
 
   // Asked and answered (or let go of): the words are no longer marked.
   useEffect(() => {
@@ -620,23 +595,15 @@ export function NoteEditor(props: NoteEditorProps) {
   // What Zirma wrote here was read again (the page changed), or a reply is pointed at in the panel.
   useEffect(() => {
     const editor = view.current;
-    if (editor && mode !== "bench") editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(zirma?.marks), lit: zirma?.lit ?? null }).setMeta("addToHistory", false));
-  }, [zirma?.marks, zirma?.lit, mode]);
+    if (editor) editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(zirma?.marks), lit: zirma?.lit ?? null }).setMeta("addToHistory", false));
+  }, [zirma?.marks, zirma?.lit]);
 
   // The todo list changed (a to-do was put there): the marks at the to-dos follow.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the marks follow the listed to-dos, not every change to the todo bridge
   useEffect(() => {
     const editor = view.current;
-    if (editor && typed && tasks) editor.dispatch(editor.state.tr.setMeta(tasksKey, tasks.listed).setMeta("addToHistory", false));
-  }, [tasks?.listed, typed]);
-
-  // A bench being arranged shows every small component, the folded ones too.
-  useEffect(() => {
-    if (arranging && mode === "bench" && view.current) unfoldBench(view.current);
-  }, [arranging, mode]);
-
-  /** The page the components are on, as each reads it (widgets/world.ts). */
-  const widgetPage = useMemo<WidgetPage>(() => ({ id: detail.id, folder: folderOf(detail.id), writable: !readOnly, card: notes.card }), [detail.id, readOnly, notes]);
+    if (editor && !readOnly && tasks) editor.dispatch(editor.state.tr.setMeta(tasksKey, tasks.listed).setMeta("addToHistory", false));
+  }, [tasks?.listed, readOnly]);
 
   return (
     <div className="nt-editor-wrap" ref={wrap}>
@@ -646,21 +613,14 @@ export function NoteEditor(props: NoteEditorProps) {
           <div ref={(node) => { if (node && !node.firstChild) node.append(suggestionCard(one, hooks)); }} />
         </div>
       ))}
-      <div className="nt-editor" ref={host} data-readonly={readOnly || undefined} data-mode={mode} />
-      {/* Each component, drawn where the editor keeps its block (widgets/view.ts). */}
-      {faces.length > 0 && (
-        <WidgetPageContext value={widgetPage}>
-          {faces.map((face) => createPortal(<WidgetFace face={face} arranging={arranging && mode === "bench"} />, face.host, String(face.id)))}
-        </WidgetPageContext>
-      )}
-      {arranging && mode === "bench" && <BenchTray faces={faces} add={(kind) => { if (view.current) arrangeIn(view.current, { do: "add", text: newWidget(kind) }); }} />}
-      {typed && <Overlays view={view.current} host={wrap.current} tick={tick}
+      <div className="nt-editor" ref={host} data-readonly={readOnly || undefined} />
+      {!readOnly && <Overlays view={view.current} host={wrap.current} tick={tick}
         slash={slash.drawn}
         context={slashContext} address={addressAsk ? { kind: addressAsk, close: () => setAddressAsk(null) } : null} />}
       <Pickers picking={picking} view={view} savedLinks={menu?.savedLinks} chats={menu?.chats} onDone={() => setPicking(null)} />
       {/* The bar over a phone's keyboard is the page's last row, under the words that scroll (notes.css shows it only
           on a phone with its keyboard up). */}
-      {typed && focused && view.current && wrap.current?.closest(".nt-main") && createPortal(
+      {!readOnly && focused && view.current && wrap.current?.closest(".nt-main") && createPortal(
         <KeyboardBar view={view.current} context={slashContext} tick={tick} />, wrap.current.closest(".nt-main")!)}
       {/* Any files; pictures alone (a phone then offers its photo library); one picture straight from the camera. */}
       <FileChooser handle={chooser} onChosen={(chosen) => { if (view.current) putHere(view.current, chosen, view.current.state.selection.from); }} />

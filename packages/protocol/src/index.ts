@@ -223,12 +223,12 @@ export interface ViewContext {
   /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none. */
   spoken?: true;
-  /** The pages a conversation is about (规整, docs/design/notes-study.md 5; the pages picked in the input,
+  /** The pages a conversation is about (Connect, docs/design/notes-study.md 5; the pages picked in the input,
    * notes-agent.md §3.5): it answers from them alone, and the notes' tools read nothing else unless the user says so.
    * A message given with pages is about those; one given without is about the pages the conversation was last about,
    * so a turn never falls out of them by being asked from another page. */
   scope?: Scope;
-  /** Links saved in Links that the user brought to this message (「从链接里选」 in the input's +,
+  /** Links saved in Links that the user brought to this message ("From Links" in the input's +,
    * docs/design/notes-links-chats.md §6): the model is told to read them. This message only, not carried on as the
    * scope is: the conversation's history keeps them for the turns after. At most 20. */
   links?: BroughtLink[];
@@ -437,7 +437,7 @@ export interface ConversationDetail {
   files?: Record<string, FileInfo[]>;
   /** Per run: its receipts (the events it wrote). */
   receipts: Record<string, CoreEvent[]>;
-  /** Per run: how it went (`run.step`, `run.view`, `run.handoff`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
+  /** Per run: how it went (`run.step`, `run.thought`, `run.view`, `run.handoff`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
   activity: Record<string, CoreEvent[]>;
   /** The last turn's run id when it can be regenerated or edited right now (POST /api/runs/:id/again); null when it
    * cannot. Absent from an older home node. */
@@ -460,7 +460,7 @@ export interface UpdateConversationRequest {
   worktree?: "keep" | "discard";
 }
 
-export interface SteerRequest { text: string }
+export interface SteerRequest { requestId: string; text: string }
 
 /** A model an engine can run, for choosing one per conversation. */
 export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }
@@ -468,8 +468,16 @@ export interface ModelsResponse { models: EngineModel[] }
 
 /** A run's reply as it is being written. By default every update carries the full reply so far (`text`).
  * A device requesting `delta=1` can receive appended text (`add`) at a JavaScript string offset (`at`)
- * after its first full update. A changed prefix starts another full update. */
-export interface LiveUpdate { runId: string; conversationId: string; text?: string; at?: number; add?: string; doing?: RunDoing }
+ * after its first full update. A changed prefix starts another full update.
+ * `thinking`: the thought the model is in the middle of, sent alone like `doing`, and never part of the reply. */
+export interface LiveUpdate { runId: string; conversationId: string; text?: string; at?: number; add?: string; doing?: RunDoing; thinking?: LiveThinking }
+
+/** A thought as it is being written (the words of a `run.thought` before it is recorded). `thought`: the number its
+ * record will have within the run. The words go out the way a reply's do: whole (`text`), then, to a device that asked
+ * for `delta=1`, what was written since (`add` at the offset `at`); whole again for another thought, or when the
+ * words do not simply go on. Not recorded and never replayed: a device that connects in the middle gets the whole of
+ * it with the next words. */
+export interface LiveThinking { thought: number; text?: string; at?: number; add?: string }
 
 /** What a run's model is doing while nothing of it shows yet (no words, no step running): waiting for its answer to
  * begin, thinking, or writing out a call to a tool (`label`: the tool's, as its step will say it). Sent alone, as a
@@ -557,7 +565,20 @@ export interface UserSettings {
   /** What Zirma reminds the user of on its own, and how early (docs/design/reminders.md §5). Absent from an older
    * home node. */
   reminders?: ReminderSettings;
+  /** The user's mailboxes: what each is called, and which one a new email goes from (docs/design/mail-accounts.md
+   * §4.1). Absent from an older home node. */
+  mailboxes?: MailboxSettings;
 }
+/** Kept by address, not on the connection: what reads them (a module's tools, a page's snapshot) sees the settings
+ * and not the connections, and a mailbox disconnected and connected again keeps its name. */
+export interface MailboxSettings {
+  /** The names the user gave, by address in lower case. A mailbox without one goes by a name worked out from its
+   * address (`mailboxNames`). */
+  names: Record<string, string>;
+  /** The address a new email goes from when none is named. Null, or an address that cannot send: the first that can. */
+  defaultFrom: string | null;
+}
+export const MAILBOX_DEFAULTS: MailboxSettings = { names: {}, defaultFrom: null };
 /** `order` lists page keys in the order wanted (a page not in it keeps its place after them), `hidden` the ones taken
  * out of the sidebar. Which pages can be hidden is the app's to say (the Today page and Settings cannot); this only
  * keeps the choice. */
@@ -608,8 +629,10 @@ export interface VoiceSettings {
 }
 export interface SettingsRequest {
   requestId: string;
-  patch: Omit<Partial<UserSettings>, "voice" | "reminders"> & {
+  patch: Omit<Partial<UserSettings>, "voice" | "reminders" | "mailboxes"> & {
     voice?: Partial<VoiceSettings>;
+    /** `names` is the whole list: a mailbox left out of it goes back to the name worked out for it. */
+    mailboxes?: Partial<MailboxSettings>;
     reminders?: { events?: Partial<ReminderSettings["events"]>; todos?: Partial<ReminderSettings["todos"]>; mail?: Partial<Omit<ReminderSettings["mail"], "since">> };
   };
 }
@@ -637,7 +660,7 @@ export type ProposalState = (typeof PROPOSAL_STATES)[number];
 export interface ProposalStep {
   op: string;
   input: unknown;
-  /** What it does, in the user's words ("删除待办「交周报」"). */
+  /** What it does, in the user's words ("Delete the todo “Weekly report”"). */
   preview: string;
   /** The whole of it, when there is more than a line to read (an email's text). */
   detail?: string;
@@ -648,7 +671,7 @@ export interface ProposalStep {
 export interface Proposal {
   id: string;
   state: ProposalState;
-  /** The decision, as a short question ("删掉 3 条逾期很久的待办？"). */
+  /** The decision, as a short question ("Delete 3 todos long overdue?"). */
   title: string;
   /** What will change and why. */
   summary: string;
@@ -1124,7 +1147,7 @@ export interface McpConnector {
   /** Its tools, and how many of them its server marks read-only (those run without asking). */
   tools?: number;
   readOnly?: number;
-  /** The tools the user answered 「以后都允许」 for: they run without asking until taken back here. */
+  /** The tools the user answered "Always allow" for: they run without asking until taken back here. */
   allowed?: string[];
 }
 export interface McpCatalogItem {
@@ -1236,7 +1259,7 @@ export interface SkillSearchResponse { results: SkillSearchResult[] }
 export interface WebService {
   id: string;
   title: string;
-  /** Its name on the Chinese page, when it has its own there ("博查" for Bocha). */
+  /** Its name on the Chinese page, when it has its own there (as Bocha has). */
   zhTitle?: string;
   about: { zh: string; en: string };
   /** `nothing`: works as it is (a key may still raise its limit); `key`: unused until a key is given; `address`: one
@@ -1283,6 +1306,7 @@ export const DEV_PANE = "dev";
 
 /** Addresses (docs/design/notes-seams.md §3.1): when two ways of writing a web address or a conversation's are one. */
 export * from "./address.ts";
+export * from "./mailboxes.ts";
 
 /** Whether a model can write faster for a higher price, and how its provider is asked: Anthropic's fast mode
  * (`speed: "fast"`, on the models that take it without a beta), OpenAI's priority processing (`service_tier`).

@@ -12,7 +12,7 @@
 .notes[data-part="side"] > .nt-main > .nt-scroll { display: flex; overflow: visible; }
 .dk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: desk / inline-size; }
 /* The Desk is on the notes' dotted paper (notes.css .nt-main), the strip and every page on it alike, one grid across
-   the seam (the user, 2026-12-16: 「如果是笔记的话统一用笔记的点阵背景」). A conversation keeps its own paper over it
+   the seam (asked for on 2026-12-16). A conversation keeps its own paper over it
    (talk-views.md), a web page its own white. */
 .dk { --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
 /* The seam's handle while it is held: ink, softened. */
@@ -21,7 +21,7 @@
 
 /* ── The desk's buttons (MiddleSheets.tsx) ── */
 /* No row of their own: in the head row of the ones that show, the way to the side (while it is folded away) and the two
-   names (while only one shows) at the left one's start; at the end 「放在旁边」 while one is out alone, and with two a × on
+   names (while only one shows) at the left one's start; at the end "Put beside" while one is out alone, and with two a × on
    each. */
 .dk-switch { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--wash); }
 .dk-switch-one { flex: 0 1 auto; min-width: 0; max-width: 16rem; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: .8125rem; }
@@ -122,7 +122,7 @@
 .dk-eye-tip svg { width: 11px; height: 11px; }
 
 /* A conversation with Zirma (ChatSheet.tsx): every conversation's head and paper (talk-views.md V1),
-   「记进笔记」 and the way out across from its name; its turns at the width of the ask bar under them. */
+   "Keep in notes" and the way out across from its name; its turns at the width of the ask bar under them. */
 .dk-talk { flex-direction: column; }
 /* The desk is among the notes, whose icons are all one size (notes.css); the conversation's paper is none of them. */
 .dk-talk .talk-pattern > svg { width: 100%; height: 100%; stroke: none; stroke-width: 1; }

@@ -17,5 +17,12 @@
    line with the trees'. Not `.st`: that is the status dot's class (ConversationStatus, the Code page's lists). */
 .st-list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 8px 16px; }
 .st-node { width: 100%; gap: 6px; padding: 0 6px 0 0; text-align: left; }
+/* On a phone the list is the page itself: a row's 8 brings its mark to the page's edge, 16 in, and a button's icon
+   stands where the other rows have their mark, not after an empty space for one. */
+.workspace[data-phone] .st-list .st-node { padding-left: var(--s-8); }
+.workspace[data-phone] .st-list .st-space:empty { display: none; }
+.workspace[data-phone] .st-list .st-space:empty + svg { width: 18px; }
+/* What an empty list says starts under the names: the row's 8, the mark (18) and the gap after it. */
+.workspace[data-phone] .st-list :is(.ch-hint, .au-hint) { padding-left: var(--s-32); }
 .st-node > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .st-count { flex: none; min-width: 1.5em; color: var(--muted); font-size: .75rem; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }

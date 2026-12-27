@@ -21,8 +21,8 @@ function setup(locale: "zh" | "en" = "zh") {
   const { library } = notes.library(world);
   let n = 0;
   const op = (name: string, input: unknown) => invokeOp(world, [notes, module], { op: name, requestId: `r${++n}`, input }).result as { id: string; benches: GoalBench[] };
-  const goal = op("goal.create", { name: "学机器学习" }).id;
-  const folder = "Goals/学机器学习";
+  const goal = op("goal.create", { name: "Learn machine learning" }).id;
+  const folder = "Goals/Learn machine learning";
   const benches = () => (module.snapshot!(world) as GoalsSnapshot).goals.find((one) => one.id === goal)!.benches;
   return {
     root, world, notes, module, library, op, goal, folder, benches,
@@ -38,11 +38,11 @@ function setup(locale: "zh" | "en" = "zh") {
 
 test("a bench is a page under the overview: what is on it and its place are in the files, and nowhere else", () => {
   const { op, goal, folder, benches, items, things, file, page, world, index } = setup();
-  page("反向传播");
+  page("Backpropagation");
   const on: BenchItem[] = [{ kind: "chat", id: "8f2c" }, { kind: "web", url: "https://course.example.edu/lecture-9?a=1#p" }];
-  const made = op("goal.bench_make", { id: goal, bench: "b1", name: "推一遍反向传播", items: on });
-  assert.deepEqual(made.benches, [{ id: "b1", name: "推一遍反向传播", archived: false, items: on, page: `${folder}/Overview/推一遍反向传播` }]);
-  assert.match(file(`${folder}/Overview/推一遍反向传播`), /^---\nzirma-bench: b1\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: links\n- zirma:\/\/chat\/8f2c\n- https:\/\/course\.example\.edu\/lecture-9\?a=1#p\n```\n$/);
+  const made = op("goal.bench_make", { id: goal, bench: "b1", name: "Derive backpropagation", items: on });
+  assert.deepEqual(made.benches, [{ id: "b1", name: "Derive backpropagation", archived: false, items: on, page: `${folder}/Overview/Derive backpropagation` }]);
+  assert.match(file(`${folder}/Overview/Derive backpropagation`), /^---\nzirma-bench: b1\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: links\n- zirma:\/\/chat\/8f2c\n- https:\/\/course\.example\.edu\/lecture-9\?a=1#p\n```\n$/);
   assert.match(file(`${folder}/Overview`), /^---\n(?:.*\n)*?benches: b1\n---\n\n```zirma\nwidget: links\n- zirma/);
   assert.deepEqual(items("b1"), on);
   // What is on it is the goal's too: what is not in its folder is on its own list.
@@ -52,23 +52,23 @@ test("a bench is a page under the overview: what is on it and its place are in t
   index();
   assert.deepEqual(benches(), made.benches);
   // Asked again after an answer that never arrived: still one.
-  assert.deepEqual(op("goal.bench_make", { id: goal, bench: "b1", name: "推一遍反向传播", items: on }).benches, made.benches);
+  assert.deepEqual(op("goal.bench_make", { id: goal, bench: "b1", name: "Derive backpropagation", items: on }).benches, made.benches);
 });
 
 test("two of a name, a name no file can have, one with quotes, and none: each shows as the user wrote it", () => {
   const { op, goal, folder, names, benches } = setup();
-  const said = ["同名", "同名", "A/B: 对照?", "说「\"好\"」\\n", "???", ""];
+  const said = ["Same name", "Same name", "A/B: which?", "say “\"fine\"”\\n", "???", ""];
   said.forEach((name, at) => op("goal.bench_make", { id: goal, bench: `b${at}`, name }));
-  assert.deepEqual(names(), ["同名", "同名", "A/B: 对照?", "说「\"好\"」\\n", "???", "Workbench"]);
+  assert.deepEqual(names(), ["Same name", "Same name", "A/B: which?", "say “\"fine\"”\\n", "???", "Workbench"]);
   assert.equal(new Set(benches().map((bench) => bench.page)).size, said.length);
-  assert.equal(benches()[1].page, `${folder}/Overview/同名 2`);
+  assert.equal(benches()[1].page, `${folder}/Overview/Same name 2`);
   // One whose name no file can have is in a page called what it is.
   assert.equal(benches()[4].page, `${folder}/Overview/Workbench`);
   // Given the name its page has already, or one like it: the page is not moved about for nothing.
-  op("goal.bench_change", { id: goal, bench: "b1", name: "同名 2" });
-  assert.deepEqual([names()[1], benches()[1].page], ["同名 2", `${folder}/Overview/同名 2`]);
-  op("goal.bench_change", { id: goal, bench: "b1", name: "同名" });
-  assert.deepEqual([names()[1], benches()[1].page], ["同名", `${folder}/Overview/同名 2`]);
+  op("goal.bench_change", { id: goal, bench: "b1", name: "Same name 2" });
+  assert.deepEqual([names()[1], benches()[1].page], ["Same name 2", `${folder}/Overview/Same name 2`]);
+  op("goal.bench_change", { id: goal, bench: "b1", name: "Same name" });
+  assert.deepEqual([names()[1], benches()[1].page], ["Same name", `${folder}/Overview/Same name 2`]);
 });
 
 test("renamed, archived and put in order: the id and what is on it stay", () => {
@@ -90,42 +90,42 @@ test("renamed, archived and put in order: the id and what is on it stay", () => 
 
 test("a side of a bench changed: it holds exactly the new two, and what it held stays the goal's", () => {
   const { op, goal, folder, items, things, path, file, page, notes, world } = setup();
-  const a = page("甲"), b = page("乙");
-  op("note.create", { parent: null, title: "别处" });
-  const [A, B, far, site]: BenchItem[] = [{ kind: "page", page: a }, { kind: "page", page: b }, { kind: "page", page: "别处" }, { kind: "web", url: "https://example.org/x" }];
-  op("goal.bench_make", { id: goal, bench: "one", name: "一", items: [A, site] });
+  const a = page("Alpha"), b = page("Beta");
+  op("note.create", { parent: null, title: "Elsewhere" });
+  const [A, B, far, site]: BenchItem[] = [{ kind: "page", page: a }, { kind: "page", page: b }, { kind: "page", page: "Elsewhere" }, { kind: "web", url: "https://example.org/x" }];
+  op("goal.bench_make", { id: goal, bench: "one", name: "One", items: [A, site] });
   // Another app adds words of its own, a row by the page's path in the folder, and one that leads nowhere.
-  writeFileSync(path(`${folder}/Overview/一`), `${file(`${folder}/Overview/一`).replace("widget: links\n", "widget: links\n- 乙.md\n- mailto:someone\n")}\n别动这一行。\n`);
+  writeFileSync(path(`${folder}/Overview/One`), `${file(`${folder}/Overview/One`).replace("widget: links\n", "widget: links\n- Beta.md\n- mailto:someone\n")}\nLeave this line alone.\n`);
   op("goal.bench_hold", { id: goal, bench: "one", items: [far, A] });
   assert.deepEqual(items("one"), [far, A], "left and right as they were given");
   assert.deepEqual(things().kept, [site, far], "the one it no longer has is still the thing's, and the one new to the thing is too");
-  assert.match(file(`${folder}/Overview/一`), /- mailto:someone\n```[\s\S]*别动这一行。/);
+  assert.match(file(`${folder}/Overview/One`), /- mailto:someone\n```[\s\S]*Leave this line alone./);
   // Taken back: the two before, and nothing of the goal's gone or twice.
   op("goal.bench_hold", { id: goal, bench: "one", items: [A, { kind: "web", url: "https://example.org/x/../x" }] });
   assert.deepEqual([items("one")[0], things().kept], [A, [site, far]], "the same address written another way is the one it has");
   op("goal.bench_hold", { id: goal, bench: "one", items: [B, { kind: "chat", id: "main" }] });
   assert.deepEqual([items("one"), things().kept], [[B, { kind: "chat", id: "main" }], [site, far]], "the main thread is no thing of a list");
-  assert.match(file(`${folder}/Overview/一`), /- zirma:\/\/chat\/main\n/);
+  assert.match(file(`${folder}/Overview/One`), /- zirma:\/\/chat\/main\n/);
   // A page renamed, and the goal itself renamed: the bench still leads there.
-  notes.move(world, { id: b, title: "乙之二" });
-  op("goal.update", { id: goal, name: "机器学习" });
-  assert.deepEqual(items("one")[0], { kind: "page", page: "Goals/机器学习/乙之二" });
+  notes.move(world, { id: b, title: "Beta two" });
+  op("goal.update", { id: goal, name: "Machine learning" });
+  assert.deepEqual(items("one")[0], { kind: "page", page: "Goals/Machine learning/Beta two" });
 });
 
 test("one another app wrote more than two on: its first two are on it, and the rest is the goal's before it goes, halfway through too", () => {
   const { op, goal, folder, items, things, path, file, page, notes, world } = setup();
-  const a = page("甲");
-  op("note.create", { parent: null, title: "别处" });
-  const all: BenchItem[] = [{ kind: "page", page: a }, { kind: "web", url: "https://example.org/1" }, { kind: "page", page: "别处" }, { kind: "chat", id: "c1" }, { kind: "web", url: "https://example.org/2", name: "第二个" }];
-  op("goal.bench_make", { id: goal, bench: "old", name: "旧的" });
-  const at = path(`${folder}/Overview/旧的`);
-  writeFileSync(at, file(`${folder}/Overview/旧的`).replace("widget: links\n", "widget: links\n- 甲.md\n- https://example.org/1\n- 别处.md\n- zirma://chat/c1\n- 第二个 | https://example.org/2\n"));
+  const a = page("Alpha");
+  op("note.create", { parent: null, title: "Elsewhere" });
+  const all: BenchItem[] = [{ kind: "page", page: a }, { kind: "web", url: "https://example.org/1" }, { kind: "page", page: "Elsewhere" }, { kind: "chat", id: "c1" }, { kind: "web", url: "https://example.org/2", name: "The second" }];
+  op("goal.bench_make", { id: goal, bench: "old", name: "Old" });
+  const at = path(`${folder}/Overview/Old`);
+  writeFileSync(at, file(`${folder}/Overview/Old`).replace("widget: links\n", "widget: links\n- Alpha.md\n- https://example.org/1\n- Elsewhere.md\n- zirma://chat/c1\n- The second | https://example.org/2\n"));
   assert.deepEqual([op("goal.bench_change", { id: goal, bench: "old", archived: false }) && items("old"), things().kept], [all.slice(0, 2), []]);
   const two = [all[4], all[0]];
   const overview = path(`${folder}/Overview`), before = [readFileSync(overview, "utf8"), readFileSync(at, "utf8")];
   // Stopped as the bench is about to be written: neither page is changed.
   const save = notes.save;
-  notes.save = (w, input) => { if (input.id.endsWith("/旧的")) throw new Error("the power went"); return save(w, input); };
+  notes.save = (w, input) => { if (input.id.endsWith("/Old")) throw new Error("the power went"); return save(w, input); };
   assert.throws(() => op("goal.bench_hold", { id: goal, bench: "old", items: two }), /the power went/);
   notes.save = save;
   assert.deepEqual([readFileSync(overview, "utf8"), readFileSync(at, "utf8")], before);
@@ -142,17 +142,17 @@ test("one another app wrote more than two on: its first two are on it, and the r
 
 test("a bench whose page is in another's folder is one of them all; one copied in the Finder gets an id of its own; a page of the user's there is a page", () => {
   const { op, goal, folder, benches, path, file, root, index } = setup();
-  op("goal.bench_make", { id: goal, bench: "up", name: "上" });
-  op("goal.bench_make", { id: goal, bench: "low", name: "下" });
+  op("goal.bench_make", { id: goal, bench: "up", name: "Upper" });
+  op("goal.bench_make", { id: goal, bench: "low", name: "Lower" });
   const bench = join(root, folder, "Overview");
-  mkdirSync(join(bench, "上"));
-  renameSync(path(`${folder}/Overview/下`), join(bench, "上", "下.md"));
-  writeFileSync(join(bench, "上", "下 copy.md"), file(`${folder}/Overview/上/下`));
-  writeFileSync(join(bench, "随手.md"), "我自己的一页\n");
+  mkdirSync(join(bench, "Upper"));
+  renameSync(path(`${folder}/Overview/Lower`), join(bench, "Upper", "Lower.md"));
+  writeFileSync(join(bench, "Upper", "Lower copy.md"), file(`${folder}/Overview/Upper/Lower`));
+  writeFileSync(join(bench, "Jotted.md"), "A page of my own\n");
   index();
   const [up, low, copy, ...more] = benches();
-  assert.deepEqual([up.id, low.id, low.page], ["up", "low", `${folder}/Overview/上/下`]);
-  assert.deepEqual([copy.name, more], ["下 copy", []]);
+  assert.deepEqual([up.id, low.id, low.page], ["up", "low", `${folder}/Overview/Upper/Lower`]);
+  assert.deepEqual([copy.name, more], ["Lower copy", []]);
   assert.notEqual(copy.id, "low");
   index();
   assert.equal(benches()[2].id, copy.id, "the id it was given is kept in its page");
@@ -160,29 +160,29 @@ test("a bench whose page is in another's folder is one of them all; one copied i
 
 test("Zirma's reading of the goal lists no bench among the pages; a folder whose overview was deleted gets one with the next bench", () => {
   const { op, goal, folder, world, library, page, benches, path } = setup();
-  page("笔记");
-  op("goal.bench_make", { id: goal, bench: "one", name: "一" });
+  page("Notes");
+  op("goal.bench_make", { id: goal, bench: "one", name: "One" });
   assert.deepEqual(readingOf(world, { library }, goal).pages.filter((one) => one.includes("/Overview")), []);
   rmSync(path(`${folder}/Overview`));
-  op("goal.bench_make", { id: goal, bench: "two", name: "二" });
+  op("goal.bench_make", { id: goal, bench: "two", name: "Two" });
   assert.ok(existsSync(path(`${folder}/Overview`)));
   assert.deepEqual(benches().map((bench) => bench.id), ["one", "two"]);
 });
 
 test("a bench let go: only the name goes, a bench of before kept under it stays, and it can be put back", () => {
   const { op, goal, folder, benches, page, path, root, file, world, index } = setup();
-  const a = page("甲");
-  op("goal.bench_make", { id: goal, bench: "up", name: "上", items: [{ kind: "page", page: a }, { kind: "web", url: "https://example.org" }] });
-  op("goal.bench_make", { id: goal, bench: "low", name: "同名", items: [{ kind: "page", page: a }] });
-  op("goal.bench_make", { id: goal, bench: "last", name: "同名" });
-  mkdirSync(join(root, folder, "Overview", "上"));
-  renameSync(path(`${folder}/Overview/同名`), join(root, folder, "Overview", "上", "同名.md"));
-  op("note.create", { parent: `${folder}/Overview/上`, title: "随手" });
+  const a = page("Alpha");
+  op("goal.bench_make", { id: goal, bench: "up", name: "Upper", items: [{ kind: "page", page: a }, { kind: "web", url: "https://example.org" }] });
+  op("goal.bench_make", { id: goal, bench: "low", name: "Same name", items: [{ kind: "page", page: a }] });
+  op("goal.bench_make", { id: goal, bench: "last", name: "Same name" });
+  mkdirSync(join(root, folder, "Overview", "Upper"));
+  renameSync(path(`${folder}/Overview/Same name`), join(root, folder, "Overview", "Upper", "Same name.md"));
+  op("note.create", { parent: `${folder}/Overview/Upper`, title: "Jotted" });
   index();
-  renameSync(path(`${folder}/Overview/同名 2`), path(`${folder}/Overview/同名`));
+  renameSync(path(`${folder}/Overview/Same name 2`), path(`${folder}/Overview/Same name`));
   const { entry, benches: left } = op("goal.bench_remove", { id: goal, bench: "up" }) as unknown as { entry: string; benches: GoalBench[] };
-  assert.deepEqual(left.map((bench) => [bench.id, bench.name, bench.page]), [["low", "同名", `${folder}/Overview/同名 2`], ["last", "同名", `${folder}/Overview/同名`]]);
-  assert.ok(existsSync(path(`${folder}/Overview/随手`)), "a page of the user's there stays too");
+  assert.deepEqual(left.map((bench) => [bench.id, bench.name, bench.page]), [["low", "Same name", `${folder}/Overview/Same name 2`], ["last", "Same name", `${folder}/Overview/Same name`]]);
+  assert.ok(existsSync(path(`${folder}/Overview/Jotted`)), "a page of the user's there stays too");
   assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_pages WHERE id = ?").get(a)!.n, 1, "the note itself stays");
   op("goal.bench_restore", { id: goal, entry });
   assert.deepEqual(benches().map((bench) => bench.id), ["up", "low", "last"], "back in its place");
@@ -192,11 +192,11 @@ test("a bench let go: only the name goes, a bench of before kept under it stays,
 
 test("the overview's list as it was before: pages of the folder are at hand, web pages and pages from elsewhere are the goal's, pinned ones at hand too (§17.8)", () => {
   const { op, goal, folder, things, path, file, page } = setup();
-  const a = page("甲"), overview = path(`${folder}/Overview`);
-  op("note.create", { parent: null, title: "别处" });
-  const written = "\n我写的一句。\n\n```zirma\nwidget: links\n- https://a.example.org\n- 题库 | https://b.example.org | pin\n- 甲.md\n- 别处.md | pin\n- https://found.example.org | found | 讲的就是这个\n- zirma://chat/c1\n```\n";
+  const a = page("Alpha"), overview = path(`${folder}/Overview`);
+  op("note.create", { parent: null, title: "Elsewhere" });
+  const written = "\nA line I wrote.\n\n```zirma\nwidget: links\n- https://a.example.org\n- Problems | https://b.example.org | pin\n- Alpha.md\n- Elsewhere.md | pin\n- https://found.example.org | found | It is about this\n- zirma://chat/c1\n```\n";
   writeFileSync(overview, readFileSync(overview, "utf8") + written);
-  const [A, B, one, far, talk]: BenchItem[] = [{ kind: "web", url: "https://a.example.org" }, { kind: "web", url: "https://b.example.org", name: "题库" }, { kind: "page", page: a }, { kind: "page", page: "别处" }, { kind: "chat", id: "c1" }];
+  const [A, B, one, far, talk]: BenchItem[] = [{ kind: "web", url: "https://a.example.org" }, { kind: "web", url: "https://b.example.org", name: "Problems" }, { kind: "page", page: a }, { kind: "page", page: "Elsewhere" }, { kind: "chat", id: "c1" }];
   assert.deepEqual(things(), { kept: [A, B, far, talk], hand: [B, one, far] });
   assert.ok(file(`${folder}/Overview`).endsWith(written), "reading it writes nothing");
   // No longer at hand: a page of the folder needs no row, the others are still the goal's.
@@ -205,16 +205,16 @@ test("the overview's list as it was before: pages of the folder are at hand, web
   // Off the goal: not at hand either.
   op("goal.list_take", { id: goal, list: "kept", items: [far, talk] });
   assert.deepEqual(things(), { kept: [A, B], hand: [] });
-  assert.match(file(`${folder}/Overview`), /我写的一句。\n\n```zirma\nwidget: links\n- https:\/\/a\.example\.org\n- 题库 \| https:\/\/b\.example\.org\n- https:\/\/found\.example\.org \| found \| 讲的就是这个\n```\n$/, "what Zirma found is not the user's yet, and stays in the file");
+  assert.match(file(`${folder}/Overview`), /A line I wrote.\n\n```zirma\nwidget: links\n- https:\/\/a\.example\.org\n- Problems \| https:\/\/b\.example\.org\n- https:\/\/found\.example\.org \| found \| It is about this\n```\n$/, "what Zirma found is not the user's yet, and stays in the file");
 });
 
 test("what is at hand and what the goal has are two orders: putting one in order leaves the other", () => {
   const { op, goal, folder, things, file, page, notes, world } = setup();
-  const a = page("甲");
+  const a = page("Alpha");
   const webs = ["a", "b", "c", "d"].map((one): BenchItem => ({ kind: "web", url: `https://${one}.example.org` })), one: BenchItem = { kind: "page", page: a };
-  op("goal.list_add", { id: goal, list: "kept", items: [webs[0], { ...webs[1], name: "乙站" }, webs[3], one] });
+  op("goal.list_add", { id: goal, list: "kept", items: [webs[0], { ...webs[1], name: "Beta’s site" }, webs[3], one] });
   op("goal.list_add", { id: goal, list: "kept", items: [webs[2], webs[0]], before: webs[3] });
-  const named = { ...webs[1], name: "乙站" };
+  const named = { ...webs[1], name: "Beta’s site" };
   assert.deepEqual(things(), { kept: [webs[0], named, webs[2], webs[3]], hand: [] }, "a page of the folder needs no row there");
   op("goal.list_add", { id: goal, list: "hand", items: [webs[2], one, webs[1]] });
   op("goal.list_add", { id: goal, list: "hand", items: [webs[3], one], before: one });
@@ -229,14 +229,14 @@ test("what is at hand and what the goal has are two orders: putting one in order
   op("goal.list_add", { id: goal, list: "kept", items: [webs[0], { kind: "web", url: "https://c.example.org/" }], before: webs[3] });
   assert.equal(file(`${folder}/Overview`), was, "nothing to do writes nothing");
   // Renamed: both lists still lead there. Deleted: the row stays, for the page to say it is gone.
-  op("note.create", { parent: null, title: "别处" });
-  op("goal.list_add", { id: goal, list: "kept", items: [{ kind: "page", page: "别处" }] });
-  op("goal.list_add", { id: goal, list: "hand", items: [{ kind: "page", page: "别处" }] });
-  notes.move(world, { id: "别处", title: "另一处" });
-  notes.move(world, { id: a, title: "乙" });
+  op("note.create", { parent: null, title: "Elsewhere" });
+  op("goal.list_add", { id: goal, list: "kept", items: [{ kind: "page", page: "Elsewhere" }] });
+  op("goal.list_add", { id: goal, list: "hand", items: [{ kind: "page", page: "Elsewhere" }] });
+  notes.move(world, { id: "Elsewhere", title: "Moved away" });
+  notes.move(world, { id: a, title: "Beta" });
   const pages = (items: BenchItem[]) => items.flatMap((item) => (item.kind === "page" ? [item.page] : []));
-  assert.deepEqual([pages(things().kept), pages(things().hand)], [["另一处"], [`${folder}/乙`, "另一处"]]);
-  notes.trash(world, "另一处");
+  assert.deepEqual([pages(things().kept), pages(things().hand)], [["Moved away"], [`${folder}/Beta`, "Moved away"]]);
+  notes.trash(world, "Moved away");
   assert.deepEqual([things().kept.length, things().hand.length], [5, 5]);
   // A folder whose overview was deleted gets one with the first item it is given.
   rmSync(join(notes.library(world).library.file(`${folder}/Overview`)));
@@ -247,8 +247,8 @@ test("what is at hand and what the goal has are two orders: putting one in order
 
 test("an address with a bar or an angle bracket in it is kept, read back as the same one, and never twice", () => {
   const { op, goal, items, things, page } = setup();
-  const a = page("甲"), odd = ["https://x.example.org/w?titles=A|B", "https://x.example.org/<id>", "https://x.example.org/a|pin"].map((url): BenchItem => ({ kind: "web", url }));
-  op("goal.bench_make", { id: goal, bench: "one", name: "一", items: [{ kind: "page", page: a }, odd[0]] });
+  const a = page("Alpha"), odd = ["https://x.example.org/w?titles=A|B", "https://x.example.org/<id>", "https://x.example.org/a|pin"].map((url): BenchItem => ({ kind: "web", url }));
+  op("goal.bench_make", { id: goal, bench: "one", name: "One", items: [{ kind: "page", page: a }, odd[0]] });
   op("goal.list_add", { id: goal, list: "hand", items: odd });
   op("goal.list_add", { id: goal, list: "kept", items: odd });
   const written = ["https://x.example.org/w?titles=A%7CB", "https://x.example.org/%3Cid%3E", "https://x.example.org/a%7Cpin"].map((url): BenchItem => ({ kind: "web", url }));
@@ -259,10 +259,10 @@ test("an address with a bar or an angle bracket in it is kept, read back as the 
 
 test("a page named in another app, with a link's own marks in its name, is listed, kept in a workbench and taken off as any other", () => {
   const { op, goal, things, items, path, page } = setup();
-  const odd = ["C# 笔记", "a|b", "[草稿]", "100%23"].map((name): BenchItem => { writeFileSync(path(name), "一句\n"); return { kind: "page", page: name }; });
-  const plain: BenchItem = { kind: "page", page: page("甲") };
+  const odd = ["C# notes", "a|b", "[draft]", "100%23"].map((name): BenchItem => { writeFileSync(path(name), "A line\n"); return { kind: "page", page: name }; });
+  const plain: BenchItem = { kind: "page", page: page("Alpha") };
   op("goal.list_add", { id: goal, list: "hand", items: [...odd, plain] });
-  op("goal.bench_make", { id: goal, bench: "one", name: "一", items: [odd[0], odd[1]] });
+  op("goal.bench_make", { id: goal, bench: "one", name: "One", items: [odd[0], odd[1]] });
   assert.deepEqual([things().hand, items("one")], [[...odd, plain], [odd[0], odd[1]]]);
   op("goal.list_take", { id: goal, list: "hand", items: [odd[1], odd[3]] });
   assert.deepEqual(things().hand, [odd[0], odd[2], plain]);
@@ -271,14 +271,14 @@ test("a page named in another app, with a link's own marks in its name, is liste
 test("a workbench that is gone says so, a goal that is not there does not", () => {
   const { op, goal } = setup();
   const refusal = (name: string, input: unknown) => { try { op(name, input); return null; } catch (error) { return error instanceof Refused ? [error.code, error.detail?.gone] : error; } };
-  assert.deepEqual(refusal("goal.bench_change", { id: goal, bench: "none", name: "二" }), ["missing", "none"]);
+  assert.deepEqual(refusal("goal.bench_change", { id: goal, bench: "none", name: "Two" }), ["missing", "none"]);
   assert.deepEqual(refusal("goal.list_add", { id: "gnone", list: "kept", items: [{ kind: "web", url: "https://example.org" }] }), ["missing", undefined]);
 });
 
 test("a link the user took off the goal does not come back when a workbench that still has it changes its other side", () => {
   const { op, goal, things, items, page } = setup();
-  const [a, b] = ["甲", "乙"].map((title): BenchItem => ({ kind: "page", page: page(title) })), web: BenchItem = { kind: "web", url: "https://example.org/x" };
-  op("goal.bench_make", { id: goal, bench: "one", name: "一", items: [a, web] });
+  const [a, b] = ["Alpha", "Beta"].map((title): BenchItem => ({ kind: "page", page: page(title) })), web: BenchItem = { kind: "web", url: "https://example.org/x" };
+  op("goal.bench_make", { id: goal, bench: "one", name: "One", items: [a, web] });
   op("goal.list_take", { id: goal, list: "kept", items: [web] });
   op("goal.bench_hold", { id: goal, bench: "one", items: [b, a] });
   assert.deepEqual([things().kept, items("one")], [[], [b, a]]);
@@ -291,8 +291,8 @@ test("put straight at hand, a link is in the goal's own order too, and so is one
   op("goal.list_sort", { id: goal, list: "kept", items: [three, one, two] });
   assert.deepEqual(things(), { kept: [three, one, two], hand: [one, two, three] });
   const overview = path(`${folder}/Overview`);
-  writeFileSync(overview, "```zirma\nwidget: links\n- https://1.example.org | pin\n- 二 | https://2.example.org | pin\n- https://3.example.org | pin\n```\n");
-  const named = { ...two, name: "二" }, was = readFileSync(overview, "utf8");
+  writeFileSync(overview, "```zirma\nwidget: links\n- https://1.example.org | pin\n- Two | https://2.example.org | pin\n- https://3.example.org | pin\n```\n");
+  const named = { ...two, name: "Two" }, was = readFileSync(overview, "utf8");
   op("goal.list_sort", { id: goal, list: "hand", items: [one, named, three] });
   assert.equal(readFileSync(overview, "utf8"), was, "in that order already");
   op("goal.list_sort", { id: goal, list: "hand", items: [three, one, named] });
@@ -301,10 +301,10 @@ test("put straight at hand, a link is in the goal's own order too, and so is one
 
 test("a page under a workbench keeps its own name when the workbench is let go, whatever is in it", () => {
   const { op, goal, folder, root, path, index } = setup();
-  op("goal.bench_make", { id: goal, bench: "one", name: "一" });
-  mkdirSync(join(root, folder, "Overview", "一"));
-  for (const name of ["C# 笔记", "???"]) writeFileSync(join(root, folder, "Overview", "一", `${name}.md`), "一句\n");
+  op("goal.bench_make", { id: goal, bench: "one", name: "One" });
+  mkdirSync(join(root, folder, "Overview", "One"));
+  for (const name of ["C# notes", "???"]) writeFileSync(join(root, folder, "Overview", "One", `${name}.md`), "A line\n");
   index();
   op("goal.bench_remove", { id: goal, bench: "one" });
-  assert.deepEqual(["C# 笔记", "???"].map((name) => existsSync(path(`${folder}/Overview/${name}`))), [true, true]);
+  assert.deepEqual(["C# notes", "???"].map((name) => existsSync(path(`${folder}/Overview/${name}`))), [true, true]);
 });

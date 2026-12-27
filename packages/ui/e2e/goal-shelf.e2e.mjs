@@ -2,7 +2,7 @@
  * The goals page opens on the folders, its side beside them (goal-shelf-side.e2e.mjs looks at that, at the groups, and at
  * putting one away): each drawn as a folder in its colour (a blank tab at the left end of its board; on its front its
  * name, and its icon once one is chosen; no paper showing; what it is for is said when the pointer rests on it), and
- * 「新的」 last, which asks a new folder's name. A folder is dragged among the others to where it should stand, and stands
+ * "New" last, which asks a new folder's name. A folder is dragged among the others to where it should stand, and stands
  * there after the page is read again. A new one opens on its main thread, any other on its overview (§17.2, §17.3), in one
  * movement that leaves nothing behind. On a wide window the side beside it holds the way back, the overview and the main
  * thread, the folder's pages and its links; a page pressed there opens in the notes' editor. On a phone, which has no side
@@ -136,7 +136,7 @@ for (const locale of ["zh", "en"]) {
 
       // The goal worked on: a folder with its name under it, and no other word or mark;
       // its sentence is what it says when the pointer rests on it. The one put away is not here. The last place is
-      // 「新的」.
+      // "New".
       assert.deepEqual(await names(`${upper} .gl-folder`), ["LeetCode"], "its name is all a folder says");
       assert.equal(await page.locator(`${upper} .gl-f-face svg`).count(), 0);
       assert.equal(await page.locator(`${upper} .gl-f-open`).getAttribute("title"), `LeetCode\n${w.sentence}`);
@@ -334,7 +334,7 @@ for (const locale of ["zh", "en"]) {
       await title.waitFor();
       assert.deepEqual(address(), ["goal.home", `${goal}/p/${w.plan}`]);
 
-      // 「放进一件事」: a page of the notes moves into the goal's folder and is open there; the line at the foot puts
+      // "Put into a goal": a page of the notes moves into the goal's folder and is open there; the line at the foot puts
       // it back where it was.
       await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(w.loose)}`);
       await page.locator(".notes:not([data-scope]) .nt-title").waitFor();

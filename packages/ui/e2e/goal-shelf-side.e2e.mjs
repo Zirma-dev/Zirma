@@ -142,7 +142,7 @@ for (const locale of ["zh", "en"]) {
     const world = await open(t, { locale, width: 1180 }), { w, broke } = world;
     let app = await world.window();
     await app.stands({ "": [w.names[4]], [w.groups[0]]: w.names.slice(0, 3), [w.groups[1]]: [w.names[3]] });
-    // The search on top, then two pages; no 「最近」 while nothing was open; the settings at the foot, once.
+    // The search on top, then two pages; no "Recent" while nothing was open; the settings at the foot, once.
     assert.deepEqual(await app.rows(), [`${w.all}|current`, w.away]);
     assert.equal(await app.page.locator(".gl-nav input").getAttribute("placeholder"), w.find);
     assert.equal(await app.page.locator(".sidebar[data-visible]").count(), 1);
@@ -196,7 +196,7 @@ for (const locale of ["zh", "en"]) {
     await search.fill(w.bench);
     await app.becomes(() => hues(".gl-find"), [hue]);
     await search.fill("");
-    await app.tidy("with 最近");
+    await app.tidy("with Recent");
     await app.shot("2-recent");
 
     // The app shut and opened again: one press, and the two are where they were; with no name, and with one.
@@ -267,7 +267,7 @@ for (const locale of ["zh", "en"]) {
     // What was lately open is a list of its own, under the tree and those put away, however far that is unfolded.
     assert.deepEqual((await app.rows()).slice(0, 10), [`${w.all}|current`, photos, w.groups[0], w.names[0], w.bench, w.names[1], w.names[2], w.groups[1], essay, w.away]);
     assert.equal((await app.recent())[0], `${w.bench}|${w.names[0]}`);
-    await app.tidy("the tree with 最近 under it");
+    await app.tidy("the tree with Recent under it");
     await app.shot("11-tree-recent");
     // Put away, a goal leaves the tree with what was under it.
     await op("goal.archive", { id: ids[0] });
@@ -439,7 +439,7 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual([(await app.rows())[1], await page.locator(".gl-top").textContent()], [`${w.away}|current`, w.away]);
     await app.press(w.all);
 
-    // Put away: it is off the shelf and out of 「最近」, its automation stops, and it says so once, with the way back.
+    // Put away: it is off the shelf and out of "Recent", its automation stops, and it says so once, with the way back.
     await app.menu(app.folder(ml));
     await app.choose(w.archive);
     await app.stands(without);

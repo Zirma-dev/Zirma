@@ -76,7 +76,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   const contextKey = view ? JSON.stringify(view.context) : "";
   const context = useMemo(() => (contextKey ? JSON.parse(contextKey) as PageView["context"] : undefined), [contextKey]);
 
-  // A conversation about some pages (规整) is gone on with only on purpose: in the panel, or from the scope in the bar.
+  // A conversation about some pages (Connect) is gone on with only on purpose: in the panel, or from the scope in the bar.
   // A question asked anywhere else starts a new one, so it is not held to those pages without the user seeing it.
   // Its latest turn that had some: a message can bring other pages (core runs.ts).
   const scopeOf = useCallback((id: string | null | undefined) => {
@@ -125,7 +125,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     // were changed); on a page that shows its conversations, with the one it says; otherwise with the one it would go
     // on with anyway.
     const target = pick.picked.length && pick.started ? selected : held ? held.goesOn : goesOn(conversations.find((conversation) => conversation.id === selected));
-    // A question about some pages is a conversation to go on with at length: it shows in the panel, as 规整 did, or on
+    // A question about some pages is a conversation to go on with at length: it shows in the panel, as Connect did, or on
     // the page that shows its conversations.
     // On a page that shows the conversation itself the words show there at once, as words typed in a conversation do
     // (talk-views.md V1): handed to it while on their way when it is already going, else once the node names it.
@@ -136,7 +136,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
       const page = putInNow.current;
       const at = page && asked?.open?.id === page.page ? page.at() : null;
       const placed = at && asked?.open ? { ...asked, open: { ...asked.open, at } } : asked;
-      // Saved links brought to it (「从链接里选」): this message's only.
+      // Saved links brought to it ("From Links"): this message's only.
       const context = links?.length ? { ...(placed ?? { view: "core.chat" }), links: [...links] } : placed;
       return api.submit(text, target ?? undefined, context, attachments).then(({ run }) => {
         askedIn.current = run.conversationId;
@@ -158,7 +158,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     if ((!working && !asking) || attachments?.length || links?.length) return submit();
     // It may have just finished: then it goes as a new message.
     const orSubmit = (reason: unknown) => {
-      if (reason instanceof ApiError && reason.status === 409) return submit();
+      if (reason instanceof ApiError && reason.status === 409 && (asking || reason.code === "not_running")) return submit();
       throw reason;
     };
     // Words joining a turn still going: the page shows that conversation, wherever it was put.

@@ -93,6 +93,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.settings", get title() { return t("page.settings"); }, icon: "gear", k: "gray", group: "system",
     summary: () => t("page.settings.summary"),
+    phoneQuiet: () => true,
     render: ({ name, saveName, state }) => <Settings name={name} saveName={saveName} state={state} dockOptions={dockPages(listedPages(state)).options} parts={settingsParts(state)} />,
   },
 ];
@@ -123,22 +124,18 @@ export function listedPages(state: StateResponse, pages: PageDef[] = availablePa
   return pages.filter((page) => !(hidden.has(page.key) && canHide(page)));
 }
 
-/** Keep the first three daily pages and the Chats page in the dock (docs/design/chat.md §4.4) and offer the remaining
- * pages for the extra shortcut. A Chats page the user has hidden stays out. */
+/** The dock always has the first three daily pages; every other page is offered for its shortcuts. */
 export function dockPages(pages: PageDef[]) {
   const daily = pages.filter((page) => page.group === "today" || page.group === "work").slice(0, 3);
-  const chats = pages.find((page) => page.key === "core.chat");
-  const fixed = chats ? [...daily, chats] : daily;
   // The Goals workspace has no phone layout yet (docs/design/goals.md 4.13): it is not offered as a shortcut.
-  return { daily, chats, fixed, options: pages.filter((page) => !fixed.includes(page) && page.group !== "goals") };
+  return { daily, options: pages.filter((page) => !daily.includes(page) && page.group !== "goals") };
 }
 
-/** The dock's pages from left to right: the daily ones, this device's shortcut, then Chats beside Zirma. In the
- * sidebar's order, so a swipe from the edge (swipe.ts) moves through them as the sidebar lists them. */
-export function dockOrder(pages: PageDef[], shortcut: string): PageDef[] {
-  const { daily, chats, options } = dockPages(pages);
-  const extra = options.find((item) => item.key === shortcut);
-  return [...daily, ...(extra ? [extra] : []), ...(chats ? [chats] : [])];
+/** The dock's pages from left to right: the daily ones, then this device's shortcuts as they were chosen. A swipe from
+ * the edge (swipe.ts) moves through them in this order. */
+export function dockOrder(pages: PageDef[], shortcuts: readonly string[]): PageDef[] {
+  const { daily, options } = dockPages(pages);
+  return [...daily, ...shortcuts.flatMap((key) => options.find((page) => page.key === key) ?? [])];
 }
 
 export const moduleOf = (page: PageDef) => page.key.split(".")[0];

@@ -23,7 +23,7 @@ function setup() {
 }
 
 const AT = "2026-12-03T10:00:00Z";
-const PAGE = "课程/第 17 讲", UNDER = "课程/第 17 讲/附录", NEIGHBOUR = "课程/第 17 讲义", OTHER = "其他";
+const PAGE = "Course/Lecture 17", UNDER = "Course/Lecture 17/Appendix", NEIGHBOUR = "Course/Lecture 17 handout", OTHER = "Other";
 
 /** One row kept by each of these paths, in every table that keeps pages by path. */
 function keep(world: World, pages: readonly string[]) {
@@ -93,12 +93,12 @@ test("every table of the notes module says how it follows a page that moved, or 
 test("a page renamed in Zirma takes what is kept by its path, and the pages under it theirs; a page whose name only starts the same stays", () => {
   const { world } = setup();
   keep(world, [PAGE, UNDER, NEIGHBOUR, OTHER]);
-  world.tx(() => followPage(world, { from: PAGE, to: "课程/Combiner", under: true }));
+  world.tx(() => followPage(world, { from: PAGE, to: "Course/Combiner", under: true }));
   // Seen again when the folder is read right after: nothing more moves, nothing is lost.
-  world.tx(() => followPage(world, { from: PAGE, to: "课程/Combiner", under: false }));
-  world.tx(() => followPage(world, { from: UNDER, to: "课程/Combiner/附录", under: false }));
-  assert.deepEqual(where(world, 0), everywhere("课程/Combiner"));
-  assert.deepEqual(where(world, 1), everywhere("课程/Combiner/附录"));
+  world.tx(() => followPage(world, { from: PAGE, to: "Course/Combiner", under: false }));
+  world.tx(() => followPage(world, { from: UNDER, to: "Course/Combiner/Appendix", under: false }));
+  assert.deepEqual(where(world, 0), everywhere("Course/Combiner"));
+  assert.deepEqual(where(world, 1), everywhere("Course/Combiner/Appendix"));
   assert.deepEqual(where(world, 2), everywhere(NEIGHBOUR));
   assert.deepEqual(where(world, 3), { ...everywhere(OTHER), connect: [OTHER, `${OTHER}/saved`, [OTHER, OTHER]] });
 });
@@ -177,113 +177,113 @@ test("renaming only the case of a page's name in Zirma, and taking it back: the 
 test("moved under another page, it goes after the pages there, while the pages under it keep their places", () => {
   const { world } = setup();
   keep(world, [PAGE, UNDER]);
-  world.tx(() => followPage(world, { from: PAGE, to: "归档/第 17 讲", under: true }));
-  assert.deepEqual(where(world, 0), everywhere("归档/第 17 讲", null));
-  assert.deepEqual(where(world, 1), everywhere("归档/第 17 讲/附录"));
+  world.tx(() => followPage(world, { from: PAGE, to: "Archive/Lecture 17", under: true }));
+  assert.deepEqual(where(world, 0), everywhere("Archive/Lecture 17", null));
+  assert.deepEqual(where(world, 1), everywhere("Archive/Lecture 17/Appendix"));
 });
 
 test("a page seen moved in the folder takes only what is its own: the pages under it are matched as they are seen", () => {
   const { world } = setup();
   keep(world, [PAGE, UNDER]);
-  world.tx(() => followPage(world, { from: PAGE, to: "课程/Combiner", under: false }));
-  assert.deepEqual(where(world, 0), everywhere("课程/Combiner", "课程/Combiner", PAGE));
+  world.tx(() => followPage(world, { from: PAGE, to: "Course/Combiner", under: false }));
+  assert.deepEqual(where(world, 0), everywhere("Course/Combiner", "Course/Combiner", PAGE));
   assert.deepEqual(where(world, 1), everywhere(UNDER));
   assert.equal(movedPath(UNDER, { from: PAGE, to: "x", under: false }), null);
-  assert.equal(movedPath(UNDER, { from: PAGE, to: "x", under: true }), "x/附录");
+  assert.equal(movedPath(UNDER, { from: PAGE, to: "x", under: true }), "x/Appendix");
 });
 
 test("a name with an emoji, or any character JavaScript counts as two, moves what is kept under it to the right path", () => {
   // SQLite counts an emoji as one character and JavaScript as two: a cut measured in one and made in the other
   // loses the slash, or takes one too many.
-  for (const [from, to] of [["🚀 旅行", "旅行"], ["旅行", "🚀 旅行"], ["🚀 旅行", "🏝️🚀 旅行"], ["归档/𠮷野家 👩‍💻", "👩‍💻/店"]]) {
+  for (const [from, to] of [["🚀 Travel", "Travel"], ["Travel", "🚀 Travel"], ["🚀 Travel", "🏝️🚀 Travel"], ["Archive/𝔘nit 👩‍💻", "👩‍💻/Shop"]]) {
     const { world } = setup();
     // The page beside it starts the same and is not under it.
-    keep(world, [from, `${from}/第一天 🌧`, `${from}/第一天 🌧/票`, `${from}记`]);
+    keep(world, [from, `${from}/Day one 🌧`, `${from}/Day one 🌧/Ticket`, `${from}s`]);
     for (const [table, follow] of Object.entries(NOTE_TABLES)) {
       if (typeof follow === "function") assert.ok(world.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, `${table} follows, so this test keeps rows in it`);
     }
     world.tx(() => followPage(world, { from, to, under: true }));
     assert.deepEqual(where(world, 0), everywhere(to, from.includes("/") ? null : to), `${from} → ${to}`);
-    assert.deepEqual(where(world, 1), everywhere(`${to}/第一天 🌧`));
-    assert.deepEqual(where(world, 2), everywhere(`${to}/第一天 🌧/票`));
-    assert.deepEqual(where(world, 3), everywhere(`${from}记`));
+    assert.deepEqual(where(world, 1), everywhere(`${to}/Day one 🌧`));
+    assert.deepEqual(where(world, 2), everywhere(`${to}/Day one 🌧/Ticket`));
+    assert.deepEqual(where(world, 3), everywhere(`${from}s`));
   }
 });
 
 test("a page with an emoji seen moved in the folder takes what is its own, and the pages under it theirs as each is seen", () => {
   const { world } = setup();
-  const from = "🚀 旅行", to = "旅行";
-  keep(world, [from, `${from}/第一天`]);
+  const from = "🚀 Travel", to = "Travel";
+  keep(world, [from, `${from}/Day 1`]);
   world.tx(() => followPage(world, { from, to, under: false }));
   assert.deepEqual(where(world, 0), everywhere(to, to, from));
-  assert.deepEqual(where(world, 1), everywhere(`${from}/第一天`));
-  world.tx(() => followPage(world, { from: `${from}/第一天`, to: `${to}/第一天`, under: false }));
-  assert.deepEqual(where(world, 1), everywhere(`${to}/第一天`, null, `${from}/第一天`));
+  assert.deepEqual(where(world, 1), everywhere(`${from}/Day 1`));
+  world.tx(() => followPage(world, { from: `${from}/Day 1`, to: `${to}/Day 1`, under: false }));
+  assert.deepEqual(where(world, 1), everywhere(`${to}/Day 1`, null, `${from}/Day 1`));
 });
 
 test("renaming a page with an emoji in Zirma, then its folder in another app: the pages under it keep their history, order and conversations", () => {
   const { root, world, library, write } = setup();
-  mkdirSync(join(root, "🚀 旅行"));
-  write("🚀 旅行", "# 旅行\n");
-  write("🚀 旅行/第一天", "到了。\n");
-  write("🚀 旅行/第二天", "爬山。\n");
-  const days = (parent: string) => [`${parent}/第一天`, `${parent}/第二天`];
-  days("🚀 旅行").forEach((id, i) => {
+  mkdirSync(join(root, "🚀 Travel"));
+  write("🚀 Travel", "# Travel\n");
+  write("🚀 Travel/Day 1", "We arrived.\n");
+  write("🚀 Travel/Day 2", "We hiked.\n");
+  const days = (parent: string) => [`${parent}/Day 1`, `${parent}/Day 2`];
+  days("🚀 Travel").forEach((id, i) => {
     world.db.prepare("INSERT INTO note_order (id, rank) VALUES (?, ?)").run(id, 1 - i);
     world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind) VALUES (?, ?, ?, 'user', 'edit')").run(`h${i}`, id, AT);
   });
-  const talk = submitRun(world, { requestId: "r1", goal: "几点到的？", profile: "assistant", context: { view: "note.list", open: { id: "🚀 旅行/第一天" } } }).run.conversationId;
+  const talk = submitRun(world, { requestId: "r1", goal: "What time did we arrive?", profile: "assistant", context: { view: "note.list", open: { id: "🚀 Travel/Day 1" } } }).run.conversationId;
   const kept = () => ({
     order: world.db.prepare("SELECT id FROM note_order ORDER BY rank DESC").all().map((row) => row.id),
     history: world.db.prepare("SELECT page FROM note_history WHERE kind = 'edit' ORDER BY id").all().map((row) => row.page),
-    added: world.db.prepare("SELECT id FROM note_added WHERE id LIKE '%天' ORDER BY id").all().map((row) => row.id),
+    added: world.db.prepare("SELECT id FROM note_added WHERE id LIKE '%/Day _' ORDER BY id").all().map((row) => row.id),
   });
-  for (const title of ["旅行", "🏝️ 旅行"]) {
-    movePage(world, library, { id: title === "旅行" ? "🚀 旅行" : "旅行", title });
+  for (const title of ["Travel", "🏝️ Travel"]) {
+    movePage(world, library, { id: title === "Travel" ? "🚀 Travel" : "Travel", title });
     assert.deepEqual(kept(), { order: days(title), history: days(title), added: days(title) }, title);
-    assert.deepEqual(conversationsAbout(world, "note", `${title}/第一天`).map((one) => one.id), [talk]);
+    assert.deepEqual(conversationsAbout(world, "note", `${title}/Day 1`).map((one) => one.id), [talk]);
   }
   // The files moved in another app: each page is matched as it is seen.
-  renameSync(join(root, "🏝️ 旅行.md"), join(root, "归来.md"));
-  renameSync(join(root, "🏝️ 旅行"), join(root, "归来"));
+  renameSync(join(root, "🏝️ Travel.md"), join(root, "Back home.md"));
+  renameSync(join(root, "🏝️ Travel"), join(root, "Back home"));
   indexLibrary(world, library);
-  assert.deepEqual(kept().history, days("归来"));
-  assert.deepEqual(kept().added, days("归来"));
-  assert.deepEqual(conversationsAbout(world, "note", "归来/第一天").map((one) => one.id), [talk]);
+  assert.deepEqual(kept().history, days("Back home"));
+  assert.deepEqual(kept().added, days("Back home"));
+  assert.deepEqual(conversationsAbout(world, "note", "Back home/Day 1").map((one) => one.id), [talk]);
 });
 
 test("a file moved in another app keeps its place and Zirma's open suggestion for it, not only its history", () => {
   const { root, world, library, write } = setup();
-  write("草稿", "# 草稿\n\n第一段。\n");
-  write("另一页", "# 另一页\n");
-  world.db.prepare("INSERT INTO note_order (id, rank) VALUES ('另一页', 0), ('草稿', 1)").run();
-  world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, reason, key, at) VALUES ('s', '草稿', 'edit', '第一段', '第一段。', 'why', 'k', ?)").run(AT);
-  renameSync(join(root, "草稿.md"), join(root, "定稿.md"));
+  write("Draft", "# Draft\n\nFirst paragraph.\n");
+  write("Another page", "# Another page\n");
+  world.db.prepare("INSERT INTO note_order (id, rank) VALUES ('Another page', 0), ('Draft', 1)").run();
+  world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, reason, key, at) VALUES ('s', 'Draft', 'edit', 'First paragraph', 'First paragraph.', 'why', 'k', ?)").run(AT);
+  renameSync(join(root, "Draft.md"), join(root, "Final.md"));
   indexLibrary(world, library);
-  assert.equal(world.db.prepare("SELECT id FROM note_order WHERE rank = 1").get()?.id, "定稿");
-  assert.equal(world.db.prepare("SELECT page FROM note_suggestions WHERE id = 's'").get()?.page, "定稿");
+  assert.equal(world.db.prepare("SELECT id FROM note_order WHERE rank = 1").get()?.id, "Final");
+  assert.equal(world.db.prepare("SELECT page FROM note_suggestions WHERE id = 's'").get()?.page, "Final");
 });
 
 test("renaming a page in Zirma carries Zirma's open suggestion for it too", () => {
   const { world, library, write } = setup();
-  write("草稿", "# 草稿\n\n第一段。\n");
-  world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, reason, key, at) VALUES ('s', '草稿', 'edit', '第一段', '第一段。', 'why', 'k', ?)").run(AT);
-  const moved = movePage(world, library, { id: "草稿", title: "定稿" });
-  assert.equal(moved.id, "定稿");
-  assert.equal(world.db.prepare("SELECT page FROM note_suggestions WHERE id = 's'").get()?.page, "定稿");
+  write("Draft", "# Draft\n\nFirst paragraph.\n");
+  world.db.prepare("INSERT INTO note_suggestions (id, page, kind, find, replace, reason, key, at) VALUES ('s', 'Draft', 'edit', 'First paragraph', 'First paragraph.', 'why', 'k', ?)").run(AT);
+  const moved = movePage(world, library, { id: "Draft", title: "Final" });
+  assert.equal(moved.id, "Final");
+  assert.equal(world.db.prepare("SELECT page FROM note_suggestions WHERE id = 's'").get()?.page, "Final");
 });
 
 test("the conversations about a page go with it, renamed in Zirma or moved in another app", () => {
   const { root, world, library, write } = setup();
-  write("草稿", "# 草稿\n\n第一段。\n");
-  const ask = (id: string, page: string) => submitRun(world, { requestId: id, goal: "这一段是什么意思？", profile: "assistant", context: { view: "note.list", open: { id: page } } }).run.conversationId;
-  const talk = ask("r1", "草稿");
-  movePage(world, library, { id: "草稿", title: "定稿" });
-  assert.deepEqual(conversationsAbout(world, "note", "定稿").map((one) => one.id), [talk]);
-  assert.deepEqual(conversationsAbout(world, "note", "草稿"), []);
-  renameSync(join(root, "定稿.md"), join(root, "终稿.md"));
+  write("Draft", "# Draft\n\nFirst paragraph.\n");
+  const ask = (id: string, page: string) => submitRun(world, { requestId: id, goal: "What does this paragraph mean?", profile: "assistant", context: { view: "note.list", open: { id: page } } }).run.conversationId;
+  const talk = ask("r1", "Draft");
+  movePage(world, library, { id: "Draft", title: "Final" });
+  assert.deepEqual(conversationsAbout(world, "note", "Final").map((one) => one.id), [talk]);
+  assert.deepEqual(conversationsAbout(world, "note", "Draft"), []);
+  renameSync(join(root, "Final.md"), join(root, "Final copy.md"));
   indexLibrary(world, library);
-  assert.deepEqual(conversationsAbout(world, "note", "终稿").map((one) => one.id), [talk]);
+  assert.deepEqual(conversationsAbout(world, "note", "Final copy").map((one) => one.id), [talk]);
 });
 
 /** A notes module whose `onMoved` writes down each move it is told, once (one made in Zirma is told again when the
@@ -311,28 +311,28 @@ function told(fail = false) {
 
 test("every way a page moves reaches the module's onMoved, so what is kept by its path outside the notes follows", () => {
   const { root, world, module, library, moves, op, lastRename } = told();
-  mkdirSync(join(root, "项目"));
-  writeFileSync(join(root, "项目", "计划.md"), "- [ ] 写周报\n");
+  mkdirSync(join(root, "Project"));
+  writeFileSync(join(root, "Project", "Plan.md"), "- [ ] Write the weekly report\n");
   indexLibrary(world, library);
   // Renamed in Zirma, and the rename taken back.
-  op("note.move", { id: "项目/计划", title: "新计划" });
-  op("note.undo", { entry: lastRename("项目/新计划") });
+  op("note.move", { id: "Project/Plan", title: "New plan" });
+  op("note.undo", { entry: lastRename("Project/New plan") });
   // Through the door other modules use (a goal keeps its pages in a folder), and put back through it.
-  module.move(world, { id: "项目/计划", title: "周计划" });
-  module.restore(world, lastRename("项目/周计划"));
+  module.move(world, { id: "Project/Plan", title: "Weekly plan" });
+  module.restore(world, lastRename("Project/Weekly plan"));
   // The folder renamed in another app, seen when the folder is read.
-  renameSync(join(root, "项目"), join(root, "工作"));
+  renameSync(join(root, "Project"), join(root, "Work"));
   indexLibrary(world, library);
-  assert.deepEqual(moves, ["项目/计划>项目/新计划", "项目/新计划>项目/计划", "项目/计划>项目/周计划", "项目/周计划>项目/计划", "项目/计划>工作/计划"]);
+  assert.deepEqual(moves, ["Project/Plan>Project/New plan", "Project/New plan>Project/Plan", "Project/Plan>Project/Weekly plan", "Project/Weekly plan>Project/Plan", "Project/Plan>Work/Plan"]);
 });
 
 test("a page still moves when what follows it outside the notes fails: only that is taken back, and the log says so", (t) => {
   const logged = t.mock.method(console, "log", () => {});
   const { root, world, library, op } = told(true);
-  writeFileSync(join(root, "草稿.md"), "# 草稿\n");
+  writeFileSync(join(root, "Draft.md"), "# Draft\n");
   indexLibrary(world, library);
-  assert.equal(op("note.move", { id: "草稿", title: "定稿" }).id, "定稿");
-  assert.ok(existsSync(join(root, "定稿.md")) && !existsSync(join(root, "草稿.md")));
+  assert.equal(op("note.move", { id: "Draft", title: "Final" }).id, "Final");
+  assert.ok(existsSync(join(root, "Final.md")) && !existsSync(join(root, "Draft.md")));
   assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_rejects").get()!.n, 0);
-  assert.match(logged.mock.calls.map((call) => String(call.arguments[0])).join("\n"), /could not follow it to \[\[定稿\]\]: the todo list is unreachable/);
+  assert.match(logged.mock.calls.map((call) => String(call.arguments[0])).join("\n"), /could not follow it to \[\[Final\]\]: the todo list is unreachable/);
 });

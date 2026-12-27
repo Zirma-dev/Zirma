@@ -65,7 +65,7 @@ export interface ConversationProps {
    * docs/design/workbench.md §16.17 6, 7): no composer of its own and nothing offered to ask, and words picked in a
    * reply to follow up on go to the bar, quoted. */
   outside?: { quote(text: string): void };
-  /** One more thing the page does with words picked in a reply, beside 追问 and 解释 (a long-term thing's 「记进笔记」,
+  /** One more thing the page does with words picked in a reply, beside Follow up and Explain (a long-term thing's "Keep in notes",
    * desk.md v0.8 §15.3). */
   pickAction?: SelectionExtra;
   /** A head drawn over the turns (the Chats page, talk-views.md §2.1 1), given the name of the page its first question
@@ -283,7 +283,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     void api.submit(goal, id).catch((reason: Error) => setError(reason));
   };
 
-  // Saved links brought to the next message (「从链接里选」, shell/bringLinks.ts): like files, they make it a turn of its own.
+  // Saved links brought to the next message ("From Links", shell/bringLinks.ts): like files, they make it a turn of its own.
   const bring = useBringLinks();
   const brought = outside ? [] : bring?.brought("panel") ?? [];
   const steerTarget = attachments.ids.length || brought.length ? undefined : working;
@@ -335,7 +335,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     });
     // The target may have just finished, or the question been answered elsewhere. Keep the words as a follow-up.
     const orSubmit = (reason: unknown) => {
-      if (reason instanceof ApiError && reason.status === 409) return submit();
+      if (reason instanceof ApiError && reason.status === 409 && (answerTarget || reason.code === "not_running")) return submit();
       throw reason;
     };
     const attempt = timing === "default" && answerTarget ? api.respond(answerTarget.id, answerTarget.request!.id, goal).then(() => undefined, orSubmit)
@@ -363,7 +363,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     }
   };
 
-  // A page's name, the thing open on it first: 「学习计划」, not 「笔记」.
+  // A page's name, the thing open on it first: "Study plan", not "Notes".
   const placeName = (asked: ViewContext) => asked.open?.title ?? pageTitle(asked.view) ?? asked.title ?? asked.view;
   // Which page a question came from, said once each time it changes, not on every turn.
   const startedBy = (run: Run) => run.automationId
@@ -395,7 +395,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     requestAnimationFrame(() => el?.setSelectionRange(text.length, text.length));
   };
   const hint = useHint(pick?.offer);
-  // A conversation about some pages of the notes (规整): it answers only from them, every turn, so it says so above
+  // A conversation about some pages of the notes (Connect): it answers only from them, every turn, so it says so above
   // its turns; saving it as a page is done on the notes page.
   const scope = runs.find((run) => run.context?.scope)?.context?.scope;
 
@@ -424,7 +424,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           {runs.map((run, index) => (
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
               files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sentNow} held={!!waitingOn && waitingOn.id !== run.id}
-              versions={index === runs.length - 1 ? lastVersions : undefined} links={links}
+              versions={index === runs.length - 1 ? lastVersions : undefined} links={links} slim={slim}
               pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} said={said?.(run.id)} drawn={drawn} />
           )).flatMap((turn, index) => {
             const run = runs[index]!;

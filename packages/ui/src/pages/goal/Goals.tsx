@@ -1,21 +1,16 @@
 /** Goals: the folders on the shelf (Shelf.tsx), and one open (Inside.tsx; docs/design/desk.md §17.1), which opens on its
- * overview. A phone has no middle: a folder there is its overview (OnPhone.tsx) and its pages. The search over the page (⌘K; on a phone, the button in its head) and the cards of
- * a new folder and of a goal are here. */
+ * overview. A phone has no middle: a folder there is its overview and its pages (PhoneFolder.tsx). The search over the page
+ * (⌘K; on a phone, the button in its head) and the cards of a new folder and of a goal are here. */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
 import { GOAL_HUES, MAIN_THREAD, type GoalDetail, type GoalHue, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
-import type { Area } from "@zirma/protocol";
 import { PickerPill } from "../../shell/AddBar.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { ApiError } from "../../api.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { ARCHIVED, itemAddress, snapshotOf, goalPlace, type PagesOfGoals, type GoalPlace } from "../../modules.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
-import type { PageLine } from "../../shell/about.ts";
-import { Notes } from "../note/Notes.tsx";
-import type { PickLink } from "../note/pickLinks.ts";
-import { WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
+import { GoalWorldContext, type GoalWorld } from "./world.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { PageBar, PageHeadSlots } from "../../shell/page.ts";
 import { query } from "../../reads.ts";
@@ -33,8 +28,10 @@ import { useBenchesSent } from "./useBenches.ts";
 import { Finder, type FindTo, type Shelved } from "./Find.tsx";
 import { moving } from "./moving.ts";
 import { overviewIcons, chatTitle, useItemInfo, type ItemInfo } from "./names.tsx";
+import type { ForNotes } from "./folder.tsx";
 import { isWeb, THREAD_ITEM } from "./middle.ts";
 import { OnPhone } from "./OnPhone.tsx";
+import { PhoneFolder } from "./PhoneFolder.tsx";
 import { Shelf } from "./Shelf.tsx";
 import { orderOf, rowsOf } from "./shelfRows.ts";
 import { hasPanes } from "./webPanes.ts";
@@ -54,27 +51,15 @@ function dateWord(day: string): string {
   return date.toLocaleDateString(intlLocale(), sameYear ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" });
 }
 
-/** What the notes' page needs besides the notes themselves, when it is shown inside a goal's folder. */
-interface NotesProps {
-  todos?: ReadonlyArray<{ source?: { kind: string; ref: string } }>;
-  savedLinks?: readonly PickLink[];
-  runs?: readonly Run[];
-  receipts?: Readonly<Record<string, readonly CoreEvent[]>>;
-  proposals?: readonly Proposal[];
-  /** The bar under the page: a folder's pages ask Zirma as the notes' pages do. */
-  line?: PageLine;
-}
-
-export function Goals({ snapshot, refresh, notes, goalPages, modules, areas, address, go, side, bar, head, chat, conversations, ...forNotes }: {
+export function Goals({ snapshot, refresh, notes, goalPages, modules, address, go, side, bar, head, chat, ...forNotes }: {
   snapshot: GoalsSnapshot | undefined;
   /** Reads everything again after something done here (PageProps.refresh). */
   refresh(): void;
   notes: NotesSnapshot | undefined;
   /** Which pages of the notes are goals' (modules.ts `pagesOfGoals`): the covers among them are not listed. */
   goalPages: PagesOfGoals;
-  /** Every module's snapshot and the user's areas, for the components on a bench (note/widgets/world.ts). */
+  /** Every module's snapshot, for the parts that read another's (world.ts). */
   modules: Readonly<Record<string, unknown>>;
-  areas: readonly Area[];
   address: string | null;
   go(page: string, address?: string): void;
   side: HTMLElement | null;
@@ -84,15 +69,13 @@ export function Goals({ snapshot, refresh, notes, goalPages, modules, areas, add
   head: PageHeadSlots | null;
   /** What a conversation in a goal's middle is drawn with (PageProps.chat). */
   chat: SheetChat;
-  /** Every conversation: a goal names its own by its title. */
-  conversations?: readonly Conversation[];
-} & NotesProps) {
+} & ForNotes) {
   const goals = useMemo(() => snapshot?.goals ?? [], [snapshot?.goals]);
   useBenchesSent(goals);
   const where = goalPlace(address);
   /** A phone has no middle: a folder there is its pages and its overview, one at a time. */
   const phone = useMedia(PHONE);
-  const world = useMemo<WidgetWorld>(() => ({ pages: notes?.pages ?? [], modules, areas, open: (id) => go("note.list", id) }), [notes?.pages, modules, areas, go]);
+  const world = useMemo<GoalWorld>(() => ({ pages: notes?.pages ?? [], modules }), [notes?.pages, modules]);
   const actions = useRef<GoalActions | null>(null);
   const [finding, setFinding] = useState(false);
   /** The search in the shelf's side, while that is there: ⌘K goes to it, and elsewhere brings the search over the page. */
@@ -139,7 +122,7 @@ export function Goals({ snapshot, refresh, notes, goalPages, modules, areas, add
   };
 
   /* ── What there is to find ── */
-  const { pages } = world, { runs } = forNotes;
+  const { pages } = world, { runs, conversations } = forNotes;
   const chatName = useCallback((id: string) => (id === MAIN_THREAD ? t("theme.main") : chatTitle(id, conversations, runs)), [conversations, runs]);
   const info = useItemInfo(pages, snapshotOf(world, "link")?.clips, chatName);
   const shelved = useMemo<Shelved>(() => {
@@ -152,9 +135,9 @@ export function Goals({ snapshot, refresh, notes, goalPages, modules, areas, add
   // moment after a folder is made or brought back, here or elsewhere. The folder reads the goal itself, and only a
   // goal the home node no longer has turns the address into the folders' own (GoalOpen).
   return (
-    <WidgetWorldContext value={world}>
+    <GoalWorldContext value={world}>
       {where.goal
-        ? <GoalOpen actions={actions} refresh={refresh} find={() => setFinding(true)} key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} goalPages={goalPages} side={side} bar={bar} info={info} go={go} phone={phone} chat={chat} conversations={conversations} {...forNotes} />
+        ? <GoalOpen actions={actions} refresh={refresh} find={() => setFinding(true)} key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} goalPages={goalPages} side={side} bar={bar} info={info} go={go} phone={phone} chat={chat} forNotes={forNotes} />
         : (
           <Shelf snapshot={snapshot} shelved={shelved} archived={!!where.archived} to={to} side={side} bar={bar} head={head} field={field} onFind={() => setFinding(true)}
             onAll={() => go(PAGE)} onArchived={() => go(PAGE, ARCHIVED)} onNew={(group) => fresh("", group)}>
@@ -165,7 +148,7 @@ export function Goals({ snapshot, refresh, notes, goalPages, modules, areas, add
           </Shelf>
         )}
       {finding && <Pop onClose={() => setFinding(false)}><div className="ev-edit gl-card gl-finder"><Finder shelved={shelved} to={to} /></div></Pop>}
-    </WidgetWorldContext>
+    </GoalWorldContext>
   );
 }
 
@@ -211,7 +194,7 @@ function NewCard({ starts, onClose, onMade }: {
 
 /* ── An open folder ── */
 
-function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages, info, side, bar, go, phone, chat, conversations, ...given }: {
+function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages, info, side, bar, go, phone, chat, forNotes }: {
   actions: { current: GoalActions | null }; refresh(): void; find(): void; id: string; where: GoalPlace;
   /** The goal as the home node lists it; undefined until the list here has it (a moment after it is made or brought
    * back, here or elsewhere), or once it is gone. */
@@ -220,11 +203,9 @@ function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages,
   /** What everything the app has is called. */
   info: ItemInfo;
   side: HTMLElement | null; bar: PageBar | null; go(page: string, address?: string): void;
-  phone: boolean; chat: SheetChat; conversations?: readonly Conversation[];
-} & NotesProps) {
-  // A page in the folder shows the conversations put in it as their cards (notes-links-chats.md §4).
-  const forNotes = { ...given, conversations };
-  const covers = goalPages.covers;
+  phone: boolean; chat: SheetChat; forNotes: ForNotes;
+}) {
+  const { covers } = goalPages, { conversations } = forNotes;
   const op = useGoalOp();
   const tell = useTell();
   const act = useAct();
@@ -245,7 +226,7 @@ function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages,
 
   // Its workbenches as the list has them: the goal itself is read only now and then.
   const shown = useMemo<GoalSummary | null>(() => (goal && listed ? { ...goal, benches: listed.benches } : goal ?? listed ?? null), [goal, listed]);
-  /** 「让 Zirma 看这个网站」 on a web page of the goal: the sites it may read here, kept in the goal's file (D4). */
+  /** "Let Zirma see this site" on a web page of the goal: the sites it may read here, kept in the goal's file (D4). */
   const setReads = useCallback((reads: string[]) => void act(async () => {
     await op("goal.update", { id, reads });
     reload();
@@ -286,11 +267,8 @@ function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages,
   return (
     <>
       {phone
-        ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
-          scope={{
-            root: shown.folder, name: shown.name, head,
-            home: goal ? <OnPhone goal={goal} refresh={refresh} pages={notes?.pages} covers={covers} info={info} conversations={conversations} problem={failure} onPage={openPage} onCard={openCard} /> : failure && <div className="gl-col">{failure}</div>,
-          }} {...forNotes} />
+        ? <PhoneFolder goal={shown} notes={notes} covers={covers} page={where.page ? `${shown.folder}/${where.page}` : null} go={within} head={head} forNotes={forNotes}
+          home={goal ? <OnPhone goal={goal} refresh={refresh} pages={notes?.pages} covers={covers} info={info} conversations={conversations} problem={failure} onPage={openPage} onCard={openCard} /> : failure && <div className="gl-col">{failure}</div>} />
         : <Inside actions={actions} refresh={refresh} goal={shown} main={goal} reread={reload} problem={failure} where={where} notes={notes} covers={covers} info={info} hidden={goalPages.hidden} side={side} bar={bar} go={go} settings={settings} onAll={all} forNotes={forNotes} chat={chat} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads} />}
       {card && goal && (

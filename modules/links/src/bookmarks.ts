@@ -94,7 +94,7 @@ export interface ImportProposal {
 
 /** Where each bookmark goes. Folders of the same name (however written) become one category; a folder with the name of
  * one of the user's topics goes there; a top folder named after an area stands for that area, and one with an area's
- * name in it (「刷题与学习」) is put under that area. Folders deeper than the tree allows are folded into their parent. The user changes the rest. */
+ * name in it ("Practice and learning") is put under that area. Folders deeper than the tree allows are folded into their parent. The user changes the rest. */
 export function proposeImport(bookmarks: readonly Bookmark[], topics: readonly Topic[], areas: ReadonlyArray<{ id: string; name: string }>, have: ReadonlySet<string> = new Set()): ImportProposal {
   const tree = topicTree(topics);
   const nodes = new Map<string, ProposedNode>();

@@ -1,5 +1,5 @@
-/** 「接下来」 on a goal's overview (docs/design/desk.md §17.2): the to-dos put on the goal, the todo list's own, so one
- * ticked or added here is ticked or added there. At most five, the rest behind 「还有 3 件」, unfolded in place. What waits on
+/** "Next" on a goal's overview (docs/design/desk.md §17.2): the to-dos put on the goal, the todo list's own, so one
+ * ticked or added here is ticked or added there. At most five, the rest behind "3 more", unfolded in place. What waits on
  * someone else is not here. A day the user gave one is said after it, quietly, and stays as quiet once it has passed. */
 import { useState, type FormEvent } from "react";
 import type { GoalSummary } from "@zirma/module-goals/types";
@@ -9,7 +9,7 @@ import { CheckMark } from "../../shell/CheckMark.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useAct } from "../../shell/Tell.tsx";
-import { useWidgetWorld } from "../note/widgets/world.ts";
+import { useGoalWorld } from "./world.ts";
 import { dueWord, useAddTodo, useTick } from "./goalTodos.ts";
 import { useHands } from "./lists.ts";
 
@@ -18,7 +18,7 @@ const SHOWN = 5;
 
 export function NextUp({ goal }: { goal: GoalSummary }) {
   const act = useAct();
-  const today = snapshotOf(useWidgetWorld(), "todo")?.today ?? null;
+  const today = snapshotOf(useGoalWorld(), "todo")?.today ?? null;
   const { data: hands, failed, again } = useHands(goal.id);
   const { ticked, tick } = useTick(again), putOn = useAddTodo(goal.id);
   const [all, setAll] = useState(false);

@@ -1,7 +1,7 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/notes-keep-link.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-links-chats.md §6
  * (K5b): a web address shown as a card in a note, or alone on a line of a reply, can be kept among the saved links,
- * only when the user presses 「收进链接」: in a note it waits in the small row that shows while the cursor is on the
+ * only when the user presses "Save to Links": in a note it waits in the small row that shows while the cursor is on the
  * address's line; in a reply it is a quiet button after the address. Saved already, there is none. A press says so in
  * the bottom line, with a way to take it back. Nothing overlaps, in light and dark, at a phone's width too. */
 import assert from "node:assert/strict";
@@ -39,7 +39,7 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 
 for (const locale of ["en", "zh"]) {
-  test(`Notes and Chats (${locale}): 「收进链接」 keeps an address among the saved links only when pressed`, async (t) => {
+  test(`Notes and Chats (${locale}): “Save to Links” keeps an address among the saved links only when pressed`, async (t) => {
     const w = WORDS[locale];
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "notes-keep-link");
@@ -67,7 +67,7 @@ for (const locale of ["en", "zh"]) {
       const shot = async (name) => { if (shots) await page.screenshot({ path: join(shots, `notes-keep-link-${locale}-${width}-${name}.png`) }); };
       const tell = page.locator(".tell");
 
-      // In the note: the cursor on an address's line brings up its row; 「收进链接」 after the ways to show it.
+      // In the note: the cursor on an address's line brings up its row; "Save to Links" after the ways to show it.
       await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(w.page)}`);
       const doc = page.locator(".nt-doc");
       await doc.locator(`a.nt-card[href='${ROOMY}']`).waitFor();

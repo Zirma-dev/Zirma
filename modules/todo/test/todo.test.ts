@@ -109,10 +109,10 @@ test("a run proposes todo changes; accepting runs them pinned to the todos it sa
   addTodo(w, { title: "Old idea" });
   const propose = assistantTools(w, [todoModule]).find((tool) => tool.name === "propose")!;
   const said = withCoreContext({ actor: "alfred" }, () => propose.execute({
-    title: "清掉两条？", summary: "都过了很久了。",
+    title: "Clear two?", summary: "Both are long past.",
     calls: [{ tool: "todo_delete", params: { title: "report" } }, { tool: "todo_complete", params: { title: "Old idea" } }],
   }, new AbortController().signal)) as string;
-  assert.match(said, /Proposed "清掉两条？" \(2 steps\)/);
+  assert.match(said, /Proposed "Clear two\?" \(2 steps\)/);
   const [proposal] = listOpenProposals(w);
   assert.deepEqual(proposal.steps.map((step) => step.op), ["todo.delete", "todo.complete"]);
   assert.deepEqual(proposal.steps.map((step) => step.preview), ["永久删除待办「Hand in report」", "完成待办「Old idea」"], "previews name the todos found, not the search text");
@@ -129,7 +129,7 @@ test("editing a todo after Zirma proposed a change to it makes the proposal stal
   const w = world();
   const { todo } = addTodo(w, { title: "Call the bank" });
   const propose = assistantTools(w, [todoModule]).find((tool) => tool.name === "propose")!;
-  propose.execute({ title: "删掉？", summary: "", calls: [{ tool: "todo_delete", params: { id: todo.id } }] }, new AbortController().signal);
+  propose.execute({ title: "Delete it?", summary: "", calls: [{ tool: "todo_delete", params: { id: todo.id } }] }, new AbortController().signal);
   updateTodo(w, { id: todo.id }, { title: "Call the bank about the card" });
   const [proposal] = listOpenProposals(w);
   assert.equal(proposal.stale, true);
@@ -143,35 +143,35 @@ test("editing a todo after Zirma proposed a change to it makes the proposal stal
 
 test("a run adding what the list already has is told so, unless it says the user wants a second one", async () => {
   const w = world();
-  addTodo(w, { title: "交房租", due: "2026-11-30" });
-  addTodo(w, { title: "买牛奶" });
+  addTodo(w, { title: "Pay the rent", due: "2026-11-30" });
+  addTodo(w, { title: "Buy milk" });
   const add = runTools(w, [todoModule]).find((tool) => tool.name === "todo_add")!;
   const run = async (params: Record<string, unknown>) => splitAnswer(await add.execute(params, new AbortController().signal)).text;
-  assert.match(await run({ title: "交房租。", due: "2026-11-30" }), /^Not added: the list already has .*交房租/);
-  assert.match(await run({ title: "月底交房租", due: "2026-11-30" }), /^Not added/);
+  assert.match(await run({ title: "Pay the rent.", due: "2026-11-30" }), /^Not added: the list already has .*Pay the rent/);
+  assert.match(await run({ title: "Pay the rent at the end of the month", due: "2026-11-30" }), /^Not added/);
   // Naming another task, or another day, is a new todo.
-  assert.match(await run({ title: "买牛奶和鸡蛋" }), /^Added/);
-  assert.match(await run({ title: "交房租押金", due: "2026-12-15" }), /^Added/);
-  assert.match(await run({ title: "交房租", due: "2026-11-30", again: true }), /^Added/);
-  assert.equal(listTodos(w).filter((todo) => todo.title === "交房租").length, 2);
+  assert.match(await run({ title: "Buy milk and eggs" }), /^Added/);
+  assert.match(await run({ title: "Pay the rent deposit", due: "2026-12-15" }), /^Added/);
+  assert.match(await run({ title: "Pay the rent", due: "2026-11-30", again: true }), /^Added/);
+  assert.equal(listTodos(w).filter((todo) => todo.title === "Pay the rent").length, 2);
 });
 
 test("proposing what the list already has is refused as adding it at once is, so accepting never adds it twice", async () => {
   const w = world();
-  addTodo(w, { title: "交房租", due: "2026-11-30" });
+  addTodo(w, { title: "Pay the rent", due: "2026-11-30" });
   const propose = assistantTools(w, [todoModule]).find((tool) => tool.name === "propose")!;
   const ask = async (params: Record<string, unknown>) =>
     splitAnswer(await propose.execute({ title: "Add?", summary: "", calls: [{ tool: "todo_add", params }] }, new AbortController().signal)).text;
-  assert.match(await ask({ title: "交房租。", due: "2026-11-30" }), /^Call 1: Not proposed: the list already has .*交房租.*again: true/);
+  assert.match(await ask({ title: "Pay the rent.", due: "2026-11-30" }), /^Call 1: Not proposed: the list already has .*Pay the rent.*again: true/);
   assert.equal(listOpenProposals(w).length, 0);
   // Another task is proposed; so is a second one like it, when the run says the user wants it.
-  assert.match(await ask({ title: "买牛奶" }), /^Proposed/);
-  assert.match(await ask({ title: "交房租", due: "2026-11-30", again: true }), /^Proposed/);
+  assert.match(await ask({ title: "Buy milk" }), /^Proposed/);
+  assert.match(await ask({ title: "Pay the rent", due: "2026-11-30", again: true }), /^Proposed/);
   const proposals = listOpenProposals(w);
   assert.equal(proposals.length, 2);
   assert.ok(proposals.every((proposal) => proposal.steps.every((step) => !("again" in (step.input as object)))), "again is the run's word, not the todo's");
   for (const proposal of proposals) acceptProposal(w, proposal.id, (step) => applyStep(w, [todoModule], step));
-  assert.equal(listTodos(w).filter((todo) => todo.title === "交房租").length, 2);
+  assert.equal(listTodos(w).filter((todo) => todo.title === "Pay the rent").length, 2);
 });
 
 test("todo_list records the open todos due by today as it read them: overdue, today, a span's last day; not tomorrow's, done ones or Zirma's own suggestions", async (t) => {

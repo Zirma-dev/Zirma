@@ -93,7 +93,7 @@ test("looking a page up fills in what the page says of itself, keeps a given tit
   const w = world();
   const pages: Record<string, ReturnType<PageFetcher>> = {
     "https://example.com/essay": Promise.resolve({ url: "https://example.com/essay", title: "On Density", site: "Example Review", author: "A. Writer", description: "Why density is not clutter." }),
-    "https://b23.tv/abc123": Promise.resolve({ url: "https://www.bilibili.com/video/BV1xx411c7mD?share_source=copy_web", title: "V60 冲煮" }),
+    "https://b23.tv/abc123": Promise.resolve({ url: "https://www.bilibili.com/video/BV1xx411c7mD?share_source=copy_web", title: "V60 brewing" }),
     "https://example.com/named": Promise.resolve({ url: "https://example.com/named", title: "The Page's Own Title" }),
     "https://example.com/wall": Promise.resolve({ url: "https://example.com/wall" }),
     "https://example.com/gone": Promise.reject(new PageFetchError("status", "The site answered 404")),
@@ -108,7 +108,7 @@ test("looking a page up fills in what the page says of itself, keeps a given tit
   const by = (end: string) => listClips(w).find((clip) => clip.url.includes(end))!;
   assert.deepEqual([by("/essay").title, by("/essay").titleSource, by("/essay").site, by("/essay").author, by("/essay").description, by("/essay").fetch],
     ["On Density", "page", "Example Review", "A. Writer", "Why density is not clutter.", "done"]);
-  assert.deepEqual([by("BV1xx").url, by("BV1xx").platform, by("BV1xx").type, by("BV1xx").title], ["https://www.bilibili.com/video/BV1xx411c7mD", "bilibili", "video", "V60 冲煮"]);
+  assert.deepEqual([by("BV1xx").url, by("BV1xx").platform, by("BV1xx").type, by("BV1xx").title], ["https://www.bilibili.com/video/BV1xx411c7mD", "bilibili", "video", "V60 brewing"]);
   assert.deepEqual([by("/named").title, by("/named").titleSource], ["My name for it", "given"]);
   assert.deepEqual([by("/wall").title, by("/wall").fetch], ["example.com · wall", "done"], "a page that gives no usable title keeps the name from its address");
   assert.deepEqual([by("/gone").fetch, by("/gone").fetchError], ["failed", "status"]);
@@ -122,7 +122,7 @@ test("looking a page up fills in what the page says of itself, keeps a given tit
   assert.equal(by("/gone").fetch, "pending");
   // A share link whose page is already saved stays as it is instead of becoming a second copy of it.
   const short = ok(saveClip(w, { url: "https://b23.tv/other" }));
-  recordPage(w, short.clip.id, { url: "https://www.bilibili.com/video/BV1xx411c7mD", title: "V60 冲煮" });
+  recordPage(w, short.clip.id, { url: "https://www.bilibili.com/video/BV1xx411c7mD", title: "V60 brewing" });
   assert.equal(listClips(w).find((clip) => clip.id === short.clip.id)!.url, "https://b23.tv/other");
 });
 

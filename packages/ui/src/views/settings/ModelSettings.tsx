@@ -1,18 +1,18 @@
 /** Settings → Models: who Zirma thinks with (docs/design/settings-and-connections.md §3.2).
  *
  * Signing in runs on the home node through Pi. This page starts it and follows it: it opens the provider's page,
- * shows a device code, or asks for a key, as Pi's flow asks. The default model and thinking level are the user's
- * settings, used by any conversation that has not chosen its own.
+ * shows a device code, or asks for a key, as Pi's flow asks. The default model and thinking level are the rows a
+ * paired device has too (ModelDefaults.tsx).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ModelAccountsResponse, ModelAuthMethod, ModelProvider, ModelSignIn, ThinkingLevel, UserSettings } from "@zirma/protocol";
+import type { ModelAccountsResponse, ModelAuthMethod, ModelProvider, ModelSignIn, UserSettings } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { MODEL_ACCOUNTS, MODELS } from "../../coreReads.ts";
 import { useRead } from "../../useRead.ts";
 import { Logo, providerMark } from "../../brand/Logo.tsx";
 import { t } from "../../i18n/index.ts";
+import { ModelDefaults } from "./ModelDefaults.tsx";
 import { UsageMeter, useSubscriptionUsage } from "./SubscriptionUsage.tsx";
-import { Select } from "../../shell/Select.tsx";
 import { said as failureSaid, useProblem } from "../../shell/Problem.tsx";
 import { quietly } from "../../failure.ts";
 import { stored, store } from "../../stored.ts";
@@ -23,15 +23,12 @@ const COMMON = ["anthropic", "openai", "google", "openrouter", "deepseek", "xai"
 const SUBSCRIPTION_PRIORITY = new Map([["openai", 0], ["openai-codex", 1]]);
 /** In the first run, how many of each kind show before "more ways": a newcomer picks from a few, not forty. */
 const SETUP_SUBSCRIPTIONS = 3, SETUP_KEYS = 5;
-const THINKING: Array<ThinkingLevel | null> = [null, "off", "low", "medium", "high", "xhigh"];
 const PI_DISMISSED = "zirma.models.piDismissed";
 
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 const dismissedPi = () => stored(PI_DISMISSED) === "1";
 
 type Said = { kind: "done" | "signedOut"; name: string } | { kind: "imported"; n: number };
-
-type Preferred = { model: string | null; thinking: ThinkingLevel | null };
 
 /** `setup`: inside the first run (shell/FirstRun.tsx), only the ways to connect; `onConfigured` hears how many are.
  * `settings`: the user's settings as the state has them, where the default model and thinking level are (not in the
@@ -41,14 +38,6 @@ export function ModelSettings({ setup, onConfigured, settings }: { setup?: boole
   const accounts = useRead(MODEL_ACCOUNTS);
   const data = accounts.data ?? null;
   const usable = useRead(MODELS);
-  const models = usable.data?.models ?? [];
-  // The default model and thinking level are the state's, which follows every window and device. One chosen here shows
-  // at once, until the state says something else: this choice, saved, or a later one.
-  const fromState: Preferred = { model: settings?.model ?? null, thinking: settings?.thinking ?? null };
-  const stateSays = `${fromState.model} ${fromState.thinking}`;
-  const [chosen, setChosen] = useState<{ patch: Partial<Preferred>; over: string } | null>(null);
-  if (chosen && chosen.over !== stateSays) setChosen(null);
-  const preferred: Preferred = chosen ? { ...fromState, ...chosen.patch } : fromState;
   const [flow, setFlow] = useState<ModelSignIn | null>(null);
   const [answer, setAnswer] = useState("");
   const [error, setError] = useProblem();
@@ -130,10 +119,6 @@ export function ModelSettings({ setup, onConfigured, settings }: { setup?: boole
   const skipPi = () => {
     setPiHidden(true);
     store(PI_DISMISSED, "1");
-  };
-  const choose = (patch: Partial<Preferred>) => {
-    setChosen((was) => ({ patch: { ...was?.patch, ...patch }, over: stateSays }));
-    api.settings(patch).catch((reason: Error) => { setChosen(null); setError(reason); });
   };
 
   const piSub = new Set(data?.piSubscriptions.map((item) => item.id) ?? []);
@@ -262,7 +247,6 @@ export function ModelSettings({ setup, onConfigured, settings }: { setup?: boole
   const shownKeys = showAll ? keyed : keyed.filter((provider, index) => (setup ? index < SETUP_KEYS : COMMON.includes(provider.id)) || mine(provider));
   const shownSubscriptions = showAll || !setup ? subscriptions : subscriptions.filter((provider, index) => index < SETUP_SUBSCRIPTIONS || mine(provider));
   const hidden = subscriptions.length - shownSubscriptions.length + keyed.length - shownKeys.length;
-  const modelOptions = models.map((model) => ({ value: `${model.provider}/${model.id}`, label: `${model.name} · ${providers.find((provider) => provider.id === model.provider)?.name ?? model.provider}` }));
   const piSubNames = data?.piSubscriptions.map((item) => item.name) ?? [];
 
   return (
@@ -287,30 +271,7 @@ export function ModelSettings({ setup, onConfigured, settings }: { setup?: boole
         </div>
       )}
 
-      {!setup && <div className="set-rows">
-        <div className="set-row">
-          <span className="set-name">{t("models.default")}</span>
-          <span className="set-note">{t("models.default.note")}</span>
-          <span className="set-end">
-            {modelOptions.length ? (
-              <Select className="model-select field-select" label={t("models.default")} value={preferred.model ?? ""} onChange={(next) => choose({ model: next || null })}
-                options={[
-                  { value: "", label: t("models.default.engine") },
-                  ...(preferred.model && !modelOptions.some((option) => option.value === preferred.model) ? [{ value: preferred.model, label: preferred.model }] : []),
-                  ...modelOptions.map((option) => ({ value: option.value, label: option.label })),
-                ]} />
-            ) : <span className="quiet small">{t("models.default.none")}</span>}
-          </span>
-        </div>
-        <div className="set-row">
-          <span className="set-name">{t("models.thinking")}</span>
-          <span className="set-note">{t("models.thinking.note")}</span>
-          <span className="set-end">
-            <Select className="model-select field-select" label={t("models.thinking")} value={preferred.thinking ?? ""} onChange={(next) => choose({ thinking: (next || null) as ThinkingLevel | null })}
-              options={THINKING.map((level) => ({ value: level ?? "", label: t(level ? `models.thinking.${level}` as Parameters<typeof t>[0] : "models.thinking.default") }))} />
-          </span>
-        </div>
-      </div>}
+      {!setup && <ModelDefaults settings={settings} none={t("models.default.none")} providerName={(id) => providers.find((provider) => provider.id === id)?.name ?? id} />}
 
       <h3 className="set-sub">{t("models.subs")}</h3>
       <p className="quiet small">{t("models.subs.note")}</p>

@@ -1,4 +1,4 @@
-/** A quick note kept on a page of the user's (docs/design/workbench.md §5.2, 速记): the words go at the end of the
+/** A quick note kept on a page of the user's (docs/design/workbench.md §5.2, quick notes): the words go at the end of the
  * page, under the day's heading (markdown/jot.ts). The page is made the first time something is noted on it, never
  * before. They are the user's own words, so the write is theirs: one of the page's ordinary saves, in its history. */
 import { localDate, type World } from "@zirma/module-kit";

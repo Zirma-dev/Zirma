@@ -102,7 +102,7 @@ export interface Drawn { view: EditorView; getPos(): number | undefined; decorat
  * buttons that belong to the piece itself: beside a link, at the end of a card, in the corner of a video's cover.
  * They are there while the cursor is on the line and gone when it leaves; nothing else in the page moves for them.
  * A press writes the same address the other way, the cursor still on its line. After them, while the address is not
- * among the saved links, 「收进链接」 (docs/design/notes-links-chats.md §6): kept only when pressed. */
+ * among the saved links, "Save to Links" (docs/design/notes-links-chats.md §6): kept only when pressed. */
 class Forms {
   private row: HTMLElement | null = null;
   constructor(private readonly host: HTMLElement, private readonly drawn: Drawn, private readonly url: string, private readonly form: AddressForm, private readonly keep?: KeepLink) {
@@ -260,7 +260,7 @@ export interface ChatSide { read?: ChatReader; open?(id: string): void; square?:
 
 /** A conversation as a card, on a line of its own: Zirma's mark, its title, and under it the day it began and what
  * was first asked. A click opens it beside the page. Until the home node answers, the title the file wrote; when the
- * home node has no such conversation (deleted, or another's), that title faded, 「这段对话不在了」, and no click. */
+ * home node has no such conversation (deleted, or another's), that title faded, "This conversation is gone", and no click. */
 export class ChatCardView implements NodeView {
   dom: HTMLElement;
   constructor(private readonly raw: string, id: string, written: string, side: ChatSide) {
@@ -420,7 +420,7 @@ export class MediaView implements NodeView {
   stopEvent(event: Event) { return !event.type.startsWith("drag"); }
 }
 
-/** Any other file among the notes' files, embedded in a page (`![[数据.xlsx]]`): one row, as a PDF's card is, with
+/** Any other file among the notes' files, embedded in a page (`![[data.xlsx]]`): one row, as a PDF's card is, with
  * its kind, its name, and its size; pressed, it opens as the browser opens it (a download, or the Mac's own app).
  * The size is asked of the home node for one byte of the file (its `Content-Range` says the whole). A text or table
  * file, which Zirma can read, has Zirma's square at the row's end (`square`, square.ts). */

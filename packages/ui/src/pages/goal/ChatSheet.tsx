@@ -1,7 +1,7 @@
 /** A conversation with Zirma in the middle of a goal (docs/design/desk.md §17.3, §17.4): its main thread, a page like the
  * others in its side, or one begun about a page, beside that page. Its head is every conversation's (talk-views.md §2.1 1):
- * its name, the goal's other chats to change to, what it was asked about; across from that, 「记进笔记」 (the conversation
- * saved as a page of the folder, as 规整 saves one, note/Connect.tsx) and the middle's own buttons. It is on the paper
+ * its name, the goal's other chats to change to, what it was asked about; across from that, "Keep in notes" (the conversation
+ * saved as a page of the folder, as Connect saves one, note/Connect.tsx) and the middle's own buttons. It is on the paper
  * every conversation is on. Its turns are the conversation's own; its words are written in the ask bar at its foot, which
  * is the app's one bar drawn there (PageLine.placeAsk), so it has no composer of its own. The main thread draws more than
  * its turns say (thread.ts): what Zirma found, kept and drafted there, under the turn that did. */
@@ -24,7 +24,7 @@ import { drawnHere } from "./ThreadTurn.tsx";
 /** What a conversation on the folder is drawn with (the Chats page's own, PageProps.chat). */
 export type SheetChat = Pick<ChatProps, "highlighted" | "pageTitle" | "automationTitle" | "onEvent" | "onView">;
 
-/** Where 「记进笔记」 saves it: the notes' library, the pages the saving reads besides the conversation (what it was
+/** Where "Keep in notes" saves it: the notes' library, the pages the saving reads besides the conversation (what it was
  * about), what the page is first called after, and the page it goes under. */
 export interface ChatToNotes { library: string; pages: readonly NotePage[]; reads: string[]; name: string; parent: string | null }
 
@@ -43,7 +43,7 @@ export function ChatSheet({ id, title, place, chats, sheet, foot, chat, line, to
   foot?: (place: HTMLDivElement | null) => void;
   chat: SheetChat;
   line: PageLine | undefined;
-  /** Where it is saved by 「记进笔记」; null while there is nowhere (no page to read with it). */
+  /** Where it is saved by "Keep in notes"; null while there is nowhere (no page to read with it). */
   toNotes: ChatToNotes | null;
   /** The middle's own buttons (MiddleSheets.tsx): at the head's right, and before its name. */
   end: ReactNode;

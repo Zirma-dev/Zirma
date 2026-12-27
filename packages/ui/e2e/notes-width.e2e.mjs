@@ -79,7 +79,7 @@ for (const locale of ["en", "zh"]) {
     await page.waitForTimeout(150);
     assert.equal(await bar.isVisible(), false);
     const [narrowWrap, narrowText, narrowTitle, top] = await Promise.all([box(".nt-doc-wrap"), box(".nt-text"), box(".nt-title"), box(".page > .page-head")]);
-    assert.ok(Math.abs(narrowWrap.width - 40 - narrowText.width) <= 1, "the words take the page");
+    assert.ok(Math.abs(narrowWrap.width - 36 - narrowText.width) <= 1, "the words take the page");
     assert.ok(top.y + top.height <= narrowTitle.y, "the head with the note's buttons sits above the title");
     if (shots) await page.screenshot({ path: join(shots, `notes-width-${locale}-narrow.png`) });
   });

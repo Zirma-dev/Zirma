@@ -1,5 +1,7 @@
 /** What devices get from the calendar module (StateResponse.modules.calendar). */
 export interface CalendarEvent {
+  /** The Google version visible when an edit begins. */
+  etag?: string;
   /** `<calendar id>:<event id>`, unique within an account. */
   id: string;
   account: string;
@@ -35,11 +37,14 @@ export interface CalendarEvent {
 /** One connected account's calendars, and how its last read went. */
 export interface CalendarSource {
   account: string;
+  /** What the account is called: the name the user gave its mailbox in Settings, else one worked out from the
+   * address (docs/design/mail-accounts.md §4.1). Absent from an older home node. */
+  name?: string;
   syncedAt: string | null;
   error: string | null;
   /** The account must be connected again in Settings. */
   reconnect: boolean;
-  /** The user let Zirma change this account's calendar (Settings: 日历：替你加和改). */
+  /** The user let Zirma change this account's calendar (Settings: Calendar: add and change). */
   canWrite: boolean;
   /** `varied`: one of the user's own, whose events are coloured series by series; the others are all `k`. */
   calendars: Array<{ id: string; name: string; k: string; writable: boolean; varied: boolean }>;
@@ -65,6 +70,18 @@ export interface CalendarPending {
   k?: string;
   /** It deletes the event: the page leaves it out already. */
   removed?: boolean;
+}
+
+/** What a change the user made by hand answers. */
+export interface CalendarWritten {
+  /** `<calendar id>:<event id>`: the event it changed, or the one it made. */
+  id: string;
+  /** False when it already was as asked: nothing was written or sent. */
+  changed: boolean;
+  /** The outbound change it waits in until the calendar's own service has it. */
+  queued?: string;
+  /** The colour its title now has. */
+  k?: string;
 }
 
 export interface CalendarSnapshot {

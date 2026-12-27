@@ -3,8 +3,8 @@
  * draws none of this.
  *
  * - A draft of the big picture or the plan waits under the turn that wrote it, as the notes draw a suggestion: a thin
- *   line, Zirma's rule at the left, flat; a long one shows its start until opened. 「定下」 is the proposal's yes,
- *   which writes the page and can be taken back from the line at the foot; 「改一下」 puts the draft in the ask bar,
+ *   line, Zirma's rule at the left, flat; a long one shows its start until opened. "Agree" is the proposal's yes,
+ *   which writes the page and can be taken back from the line at the foot; "Change it" puts the draft in the ask bar,
  *   and what is said there goes to the draft, which Zirma writes again in a turn of the thread. A draft is not a
  *   decision: nothing but this conversation reads it.
  * - An agreed draft is one line under its turn, with the way to its page.
@@ -70,7 +70,7 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
   const seen = useRef(draftKey);
   useEffect(() => { if (seen.current !== draftKey) { seen.current = draftKey; reread(); } }, [draftKey, reread]);
 
-  // 「改一下」 puts a draft in the ask bar; it leaves once the draft no longer waits (agreed, or written again).
+  // "Change it" puts a draft in the ask bar; it leaves once the draft no longer waits (agreed, or written again).
   const changing = line?.about?.startsWith("draft:") ? line.about.slice(6) : null;
   const detach = line?.attach;
   const waits = !!changing && drafts.some((one) => one.id === changing);
@@ -103,7 +103,7 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
   const agreeNow = useRef(agree);
   agreeNow.current = agree;
 
-  /** 「改一下」: the draft goes in the ask bar, which asks what should change; what is said there goes to the draft,
+  /** "Change it": the draft goes in the ask bar, which asks what should change; what is said there goes to the draft,
    * and a turn of the thread writes it again. */
   const change = useCallback((proposal: Proposal, kind: ThreadPageKind) => {
     if (!line) return;

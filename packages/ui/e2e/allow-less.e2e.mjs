@@ -2,7 +2,7 @@
  * Zirma asks less and stays out of the way (docs/design/engine-seam.md §3.1.2):
  * - a run that points at a page (show_view) leaves a link under its reply and the page the user is on stays; the
  *   link opens it;
- * - reading a folder offers 「这次对话都允许」, a connector's tool 「以后都允许」, and the next call does not ask;
+ * - reading a folder offers "Allow in this chat", a connector's tool "Always allow", and the next call does not ask;
  * - Settings → Connectors lists the always-allowed tool under its connector, to take back.
  * In both languages, the settings at a phone's width, with no text on top of other text.
  * (ZIRMA_UI_DIR=<dir> for another build; SHOTS=<dir> to keep screenshots.) */
@@ -93,7 +93,7 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await link.innerText(), zh ? "打开待办" : "Open Todos");
     if (shots) await page.screenshot({ path: `${shots}/allow-link-${locale}.png` });
 
-    // 2. Reading a folder: 「这次对话都允许」; the second file there does not ask.
+    // 2. Reading a folder: "Allow in this chat"; the second file there does not ask.
     await composer.fill(zh ? "读一下我的计划，存一页笔记" : "Read my plan and save a note");
     await composer.press("Enter");
     const card = panel.locator(".request[data-kind=permission]");
@@ -105,7 +105,7 @@ for (const locale of ["zh", "en"]) {
     if (shots) await page.screenshot({ path: `${shots}/allow-folder-${locale}.png` });
     await folderButton.click();
 
-    // 3. The connector's tool: 「以后都允许」; the second call does not ask.
+    // 3. The connector's tool: "Always allow"; the second call does not ask.
     const toolButton = panel.locator(".request[data-kind=permission] .request-options button", { hasText: zh ? "以后都允许" : "Always allow" });
     await toolButton.waitFor();
     assert.deepEqual(await overlaps(page, ".zirma .request-options > *"), []);

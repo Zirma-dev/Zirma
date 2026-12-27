@@ -1,6 +1,6 @@
 /** A web page in an open goal (docs/design/desk.md §17.4–§17.6; dev-terminal-browser.md §5). In the Mac app a link pressed
  * in the side fills the middle, in the app's browser pane, laid over the place the sheet keeps for it, with a bar over it:
- * back, the address, reload and 「在浏览器里打开」; put beside a page, it has the bigger share. In use, the ask bar at its
+ * back, the address, reload and "Open in your browser"; put beside a page, it has the bigger share. In use, the ask bar at its
  * foot has its eye. Where it was browsed to is kept on the device; the side names it by its title as last seen, and
  * pressed there it comes back where it was browsed to; the goal opens there again. The page beside it closed, it fills the
  * middle; its own × puts it away. The eye, opened, keeps the site in the goal's file; the first time, a tip over it says
@@ -149,7 +149,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
   /** The side's links, in their order, and what each is called. */
   const linkRows = () => page.locator(".gl-group").nth(1).locator(".gl-row");
   const sideLinks = () => linkRows().locator(".nt-name").allTextContents();
-  /** The row that leads to `url`, to press; and 「放在旁边」, from its ···. */
+  /** The row that leads to `url`, to press; and "Put beside", from its ···. */
   const link = async (url) => { await showSide(); return linkRows().nth(SITES.indexOf(url)).locator(".nt-node-main"); };
   const beside = async (url) => {
     await showSide();
@@ -527,11 +527,11 @@ for (const [locale, width, colorScheme] of [["zh", 1000, "light"], ["en", 880, "
 }
 
 test("without the Mac app's pane a link goes to the user's browser, and a web page that was out is a card", async (t) => {
-  const kept = (folder) => { const solution = `${folder}/${WORDS.zh.solution}`; return { left: solution, right: SITES[1], use: "left", web: { [SITES[1]]: { url: SITES[1], title: "第 9 讲" } } }; };
+  const kept = (folder) => { const solution = `${folder}/${WORDS.zh.solution}`; return { left: solution, right: SITES[1], use: "left", web: { [SITES[1]]: { url: SITES[1], title: "Lecture 9" } } }; };
   const world = await open(t, "zh", 1440, { pane: false, kept });
   const { page, w } = world;
   await page.locator(".dk-web-card").waitFor();
-  assert.equal(await page.locator(".dk-web-card b").textContent(), "第 9 讲");
+  assert.equal(await page.locator(".dk-web-card b").textContent(), "Lecture 9");
   assert.equal(await page.locator(".dk-web-card a").getAttribute("href"), SITES[1]);
   assert.equal(await page.locator(".dk-web-card a").textContent(), w.out);
   assert.equal(await page.locator(".dk-web-see").count(), 0, "no pane, nothing for Zirma to see");

@@ -5,7 +5,7 @@ import { copyText, useCopyFeedback } from "../shell/CopyButton.tsx";
 import "./selection-actions.css";
 
 /** One more thing the page that shows the conversation does with words picked in a reply (a long-term thing's
- * 「记进笔记」, desk.md v0.8 §15.3): its label, and what it does with the words and the turn they are in. Not offered
+ * "Keep in notes", desk.md v0.8 §15.3): its label, and what it does with the words and the turn they are in. Not offered
  * on the user's own words. */
 export interface SelectionExtra { label: string; run(text: string, runId: string): void }
 

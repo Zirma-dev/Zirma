@@ -63,7 +63,7 @@
 .gl-folder[data-moving] .gl-f-sheet { transform: translateY(-38%); }
 @media (prefers-reduced-motion: reduce) { .gl-f-front, .gl-f-sheet { transition: none; } }
 /* The last place: a new one. Not a folder yet: a folder's outline in a dashed line, its size and shape, with nothing in
-   it but the way to make one (the user, 2026-12-16: 「虚线也要是一个文件夹的形状」). */
+   it but the way to make one (asked for on 2026-12-16). */
 .gl-folder-new { --fn: var(--line); align-self: start; min-width: 0; display: flex; flex-direction: column; gap: 9px; color: var(--muted); transition: color 160ms var(--ease); }
 .gl-folder-new .gl-f-back path { fill: none; stroke: var(--fn); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; transition: stroke 160ms var(--ease); }
 .gl-folder-new svg[data-icon="plus"] { position: absolute; inset: 6% 0 0; width: 20px; height: 20px; margin: auto; }

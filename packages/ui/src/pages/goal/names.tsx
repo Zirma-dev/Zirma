@@ -12,11 +12,11 @@ import type { Run } from "@zirma/protocol";
 import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { PageGlyph } from "../note/pageIcons.tsx";
-import { hostOf } from "../note/widgets/where.ts";
+import { hostOf } from "./where.ts";
 import { isChat, isWeb, THREAD_ITEM, chatOf, type MiddleState } from "./middle.ts";
 
 /** A conversation's name: its title as the list of conversations has it (its first question, until it is given a better
- * one), as in 「N 段对话」; before the list has it, its first question as asked; while neither is known, 「和 Zirma 说」. */
+ * one), as in "N conversations"; before the list has it, its first question as asked; while neither is known, "Talk to Zirma". */
 export function chatTitle(id: string, conversations: readonly { id: string; title: string }[] | undefined, runs: readonly Run[] | undefined): string {
   const titled = conversations?.find((one) => one.id === id)?.title.replace(/\s+/g, " ").trim();
   if (titled) return titled;
@@ -79,7 +79,7 @@ export function useItemInfo(pages: readonly NotePage[] | undefined, clips: reado
 /** The name a list has for an item: the user's own for it there, else the item's. */
 export const itemName = (entry: BenchItem, item: string, info: ItemInfo, web?: MiddleState["web"]): string => entry.name || info.name(item, web);
 
-/** What a workbench is called: one opened without a name is only 「工作台」. */
+/** What a workbench is called: one opened without a name is only "Workbench". */
 export const benchName = (row: { name: string } | undefined): string => row?.name || t("thing.desk");
 
 /** An item's icon, in the colour its place in the app has. */

@@ -92,7 +92,7 @@ export interface Home {
   /** Starts executing queued runs if it is not already. */
   kick(): void;
   /** Delivers the user's words into a running run; false if it is not running or cannot take them. */
-  steer(runId: string, text: string): Promise<boolean>;
+  steer(runId: string, text: string, requestId: string): Promise<boolean>;
   /** The models the engine can run, for choosing one per conversation. */
   models(): Promise<EngineModel[]>;
   /** Refreshes a module's mirror of an outside service now (a device asked); resolves when done. */
@@ -218,8 +218,8 @@ export function openHome(options: HomeOptions): Home {
     if (!world.db.isOpen) return;
     try {
       const done = tidyWorld(world);
-      if (done.outputs || done.commands || done.tickets) {
-        options.log?.(`upkeep: dropped what ${done.outputs} old command(s) printed, ${done.commands} old command record(s) and ${done.tickets} old job ticket(s)`);
+      if (done.outputs || done.thoughts || done.commands || done.tickets) {
+        options.log?.(`upkeep: dropped what ${done.outputs} old command(s) printed, the words of ${done.thoughts} old thought(s), ${done.commands} old command record(s) and ${done.tickets} old job ticket(s)`);
       }
     } catch (error) { options.log?.(`upkeep: ${error instanceof Error ? error.message : String(error)}`); }
   };
@@ -255,7 +255,7 @@ export function openHome(options: HomeOptions): Home {
       attention.look();
     },
     kick,
-    steer: (runId, text) => drain.steer(runId, text),
+    steer: drain.steer,
     models: () => options.engine.models?.() ?? Promise.resolve([]),
     tickAutomations,
     syncModule: passes.sync,

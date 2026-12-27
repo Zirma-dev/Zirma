@@ -1,4 +1,4 @@
-/** 「最近」 (docs/design/desk.md §17.1): the views gone back to in one press, as this device last had them. A view is a
+/** "Recent" (docs/design/desk.md §17.1): the views gone back to in one press, as this device last had them. A view is a
  * workbench, or what is open in a goal with no workbench's name: two items side by side, or one by itself. A goal has
  * one of the second kind, its latest, and pressing it shows just that (`<goal>/d`); only its overview seen is no view. */
 import type { GoalSummary } from "@zirma/module-goals/types";

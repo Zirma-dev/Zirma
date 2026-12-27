@@ -5,7 +5,7 @@
  * - What Zirma found in their notes and links: a short list, each with a ＋ that makes it the goal's. A press on a name
  *   opens it.
  * - To-dos told outright are on the list already: a line each, with the way back. Those that came of the chat wait as a
- *   list: what is not wanted is unticked, and 「放进接下来」 puts the rest on.
+ *   list: what is not wanted is unticked, and "Add to next up" puts the rest on.
  * - What the goal's automations came back with after the turn, before the next: a line for the latest of each, which opens
  *   the conversation it is in.
  *
@@ -25,7 +25,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { turnTime } from "../../shell/talkTime.ts";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { useRead } from "../../useRead.ts";
-import { useWidgetWorld } from "../note/widgets/world.ts";
+import { useGoalWorld } from "./world.ts";
 import { dueWord } from "./goalTodos.ts";
 import { ItemMark } from "./names.tsx";
 import { isPage, isWeb, chatItem, webItem } from "./middle.ts";
@@ -70,7 +70,7 @@ export function ThreadTurn({ turn: { run, receipts, next, first }, opened, propo
 }) {
   const { goal } = opened;
   // The to-dos as they stand, to say of one told here whether it is still there; and the user's own day.
-  const list = snapshotOf(useWidgetWorld(), "todo"), today = list?.today ?? null;
+  const list = snapshotOf(useGoalWorld(), "todo"), today = list?.today ?? null;
   const of = (kind: string) => receipts.filter((event) => event.kind === kind);
   const worded = of("goal.worded").at(-1)?.payload as { sentence: string; was: string } | undefined;
   const found = of("goal.found").at(-1)?.payload.items as FoundItem[] | undefined;

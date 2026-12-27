@@ -90,6 +90,47 @@ test("what the model is doing is kept apart from its words, told to the run's li
   assert.equal(heard, 4);
 });
 
+test("a thought being written is kept apart from the reply: the whole once, then what was written since, by its number", () => {
+  let clock = 1000;
+  const live = createLiveReplies(0, () => clock);
+  let heard = 0;
+  live.onText("r1", () => heard++);
+  const thinking = (extra: NonNullable<LiveUpdate["thinking"]>): LiveUpdate => ({ runId: "r1", conversationId: "c1", thinking: extra });
+
+  live.apply(thinking({ thought: 1, text: "Let me" }));
+  const first = live.thinking("r1");
+  assert.deepEqual(first, { thought: 1, text: "Let me", since: 1000 });
+  clock = 1400;
+  assert.equal(live.text("r1"), undefined, "none of it is the reply");
+  assert.equal(live.writing().size, 0, "thinking is not writing");
+  live.apply(thinking({ thought: 1, at: 6, add: " see" }));
+  live.apply(thinking({ thought: 1, at: 3, add: "??" }));
+  live.apply(thinking({ thought: 2, at: 10, add: "!!" }));
+  assert.deepEqual(live.thinking("r1"), { thought: 1, text: "Let me see", since: 1000 }, "an addition for another place, or another thought, is left out; it is as old as when it was first heard of");
+  const held = live.thinking("r1");
+  live.apply(thinking({ thought: 1, text: "Let me see" }));
+  assert.equal(live.thinking("r1"), held, "the same words again are not a change");
+
+  // The reply's own additions go on from the reply, whatever the thought holds.
+  live.apply({ runId: "r1", conversationId: "c1", text: "So" });
+  live.apply({ runId: "r1", conversationId: "c1", at: 2, add: " far" });
+  assert.equal(live.text("r1"), "So far");
+  assert.deepEqual(live.thinking("r1"), { thought: 1, text: "Let me see", since: 1000 }, "it stays until the next thought begins");
+
+  live.apply(thinking({ thought: 2, text: "Next" }));
+  assert.deepEqual(live.thinking("r1"), { thought: 2, text: "Next", since: 1400 }, "the next one is new");
+  clock = 1900;
+  live.apply(thinking({ thought: 2, text: "Rewritten" }));
+  assert.deepEqual(live.thinking("r1"), { thought: 2, text: "Rewritten", since: 1400 });
+  assert.equal(heard, 6);
+
+  live.end("r1");
+  assert.equal(live.thinking("r1"), undefined, "gone when the run ends");
+  assert.deepEqual(live.thinking("r1", true), { thought: 2, text: "Rewritten", since: 1400 }, "still given to whoever shows the run as working: its record is on its way");
+  live.apply({ runId: "r2", conversationId: "c1", thinking: { thought: 1, at: 4, add: "late" } });
+  assert.equal(live.thinking("r2"), undefined, "an addition to a thought this window never had the start of");
+});
+
 test("a notes patch inserts and removes pages in the server's order and keeps the other page objects", () => {
   const page = (id: string) => ({ id, title: id, parent: null, file: true, zirma: false, icon: null, first: "", mtime: 0 });
   const [a, b, c, d] = ["a", "b", "c", "d"].map(page);

@@ -1,6 +1,6 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/automation-carry.e2e.mjs
  * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). An automation's form has, under
- * 「更多」, whether each firing starts fresh or goes on from the last result (docs/design/automations.md §4); it is
+ * "More", whether each firing starts fresh or goes on from the last result (docs/design/automations.md §4); it is
  * off unless chosen, opens the section when a rule has it on, and saves as `continueLast`. Checked in both
  * languages, wide, at a narrow window and on a phone, for text on top of other text. */
 import assert from "node:assert/strict";

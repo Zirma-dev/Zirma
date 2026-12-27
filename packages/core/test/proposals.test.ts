@@ -190,12 +190,13 @@ test("a proposal nobody decided in a week expires by itself, and its notice goes
 /** The voice settings a node starts with. */
 const REMINDERS = { events: { on: true, beforeMin: 10 }, todos: { on: true, beforeMin: 60 }, mail: { senders: [], important: false, since: null } };
 const VOICE = { muted: false, voice: null, rate: 1, words: [] };
+const MAILBOXES = { names: {}, defaultFrom: null };
 
 test("settings: the language is set once, audited, and checked", () => {
   const w = world();
-  assert.deepEqual(getSettings(w), { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS });
+  assert.deepEqual(getSettings(w), { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS, mailboxes: MAILBOXES });
   assert.equal(userLocale(w), "en");
-  assert.deepEqual(updateSettings(w, { locale: "zh" }), { locale: "zh", preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS });
+  assert.deepEqual(updateSettings(w, { locale: "zh" }), { locale: "zh", preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS, mailboxes: MAILBOXES });
   updateSettings(w, { locale: "zh" });
   assert.equal(listEvents(w).events.filter((event) => event.kind === "settings.changed").length, 1, "an unchanged value records nothing");
   assert.equal(userLocale(w), "zh");
@@ -205,13 +206,13 @@ test("settings: the language is set once, audited, and checked", () => {
 
 test("settings: Zirma remembers the user's chosen name across reads", () => {
   const w = world();
-  assert.equal(updateSettings(w, { preferredName: "  小 林  " }).preferredName, "小 林");
-  updateSettings(w, { preferredName: "小 林" });
+  assert.equal(updateSettings(w, { preferredName: "  Sam Lee  " }).preferredName, "Sam Lee");
+  updateSettings(w, { preferredName: "Sam Lee" });
   assert.equal(listEvents(w).events.filter((event) => event.kind === "settings.changed").length, 1);
-  for (const invalid of ["", "  ", 123, "小\n林", "小林\u0085", "🦊".repeat(41)]) {
+  for (const invalid of ["", "  ", 123, "Sam\nLee", "SamLee\u0085", "🦊".repeat(41)]) {
     assert.throws(() => updateSettings(w, { preferredName: invalid }), SettingsError);
   }
-  assert.equal(getSettings(w).preferredName, "小 林");
+  assert.equal(getSettings(w).preferredName, "Sam Lee");
   assert.equal(updateSettings(w, { preferredName: "🦊".repeat(40) }).preferredName?.length, 80);
   assert.equal(updateSettings(w, { preferredName: null }).preferredName, null);
 });
@@ -226,11 +227,11 @@ test("settings: the first-run walkthrough is owed until it is finished or skippe
 
 test("settings: the default model and thinking level are checked", () => {
   const w = world();
-  assert.deepEqual(updateSettings(w, { model: "anthropic/claude-opus-5-5", thinking: "high" }), { locale: null, preferredName: null, model: "anthropic/claude-opus-5-5", thinking: "high", firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS });
+  assert.deepEqual(updateSettings(w, { model: "anthropic/claude-opus-5-5", thinking: "high" }), { locale: null, preferredName: null, model: "anthropic/claude-opus-5-5", thinking: "high", firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS, mailboxes: MAILBOXES });
   assert.throws(() => updateSettings(w, { model: "no-slash" }), SettingsError);
   assert.throws(() => updateSettings(w, { model: 3 }), SettingsError);
   assert.throws(() => updateSettings(w, { thinking: "huge" }), SettingsError);
-  assert.deepEqual(updateSettings(w, { model: null, thinking: null }), { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS });
+  assert.deepEqual(updateSettings(w, { model: null, thinking: null }), { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE, assistantName: null, reminders: REMINDERS, mailboxes: MAILBOXES });
 });
 
 

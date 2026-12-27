@@ -263,6 +263,7 @@ export interface ModuleOp<P extends TSchema = TSchema> {
   - 拆的时候：索引是 `page-index.ts`（连同按页名找页、从索引里读页），搜索单独成 `search.ts`（它也搜材料的表），历史和撤回是 `history.ts`，待办是 `tasks.ts`；`domain.ts` 只留打开哪个库和改页。
 - `Notes.tsx`：整理那一行拆成自己的组件，替掉十几个分支的嵌套三元式。打开、移动、跟随（`openMoved`、`followed`）收成一个 hook。
   - 拆的时候：页顶那一行该说哪一种，是 `tidying.ts` 里的 `topLine`，一条不带 React 的规则，有测试；`Notes.tsx` 照它的结果平铺着画（一个 `switch`），因为每一种的按钮用的都是页面自己的动作，单拆一个组件只会把二十来个回调原样传过去。打开、移动、跟随是 `usePageMoves.ts`。
+  - 别处（另一个窗口、另一台设备）给打开的页或它上面的页改名、挪位置时，由 `pageMoves.ts` 一处听事件、一处定规则：没存上的字（`heldEdits.ts`）、正在写的那一页往哪儿存（`usePageSave.ts`）、窗口开在哪一页（`useWent`）都跟着它走，编辑器不重开。页在别处被删了，底下那一行的「查看」把没存的字重新打开，可以另存成一页。
 - `NoteEditor.tsx`：保存、斜杠菜单、几个选择器各拆成自己的 hook 或组件。props 按这几块分组传进来。
   - 拆的时候：保存（站在哪一版、防抖、合进别处的改动、关页时托住没存的字）是 `usePageSave.ts`，斜杠菜单是 `useSlashMenu.ts`，从链接里选、从对话里选和三个选文件的入口是 `Pickers.tsx`；按键和边打边转的 Markdown 是 `editorKeys.ts`，列表项是 `itemView.ts`。props 分成 `save`、`links`、`menu`、`input`、`ask`、`zirma`、`opening` 几组。两个强制刷新的计数器合成一个。
 
@@ -283,6 +284,38 @@ export interface ModuleOp<P extends TSchema = TSchema> {
 - **链接页去重。** 链接页存的写法不变，所以链接的表不用迁移。
 - **对外的接口。** 笔记模块的 op、query、给模型的工具名不变；工具收到页名时比以前认得多。
 - **每台设备各一份排序。** 这一点不变。
+
+### 3.8 笔记页不再靠角色参数（2026-12-25 补）
+
+【事实】C2 以后 `Notes.tsx` 还是一个一千一百多行的函数，并且靠 `scope`、`part` 两个参数当三种东西用：笔记页本身、一件长期的事的侧栏、工作台里的一张纸。主线上没有任何地方传这两个参数（目标模式在 `feat/goals` 上，[goals-branch.md](goals-branch.md)），那边的 `Notes.tsx` 也已经改成了另一个样子。主线每改一次笔记页，都要绕着自己跑不到的分支走。
+
+【做法，2026-12-25。起因是你说「处理笔记」；代码照这个做了，合并前等你点头】主线上删掉这些参数，把这个函数按「管什么」拆开，不改行为：
+
+| 文件 | 管什么 |
+|---|---|
+| `Notes.tsx` | 只做拼装：地址指哪一页、侧栏、「最近」、把下面几块放到位 |
+| `useOpenPage.ts` | 打开的是哪一页；它的字怎么读回来、怎么存；它的历史；从它去另一页；别处给它改名、挪位置时它现在叫什么（`wentTo`、`goWith`），每打开一页数一次（`opening`，编辑器按它分）。对这一页做的每件事都用它 |
+| `useNoteSheet.ts` | 把打开的那一页能做的事拼到一起，交给视图 |
+| `NoteSheet.tsx` | 这一页怎么画：顶上那一排、页本身、历史、盖在页上的卡片 |
+| `usePageActs.ts` | 对页本身做的事：改名、图标、移动、删除、撤回一条修改、收下或交还 Zirma 的页 |
+| `usePageTidy.ts` | 整理：开始、停、撤回、放进等着的那一版、看原文 |
+| `usePagePut.ts` | 「放进这一页」和 Zirma 写进页以后顶上那一行 |
+| `usePageDecisions.ts` | 你对 Zirma 提的改动、找到的东西说行或不行 |
+| `useNewPages.ts` | 新建页：空页、另存、拖进来的文件、从链接导入、贴在「最近」上的字 |
+| `useTreeDrag.ts` | 在树里拖动 |
+| `ops.ts` | 每一块做事都要用的那几样：主节点、底下那一行、一次笔记操作和它的回答 |
+
+这些 hook 都在笔记页这一个组件里调用，所以每个状态活多久和原来一样；页顶那一行还是照 `tidying.ts` 的 `topLine` 平铺着画，只是它拿到的是整页（`sheet`），不是二十来个回调。
+
+**跟着清掉的残留（2026-12-25，你说「先清其余残留」）。** 参数删掉以后，下面这些在主线上再也够不到，一并删了，约一千一百行：
+
+- 旧工作台的界面：`widgets/` 整个文件夹，编辑器的 `mode="bench"` 和 `arranging`。两条分支都没有地方再用。保存也跟着简单了：原来「组件改的马上存，打字停一下再存」，现在只剩后一种。
+- 树里的 `scope`、`desk`，页菜单里的「放进一件事」，记住读到哪的 `useKeptPlace.ts`、`place.ts` 和编辑器的 `placeIn`、`goTo`。这些只有目标模式用。
+- 跟着没人用的 34 个文案键和两处样式。
+
+没动的：笔记模块里读写块的代码（`modules/notes` 的 `markdown/widget.ts`），`feat/goals` 的目标模块还在用。
+
+目标模式同步时怎么接、哪些要在那边留住，见 [goals-branch.md](goals-branch.md) 4.2。
 
 ## 4. 用户看到的
 

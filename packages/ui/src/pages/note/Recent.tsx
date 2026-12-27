@@ -1,7 +1,7 @@
 /** Recent, where the notes open when no page is: the pages last written in, a line each, grouped by day (today, the
  * six days before, earlier), with the page each is in before its name (the tree keeps the shape) and a small mark for
  * each kind of thing put in it (a PDF, a video, a recording, a picture). Above them: a batch of files put at the top,
- * 规整, and how many suggestions wait.
+ * Connect, and how many suggestions wait.
  *
  * Files dropped anywhere on it become pages, one each, with the file in it (notes-interaction.md §4.1); nothing is
  * asked of a model until the user says so on the page (Notes' keep line). */
@@ -32,12 +32,12 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
   waiting: number; firstWaiting?: string;
   /** Zirma is writing its pages. */
   compiling: boolean;
-  /** What is said above the pages: 规整 here, a batch's line, 规整's status. */
+  /** What is said above the pages: Connect here, a batch's line, Connect's status. */
   above: ReactNode;
   onOpen(id: string): void; onNew(): void; onMore(): void;
   /** Files dropped on it (a folder's opened up), each to be a page. */
   onDrop(files: Promise<File[]>): void;
-  /** 「从链接导入」: links saved in Links, each to be a page (links-notes.md §2); absent without Links. */
+  /** "Import from Links": links saved in Links, each to be a page (links-notes.md §2); absent without Links. */
   onLinks?(): void;
 }) {
   const rows = pages.slice(0, limit).map((one) => ({ one, ...dayOf(one.mtime) }));
@@ -84,7 +84,7 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
                   <PageGlyph name={one.icon} />
                   <span className="nt-row-name">{path.length > 0 && <span className="nt-row-path">{path.map((part) => <Fragment key={part}>{part}<i>/</i></Fragment>)}</span>}{one.title}</span>
                   {one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}
-                  <span className="nt-row-first">{one.first}</span>
+                  <span className="nt-row-first"><span>{one.first}</span></span>
                   {one.materials && <span className="nt-row-kinds" role="img" aria-label={one.materials.map((kind) => t(`notes.kind.${kind}`)).join(", ")}>
                     {one.materials.map((kind) => <Icon key={kind} name={MARK[kind]} />)}
                   </span>}

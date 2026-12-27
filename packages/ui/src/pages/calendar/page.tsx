@@ -29,6 +29,8 @@ export const calendarPages = [
       const counts = calendarCounts(snapshot);
       return counts.sources.length ? t("cal.sum", { today: counts.today, week: counts.week }) : t("src.notConnected.cal");
     },
+    // Its first line (SourceBar) says that no calendar is connected, and where to connect one.
+    phoneQuiet: (snapshot) => !calendarCounts(snapshot).sources.length,
     headline: (snapshot) => {
       const counts = calendarCounts(snapshot);
       if (!counts.sources.length) return t("head.cal.connect");

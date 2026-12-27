@@ -36,7 +36,7 @@ import { MOD } from "./shell/platform.ts";
 import { Topbar } from "./shell/Topbar.tsx";
 import { dockOrder, moduleOf, pageView } from "./shell/pages.tsx";
 import { pageBeside, useEdgeSwipe } from "./swipe.ts";
-import { useDockShortcut } from "./prefs.ts";
+import { useDockShortcuts } from "./prefs.ts";
 import { automationTitle } from "./shell/automationText.ts";
 import { Palette } from "./shell/Palette.tsx";
 import { Pair } from "./access/Pair.tsx";
@@ -65,6 +65,7 @@ import { useSheetLeaving } from "./workspace/useSheetLeaving.ts";
 import { useShortcuts } from "./workspace/useShortcuts.ts";
 import { useTalk } from "./workspace/useTalk.ts";
 import { quietly } from "./failure.ts";
+import { pageMoves } from "./pages/note/pageMoves.ts";
 import { useHeldEdits } from "./pages/note/useHeldEdits.ts";
 
 if (desktop) document.documentElement.classList.add("desktop");
@@ -151,6 +152,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
   // Words of a notes page not saved when it closed are saved later, from wherever the user is: the bottom line says so.
   useHeldEdits(tell, (id) => goTo("note.list", id));
+  // A page renamed or moved, in this window or another: what is held here by its id follows it.
+  useEffect(() => onEvent((event) => pageMoves.heard(event)), [onEvent]);
   // A fact taken back, put back or answered, here or on another device: the lines about it under replies follow.
   useEffect(() => onEvent((event) => { if (event.kind.startsWith("note.")) refreshMemory(api); }), [onEvent]);
   // The Mac app: a notification was clicked, or the hotkey brought the window up.
@@ -163,7 +166,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const { shown, remove: unshow, acknowledge, told } = useNotices(state.notices, onPresented, !firstRun && !greet, !!current?.says);
   /** What Zirma said about a notice was opened, closed, or left until its time ran out. */
   const onSaid = (notice: Notice, outcome: Outcome) => {
-    if (outcome === "timeout") return; // left in 通知, not acknowledged
+    if (outcome === "timeout") return; // left in Notifications, not acknowledged
     const reminded = reminderPage(notice);
     if (reminded) {
       // Said is told: a reminder is gone once it has been seen, and opening it shows what it is about.
@@ -231,8 +234,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
   // On a phone, a swipe in from the screen's edge goes to the page beside this one in the dock (swipe.ts). Not while
   // something is laid over the page.
-  const dockShortcut = useDockShortcut();
-  const dockKeys = dockOrder(pages.listed, dockShortcut).map((page) => page.key);
+  const dockShortcuts = useDockShortcuts();
+  const dockKeys = dockOrder(pages.listed, dockShortcuts).map((page) => page.key);
   const sidebarKeys = pages.listed.map((page) => page.key);
   // Opening a page this way, or from the dock or the sheet, turns the dock's tabs into the ask bar (Dock.tsx).
   const openPage = (key: string) => { goPage(key); settle(); };
@@ -241,6 +244,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     (side) => current && !document.querySelector(".ask:focus-within, .ask-over") ? pageBeside(dockKeys, sidebarKeys, current.key, side) : null, openPage);
   const edgeTo = edge && pages.all.find((page) => page.key === edge.to);
 
+  /** The quiet line beside the page's name, in the top bar or a phone's page head. A bare page has none. */
+  const beside = current && !bare ? current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) : undefined;
   // A page's own steps (a goal's desk: what its middle showed before) come before the pages before it (PageBar.steps).
   const steps = frame.steps;
   const pageHistory = (
@@ -264,9 +269,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   // A page may want the bar in a place of its own (PageLine.placeAsk; the foot of the sheet in use on a goal's desk). It
   // is drawn into one element that moves from place to place, so going from one sheet to another keeps what was being
   // written, and the cursor.
-  // 「收进链接」 on a note's web card and after an address in a reply (shell/keepLink.ts), while there are saved links.
+  // "Save to Links" on a note's web card and after an address in a reply (shell/keepLink.ts), while there are saved links.
   const keepLinks = useKeepLinks(snapshotOf(state, "link"));
-  // 「从链接里选」 in the inputs' + (shell/bringLinks.ts), while there is Links; its card drawn over the page.
+  // "From Links" in the inputs' + (shell/bringLinks.ts), while there is Links; its card drawn over the page.
   const bringLinks = useBringLinksPort(snapshotOf(state, "link"));
   // While Zirma's panel is open its input has the page's door (one-line.md 7.3).
   const { door, setDoor } = talk;
@@ -299,7 +304,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined}
-          heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
+          heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: beside } : undefined}
           more={{ onSearch: togglePalette, fresh: newThings, onSettings: navMode === "full" ? undefined : () => goPage("core.settings") }}
           zirma={{ open: panelMode === "open", toggle: solo ? undefined : arrangement.toggleZirma }} own={frame.setBarHost} held={frame.held} />}
         <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
@@ -342,7 +347,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                   <div className="page-head-start" ref={frame.setHeadStart} />
                   <div className="page-heading">
                     <h1><Icon name={current.icon} />{current.title}</h1>
-                    {!bare && (current.topline || current.summary) && <p className="page-sub">{current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item)}</p>}
+                    {beside && !current.phoneQuiet?.(state.modules[moduleOf(current)], state) && <p className="page-sub">{beside}</p>}
                   </div>
                   {pageHistory}
                   <div className="page-head-end" ref={frame.setHeadEnd} />
@@ -373,7 +378,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           <DoorContext.Provider value={doorPort}>
             <ZirmaPanel selected={selected} title={state.conversations.find((one) => one.id === selected)?.title} figure={figure} phone={phone} leaving={panelMode === "closed"}
               highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
-              onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma}
+              onOpenChats={() => phone ? openPage("core.chat") : chats.openInChats(selected)} onClose={arrangement.closeZirma}
               talks={talk.talks} />
           </DoorContext.Provider>
           </PutInContext.Provider>

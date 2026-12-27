@@ -3,7 +3,7 @@
  * is called, its workbenches, its main thread, and where a question in the ask bar goes. Another goal is another one of
  * these; within one, nothing is drawn anew that stays open. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MAIN_THREAD, sameUrl, siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
+import { MAIN_THREAD, siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { Conversation } from "@zirma/protocol";
 import { t } from "../../i18n/index.ts";
@@ -12,34 +12,36 @@ import { Icon } from "../../shell/icons.tsx";
 import type { PageBar } from "../../shell/page.ts";
 import type { PageTalk } from "../../shell/pageTalks.ts";
 import { useTell } from "../../shell/Tell.tsx";
-import { Notes, notesShared, type NotesPart, type SideTree } from "../note/Notes.tsx";
-import { useWidgetWorld, WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
+import type { Flash } from "../note/useOpenPage.ts";
 import { useBenchActs } from "./benchActs.ts";
 import { doHere, withMain, type Bench } from "./benchBook.ts";
-import { bare, MiddleSheets, ONE_UNDER, type ForNotes, type ChatDrawn, type Words } from "./MiddleSheets.tsx";
+import { MiddleSheets, ONE_UNDER, type ChatDrawn } from "./MiddleSheets.tsx";
 import { visited } from "./benches.ts";
-import { holdItem } from "./drag.ts";
+import { FolderFrame, LibraryMissing, useDrawer, type ForNotes } from "./folder.tsx";
 import { useGoalOp } from "./goalOp.ts";
 import { ownPage, useChatsIn } from "./lists.ts";
 import { MainClock } from "./MainClock.tsx";
 import type { ItemInfo } from "./names.tsx";
 import {
-  asked, benchOfPair, benchOut, besideOf, browsed, cleared, middleScope, filled, forgot, goesOnAt, halfOf, hasRoom, inUse, isAnswer, isPage, isChat, isItem, isWeb, entryOf, entriesOf,
-  laid, THREAD_ITEM, pairOf, placed, stillThere, chatOf, chatItem, itemFrom, turned, webAt, webItem, type MiddleState, type Sheet,
+  asked, benchOfPair, benchOut, besideOf, cleared, middleScope, filled, goesOnAt, halfOf, hasRoom, inUse, isAnswer, isPage, isChat, isItem, isWeb, entryOf, entriesOf,
+  laid, THREAD_ITEM, pairOf, placed, chatOf, chatItem, itemFrom, turned, webAt, type MiddleState, type Sheet,
 } from "./middle.ts";
 import { Overview } from "./Overview.tsx";
 import type { SheetChat, ChatToNotes } from "./ChatSheet.tsx";
 import { GoalBar } from "./GoalBar.tsx";
 import { resultsSeen, seeResults } from "./seen.ts";
 import { GoalSide } from "./GoalSide.tsx";
-import { isTheirs, itemActs, useGoalItems, type OpenGoal } from "./openGoal.ts";
+import { isTheirs, useGoalItems, type OpenGoal } from "./openGoal.ts";
+import { atTodo } from "./PageSheet.tsx";
+import { notesShared } from "./shared.ts";
+import { useSideNotes } from "./sideNotes.tsx";
 import { ThreadContext, type Thread } from "./thread.ts";
 import { useThreadDrafts, type ThreadPageKind } from "./ThreadDrafts.tsx";
 import { Results, resultsBetween, ThreadTurn, useResults } from "./ThreadTurn.tsx";
 import { useBenches } from "./useBenches.ts";
 import { useMiddle } from "./useMiddle.ts";
 import { WebEye } from "./WebEye.tsx";
-import { hasPanes, paneOf, usePanesClosed } from "./webPanes.ts";
+import { hasPanes, usePanesClosed } from "./webPanes.ts";
 
 const NONE_SETTLED: GoalDetail["settled"] = [];
 const NONE_REVISED: GoalDetail["revised"] = [];
@@ -103,7 +105,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
 
   /* ── What is open ── */
   const middle = useMiddle({ goal, thread, where, pages, covers, shared, bar, go });
-  const { state, apply, arrive, there, moved, flush, leave, now } = middle;
+  const { state, apply, arrive, there, leave, now } = middle;
   const used = inUse(state), other = besideOf(state);
   const rows = withMain(useBenches(goal), thread);
   const out = benchOut(state, rows);
@@ -118,7 +120,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
 
   /* ── Opening ── */
   // The words a link pointed at (its heading), for the page it opens: brought into view once, then let go.
-  const [flash, setFlash] = useState<{ page: string; words: Words } | null>(null);
+  const [flash, setFlash] = useState<Flash | null>(null);
   useEffect(() => {
     if (!flash) return;
     const timer = setTimeout(() => setFlash(null), FLASH_MS);
@@ -135,22 +137,13 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   const openBench = useCallback((bench: Pick<Bench, "items">) => apply((was) => laid(was, bench.items.map(itemFrom), there)), [apply, there]);
   /** A page named by something here (a link in a page, a conversation, a row of the tree): it fills the middle; the
    * overview's own page is the overview, and a workbench's is that workbench. */
-  const follow = useCallback((address: string, words?: Words) => {
-    const page = bare(address), bench = goal.benches.find((one) => one.page === page), row = bench && rows.find((one) => one.id === bench.id);
+  const follow = useCallback((address: string, words?: Flash["words"]) => {
+    const { page } = atTodo(address), bench = goal.benches.find((one) => one.page === page), row = bench && rows.find((one) => one.id === bench.id);
     if (row) { openBench(row); return; }
     if (covers.has(page)) { if (page.startsWith(`${goal.folder}/`)) toOverview(); else go("note.list", page); return; }
     setFlash(words ? { page, words } : null);
     apply((was) => filled(was, page));
   }, [goal, rows, openBench, covers, toOverview, go, apply]);
-  /** A link pressed in a page, where the app has panes: it opens where the link leads, not where that page was browsed to
-   * before. Elsewhere the link goes to the user's browser. */
-  const openWeb = useCallback((url: string, name?: string) => {
-    if (!hasPanes || !isWeb(url)) return false;
-    const item = webItem(url);
-    if (!sameUrl(webAt(now(), item), url)) paneOf(goal.id, item)?.go(url);
-    apply((was) => filled(browsed(forgot(was, item), item, url, name ?? ""), item));
-    return true;
-  }, [apply, now, goal.id]);
   useEffect(() => {
     actions.current = { show: (item) => (isPage(item) ? follow(item) : open(item)), leave };
     return () => { actions.current = null; };
@@ -208,7 +201,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
     return [{ id: MAIN_THREAD, title: t("theme.main"), how: "asked", updatedAt: (thread && at(thread)) || "" }, ...others.map((id): PageTalk => ({ id, title: info.name(chatItem(id)), how: "asked", updatedAt: begunIn.find((one) => one.id === id)?.updatedAt ?? at(id) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))];
   }, [conversations, lists.kept, rows, begunIn, thread, info]);
   const library = notes?.library.id;
-  /** Where 「记进笔记」 saves a conversation: as a page of the folder, read with what it was about (a page), else with the
+  /** Where "Keep in notes" saves a conversation: as a page of the folder, read with what it was about (a page), else with the
    * overview. Nowhere while there is neither. */
   const toNotesOf = (about: string | null): ChatToNotes | null => {
     const from = about && isPage(about) && info.page(about) ? about : overview;
@@ -299,49 +292,33 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
     watcher.observe(box);
     return () => watcher.disconnect();
   }, []);
-  const tree = useMemo<SideTree>(() => ({
-    used: used !== null && isPage(used) ? used : null, beside: other !== null && isPage(other) ? other : null,
-    acts: (page) => itemActs(opened, page.id),
-    carry: (event, page) => holdItem(event, page.id, page.title),
-    // Asked before a page is renamed, moved or deleted from the side: a sheet that cannot save its words stops that.
-    flush: async () => { const saved = await flush(); if (!saved) tell.say({ text: t("desks.draft") }); return saved; },
-    moved, removed: (page) => apply((was) => stillThere(was, (one) => one !== page && !one.startsWith(`${page}/`)), false),
-  }), [used, other, opened, flush, moved, apply, tell]);
-  const empty = used === null;
   // The page the goal's own facts are kept in (its sentence, its colour) is said by the overview, not listed.
   const unlisted = useMemo(() => new Set([...covers, goal.page]), [covers, goal.page]);
-  const part = useMemo<NotesPart>(() => ({ role: "side", shared, empty, tree }), [shared, empty, tree]);
-  const within = useCallback((page: string, address?: string) => { if (page !== "note.list") go(page, address); else if (address) follow(address); }, [go, follow]);
-  const outer = useWidgetWorld();
-  const world = useMemo<WidgetWorld>(() => ({ ...outer, open: (page) => follow(page), openWeb }), [outer, follow, openWeb]);
+  const drawer = useDrawer(), { tuck } = drawer;
+  const own = useSideNotes({ opened, middle, notes, covers: unlisted, shared, follow, tuck, forNotes });
+  const lead = !side && <button type="button" className="dk-chip" onClick={drawer.show} title={t("desk.side")}><Icon name="list" /><b>{t("desk.side")}</b></button>;
   const icon = (overview && pages?.find((one) => one.id === overview)?.icon) || null;
   const fresh = !mainOut && ((!!thread && !!conversations?.find((one) => one.id === thread)?.unreadReplyId) || latest > resultsSeen(goal.id));
   const last = state.last && !benchOfPair(state.last, rows.filter((one) => !one.archived)) ? state.last : null;
   return (
     <ThreadContext value={mainThread}>
-      <WidgetWorldContext value={world}>
-        <GoalBar bar={bar} name={goal.name} icon={icon} hue={goal.hue} bench={out ? out.name || t("thing.desk") : null} called={called} onSave={(name) => { if (pair) benchActs.save(name, pair); }} />
-        <Notes snapshot={notes} item={null} go={within} side={side} covers={unlisted} part={part} {...forNotes}
-          scope={{
-            root: goal.folder, name: goal.name, head: null,
-            side: (folder) => <GoalSide opened={opened} folder={folder} fresh={fresh} settings={settings} onOverview={toOverview} onAll={onAll} />,
-            home: ({ showPages, status }) => {
-              const lead = !side && <button type="button" className="dk-chip" onClick={showPages} title={t("desk.side")}><Icon name="list" /><b>{t("desk.side")}</b></button>;
-              return (
-                <div ref={sized} className="dk">
-                  {empty ? (
-                    <Overview opened={opened} refresh={refresh} overview={overview} icon={icon} near={all.filter((one) => !isChat(one))} failed={failed}
-                      problem={problem} start={lead} status={status} work={{ last, benches: rows, acts: benchActs, onLast: () => apply((was) => laid(was, was.last ?? [], there)), onBench: openBench }} />
-                  ) : <>
-                    {status}
-                    <MiddleSheets opened={opened} middle={middle} shareKey={middleScope(goal.id, out?.id)} where={where} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash} width={width}
-                      lead={lead} near={all.filter((one) => halfOf(state, one) === null)} chat={chat} line={line} chatOn={chatOn} foot={setAskSlot} go={go} follow={follow} onReplaced={onReplaced} forNotes={forNotes} />
-                  </>}
-                </div>
-              );
-            },
-          }} />
-      </WidgetWorldContext>
+      <GoalBar bar={bar} name={goal.name} icon={icon} hue={goal.hue} bench={out ? out.name || t("thing.desk") : null} called={called} onSave={(name) => { if (pair) benchActs.save(name, pair); }} />
+      <FolderFrame name={goal.name} host={side} drawer={drawer} part="side" orders={own.orders} cards={own.card}
+        side={<GoalSide opened={opened} own={own} tuck={tuck} fresh={fresh} settings={settings} onOverview={toOverview} onAll={onAll} />}>
+        <LibraryMissing notes={notes} />
+        <div className="nt-scroll">
+          <div ref={sized} className="dk">
+            {used === null ? (
+              <Overview opened={opened} refresh={refresh} overview={overview} icon={icon} near={all.filter((one) => !isChat(one))} failed={failed}
+                problem={problem} start={lead} status={own.status} work={{ last, benches: rows, acts: benchActs, onLast: () => apply((was) => laid(was, was.last ?? [], there)), onBench: openBench }} />
+            ) : <>
+              {own.status}
+              <MiddleSheets opened={opened} middle={middle} shareKey={middleScope(goal.id, out?.id)} where={where} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash} width={width}
+                lead={lead} near={all.filter((one) => halfOf(state, one) === null)} chat={chat} chatOn={chatOn} foot={setAskSlot} go={go} follow={follow} onReplaced={onReplaced} forNotes={forNotes} />
+            </>}
+          </div>
+        </div>
+      </FolderFrame>
     </ThreadContext>
   );
 }

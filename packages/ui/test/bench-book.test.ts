@@ -57,14 +57,14 @@ test("made, renamed, archived, put in order and given another two: shown at once
   storage(t);
   const node = home("h");
   node.down(true);
-  doHere("h", { op: "goal.bench_make", bench: "a", name: "One", items: entriesOf(["g/甲", WEB]) });
-  doHere("h", { op: "goal.bench_make", bench: "b", name: "Two", items: entriesOf(["g/甲", THREAD_ITEM]) }, { op: "goal.bench_order", benches: ["b", "a"] });
+  doHere("h", { op: "goal.bench_make", bench: "a", name: "One", items: entriesOf(["g/A", WEB]) });
+  doHere("h", { op: "goal.bench_make", bench: "b", name: "Two", items: entriesOf(["g/A", THREAD_ITEM]) }, { op: "goal.bench_order", benches: ["b", "a"] });
   doHere("h", { op: "goal.bench_change", bench: "a", name: "Uno" });
-  doHere("h", { op: "goal.bench_hold", bench: "a", items: entriesOf(["g/甲", "别处/丙"]) });
+  doHere("h", { op: "goal.bench_hold", bench: "a", items: entriesOf(["g/A", "else/C"]) });
   doHere("h", { op: "goal.bench_change", bench: "b", archived: true });
   const shown = benchesNow(node.goal());
-  assert.deepEqual(shown.map((row) => [row.id, row.name, row.archived, row.items.map(itemFrom)]), [["b", "Two", true, ["g/甲", THREAD_ITEM]], ["a", "Uno", false, ["g/甲", "别处/丙"]]]);
-  assert.deepEqual(said(listsNow(node.goal(), NO_LISTS)!), [[WEB, "别处/丙"], []], "what a workbench ever held from elsewhere is the goal's");
+  assert.deepEqual(shown.map((row) => [row.id, row.name, row.archived, row.items.map(itemFrom)]), [["b", "Two", true, ["g/A", THREAD_ITEM]], ["a", "Uno", false, ["g/A", "else/C"]]]);
+  assert.deepEqual(said(listsNow(node.goal(), NO_LISTS)!), [[WEB, "else/C"], []], "what a workbench ever held from elsewhere is the goal's");
   assert.equal(await sendOwed("h", node.send, never), true);
   node.down(false);
   const old = node.goal();
@@ -85,7 +85,7 @@ test("a change to a workbench that is gone is let go and said; one that could no
   doHere("k", { op: "goal.bench_change", bench: "a", name: "Two" });
   assert.equal(await sendOwed("k", node.send, (error) => told.push(error)), false);
   assert.deepEqual([told.length, nextOwed("k")], [1, null]);
-  doHere("k", { op: "goal.bench_make", bench: "b", name: "New", items: entriesOf(["g/甲", "g/乙"]) });
+  doHere("k", { op: "goal.bench_make", bench: "b", name: "New", items: entriesOf(["g/A", "g/B"]) });
   assert.equal(await sendOwed("k", async () => { throw new ApiError(400, "no", "invalid"); }, (error) => told.push(error)), true);
   assert.deepEqual([told.length, benchesNow(goal).map((row) => row.id)], [2, ["a", "b"]]);
   settle("k", nextOwed("k")!, false);
@@ -123,16 +123,16 @@ test("the two lists show what was done here at once, and follow the home node af
   const node = home("n"), read = () => said(listsNow(node.goal(), node.held())!);
   assert.equal(listsNow(node.goal(), undefined), undefined, "not read yet is not empty");
   node.down(true);
-  doHere("n", { op: "goal.list_add", list: "kept", items: entriesOf([WEB, "g/甲", "别处/乙", "https://bad address"]) });
-  doHere("n", { op: "goal.list_add", list: "kept", items: entriesOf([WEB2, WEB]), before: entriesOf(["别处/乙"])[0] });
-  assert.deepEqual(read(), [[WEB, WEB2, "别处/乙"], []]);
+  doHere("n", { op: "goal.list_add", list: "kept", items: entriesOf([WEB, "g/A", "else/B", "https://bad address"]) });
+  doHere("n", { op: "goal.list_add", list: "kept", items: entriesOf([WEB2, WEB]), before: entriesOf(["else/B"])[0] });
+  assert.deepEqual(read(), [[WEB, WEB2, "else/B"], []]);
   // At hand: a page of the folder, one from elsewhere the goal had, and one it had not.
-  doHere("n", { op: "goal.list_add", list: "hand", items: entriesOf(["g/甲", WEB]) }, { op: "goal.list_add", list: "hand", items: entriesOf(["talk:c1"]), before: entriesOf([WEB])[0] });
-  assert.deepEqual(read(), [[WEB, WEB2, "别处/乙", "talk:c1"], ["g/甲", "talk:c1", WEB]]);
-  doHere("n", { op: "goal.list_sort", list: "hand", items: entriesOf([WEB, "g/甲"]) }, { op: "goal.list_take", list: "hand", items: entriesOf(["talk:c1"]) });
-  assert.deepEqual(read(), [[WEB, WEB2, "别处/乙", "talk:c1"], [WEB, "g/甲"]], "off the shelf at hand it is still the goal's");
+  doHere("n", { op: "goal.list_add", list: "hand", items: entriesOf(["g/A", WEB]) }, { op: "goal.list_add", list: "hand", items: entriesOf(["talk:c1"]), before: entriesOf([WEB])[0] });
+  assert.deepEqual(read(), [[WEB, WEB2, "else/B", "talk:c1"], ["g/A", "talk:c1", WEB]]);
+  doHere("n", { op: "goal.list_sort", list: "hand", items: entriesOf([WEB, "g/A"]) }, { op: "goal.list_take", list: "hand", items: entriesOf(["talk:c1"]) });
+  assert.deepEqual(read(), [[WEB, WEB2, "else/B", "talk:c1"], [WEB, "g/A"]], "off the shelf at hand it is still the goal's");
   doHere("n", { op: "goal.list_take", list: "kept", items: entriesOf([WEB]) }, { op: "goal.list_sort", list: "kept", items: entriesOf(["talk:c1", WEB2]) });
-  assert.deepEqual(read(), [["talk:c1", "别处/乙", WEB2], ["g/甲"]], "taken off the goal it is not at hand either; the ones put in order take the places they had");
+  assert.deepEqual(read(), [["talk:c1", "else/B", WEB2], ["g/A"]], "taken off the goal it is not at hand either; the ones put in order take the places they had");
   node.down(false);
   const shown = read(), before = NO_LISTS;
   await sendOwed("n", node.send, never);
@@ -146,7 +146,7 @@ test("the two lists show what was done here at once, and follow the home node af
 test("an answer lost each time, and asked again as after the window was closed: still made once, and shown whole meanwhile", async (t) => {
   storage(t);
   const node = home("i"), held = () => said(listsNow(node.goal(), node.held())!);
-  doHere("i", { op: "goal.bench_make", bench: "a", name: "One", items: entriesOf(["g/甲", WEB]) }, { op: "goal.bench_hold", bench: "a", items: entriesOf(["g/甲", WEB2]) }, { op: "goal.list_add", list: "hand", items: entriesOf([WEB]) });
+  doHere("i", { op: "goal.bench_make", bench: "a", name: "One", items: entriesOf(["g/A", WEB]) }, { op: "goal.bench_hold", bench: "a", items: entriesOf(["g/A", WEB2]) }, { op: "goal.list_add", list: "hand", items: entriesOf([WEB]) });
   const shown = benchesNow(node.goal()), lists = held();
   for (let turn = 0; nextOwed("i"); turn += 1) {
     assert.ok(turn < 20);
@@ -161,10 +161,10 @@ test("an answer lost each time, and asked again as after the window was closed: 
 });
 
 test("what is stored as owed is read with care: what is nothing to do is passed over", (t) => {
-  const store = storage(t), make = { op: "goal.bench_make", bench: "b1", name: "One", items: entriesOf(["g/甲"]) };
+  const store = storage(t), make = { op: "goal.bench_make", bench: "b1", name: "One", items: entriesOf(["g/A"]) };
   store.put("zirma.benches.v1.o", { owed: [null, 3, { op: "goal.bench_place", bench: "b1" }, { ...make, items: undefined }, make, { op: "goal.bench_hold", bench: 4, items: [] }, { op: "goal.list_add", list: "all", items: [] }, { op: "goal.bench_order" }] });
   const node = home("o");
-  assert.deepEqual(benchesNow(node.goal()), [{ id: "b1", name: "One", archived: false, items: entriesOf(["g/甲"]) }]);
+  assert.deepEqual(benchesNow(node.goal()), [{ id: "b1", name: "One", archived: false, items: entriesOf(["g/A"]) }]);
   settle("o", nextOwed("o")!, true);
   assert.equal(nextOwed("o"), null);
   for (const odd of ["x", [], { owed: 7 }]) { store.put("zirma.benches.v1.odd", odd); assert.equal(nextOwed("odd"), null); }
@@ -173,19 +173,19 @@ test("what is stored as owed is read with care: what is nothing to do is passed 
 test("with the disk full what is done is shown and sent all the same, and written once there is room", async (t) => {
   const store = storage(t), node = home("f"), key = "zirma.benches.v1.f";
   store.fill(() => true);
-  doHere("f", { op: "goal.bench_make", bench: "a", name: "One", items: entriesOf(["g/甲", WEB]) });
+  doHere("f", { op: "goal.bench_make", bench: "a", name: "One", items: entriesOf(["g/A", WEB]) });
   assert.deepEqual([benchesNow(node.goal()).map((row) => row.id), unsaved(), store.map.has(key)], [["a"], true, false]);
   assert.equal(await sendOwed("f", node.send, never), false);
   assert.deepEqual(node.goal().benches.map((row) => row.id), ["a"]);
   store.fill(() => false);
-  doHere("f", { op: "goal.bench_change", bench: "a", name: "又一次" });
+  doHere("f", { op: "goal.bench_change", bench: "a", name: "Again" });
   assert.deepEqual([unsaved(), store.map.has(key)], [false, true]);
 });
 
 test("an item dragged beside another in a list goes before or after it; beside itself or one not there, the list stays", () => {
-  const list = ["甲", "乙", "丙"];
-  assert.deepEqual(movedBeside(list, "丙", "甲", "before"), ["丙", "甲", "乙"]);
-  assert.deepEqual(movedBeside(list, "甲", "乙", "after"), ["乙", "甲", "丙"]);
-  assert.deepEqual(movedBeside(list, "甲", "乙", "before"), list);
-  for (const beside of ["乙", "丁"]) assert.deepEqual(movedBeside(list, "乙", beside, "after"), list, beside);
+  const list = ["A", "B", "C"];
+  assert.deepEqual(movedBeside(list, "C", "A", "before"), ["C", "A", "B"]);
+  assert.deepEqual(movedBeside(list, "A", "B", "after"), ["B", "A", "C"]);
+  assert.deepEqual(movedBeside(list, "A", "B", "before"), list);
+  for (const beside of ["B", "D"]) assert.deepEqual(movedBeside(list, "B", beside, "after"), list, beside);
 });

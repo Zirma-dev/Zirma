@@ -45,7 +45,7 @@ export {
   searchChats, readChat, readTurn, recentSessions, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn,
   type Recallable, type SessionStand, type TurnPiece,
 } from "./recall.ts";
-export { saidHere, userSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
+export { saidHere, whenSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
 export {
   listNotices, undeliveredNotices, isOpen, claimNotice, releaseNotice, presentNotice, acknowledgeNotice, createNotice, NoticeStateError, WELCOME_HOLDER,
   type Notice,
@@ -71,7 +71,8 @@ export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts"
 export {
   openProposal, sameProposal, refusedSteps, getProposal, proposalsOf, type ProposalInTalk, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, ProposalStateError, PROPOSAL_TTL_MS,
 } from "./proposals.ts";
-export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, dropCharacter, mailRemindersOn, MAX_REMINDER_SENDERS, type UserSettings } from "./settings.ts";
+export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, dropCharacter, mailRemindersOn, MAX_REMINDER_SENDERS, MAX_MAILBOX_NAMES, type UserSettings } from "./settings.ts";
+export { defaultMailbox, mailboxNames } from "@zirma/protocol";
 export {
   createAutomation, switchAutomation, updateAutomation, deleteAutomation, getAutomation, listAutomations, fireDueAutomations, runAutomationNow, ensureTemplates, firingContext,
   latestSlot, nextSlot, automationName, automationGoal, AutomationError, CATCH_UP_MS,
@@ -93,6 +94,7 @@ export { readJsonFile } from "./json-file.ts";
 export { adoptLegacyEnv, carryingOver, LEGACY_NAMES, legacyKeychainServices } from "./legacy.ts";
 export { currentStage, dataDirNamed, stageDataDir, zirmaDataDirs, dataDirFor, portFor, keychainServiceFor, agentLabelFor, checkStage, type Stage } from "./stage.ts";
 export { tidyWorld, OUTPUT_DAYS, COMMAND_DAYS, type Upkeep } from "./upkeep.ts";
+export { thoughtRecord, THOUGHT_CHARS, type EngineThought } from "./thoughts.ts";
 export {
   carryTicket, closeTicket, doneTicket, getTicket, latestTicket, openTicket, retryAt, ticketOf, RETRY_MS, RETRY_SLOW_MS, SLOW_AFTER, TICKET_DAYS, TICKET_KEY,
   TICKET_ENDINGS, TICKET_STATES, type JobTicket, type TicketEnding, type TicketState,

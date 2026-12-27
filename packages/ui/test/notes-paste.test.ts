@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DOMParser as LinkeDOMParser } from "linkedom";
-import { looksLikeMarkdown, markedLines, pastedHTML, pastedMarkdown } from "../src/pages/note/schema.ts";
+import { looksLikeMarkdown, markedLines, pastedHTML, pastedMarkdown, textSlice, wordsSlice } from "../src/pages/note/schema.ts";
 
 // The paste helpers parse HTML with the browser's DOMParser; linkedom stands in for it here. A browser puts a bare
 // fragment in a whole document by itself; linkedom needs to be given one.
@@ -22,22 +22,31 @@ const items = (html: string) => {
 };
 
 test("plain text: other apps' bullets and boxes are read as Markdown's lists", () => {
-  assert.equal(pastedMarkdown("• 第一\n• 第二\n\t◦ 子项"), "- 第一\n- 第二\n\t- 子项");
-  assert.equal(pastedMarkdown("☐ 买菜\n☑ 洗衣\n✅ 交表"), "- [ ] 买菜\n- [x] 洗衣\n- [x] 交表");
-  assert.equal(pastedMarkdown("[ ] 买菜\n[x] 洗衣"), "- [ ] 买菜\n- [x] 洗衣");
-  assert.equal(pastedMarkdown("•没有空格"), "- 没有空格");
+  assert.equal(pastedMarkdown("• first\n• second\n\t◦ child"), "- first\n- second\n\t- child");
+  assert.equal(pastedMarkdown("☐ shop\n☑ wash\n✅ file"), "- [ ] shop\n- [x] wash\n- [x] file");
+  assert.equal(pastedMarkdown("[ ] shop\n[x] wash"), "- [ ] shop\n- [x] wash");
+  assert.equal(pastedMarkdown("•nospace"), "- nospace");
   for (const text of ["• a", "☐ a", "[x] a", "  ◦ a"]) assert.ok(looksLikeMarkdown(text), text);
-  assert.ok(!looksLikeMarkdown("一行普通的字\n又一行"));
+  assert.ok(!looksLikeMarkdown("a plain line of words\nand another"));
 });
 
 test("plain text: a line right after a list item is a line of its own, an indented one stays in the item", () => {
-  assert.equal(pastedMarkdown("标题\n- a\n普通一行"), "标题\n- a\n\n普通一行");
-  assert.equal(pastedMarkdown("- a\n  接着 a\n- b"), "- a\n  接着 a\n- b");
-  assert.equal(pastedMarkdown("- a\n\n普通一行"), "- a\n\n普通一行");
+  assert.equal(pastedMarkdown("Title\n- a\nplain line"), "Title\n- a\n\nplain line");
+  assert.equal(pastedMarkdown("- a\n  more of a\n- b"), "- a\n  more of a\n- b");
+  assert.equal(pastedMarkdown("- a\n\nplain line"), "- a\n\nplain line");
 });
 
 test("plain text: code is left as it is", () => {
   assert.equal(pastedMarkdown("```\n• a\n- b\nc\n```"), "```\n• a\n- b\nc\n```");
+});
+
+test("plain text: Markdown is read as Markdown, or, when only the words are wanted, kept as written", () => {
+  const blocks = (slice: ReturnType<typeof wordsSlice>) => slice.content.content.map((node) => [node.type.name, node.textContent]);
+  const text = "# Title\r\n\r\n- **item**\nplain line";
+  assert.deepEqual(blocks(textSlice(text)).slice(0, 2), [["heading", "Title"], ["item", "item"]]);
+  assert.deepEqual(blocks(wordsSlice(text)), [["paragraph", "# Title"], ["paragraph", "- **item**"], ["paragraph", "plain line"]]);
+  assert.deepEqual(blocks(textSlice("one line\nand another")), blocks(wordsSlice("one line\nand another")));
+  assert.deepEqual(blocks(wordsSlice("\n")), [["paragraph", ""]]);
 });
 
 test("HTML: to-dos from a checkbox, aria-checked, or a checklist class", () => {

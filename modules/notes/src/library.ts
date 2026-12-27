@@ -23,7 +23,7 @@ export const VERSIONS_DIR = join(TRASH_DIR, ".versions");
 const GITIGNORE = `${ZIRMA_DIR}/关于你.md\n${ZIRMA_DIR}/About you.md\n`;
 
 export interface PageFile {
-  /** The page's path in the library without `.md`, with `/` between folders: `手冲/V60 参数`. */
+  /** The page's path in the library without `.md`, with `/` between folders: `Pour-over/V60 settings`. */
   id: string;
   title: string;
   parent: string | null;
@@ -264,7 +264,7 @@ export class Library {
     }
   }
 
-  /** The file an embed or a picture names (`![[图.png]]`, `![](图/a.png)`), as Obsidian finds it: a path from the
+  /** The file an embed or a picture names (`![[picture.png]]`, `![](pictures/a.png)`), as Obsidian finds it: a path from the
    * page's folder or the library's top, else the one file anywhere in the library with that name (the attachment
    * folder's first, then the shortest path). Hidden folders are not looked in. Null when there is none. */
   findFile(target: string, from: string | null): string | null {

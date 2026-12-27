@@ -168,7 +168,7 @@ function Rows({ snapshot, shelved, arriving, come, onCome, open, onNew, more }: 
   come: string | null; onCome(): void;
   open(goal: GoalSummary): void;
   onNew(group: string | null): void;
-  /** At the foot, after 「新分组」. */
+  /** At the foot, after "New group". */
   more: ReactNode;
 }) {
   const op = useGoalOp(), tell = useTell();

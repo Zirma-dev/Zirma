@@ -8,15 +8,13 @@ import { t } from "../../i18n/index.ts";
 import { itemAddress, pageAt, type GoalPlace } from "../../modules.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import type { PageBar } from "../../shell/page.ts";
-import type { NotesShared } from "../note/Notes.tsx";
 import { asMain } from "./benchBook.ts";
+import { isKnown, know, type NotesShared } from "./shared.ts";
 import { arrived, back, everyItem, forward, inUse, storeMiddle, movedTo, placesMoved, readMiddle, remembered, stillThere, webItem, type MiddleState } from "./middle.ts";
 
 const PAGE = "goal.home";
 /** How long a sheet the middle opened with waits for its page to be listed, before it is taken for gone. */
 const UNSURE_MS = 5000;
-/** How long a page made, renamed or moved here a moment ago counts as there while no list has it yet. */
-const KNOWN_MS = 5000;
 
 export type Change = (state: MiddleState) => MiddleState;
 
@@ -107,7 +105,7 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
   // page is not there, and only after a moment: a page moved here a moment ago is named by the address before any list has
   // it.
   const listed = useMemo(() => new Set((pages ?? []).filter((one) => !covers.has(one.id)).map((one) => one.id)), [pages, covers]);
-  const there = useCallback((page: string) => listed.has(page) || Date.now() - (shared.known.get(page) ?? 0) < KNOWN_MS, [listed, shared]);
+  const there = useCallback((page: string) => listed.has(page) || isKnown(shared, page), [listed, shared]);
   const unsure = useRef<Set<number> | null>(null);
   unsure.current ??= new Set([state.left, state.right].flatMap((one) => (one ? [one.key] : [])));
   const since = useRef(Date.now());
@@ -139,10 +137,12 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
     }, (error: unknown) => tell.failed(error));
   }, [flush, tell]);
   const moved = useCallback((from: string, to: string) => {
-    placesMoved(goal.id, from, to);
     // The home node's lists follow a moment later: until then the old name is not taken for a page that is gone, nor the
     // new one for a page that is not there.
-    for (const one of everyItem(latest.current.state)) if (one === from || one.startsWith(`${from}/`)) { shared.known.set(one, Date.now()); shared.known.set(to + one.slice(from.length), Date.now()); }
+    know(shared, to);
+    if (from === to) return;
+    placesMoved(goal.id, from, to);
+    for (const one of everyItem(latest.current.state)) if (one === from || one.startsWith(`${from}/`)) { know(shared, one); know(shared, to + one.slice(from.length)); }
     apply((was) => movedTo(was, from, to), false);
   }, [apply, goal.id, shared]);
   const now = useCallback(() => latest.current.state, []);

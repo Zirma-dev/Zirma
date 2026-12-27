@@ -1,6 +1,6 @@
 /** The middle of an open goal (docs/design/desk.md §17.4): one item, or two side by side across a hairline, the one in
  * use with the ask bar at its foot; each in its own editor or pane with its own head (a page's title, a web page's address,
- * a conversation's name). It has no row of its own over them: a lone one's head has 「放在旁边」; with two out each head has
+ * a conversation's name). It has no row of its own over them: a lone one's head has "Put beside"; with two out each head has
  * its ×, and no other button; in a middle too narrow for both, the one that shows has the names of the two, to turn to the
  * other; and with the side folded away, the one at the left has the way to it first.
  *
@@ -16,21 +16,23 @@ import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { dragHandle } from "../../shell/layout.ts";
 import type { GoalPlace } from "../../modules.ts";
-import { Notes, type NotesPart, type NotesShared } from "../note/Notes.tsx";
+import type { Flash } from "../note/useOpenPage.ts";
 import { dropped } from "./drag.ts";
 import { ItemMark } from "./names.tsx";
 import {
-  browsed, closed, halfOf, inUse, isWeb, storePlace, THREAD_ITEM, placed, placeOn, replaced, sameView, setAside, chatOf, using, usingSheet, webAt, type Half, type MiddleState, type Sheet,
+  browsed, closed, halfOf, inUse, isWeb, THREAD_ITEM, placed, replaced, sameView, chatOf, using, usingSheet, webAt, type Half, type MiddleState, type Sheet,
 } from "./middle.ts";
-import type { NotePlace } from "../note/place.ts";
+import type { ForNotes } from "./folder.tsx";
 import { ItemPick } from "./ItemPick.tsx";
 import { ChatSheet, type SheetChat, type ChatToNotes } from "./ChatSheet.tsx";
 import { isTheirs, type OpenGoal } from "./openGoal.ts";
+import { PageSheet } from "./PageSheet.tsx";
+import type { NotesShared } from "./shared.ts";
 import type { Middle } from "./useMiddle.ts";
 import { paneOf } from "./webPanes.ts";
 import { WebSheet } from "./WebSheet.tsx";
 import { boxIn, useZones, Zones, type Zone } from "./zones.tsx";
-import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
+import type { SheetPlace } from "./sheetFrame.ts";
 import { storeShare, readShare, settle as settleShare, shareFor, STEP } from "./split.ts";
 import "./middle.css";
 
@@ -40,9 +42,6 @@ export const ONE_UNDER = 820;
 /** The room left between a place to let something go and the ask bar at the foot of the sheet it is over. */
 const ASK_GAP = 6;
 
-export type Words = string | { heading: string };
-/** What the notes' page takes besides the notes themselves (Goals.tsx `NotesProps`), handed on to every page. */
-export type ForNotes = Omit<Parameters<typeof Notes>[0], "snapshot" | "item" | "go" | "side" | "scope" | "part" | "covers" | "hidden">;
 /** What a conversation's sheet is drawn with, by the conversation. */
 export interface ChatDrawn {
   /** What it is, as Zirma has it; null for a main thread not begun yet. */
@@ -53,15 +52,12 @@ export interface ChatDrawn {
   toNotes: ChatToNotes | null;
 }
 
-/** A page's id without the to-do an address may point at. */
-export const bare = (address: string) => { const hash = address.indexOf("#"); return hash === -1 ? address : address.slice(0, hash); };
-
 const ALL_KINDS = ["chat", "page", "web"] as const;
 /** What letting go over the middle does, once what was let go is known: it is only the goal's, it stands at a side of a
  * lone one, or it takes the place of one of two. */
 type Way = { keep: true } | { side: Half } | { half: Half };
 
-export function MiddleSheets({ opened, middle, shareKey, where, notes, covers, hiddenPages, shared, flash, width, lead, near, chat, line, chatOn, foot, go, follow, onReplaced, forNotes }: {
+export function MiddleSheets({ opened, middle, shareKey, where, notes, covers, hiddenPages, shared, flash, width, lead, near, chat, chatOn, foot, go, follow, onReplaced, forNotes }: {
   opened: OpenGoal;
   middle: Middle;
   /** Where the width of these two is stored (middle.ts `middleScope`). */
@@ -69,21 +65,20 @@ export function MiddleSheets({ opened, middle, shareKey, where, notes, covers, h
   where: GoalPlace;
   notes: NotesSnapshot | undefined; covers: ReadonlySet<string>; hiddenPages: ReadonlySet<string>; shared: NotesShared;
   /** The words a link pointed at, for the page it opens: brought into view once. */
-  flash: { page: string; words: Words } | null;
+  flash: Flash | null;
   /** The middle's own width. */
   width: number;
   /** First in the head of the one at the left: the way to the side, while it is folded away. */
   lead: ReactNode;
-  /** What 「放在旁边」 offers first: the goal's own items. */
+  /** What "Put beside" offers first: the goal's own items. */
   near: readonly string[];
   chat: SheetChat;
-  line: ForNotes["line"];
   chatOn(sheet: Sheet): ChatDrawn;
   /** Where the ask bar goes: the foot of the one in use. */
   foot(place: HTMLDivElement | null): void;
   go(page: string, address?: string): void;
   /** A link pressed in a page: what it points at fills the middle. */
-  follow(page: string, words?: Words): void;
+  follow(page: string, words?: Flash["words"]): void;
   /** One of two gave its place to something dragged in: what the middle was, and is. */
   onReplaced(before: MiddleState, after: MiddleState): void;
   forNotes: ForNotes;
@@ -114,7 +109,7 @@ export function MiddleSheets({ opened, middle, shareKey, where, notes, covers, h
       })}
     </div>
   );
-  // 「放在旁边」, only while one item is out.
+  // "Put beside", only while one item is out.
   const lone = two ? null : left;
   const [picking, setPicking] = useState<HTMLElement | null>(null);
   if (picking && !lone) setPicking(null);
@@ -191,13 +186,13 @@ export function MiddleSheets({ opened, middle, shareKey, where, notes, covers, h
         if (chatOf(one.page) !== null) {
           const drawn = chatOn(one), about = one.page !== THREAD_ITEM && state.chat?.id === drawn.id ? state.chat?.about || null : null;
           return (
-            <ChatSheet key={one.key} id={drawn.id} title={titleOf(one.page)} foot={active ? foot : undefined} chat={chat} line={line} toNotes={drawn.toNotes}
+            <ChatSheet key={one.key} id={drawn.id} title={titleOf(one.page)} foot={active ? foot : undefined} chat={chat} line={forNotes.line} toNotes={drawn.toNotes}
               place={about ? { icon: isWeb(about) ? "globe" : "page", text: titleOf(about) } : null} chats={drawn.chats}
               sheet={place} start={start} end={<>{drawn.tools}{end}</>} />
           );
         }
         return (
-          <OneSheet key={one.key} opened={opened} middle={middle} sheet={one} place={place} foot={active ? foot : undefined} top={start || end ? { start, end } : undefined} notes={notes} covers={covers} hiddenPages={hiddenPages} shared={shared} flash={flash}
+          <PageSheet key={one.key} goal={goal} middle={middle} sheet={one} place={place} foot={active ? foot : undefined} start={start} end={end} notes={notes} covers={covers} hiddenPages={hiddenPages} shared={shared} flash={flash}
             address={one.page === named ? (where.page ? `${goal.folder}/${where.page}` : where.note ?? one.page) : one.page} go={go} follow={follow} forNotes={forNotes} />
         );
       })}
@@ -240,50 +235,6 @@ function Seam({ share, given, onMove, onSet }: { share: number; given: number; o
         set(settleShare(share + step, measure(event.currentTarget).room));
       }}>
       <i />
-    </div>
-  );
-}
-
-/** A page of the notes in the middle, in the notes' own editor, with everything a page has. A press or a key inside it
- * makes it the one in use. A page of the folder is shown as the folder's (its path starts there, a new page under it
- * is made there); a page from outside it, as the notes show it. */
-function OneSheet({ opened: { goal }, middle: { apply, moved, holds, now }, sheet, place, foot, top, address, notes, covers, hiddenPages, shared, flash, go, follow, forNotes }: {
-  opened: OpenGoal;
-  middle: Middle;
-  sheet: Sheet;
-  place: SheetPlace;
-  /** In use: where the ask bar goes, at its foot. */
-  foot?: (place: HTMLDivElement | null) => void;
-  /** The middle's own buttons, in the page's row. */
-  top?: { start?: ReactNode; end?: ReactNode };
-  /** The page it shows, as the address names it when this is the one in use (it may point at a to-do on the page). */
-  address: string;
-  notes: NotesSnapshot | undefined; covers: ReadonlySet<string>; hiddenPages: ReadonlySet<string>; shared: NotesShared;
-  flash: { page: string; words: Words } | null;
-  go(page: string, address?: string): void;
-  follow(page: string, words?: Words): void;
-  forNotes: ForNotes;
-}) {
-  const key = sheet.key;
-  /** What the page in this sheet asks for: another page of the notes fills the middle, but the page it became (renamed,
-   * moved: `moved` said so) is here already; leaving its page (it was deleted, or its making taken back) puts the sheet
-   * aside. */
-  const sheetGo = useCallback((page: string, to?: string) => {
-    if (page !== "note.list") go(page, to);
-    else if (to) { if (halfOf(now(), bare(to)) === null) follow(bare(to)); }
-    else apply((was) => setAside(was, key));
-  }, [go, follow, apply, now, key]);
-  const hold = useCallback((flush: () => Promise<boolean>) => { holds.set(key, flush); return () => { if (holds.get(key) === flush) holds.delete(key); }; }, [holds, key]);
-  const active = place.active;
-  // Each page opens where it was read and written in this goal (desk.md §3.2 step 2).
-  const placeStore = useMemo(() => ({ read: (page: string) => placeOn(goal.id, page), keep: (page: string, at: NotePlace) => storePlace(goal.id, page, at) }), [goal.id]);
-  const part = useMemo<NotesPart>(() => ({ role: "sheet", shared, active, beside: follow, flash, hold, moved, place: placeStore }), [shared, active, follow, flash, hold, moved, placeStore]);
-  const inside = sheet.page.startsWith(`${goal.folder}/`);
-  const scope = useMemo(() => (inside ? { root: goal.folder, name: goal.name, head: null, home: null } : undefined), [inside, goal.folder, goal.name]);
-  return (
-    <div className="dk-sheet" {...sheetFrame(place)}>
-      <Notes snapshot={notes} item={address} go={sheetGo} side={null} top={top} covers={covers} hidden={inside ? undefined : hiddenPages} scope={scope} part={part} {...forNotes} />
-      <div className="dk-ask" ref={foot} />
     </div>
   );
 }

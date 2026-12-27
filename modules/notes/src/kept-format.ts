@@ -4,21 +4,21 @@
  *   ---
  *   zirma: maintained
  *   updated: 2026-11-26 08:00
- *   from: ["[[V60 参数]]", "[[周末想试的]]"]
+ *   from: ["[[V60 settings]]", "[[To try this weekend]]"]
  *   ---
  *
- *   - 常用 V60：粉水比 1:15（[[V60 参数]]）
- *   - 水温写过 92 度，也写过 94 度（[[V60 参数]]、[[周末想试的]]）
+ *   - Usual V60: 1:15 coffee to water ([[V60 settings]])
+ *   - Water was written as 92 °C, and as 94 °C ([[V60 settings]], [[To try this weekend]])
  *
  * A source is an ordinary `[[link]]`, so the page reads the same in Obsidian. A fact that came from outside the notes
- * (a mail the user said to remember) names where it came from in words: `（来自邮件：机票确认）`. Zirma writes these
+ * (a mail the user said to remember) names where it came from in words: `(from a mail: flight confirmation)`. Zirma writes these
  * pages itself, so reading them only has to understand its own format, plus whatever a person may have added. */
 import { localStamp } from "@zirma/module-kit";
 import { plainWords } from "./layer-store.ts";
 import { pageRef } from "./markdown/index.ts";
 
 export interface KeptSource {
-  /** A link's page name as written (`V60 参数`, or a path); null for a source named in words. */
+  /** A link's page name as written (`V60 settings`, or a path); null for a source named in words. */
   target: string | null;
   /** What to call it: the link's alias or name, or the words. */
   label: string;

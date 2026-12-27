@@ -28,13 +28,13 @@ function recording(answers: Array<Response | Error>): { transport: Transport; se
 test("a client sends its commands through the transport it was made over, each write with a request id", async () => {
   const { transport, sent } = recording([Response.json({ result: { id: "t1" } }), Response.json({ result: [1, 2] })]);
   const client = createClient(transport);
-  const done = await client.op("todo.add" as never, { title: "买牛奶" });
+  const done = await client.op("todo.add" as never, { title: "Buy milk" });
   assert.deepEqual(done.result, { id: "t1" });
   assert.equal(sent[0].path, "/api/ops/todo.add");
   assert.equal(sent[0].method, "POST");
   const { requestId, input } = sent[0].body as { requestId: string; input: unknown };
   assert.match(requestId, /^.+\..+$/);
-  assert.deepEqual(input, { title: "买牛奶" });
+  assert.deepEqual(input, { title: "Buy milk" });
   assert.deepEqual(await client.query<number[]>("todo.list", {}), [1, 2]);
   assert.equal(sent[1].path, "/api/queries/todo.list");
 });
@@ -97,4 +97,32 @@ test("only an executed proposal reaches a success handler, including when the se
   assert.deepEqual(await client.accept(seen, "retry", [1]), done);
   assert.deepEqual(sent.at(-1)?.body, { expectedUpdatedAt: seen.updatedAt, requestId: "retry", drop: [1] });
   assert.equal(sent.length, states.length + 2, "a decision is never retried as a network failure");
+});
+
+test("a steer keeps its id on retry, but two deliberate sends of the same words are distinct", async () => {
+  const ok = () => Response.json({ delivered: true });
+  const { transport, sent } = recording([new TypeError("lost response"), ok(), ok()]);
+  const client = createClient(transport);
+  await client.steer("r", "again");
+  await client.steer("r", "again");
+  const [first, retry, second] = sent.map(({ body }) => body as { requestId: string });
+  assert.ok(first.requestId);
+  assert.deepEqual(retry, first);
+  assert.notEqual(first.requestId, second.requestId);
+});
+
+test("an incomplete success never confirms an operation, a page save, a state or a turn", async () => {
+  const bad = () => new Response('{"id":', { status: 200 });
+  const { transport, sent } = recording([bad(), bad(), bad(), Response.json({}), Response.json({ run: {} }), Response.json({}), Response.json({}), new Response("busy", { status: 503 })]);
+  const client = createClient(transport);
+  const invalid = { code: "incomplete" };
+  await assert.rejects(client.state(), invalid);
+  await assert.rejects(client.op("mail.send", {}), invalid);
+  await assert.rejects(client.moduleRoute("/api/notes/save", {}), invalid);
+  await assert.rejects(client.state(), invalid);
+  await assert.rejects(client.submit("keep"), invalid);
+  await assert.rejects(client.steer("one", "also keep"), invalid);
+  await assert.rejects(client.op("mail.send", {}), invalid);
+  await assert.rejects(client.state(), { status: 503 });
+  assert.equal(sent.length, 8, "broken receipts do not trigger an automatic retry");
 });

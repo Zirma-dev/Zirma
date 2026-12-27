@@ -9,15 +9,15 @@ test("first run: someone new is asked everything, in order", () => {
 });
 
 test("first run: what is already set is not asked again; the walk round always is", () => {
-  assert.deepEqual(owedSteps({ name: "小林", models: 2, google: { accounts: 1, ready: true }, samples: [off, on] }), ["samples", "tour"]);
-  assert.deepEqual(owedSteps({ name: "小林", models: 2, google: { accounts: 1, ready: true }, samples: [on, on] }), ["tour"]);
+  assert.deepEqual(owedSteps({ name: "Sam", models: 2, google: { accounts: 1, ready: true }, samples: [off, on] }), ["samples", "tour"]);
+  assert.deepEqual(owedSteps({ name: "Sam", models: 2, google: { accounts: 1, ready: true }, samples: [on, on] }), ["tour"]);
 });
 
 test("first run: a step that cannot be done here is left out", () => {
   // Another device: the connections cannot be read. No samples: nothing to time.
   assert.deepEqual(owedSteps({ name: null, models: null, google: null, samples: [] }), ["name", "tour"]);
   // No Google client yet is not left out: that step walks the user through making one.
-  assert.deepEqual(owedSteps({ name: "小林", models: 0, google: { accounts: 0, ready: false }, samples: [on, on] }), ["model", "google", "tour"]);
+  assert.deepEqual(owedSteps({ name: "Sam", models: 0, google: { accounts: 0, ready: false }, samples: [on, on] }), ["model", "google", "tour"]);
 });
 
 test("first run: skipping the model step drops the samples question", () => {

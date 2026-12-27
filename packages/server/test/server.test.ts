@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { amendProposal, ATTENTION, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, offeredTools, recordDomainEvent, splitAnswer, withCoreContext, type EnginePort } from "@zirma/core";
+import { amendProposal, ATTENTION, EngineError, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, offeredTools, recordDomainEvent, splitAnswer, withCoreContext, type EnginePort } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { defineModule } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
@@ -315,7 +315,7 @@ test("proposals over HTTP: a run proposes, the user accepts once, or asks for a 
   const proposing: EnginePort = {
     async submit(request) {
       const propose = request.tools.find((tool) => tool.name === "propose")!;
-      const said = await propose.execute({ title: "删掉「Old」？", summary: "很久没动了。", calls: [{ tool: "todo_delete", params: { title: "Old" } }] }, new AbortController().signal);
+      const said = await propose.execute({ title: "Delete “Old”?", summary: "Not touched for a long time.", calls: [{ tool: "todo_delete", params: { title: "Old" } }] }, new AbortController().signal);
       return { reply: said };
     },
   };
@@ -352,17 +352,17 @@ test("proposals over HTTP: a run proposes, the user accepts once, or asks for a 
     await post(base, "/api/runs", { requestId: "r2", goal: "tidy up again", conversationId: proposal.conversationId });
     await home.idle();
     const second = ((await (await fetch(`${base}/api/state`)).json()) as StateResponse).proposals[0];
-    const revised = await (await post(base, `/api/proposals/${second.id}/revise`, { requestId: "change-1", text: "先别删，改成完成" })).json() as { proposal: { state: string; revising?: { runId: string; request: string } }; run: { id: string; conversationId: string; goal: string } };
+    const revised = await (await post(base, `/api/proposals/${second.id}/revise`, { requestId: "change-1", text: "Do not delete it, mark it done" })).json() as { proposal: { state: string; revising?: { runId: string; request: string } }; run: { id: string; conversationId: string; goal: string } };
     assert.equal(revised.proposal.state, "open");
-    assert.deepEqual(revised.proposal.revising, { runId: revised.run.id, request: "先别删，改成完成" });
+    assert.deepEqual(revised.proposal.revising, { runId: revised.run.id, request: "Do not delete it, mark it done" });
     assert.equal(revised.run.conversationId, second.conversationId);
-    assert.match(revised.run.goal, /先别删，改成完成/);
+    assert.match(revised.run.goal, /Do not delete it, mark it done/);
     await home.idle();
 
     // Changed from a page, about something picked there: the revising run knows, as a question from that page would.
     const third = ((await (await fetch(`${base}/api/state`)).json()) as StateResponse).proposals[0];
-    const context = { view: "mail.inbox", selection: { id: "m1", title: "Leo: 合同第二版" } };
-    const fromPage = await (await post(base, `/api/proposals/${third.id}/revise`, { requestId: "change-2", text: "短一点", context })).json() as { run: { context: unknown } };
+    const context = { view: "mail.inbox", selection: { id: "m1", title: "Leo: Contract v2" } };
+    const fromPage = await (await post(base, `/api/proposals/${third.id}/revise`, { requestId: "change-2", text: "Shorter", context })).json() as { run: { context: unknown } };
     assert.deepEqual(fromPage.run.context, context);
     await home.idle();
   } finally {
@@ -625,7 +625,7 @@ test("a development session: add and trust a folder, start a session, and its ru
     const session = await created.json() as { id: string; projectId: string };
     assert.equal(session.projectId, project.id);
 
-    const submitted = await (await post(base, "/api/runs", { requestId: "dev-1", goal: "把我的生日改成 9 月 21 日", conversationId: session.id, context: { view: "todo.list" } })).json() as SubmitRunResponse;
+    const submitted = await (await post(base, "/api/runs", { requestId: "dev-1", goal: "Change my birthday to September 21", conversationId: session.id, context: { view: "todo.list" } })).json() as SubmitRunResponse;
     assert.equal(submitted.run.profile, "developer");
     await home.idle();
     const detail = await (await fetch(`${base}/api/conversations/${session.id}`)).json() as ConversationDetail;
@@ -1071,4 +1071,44 @@ test("a mail favorite changes the mirror at once and reaches Gmail through the o
     assert.equal((await favorite(first, true, "missing")).status, 404);
     assert.equal((await favorite(first, "false")).status, 400);
   } finally { server.close(); server.closeAllConnections(); home.close(); }
+});
+
+test("a steer whose reply was lost is replayed after the run ends, never delivered twice", async () => {
+  const reply = Promise.withResolvers<{ reply: string }>();
+  const words: string[] = [];
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-steer-")), modules: [],
+    engine: { submit: () => reply.promise, steer: async (_, text) => {
+      words.push(text);
+      if (text === "uncertain") throw new EngineError("timeout", "lost acknowledgement");
+      return true;
+    } } });
+  const { server, base } = await start(home);
+  try {
+    const { run } = await (await post(base, "/api/runs", { requestId: "test", goal: "read" })).json() as SubmitRunResponse;
+    const url = `/api/runs/${run.id}/steer`;
+    const input = { requestId: "device.one", text: "a second thought" };
+    assert.equal((await post(base, url, { text: input.text })).status, 400);
+    assert.equal((await post(base, url, { ...input, text: "x".repeat(8001) })).status, 400);
+    assert.equal((await post(base, url, input)).status, 200);
+    assert.equal((await post(base, url, input)).status, 200);
+    assert.deepEqual(words, [input.text]);
+    assert.equal((await post(base, url, { ...input, text: "other words" })).status, 409);
+    assert.equal((await post(base, url, { ...input, requestId: "device.two" })).status, 200);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await post(base, url, { requestId: "device.lost", text: "uncertain" });
+      assert.equal(response.status, 503);
+      assert.equal((await response.json() as { code: string }).code, "delivery_unknown");
+    }
+    reply.resolve({ reply: "done" });
+    await home.idle();
+    assert.equal((await post(base, url, input)).status, 200);
+    assert.equal((await post(base, url, { ...input, requestId: "device.three" })).status, 409);
+    assert.deepEqual(words, [input.text, input.text, "uncertain"]);
+    assert.equal(listEvents(home.world).events.filter(e => e.kind === "run.steered").length, 2);
+  } finally {
+    reply.resolve({ reply: "done" });
+    await home.idle();
+    server.close(); server.closeAllConnections();
+    home.close();
+  }
 });

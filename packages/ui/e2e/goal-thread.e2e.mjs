@@ -2,9 +2,9 @@
  * pages not there, with only its plan written by hand: its own address opens its overview, and nothing is asked of a
  * model until the user asks. A question on the overview is said in the main thread, a page of its own, and Zirma is told
  * so (with the plan as it stands, the big picture as none); asked again from the overview, or in it, it goes on with the
- * same one. A draft of the big picture comes under the turn that wrote it; 「改一下」 puts it in the bar and the turn that
- * writes it again shows only what was said; 「定下」 writes the page, the draft becomes one line, and the line at the foot
- * takes it back. 「重新开始」, under its name, begins a new one, which is the main thread from then on; the one before is in
+ * same one. A draft of the big picture comes under the turn that wrote it; "Change it" puts it in the bar and the turn that
+ * writes it again shows only what was said; "Agree" writes the page, the draft becomes one line, and the line at the foot
+ * takes it back. "Start over", under its name, begins a new one, which is the main thread from then on; the one before is in
  * the same list. In Chinese and English, wide and narrow; nothing overlaps. A real home node on a throwaway world; a
  * stand-in answers for the model, writing drafts with the real tool. Run with Chrome installed and ZIRMA_UI_DIR pointing
  * at a Vite build. */
@@ -144,7 +144,7 @@ async function until(check, message) {
 
 for (const locale of ["zh", "en"]) {
   for (const width of [1180, 760]) {
-    test(`The main thread (${locale}, ${width}px): asked on the overview, gone on with from there; a draft changed, agreed and taken back under its turn; 「重新开始」 begins a new one`, async (t) => {
+    test(`The main thread (${locale}, ${width}px): asked on the overview, gone on with from there; a draft changed, agreed and taken back under its turn; "Start over" begins a new one`, async (t) => {
       const world = await open(t, locale, width);
       const { page, base, w, broke, goal, folder, field, chat, chatField, got } = world;
       const tidy = async (message) => assert.deepEqual(await untidy(page), TIDY, message);
@@ -200,7 +200,7 @@ for (const locale of ["zh", "en"]) {
       await tidy("a draft, open");
       await world.shot("2-draft");
 
-      // 「改一下」: the draft goes in the bar, which asks what should change; the turn that writes it again shows only
+      // "Change it": the draft goes in the bar, which asks what should change; the turn that writes it again shows only
       // what was said, and the new draft takes the old one's place.
       await draft.locator(".nt-btn", { hasText: locale === "zh" ? "改一下" : "Change it" }).click();
       await until(async () => (await chatField.getAttribute("placeholder")) === w.changeSay, "the bar asks what should change");
@@ -214,7 +214,7 @@ for (const locale of ["zh", "en"]) {
       await until(async () => !(await chat.locator(".said").allTextContents()).some((one) => one.includes(w.revisePrefix)), "the turn shows only what was said");
       await until(async () => (await chat.locator(".th-draft").count()) === 1 && (await chat.locator(".th-draft .th-draft-body").textContent()).includes(w.draft2.split("\n\n")[1].slice(0, 12)), "the new draft took the old one's place");
 
-      // 「定下」: the page is written; the draft is one line; the line at the foot takes it back.
+      // "Agree": the page is written; the draft is one line; the line at the foot takes it back.
       await chat.locator(".th-draft .nt-pri").click();
       await chat.locator(".th-receipt").waitFor();
       assert.ok((await chat.locator(".th-receipt span").textContent()).startsWith(w.agreed));
@@ -229,7 +229,7 @@ for (const locale of ["zh", "en"]) {
       // The plan the user wrote is as it was.
       assert.ok(world.file(w.plan).includes(w.planText), world.file(w.plan));
 
-      // 「重新开始」, under its name: nothing is said in it yet, and the next question begins a new one, the main thread
+      // "Start over", under its name: nothing is said in it yet, and the next question begins a new one, the main thread
       // from then on. The one before is in the same list, by its first question.
       await chat.locator(".talk-head-pick").click();
       await page.locator(".talks-menu").getByRole("menuitem", { name: w.newChat }).click();

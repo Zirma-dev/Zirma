@@ -19,7 +19,7 @@ import { applyHeld, closeTidy, tidyHeld, tidyOriginal, undoTidy } from "./tidy.t
 import { forgetOldRules, oldRules } from "./guide.ts";
 import { findMaterial, materialPage, tableRow } from "./material.ts";
 import { closeBatch, resumeBatch, retryItem, stopBatch, undoBatch } from "./batch.ts";
-import { setStarters, STARTER_CHARS, starters, STARTERS_MAX } from "./starters.ts";
+import { changeStarters, STARTER_CHARS, starters, STARTERS_MAX } from "./starters.ts";
 import { closeConnect } from "./connect.ts";
 import { appendToPage, type PutAnswer, putIntoPage } from "./put.ts";
 import { BRING_INPUT, bringToPage } from "./offer.ts";
@@ -117,7 +117,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         run: (world, input) => { ready(world); return setLevelOrder(world, input); },
       }),
       defineOp({
-        // 「放进这一页」 under an answer (notes-agent.md §3.4): the answer's words into the page open, after the block
+        // "Put on this page" under an answer (notes-agent.md §3.4): the answer's words into the page open, after the block
         // the cursor was in, else under the heading the question named, else at the end. Zirma's words from that
         // answer, so marked as its (put.ts).
         name: "note.put",
@@ -131,14 +131,14 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         run: (world, input) => put(putIntoPage(world, ready(world).library, { page: input.id, text: input.text, how: "append", after: input.after ?? null, near: input.near ?? null, from: input.from }), "Not put"),
       }),
       defineOp({
-        // 「放进笔记」 on a conversation in the Chats page (notes-links-chats.md §4): its card's line at the end of the
+        // "Put in a note" on a conversation in the Chats page (notes-links-chats.md §4): its card's line at the end of the
         // page chosen, as the user's own (put.ts).
         name: "note.append",
         input: Type.Object({ id: PageId, text: Type.String({ minLength: 1, maxLength: 2000 }) }),
         run: (world, input) => put(appendToPage(world, ready(world).library, { page: input.id, text: input.text }), "Not put"),
       }),
       defineOp({
-        // One thing Zirma found, ticked on the 「Zirma 找来的」 card and said yes to (notes-links-chats.md §5, offer.ts):
+        // One thing Zirma found, ticked on the "Zirma found" card and said yes to (notes-links-chats.md §5, offer.ts):
         // its line after the cursor's block, else after the line brought before it, else at the end. Zirma's, marked,
         // and under the step's mark, so the page can take it back. The lines one yes brings to a page are one write of
         // it (`together`, `bringToPage`): one that cannot go in fails the yes as a whole, and then the file is as it was.
@@ -304,11 +304,14 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
           explain: Type.Optional(Type.Null()),
           // The ways to start a page offered on an empty page and above the input (starters.ts). Null: the sample.
           starters: Type.Optional(Type.Union([Type.Array(Type.String({ maxLength: STARTER_CHARS * 4 }), { maxItems: STARTERS_MAX * 4 }), Type.Null()])),
+          expectedStarters: Type.Optional(Type.Object({
+            custom: Type.Boolean(), list: Type.Array(Type.String({ maxLength: STARTER_CHARS }), { maxItems: STARTERS_MAX }),
+          })),
         }),
         run: (world, input) => {
           if (input.tidy === null) forgetOldRules(world, "keep");
           if (input.explain === null) forgetOldRules(world, "explain");
-          if (input.starters !== undefined) setStarters(world, input.starters, userLocale(world));
+          if (input.starters !== undefined) changeStarters(world, input.starters, input.expectedStarters, userLocale(world));
           return { old: oldRules(world), starters: starters(world, userLocale(world)) };
         },
       }),
@@ -344,7 +347,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
       }),
       defineQuery({
         // The pages each address is used in: a web address, or a conversation's (zirma://chat/<id>), for the line
-        // 「用在：…」 on the Links and Chats pages (notes-links-chats.md §6). By the address as it was asked.
+        // "Used in …" on the Links and Chats pages (notes-links-chats.md §6). By the address as it was asked.
         name: "note.used",
         input: Type.Object({ addresses: Type.Array(Type.String({ minLength: 1, maxLength: 2000 }), { minItems: 1, maxItems: 200 }) }),
         run: (world, input) => { ready(world); return usedIn(world, input.addresses); },
@@ -366,7 +369,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         run: (world, input) => listHistory(world, input.id),
       }),
       defineQuery({
-        // A file a page links or embeds (`![[第20讲 课件.pdf]]`), as Obsidian finds it from that page: its path in the
+        // A file a page links or embeds (`![[Lecture 20 slides.pdf]]`), as Obsidian finds it from that page: its path in the
         // library, and whether its words were read (notes-study.md 3). `unread`: there, not read yet.
         name: "note.file",
         input: Type.Object({ name: Type.String({ minLength: 1, maxLength: 1000 }), from: Type.Optional(Type.String({ maxLength: 1000 })) }),

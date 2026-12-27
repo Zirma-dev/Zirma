@@ -7,12 +7,12 @@ import type { NotePage } from "@zirma/module-notes/types";
 import type { Conversation } from "@zirma/protocol";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import { notesShared } from "../note/Notes.tsx";
 import { ownPage } from "./lists.ts";
 import type { ItemInfo } from "./names.tsx";
 import { EMPTY, isWeb } from "./middle.ts";
 import { Overview } from "./Overview.tsx";
 import { useGoalItems, type OpenGoal } from "./openGoal.ts";
+import { notesShared } from "./shared.ts";
 
 export function OnPhone({ goal, refresh, pages, covers, info, conversations, problem, onPage, onCard }: {
   goal: GoalDetail;

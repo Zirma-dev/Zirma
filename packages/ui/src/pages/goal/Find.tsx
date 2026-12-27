@@ -9,7 +9,7 @@ import { t } from "../../i18n/index.ts";
 import { query } from "../../reads.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { useRead } from "../../useRead.ts";
-import { hostOf } from "../note/widgets/where.ts";
+import { hostOf } from "./where.ts";
 import { arrowStep } from "./arrows.ts";
 import { benchesNow, listsNow } from "./benchBook.ts";
 import { ownPage } from "./lists.ts";

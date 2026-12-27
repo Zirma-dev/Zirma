@@ -16,11 +16,13 @@ const DNS = "mini.tail1234.ts.net";
 const OWNER = "owner@example.com";
 const engine: EnginePort = { submit: () => Promise.reject(new Error("no engine")) };
 
-/** A machine's Tailscale: logged in, with something else already served on :443. */
+/** A machine's Tailscale: logged in, with something else already served on :443. `machine.up = false`: not ready yet. */
 function fakeTailscale(served: Record<string, string> = { [`${DNS}:443`]: "http://127.0.0.1:30141" }) {
   const calls: string[] = [];
+  const machine = { up: true };
   const run: Runner = async (args) => {
     calls.push(args.join(" "));
+    if (args[0] === "status" && !machine.up) return JSON.stringify({ BackendState: "Starting", Self: { DNSName: "" } });
     if (args[0] === "status") return JSON.stringify({ BackendState: "Running", Self: { DNSName: `${DNS}.`, UserID: 7 }, User: { 7: { LoginName: OWNER } } });
     if (args.join(" ") === "serve status --json") {
       return JSON.stringify({ Web: Object.fromEntries(Object.entries(served).map(([key, proxy]) => [key, { Handlers: { "/": { Proxy: proxy } } }])) });
@@ -29,7 +31,7 @@ function fakeTailscale(served: Record<string, string> = { [`${DNS}:443`]: "http:
     if (args[0] === "serve" && args[2] === "off") { delete served[`${DNS}:${args[1].split("=")[1]}`]; return ""; }
     throw new Error(`unexpected: ${args.join(" ")}`);
   };
-  return { run, served, calls };
+  return { run, served, calls, machine };
 }
 
 interface Reply { status: number; headers: IncomingHttpHeaders; body: Record<string, unknown> }
@@ -132,6 +134,66 @@ test("a port already served by something else is left alone and reported", async
   } finally { close(); }
 });
 
+test("a home node that started before Tailscale was ready lets devices in once it is, without being asked", async (t) => {
+  const { remote, tailscale, ingress, close } = await setUp();
+  /** Enough turns for a look (the fake CLI's answers are already-settled promises) to finish. */
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const looks = () => tailscale.calls.filter((call) => call === "status --json").length;
+  try {
+    await remote.setEnabled(true);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    // As at login: both start in the same second, and Serve's entry is gone too.
+    tailscale.machine.up = false;
+    delete tailscale.served[`${DNS}:4443`];
+    await remote.restore();
+    assert.equal(remote.url, null);
+    assert.equal((await ask(ingress, "/api/state", { headers: viaServe() })).status, 403);
+
+    // It looks again, waiting longer each time.
+    for (const wait of [5_000, 10_000, 20_000, 40_000, 60_000, 60_000]) {
+      const before = looks();
+      t.mock.timers.tick(wait - 1);
+      await settle();
+      assert.equal(looks(), before);
+      t.mock.timers.tick(1);
+      await settle();
+      assert.equal(looks(), before + 1);
+    }
+
+    tailscale.machine.up = true;
+    t.mock.timers.tick(60_000);
+    await settle();
+    assert.equal(remote.url, `https://${DNS}:4443`);
+    assert.equal(tailscale.served[`${DNS}:4443`], `http://127.0.0.1:${ingress}`);
+    // Known by its name again: refused only for not being paired.
+    const reply = await ask(ingress, "/api/state", { headers: viaServe() });
+    assert.equal(reply.status, 401);
+    assert.equal(reply.body.code, "unpaired");
+
+    // Found: it stops looking.
+    const found = looks();
+    t.mock.timers.tick(10 * 60_000);
+    await settle();
+    assert.equal(looks(), found);
+  } finally { remote.close(); close(); }
+});
+
+test("Tailscale is not looked for again while remote access is off", async (t) => {
+  const { remote, tailscale, close } = await setUp();
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  try {
+    await remote.setEnabled(true);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    tailscale.machine.up = false;
+    await remote.restore();
+    await remote.setEnabled(false);
+    const calls = tailscale.calls.length;
+    t.mock.timers.tick(10 * 60_000);
+    await settle();
+    assert.equal(tailscale.calls.length, calls);
+  } finally { remote.close(); close(); }
+});
+
 test("a device pairs with a one-time code, then reaches everything but credentials and other devices", async () => {
   const { local, ingress, close } = await setUp();
   try {
@@ -171,6 +233,13 @@ test("a device pairs with a one-time code, then reaches everything but credentia
       assert.equal(reply.status, 403, path);
       assert.equal(reply.body.code, "local_only", path);
     }
+    // The default model and thinking level are preferences, not credentials: a paired device may change them.
+    const chosen = await ask(ingress, "/api/settings", { headers: as, body: { requestId: "p-model", patch: { model: "openai/gpt-5.4", thinking: "high" } } });
+    assert.equal(chosen.status, 200);
+    const seen = (await ask(local, "/api/state")).body as unknown as { settings: { model?: string; thinking?: string } };
+    assert.deepEqual([seen.settings.model, seen.settings.thinking], ["openai/gpt-5.4", "high"]);
+    // Who is signed in to a model is the Mac's to see and change.
+    assert.equal((await ask(ingress, "/api/connections/models", { headers: as })).status, 403);
     // An address Zirma does not list is not reachable, whatever the device may do.
     assert.equal((await ask(ingress, "/api/not-an-address", { headers: as, body: {} })).status, 404);
 
@@ -356,6 +425,21 @@ test("a paired device stays out of development sessions until the user lets it i
     const daily = await ask(ingress, "/api/runs", { headers: as, body: { requestId: "p-10", goal: "hello" } });
     assert.equal(daily.status, 202);
     const dailyId = (daily.body as unknown as SubmitRunResponse).run.conversationId;
+    // What a session's model is thinking does not reach it as it is written; an everyday conversation's does.
+    const thinking = (conversationId: string, text: string) => home.live.emit("update", { runId: "any", conversationId, thinking: { thought: 1, text } });
+    const hears = async (said: () => void, wanted: string) => {
+      const get = httpGet({ host: "127.0.0.1", port: ingress, path: "/api/events?delta=1", headers: as });
+      const [res] = await once(get, "response") as [IncomingMessage];
+      let heard = "";
+      res.setEncoding("utf8").on("data", (chunk: string) => { heard += chunk; });
+      said();
+      for (let i = 0; i < 400 && !heard.includes(wanted); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+      get.destroy();
+      return heard;
+    };
+    const kept = await hears(() => { thinking(session.id, "the secret plan"); thinking(dailyId, "an everyday thought"); }, "an everyday thought");
+    assert.match(kept, /an everyday thought/);
+    assert.doesNotMatch(kept, /the secret plan/);
     // What was said in a session is not found from here either; what was said in an everyday conversation is.
     const found = async (q: string) => (await ask(ingress, `/api/conversations/search?q=${q}`, { headers: as })).body.conversations as FoundConversation[];
     assert.deepEqual(await found("secret"), []);
@@ -371,6 +455,7 @@ test("a paired device stays out of development sessions until the user lets it i
 
     const granted = (await ask(local, `/api/devices/${device.id}/scope`, { body: { scope: "dev", enabled: true } })).body as Extract<RemoteResponse, { local: true }>;
     assert.deepEqual(granted.devices[0].scopes, ["dev"]);
+    assert.match(await hears(() => thinking(session.id, "the secret plan"), "the secret plan"), /the secret plan/, "let in, it hears the session think");
     assert.deepEqual((await found("secret")).map((one) => [one.id, one.project, one.archived, one.turn, one.line]), [[session.id, "Shop", true, run.id, "run the secret tests"]]);
     const [archived] = await archive();
     assert.equal(archived.id, session.id);

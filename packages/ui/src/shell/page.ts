@@ -129,9 +129,12 @@ export interface PageDef<S = unknown> {
   /** One plain line under the page title: the facts. It also tells Zirma what you were looking at when you ask.
    * `item`: what the address names on the page, for a page whose facts follow it (Goals: the folder that is open). */
   summary?(snapshot: S, state: StateResponse, item?: string | null): string;
-  /** What the quiet line beside the page's name says when it is not the summary: 今天 shows the date, since its
+  /** What the quiet line beside the page's name says when it is not the summary: Today shows the date, since its
    * facts are the page itself. */
   topline?(state: StateResponse): string;
+  /** Nothing is said beside the name on a phone, where that line stands right over the page: the page starts with the
+   * same words (no calendar connected yet), or the line is no fact (Settings). */
+  phoneQuiet?(snapshot: S, state: StateResponse): boolean;
   /** Zirma's line about the page, shown under its name while nothing is going on. A few words: how many things,
    * not a sentence about them. */
   headline?(snapshot: S, state: StateResponse): string;
@@ -145,7 +148,7 @@ export interface PageDef<S = unknown> {
   /** The web pages in sight on it, by the names of their browser panes (ViewContext.panes). */
   panes?(state: StateResponse, item: string | null): ViewContext["panes"];
   /** What the line under the page says while it is empty: the page's job, drawn in Zirma's colour, then the rest
-   * (「**加一件待办**，或说一句…」, docs/design/one-line.md 7.4). None: the line's own 「问 Zirma」.
+   * ("**Add a todo**, or say…", docs/design/one-line.md 7.4). None: the line's own "Ask Zirma".
    * `item`: what the address names on the page (Notes: the page being read). */
   hint?(snapshot: S, state: StateResponse, item?: string | null): readonly [job: Key, rest: Key] | undefined;
   /** What can be said from this page, over the line while it is empty: one thing to put in, one to keep right, one
@@ -158,7 +161,7 @@ export interface PageDef<S = unknown> {
 }
 
 /** What each of a page's lines gives when it throws: nothing to show. */
-const quiet = { badge: undefined, dot: false, summary: "", headline: "", open: undefined, hint: undefined, suggestions: [] } as const;
+const quiet = { badge: undefined, dot: false, summary: "", phoneQuiet: false, headline: "", open: undefined, hint: undefined, suggestions: [] } as const;
 
 /** A module's page: its lines and its body get that module's snapshot, typed. The registry keeps every page as a plain
  * `PageDef`; the shell hands each page `state.modules[moduleOf(page)]`, which the key makes this module's.

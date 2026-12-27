@@ -1,7 +1,7 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/notes-used-in.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-links-chats.md §6
  * (K5a): an open link on the Links page, and a conversation's head on the Chats page, say in one quiet line which
- * pages of the notes use them, 「用在 Kafka · 分布式系统」, the user's pages by name; a name opens that page. The
+ * pages of the notes use them, "Used in Kafka · Distributed systems", the user's pages by name; a name opens that page. The
  * line follows the notes: put the conversation in another page and it says so. Nothing overlaps, in light and dark,
  * at a phone's width too. */
 import assert from "node:assert/strict";

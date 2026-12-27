@@ -36,12 +36,15 @@ export interface MailDetail extends MailMessage {
 
 export interface MailSource {
   account: string;
+  /** What the mailbox is called: the name the user gave it, else one worked out from its address
+   * (docs/design/mail-accounts.md §4.1). Absent from an older home node. */
+  name?: string;
   syncedAt: string | null;
   error: string | null;
   reconnect: boolean;
   /** Older snapshots include only accounts with inbox access. */
   canRead?: boolean;
-  /** The user let Zirma send from this account (Settings: Gmail：替你发). */
+  /** The user let Zirma send from this account (Settings: Gmail: send for you). */
   canSend: boolean;
   /** This account allows Zirma to change Gmail stars and archive messages. */
   canModify?: boolean;
@@ -82,6 +85,9 @@ export interface MailSnapshot {
   sources: MailSource[];
   /** What was sent from here in the last two weeks, oldest first (at most 30). */
   sent: MailSent[];
+  /** The address a new email goes from when none is named: the user's choice while it can send, else the first that
+   * can; null when none can. Absent from an older home node. */
+  defaultFrom?: string | null;
 }
 
 /** The operations a device may ask of this module (POST /api/ops/<name>), as the module defines them. A test on the

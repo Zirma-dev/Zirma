@@ -9,6 +9,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
+import { reserveSteer } from "./commands.ts";
 import { withCoreContext } from "./context.ts";
 import { getConversation } from "./conversations.ts";
 import { findProject, listProjects } from "./projects.ts";
@@ -26,6 +27,7 @@ import {
   type Run,
 } from "./runs.ts";
 import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
+import { thoughtRecord, type EngineThought } from "./thoughts.ts";
 import { localDate, localTime } from "./time.ts";
 import type { World } from "./world.ts";
 import {
@@ -150,6 +152,13 @@ export interface EngineRequest {
   /** What the model is doing before anything shows (RunDoing). A tool is named by `name`; the core gives its label.
    * Optional for engines. */
   onDoing?(doing: { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; name: string; label?: string }): void;
+  /** The thought the model is in the middle of: its words so far, whole each time. Not recorded: the core passes it on
+   * to whoever is watching (LiveUpdate). Never after `onThought` for that thought. Optional for engines. */
+  onThinking?(text: string): void;
+  /** One of the model's thoughts has ended (or the turn was stopped in the middle of it): its words, whole, and how
+   * long it took. The core records it and decides how much to keep (thoughts.ts). Optional for engines: one that
+   * never reports a thought is shown as before. */
+  onThought?(thought: EngineThought): void;
   /** For tools the engine brings itself (reading and changing files, commands, MCP tools and resources): every call
    * that reads or changes anything is reported here before it runs and after, and the core decides and records it
    * (gate.ts). An adapter that cannot report a capability this way does not offer it to the model: that is its part
@@ -208,7 +217,7 @@ export interface EnginePort {
   /** Resolves with the engine's own account of what it did, or rejects: with an `EngineError` when it can say why. */
   submit(request: EngineRequest, signal: AbortSignal): Promise<{ reply: string }>;
   /** Delivers the user's words into the turn running in this conversation. False if none is running. */
-  steer?(thread: string, text: string): Promise<boolean>;
+  steer?(thread: string, text: string, requestId?: string): Promise<boolean>;
   /** The models the user can run. */
   models?(): Promise<EngineModel[]>;
   /** A short title for a new conversation, from its first exchange; one plain call to a model, no tools.
@@ -240,8 +249,9 @@ export interface TurnPlace {
  * passes Zirma's own (server turn-prompt.ts). */
 export const bareTurn: TurnPrompt = { opening: () => "", recap: () => null, place: () => "" };
 
-/** Not recorded: what a device may show while a run works. The reply so far, or what the model is doing before it. */
-export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing });
+/** Not recorded: what a device may show while a run works. The reply so far, what the model is doing before it, or
+ * the thought it is in the middle of, whole so far (`thought`: the number its `run.thought` will have). */
+export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing } | { thinking: { thought: number; text: string } });
 export interface ExecuteOptions {
   owner: string;
   profiles: Readonly<Record<string, RunProfile>>;
@@ -353,6 +363,29 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     });
   };
   const toolContext: RunToolContext = { ask, note };
+  /** The model's thoughts, numbered within the run: a later attempt goes on from the ones recorded before it. Only
+   * while the engine is at work under this executor's lease: a late report, or one from a lapsed executor, records
+   * nothing. A thought cut short by the user's stop is still the run's. */
+  let thoughts: number | null = null;
+  let atWork = true;
+  /** How many of the run's thoughts are recorded so far; null when this executor has no say in it any more. */
+  const recorded = (): number | null => {
+    if (!atWork || (controller.signal.reason instanceof Stop && controller.signal.reason.reason === "lease")) return null;
+    try {
+      return thoughts ??= Number(world.db.prepare("SELECT count(*) AS n FROM core_events WHERE run_id = ? AND kind = 'run.thought'").get(run.id)!.n);
+    } catch { return null; /* like a note, not worth failing the run */ }
+  };
+  const thought = (said: EngineThought) => {
+    const before = recorded();
+    if (before === null) return;
+    thoughts = before + 1;
+    note("thought", thoughtRecord(thoughts, said));
+  };
+  /** The thought being written goes to whoever is watching, under the number its record will have, and nowhere else. */
+  const thoughtSoFar = options.onLive ? (text: string) => {
+    const before = recorded();
+    if (before !== null && typeof text === "string" && text) options.onLive!({ runId: run.id, conversationId: run.conversationId, thinking: { thought: before + 1, text } });
+  } : undefined;
   // The run's folders, resolved once; the session's mode and allowed commands are read at each call.
   const root = workspace ? realPath(workspace.root) : null;
   const others = (workspace?.others ?? []).map((other) => realPath(other.root)).filter((other) => other !== root);
@@ -495,6 +528,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       runId: run.id, conversationId: run.conversationId,
       doing: doing.kind === "tool" ? { kind: "tool", label: tools.find((tool) => tool.name === doing.name)?.label || doing.label || doing.name } : doing,
     }) : undefined,
+    onThinking: thoughtSoFar,
+    onThought: thought,
     external: gate,
   };
   // The local Stop action wakes this executor as soon as its transaction commits; the timer still catches a cancel
@@ -507,10 +542,12 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     controller.signal.throwIfAborted();
     // An engine that finished despite a cancel request reports what it actually did.
     const { reply } = await withCoreContext(context, () => engine.submit(request, controller.signal));
+    atWork = false;
     gate.settle();
     await finishSteering?.();
     return finishRun(world, run.id, options.owner, { status: "completed", reply });
   } catch (error) {
+    atWork = false;
     const stop = controller.signal.reason instanceof Stop ? controller.signal.reason.reason : null;
     if (!stop) options.onEngineError?.(run, error);
     if (stop === "lease") return { ...run, state: "interrupted" };
@@ -548,13 +585,14 @@ export async function executeNextRun(world: World, engine: EnginePort, options: 
 export interface RunDrain {
   kick(): Promise<void>;
   /** Delivers the user's words into a running run. False when it is not running here or the engine cannot. */
-  steer(runId: string, text: string): Promise<boolean>;
+  steer(runId: string, text: string, requestId?: string): Promise<boolean>;
 }
 
 export function createRunDrain(world: World, engine: EnginePort, options: ExecuteOptions & { concurrency?: number; freeWaiting?: number }): RunDrain {
   const concurrency = options.concurrency ?? 3;
   const freeWaiting = options.freeWaiting ?? 3;
   const active = new Map<string, Promise<unknown>>();
+  const deliveries = new Map<string, Promise<boolean>>();
   /** Each run this drain drives that can still take more words: its conversation, and the steers in flight. */
   const steering = new Map<string, { conversationId: string; accepted: Set<Promise<boolean>> }>();
   /** Slots in use: runs at work, and runs waiting for the user past the free ones. */
@@ -594,20 +632,30 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       pump();
       while (active.size) await Promise.race(active.values());
     },
-    async steer(runId, text) {
+    async steer(runId, text, requestId = newId()) {
       const words = text.trim().slice(0, 8000);
+      const receipt = reserveSteer(world, requestId, runId, words);
+      if (receipt.replayed) {
+        if (receipt.delivered !== null) return receipt.delivered;
+        const underway = deliveries.get(requestId);
+        if (underway) return underway;
+        throw new EngineError("timeout", "It is unknown whether the engine received these words");
+      }
       const pending = steering.get(runId);
-      if (!words || !pending || !engine.steer) return false;
-      // A run waiting on a question takes an answer, not more words.
-      if (runState(world, runId) !== "running") return false;
-      const accepted = engine.steer(pending.conversationId, words).then((ok) => {
-        if (ok) world.tx((db) => appendEvent(db, { kind: "run.steered", subject: `run:${runId}`, runId, actor: "user",
-          payload: { text: words.slice(0, 2000) } }));
+      if (!words || !pending || !engine.steer || runState(world, runId) !== "running") {
+        world.tx(() => receipt.finish(false));
+        return false;
+      }
+      const accepted = engine.steer(pending.conversationId, words, requestId).then((ok) => world.tx((db) => {
+        if (ok) appendEvent(db, { kind: "run.steered", subject: `run:${runId}`, runId, actor: "user",
+          payload: { text: words } });
+        receipt.finish(ok);
         return ok;
-      });
+      }));
+      deliveries.set(requestId, accepted);
       pending.accepted.add(accepted);
       try { return await accepted; }
-      finally { pending.accepted.delete(accepted); }
+      finally { pending.accepted.delete(accepted); deliveries.delete(requestId); }
     },
   };
 }

@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { listEvents } from "@zirma/core";
+import { listEvents, updateSettings } from "@zirma/core";
 import { todoModule } from "@zirma/module-todo";
 import type { ConnectFlow, ConnectionsResponse } from "@zirma/protocol";
 import { createHttpServer, openHome } from "../src/index.ts";
@@ -74,7 +74,7 @@ test("connecting a Google account: consent URL, callback, token in the secret st
   // The user unticked Gmail on the consent page: only the calendar is granted.
   const page = await callback(url, { code: "the-code", state: auth.searchParams.get("state")! });
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /连上了/);
+  assert.match(await page.text(), /Zirma is connected to Google/);
   assert.deepEqual(google.flow(id), { id, status: "done", account: "you@gmail.com", capabilities: ["calRead"], missing: ["mailRead"] });
 
   const exchange = t.calls.find((call) => call.body?.get("grant_type") === "authorization_code")!;
@@ -181,7 +181,10 @@ test("over HTTP: status, connect, poll the flow; every change is a connection ev
 
     const { flow } = (await (await post("/api/connections/google/connect", { capabilities: ["calRead"] })).json()) as { flow: { id: string; url: string } };
     assert.equal(((await (await fetch(`${base}/api/connections/flows/${flow.id}`)).json()) as ConnectFlow).status, "waiting");
-    await callback(flow.url, { code: "c", state: new URL(flow.url).searchParams.get("state")! });
+    // The page the browser comes back to is in the user's language.
+    updateSettings(home.world, { locale: "zh" });
+    const back = await callback(flow.url, { code: "c", state: new URL(flow.url).searchParams.get("state")! });
+    assert.match(await back.text(), /Zirma 连上了 Google/);
     assert.equal(((await (await fetch(`${base}/api/connections/flows/${flow.id}`)).json()) as ConnectFlow).status, "done");
 
     const check = await fetch(`${base}/api/connections/google/${encodeURIComponent("you@gmail.com")}/check`);
@@ -270,4 +273,18 @@ test("a newcomer's own Google client: a Desktop app client file is checked, kept
   const path = join(dataDir, "google-oauth-client.json");
   assert.equal(statSync(path).mode & 0o777, 0o600);
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { installed: { client_id: "123-abc.apps.googleusercontent.com", client_secret: "GOCSPX-x" } });
+});
+
+test("Google writes require a readable reply except for an empty deletion", async (t) => {
+  const fixture = setup();
+  const connection = new GoogleConnections({ dataDir: fixture.dataDir, secrets: fixture.secrets, fetch: fixture.fakeFetch });
+  t.after(() => connection.close());
+  t.mock.method(connection, "accessToken", async () => "fixture-token");
+  const answers = [new Response('{"id":'), Response.json(null), new Response(null, { status: 204 }), new Response("busy", { status: 429 })];
+  const session = await googleService(connection, async () => answers.shift()!).session("sample@example.com");
+  const url = "https://example.test/messages";
+  await assert.rejects(session.send("POST", url, {}), { code: "unavailable" });
+  await assert.rejects(session.send("PATCH", url, {}), { code: "unavailable" });
+  assert.deepEqual(await session.send("DELETE", url, undefined), { status: 204, body: {} });
+  assert.equal((await session.send("POST", url, {})).status, 429);
 });

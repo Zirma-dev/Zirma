@@ -2,8 +2,8 @@
  * as it is scrolled and written in, and when the page is drawn again it goes back there. Not where a link, a to-do or
  * Zirma's words ask to be shown: those are brought into view instead. */
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import type { EditorHandle } from "./NoteEditor.tsx";
-import type { NotePlace } from "./place.ts";
+import type { EditorHandle } from "../note/NoteEditor.tsx";
+import type { NotePlace } from "../note/place.ts";
 
 /** Where a Desk keeps each page's place: its own for each thing. */
 export interface PlaceKeeper { read(page: string): NotePlace | null; keep(page: string, place: NotePlace): void }
@@ -83,5 +83,5 @@ export function useKeptPlace({ keeper, page, scroller, editor, elsewhere, active
 }
 
 /** Something is being typed in already (the ask bar, the side's search): the cursor is put back without taking the
- * keyboard from it. A button just pressed (the side's 「桌面」) is not. */
+ * keyboard from it. A button just pressed (in the side) is not. */
 const hasFocus = () => { const at = document.activeElement; return !!at && at.matches("input, textarea, select, [contenteditable]:not([contenteditable=false])"); };

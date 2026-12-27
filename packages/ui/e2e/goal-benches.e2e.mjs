@@ -48,7 +48,7 @@ for (const [locale, width, colorScheme] of [["zh", 1280, "light"], ["en", 1100, 
       tab.setDefaultTimeout(6000);
       const broke = [];
       tab.on("pageerror", (error) => broke.push(error.message));
-      /** The workbenches there are: the pictures on the overview, 「上次」 aside. */
+      /** The workbenches there are: the pictures on the overview, "Last time" aside. */
       const names = async () => (await tab.locator(".ov-card-main").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))).filter((one) => one !== w.last);
       const sheets = () => tab.evaluate(() => [...document.querySelectorAll(".dk-sheet")].filter((one) => one.getClientRects().length)
         .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((one) => one.querySelector(".nt-title")?.value ?? null));
