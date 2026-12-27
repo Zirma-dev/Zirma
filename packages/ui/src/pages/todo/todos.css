@@ -50,7 +50,7 @@
 .ti { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .todo .by, .todo-tile .by { color: var(--alf); }
 /* A board's tile is narrow: the slip takes its whole width, under the check too. */
-.todo-tile .todo-slip { width: auto; margin-top: 2px; }
+.todo-tile .todo-slip { width: auto; margin-top: var(--s-2); }
 
 /* How long is left, when it is under a day (amber), under three hours or past (red). */
 .left { flex: none; display: inline-flex; align-items: center; gap: var(--s-4); height: 22px; padding: 0 var(--s-8); border-radius: 999px; background: var(--k-fill); color: var(--k-text); font-size: .75rem; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -137,20 +137,25 @@
 .todo-tl .now-line::before { content: ""; position: absolute; left: 0; top: -4.25px; width: 7px; height: 7px; border-radius: 50%; background: var(--now); }
 
 /* By day: two weeks in a strip, then each day with its todos at their hour. */
-/* The strip is 8 under what is over it (today's panel, when the page is narrow). The room under it is the first
-   day's own (.todo-day). */
-.todo-strip { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: var(--s-2); padding: var(--s-8) 0 0; }
+/* The strip stands on a base of its own, as today's panels beside it do (.todo-panel), and starts level with them: 8
+   under what is over it. Every cell is three lines (the weekday, the number, one row of dots), so they all end at
+   the same height. The room under the strip is the first day's own (.todo-day). */
+.todo-strip { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: var(--s-2); margin-top: var(--s-8); padding: var(--s-8); border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
 .todo-cell { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); padding: var(--s-6) var(--s-2); border-radius: 10px; color: var(--copy); }
 @media (hover: hover) { .todo-cell:hover { background: var(--wash); } }
 .todo-cell .wd { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .6875rem; }
-.todo-cell .d { font-size: .9375rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* The numbers are for finding a day, not for reading: lighter than the days' headings under the strip. Today's
+   keeps its weight. */
+.todo-cell .d { font-size: .9375rem; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .todo-cell[data-today] { background: var(--alf-soft); }
 .todo-cell[data-today] .wd, .todo-cell[data-today] .d { color: var(--alf); }
+.todo-cell[data-today] .d { font-weight: 600; }
 .todo-cell[data-off] { background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--wash) 5px 7px); }
-.todo-cell .dots { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); max-width: 32px; min-height: 6px; }
-.todo-cell .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--k-solid, var(--muted)); }
+.todo-cell .dots { display: flex; justify-content: center; gap: var(--s-2); height: 6px; }
+.todo-cell .dots i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--k-solid, var(--muted)); }
 .todo-cell .dots i[data-hour] { border-radius: 1.5px; }
-.todo-cell .off { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .625rem; }
+/* "And more": smaller than a todo's dot, so it is not read as one more todo without an area. */
+.todo-cell .dots i[data-more] { width: 4px; height: 4px; margin-top: 1px; background: var(--muted); }
 /* A day and the one before it (style.md §7.2, as the eye sees it, words to words): 30 from row to row, 27 from the
    heading to its first row, 54 from a day's last row to the next heading. The heading's line is its own, 4 under it,
    and the rows start right under the line. */
@@ -183,27 +188,38 @@
 .todo-end { padding-top: 1px; }
 .todo-byday .keep-drop { margin-top: var(--s-4); }
 
-/* Board: columns by when; a card is dragged to another column to move it. */
-.todo-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(196px, 1fr); gap: 10px; overflow-x: auto; align-items: start; padding: 4px 12px 12px; }
-.todo-lane { min-width: 0; display: flex; flex-direction: column; gap: 8px; min-height: 140px; padding: 10px; border-radius: 14px; background: var(--paper); transition: box-shadow 160ms var(--ease); }
+/* Board: columns by when; a card is dragged to another column to move it. Spacing (style.md §7.2), as the eye sees
+   it: in a tile the title is 16 from its facts and the facts 11 from each other, the tile's edge 12 from its words
+   above and below; tiles are 8 apart and 8 from the lane's edge on every side, the lane's name 12 over its first
+   tile; lanes are 12 apart. */
+.todo-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(196px, 1fr); gap: var(--s-12); overflow-x: auto; align-items: start; padding: var(--s-4) var(--s-12) var(--s-12); }
+.todo-lane { min-width: 0; display: flex; flex-direction: column; gap: var(--s-8); min-height: 140px; padding: var(--s-8); border-radius: 14px; background: var(--paper); transition: box-shadow 160ms var(--ease); }
 .todo-lane[data-over] { box-shadow: inset 0 0 0 2px var(--alf); }
-.todo-lane h3 { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 0 2px 2px; color: var(--ink); font-size: .8125rem; font-weight: 600; }
+.todo-lane h3 { display: flex; align-items: baseline; gap: var(--s-6); margin: 0; padding: 0 var(--s-4); color: var(--ink); font-size: .8125rem; font-weight: 600; }
 .todo-lane h3 .date { color: var(--muted); font-size: .75rem; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .todo-lane h3 .count { margin-left: auto; color: var(--muted); font-size: .75rem; font-weight: 400; }
 .todo-lane[data-today] h3 { color: var(--alf); }
 .todo-lane .ctx { align-self: flex-start; max-width: 100%; }
-.todo-lane ul { display: flex; flex-direction: column; gap: 8px; }
-.todo-lane-empty { padding: 6px 2px; font-size: .75rem; }
-.todo-tile { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 10px 14px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); cursor: grab; transition: background-color 600ms var(--ease); }
-.todo-tile::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--k-solid, var(--line)); }
+.todo-lane ul { display: flex; flex-direction: column; gap: var(--s-8); }
+.todo-lane-empty { padding: var(--s-6) var(--s-4); font-size: .75rem; }
+/* On the left: 6 to the area's bar, the bar (3), 6 to the check. */
+.todo-tile { position: relative; min-width: 0; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-8) var(--s-12) var(--s-8) calc(var(--s-6) + 3px + var(--s-6)); border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); cursor: grab; transition: background-color 600ms var(--ease); }
+.todo-tile::before { content: ""; position: absolute; left: var(--s-6); top: var(--s-8); bottom: var(--s-8); width: 3px; border-radius: 2px; background: var(--k-solid, var(--line)); }
 @media (hover: hover) { .todo-tile:hover { box-shadow: inset 0 0 0 1px var(--line); } }
 .todo-tile[draggable="false"] { cursor: default; }
-.todo-tile-top { display: flex; align-items: flex-start; gap: 8px; }
+.todo-tile-top { display: flex; align-items: flex-start; gap: var(--s-8); }
+/* 1px: the check (20) on the title's first line, whose letters sit a little under the middle of it. */
 .todo-tile-top .check { margin-top: 1px; }
 .todo-tile .todo-title { font-size: .875rem; line-height: 1.45; overflow-wrap: anywhere; }
-.todo-tile-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-left: 28px; }
-.todo-tile .todo-meta { padding-left: 28px; overflow-wrap: anywhere; }
-.todo-tile .keep-drop { padding-left: 28px; }
+/* Under the title, not under the check: the check (20) and the gap after it. */
+.todo-tile-when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-6) var(--s-8); padding-left: calc(20px + var(--s-8)); }
+.todo-tile .todo-meta { padding-left: calc(20px + var(--s-8)); overflow-wrap: anywhere; }
+.todo-tile .keep-drop { padding-left: calc(20px + var(--s-8)); }
+/* A tile with no facts is its title alone: an empty line of them still took the gap over it. So did the line of
+   when, on a tile whose day its lane says and that has no hour. */
+.todo-tile .todo-meta:empty, .todo-tile-when:empty { display: none; }
+/* The area is a word among the facts: with room kept at its sides it stood 8 to the right of the line over it. */
+.todo-tile .todo-meta .tag { height: auto; padding: 0; }
 
 /* One line a todo: done ones, and short rows. */
 .todo-line { min-height: 40px; }
@@ -236,15 +252,18 @@
 .todo-card-foot { display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .todo-card-foot .grow { flex: 1; }
 
-/* What repeats weekly, drawn as a week (Monday first). */
-.todo-week { padding: 12px 12px 0; }
-.week-day { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: start; gap: 0 8px; padding: 6px 8px; border-top: 1px solid var(--line); }
+/* What repeats weekly, drawn as a week (Monday first). Spacing (style.md §7.2), words to words: 26 from row to row,
+   39 from a day's last row to the next day's first, across the line between them. */
+.todo-week { padding: var(--s-12) var(--s-12) 0; }
+.week-day { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: start; gap: 0 var(--s-8); padding: var(--s-6) var(--s-8); border-top: 1px solid var(--line); }
 .week-day:first-child { border-top: 0; }
-.week-day h3 { padding: 9px 0 0 4px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; font-weight: 500; white-space: nowrap; }
+/* The day's name on the baseline of its first row's words: the row's own 6 over them, and 3 for its smaller letters. */
+.week-day h3 { padding: calc(var(--s-6) + 3px) 0 0 var(--s-4); overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; font-weight: 500; white-space: nowrap; }
 .week-day[data-today] h3 { color: var(--alf); }
 .week-day[data-empty] { min-height: 36px; }
 .week-day[data-empty] h3 { opacity: .6; }
-.week-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 8px; border-radius: 10px; color: var(--copy); }
+/* A row of one line is its line (24) and 6 above and below: 36. A title of two lines keeps the same 6. */
+.week-row { display: flex; align-items: center; gap: var(--s-12); min-height: 36px; padding: var(--s-6) var(--s-8); border-radius: 10px; color: var(--copy); }
 .week-row[data-next] { color: var(--ink); }
 @media (hover: hover) { .week-row[data-next]:hover { background: var(--wash); } }
 .week-dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
@@ -252,16 +271,28 @@
 .week-at { flex: none; font: .75rem var(--mono); color: var(--muted); }
 .week-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .week-row .due { flex: none; }
+/* The names' column is as wide as the longest name, not a width kept for any name: a short name (two characters in
+   Chinese) left a hollow between itself and its rows. Every day shares the one column, so the rows still start on
+   one line. */
+@supports (grid-template-columns: subgrid) {
+  .todo-week { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--s-16); align-content: start; }
+  .week-day { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
 
 @container page (max-width: 860px) {
   .todo-split { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .todo-rail { position: static; order: -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 256px), 1fr)); }
+  /* Today's panels are over the strip here: it follows them at their own distance. */
+  .todo-strip { margin-top: var(--s-12); }
   .todo-panel-tl { display: none; }
 }
 @container page (max-width: 640px) {
   .todo-strip { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .todo-cell[data-far] { display: none; }
   .todo-views { order: -1; }
+  /* The areas take a row of their own, under the controls: beside them they were squeezed to nothing and the
+     controls lay over them. */
+  .todo-bar .chips { order: 1; flex-basis: 100%; }
 }
 
 @container page (max-width: 520px) {
@@ -277,7 +308,10 @@
   .todo-byday .todo:has(.todo-at:empty) .todo-end { grid-column: 2; }
   /* Under the titles, as on a phone: the row's own 8, the check (20) and the gap after it. */
   .todo-day-empty { padding-left: calc(var(--s-8) + 20px + var(--s-8)); }
-  .todo-cell[data-off] + .todo-cell[data-off] .off { visibility: hidden; }
+  /* The week: a row's title needs the width. What the row says at its end (the day and the hour of its next time)
+     is said by the day's name and the row's own hour already, so it is left out here: with it a title had a word
+     a line. */
+  .week-row .due { display: none; }
 }
 
 @media (max-width: 700px) {
