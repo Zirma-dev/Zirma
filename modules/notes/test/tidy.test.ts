@@ -455,6 +455,31 @@ test("note_add puts a page under the one named, by its path or its name; a name 
   assert.doesNotMatch(add({ title: "Lost", under: "zirma_notes" }), /^Added/);
 });
 
+test("note_add puts a page straight into a folder with no page of its own, and it can be taken back; a folder that is not there is refused with what to do", () => {
+  const { world, module, file, op, root } = setup();
+  const add = (params: Record<string, unknown>) => String(runTools(world, [module]).find((one) => one.name === "note_add")!.execute({ text: "words", ...params }, new AbortController().signal));
+  const pages = () => listPages(world).map((page) => page.id).filter((id) => id.startsWith("Goals")).sort();
+  // A folder as goal mode makes one: pages put in it through the notes' door, and none by the folder's own name.
+  module.create(world, { parent: "Goals/Interviews", title: "Plan", text: "Practise.\n" });
+  assert.equal(add({ title: "Questions", under: "Goals/Interviews" }), "Added the page [[Goals/Interviews/Questions]].");
+  assert.equal(add({ title: "Companies", under: "Goals/Interviews/" }), "Added the page [[Goals/Interviews/Companies]].", "as a folder is often written");
+  assert.equal(add({ title: "Answers", under: "interviews" }), "Added the page [[Goals/Interviews/Answers]].", "by its name alone");
+  assert.equal(file("Goals/Interviews/Questions"), "words\n");
+  assert.ok(!existsSync(join(root, "Goals/Interviews.md")), "the folder is given no page of its own");
+
+  const [made] = listHistory(world, "Goals/Interviews/Questions");
+  assert.deepEqual([made.kind, made.actor], ["create", "alfred"]);
+  op("note.undo", { entry: made.id });
+  assert.deepEqual(pages(), ["Goals", "Goals/Interviews", "Goals/Interviews/Answers", "Goals/Interviews/Companies", "Goals/Interviews/Plan"]);
+
+  const before = pages();
+  for (const under of ["Goals/Nowhere", "Goals/Nowhere/", "/"]) {
+    assert.match(add({ title: "Lost", under }), /^Not added: ".+" names no page or folder.*note_list.*leave `under` out/, under);
+  }
+  assert.deepEqual(pages(), before);
+  assert.ok(!existsSync(join(root, "Goals/Nowhere")), "no folder is made for it");
+});
+
 test("the writing guide shows a conversation's card in the one form a note draws as a card", () => {
   for (const guide of Object.values(WRITING_GUIDE.keep)) {
     const shown = [...guide.matchAll(/`(\[[^`]*\]\(zirma:\/\/chat\/…\))`/g)].map((found) => found[1].replace("…", "c_1"));

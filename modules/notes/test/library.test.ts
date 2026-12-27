@@ -282,6 +282,24 @@ test("pages in pages: a new sub-page makes the folder, a move takes the sub-page
   assert.ok(readdirSync(join(root, ".trash")).length >= 1);
 });
 
+test("a page made in a folder that was not there brings the folder into the index with it, as reading the whole library does", () => {
+  const { world, library, write, index } = setup();
+  const listed = () => listPages(world).map(({ id, parent, file }) => ({ id, parent, file }));
+  write("Links", "See [[Interviews]].\n");
+  index();
+  createPage(world, library, { parent: "Goals/Interviews", title: "Plan" });
+  const made = listed();
+  assert.deepEqual(made.filter((page) => page.id.startsWith("Goals")), [
+    { id: "Goals", parent: null, file: false },
+    { id: "Goals/Interviews", parent: "Goals", file: false },
+    { id: "Goals/Interviews/Plan", parent: "Goals/Interviews", file: true },
+  ]);
+  const linked = () => world.db.prepare("SELECT resolved FROM note_links WHERE page = 'Links'").get()!.resolved;
+  assert.equal(linked(), "Goals/Interviews", "a link by the folder's name finds it at once");
+  assert.equal(indexLibrary(world, library), 0, "nothing left for the whole read to find");
+  assert.deepEqual(listed(), made);
+});
+
 test("a page's time added is kept through saves and a rename, and pages indexed before it get one", async () => {
   const { op, world, module, library, libraryId, write, index } = setup();
   const created = (id: string) => (module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === id)?.created;
