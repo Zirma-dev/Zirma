@@ -218,6 +218,7 @@ function asEvents(world: World, rows: readonly MirrorRow[]): CalendarEvent[] {
   const writable = new Set(sources.flatMap((source) => source.canWrite ? source.calendars.filter((calendar) => calendar.writable).map((calendar) => `${source.account}|${calendar.id}`) : []));
   return rows.map((row) => ({
     id: row.id, account: row.account, calendarId: row.calendar_id, calendar: row.calendar,
+    ...(row.etag ? { etag: row.etag } : {}),
     title: row.title, allDay: row.all_day === 1, startDate: row.start_date, endDate: row.end_date,
     ...(row.start_at !== null ? { start: new Date(row.start_at).toISOString(), end: new Date(row.end_at!).toISOString() } : {}),
     ...(row.location ? { location: row.location } : {}),

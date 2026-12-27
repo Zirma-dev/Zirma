@@ -63,6 +63,9 @@ const PASSING = new Set(["busy", "conflict"]);
 export function failureText(error: unknown): { kind: FailureKind; text: string; detail?: string; retryable: boolean } {
   if (error instanceof ProposalNotExecuted) return { kind: "refused", text: proposalWhy(error) ?? error.message, retryable: false };
   if (error instanceof Explained) return { kind: "refused", text: error.message, retryable: false };
+  if (error instanceof ApiError && (error.code === "incomplete" || error.code === "delivery_unknown")) {
+    return { kind: "broken", text: t(error.code === "incomplete" ? "api.incomplete" : "api.uncertain"), retryable: false };
+  }
   const kind = failureKind(error);
   const detail = error instanceof Error && error.message ? error.message : undefined;
   if (kind === "offline") return { kind, text: t("fail.offline"), retryable: false };

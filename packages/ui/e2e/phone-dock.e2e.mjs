@@ -397,7 +397,7 @@ test("a line with a day and an hour is said to Zirma like any other: the bar rea
   const asked = Promise.withResolvers();
   await page.route("**/api/runs", (route) => {
     asked.resolve(route.request().postDataJSON());
-    return route.fulfill({ json: { run: { conversationId: "new-conversation" } } });
+    return route.fulfill({ json: { run: { id: "new-run", conversationId: "new-conversation" } } });
   });
   const writes = [];
   page.on("request", (request) => { if (request.url().includes("/api/ops/")) writes.push(request.url()); });
@@ -424,7 +424,7 @@ test("a file stays with a dated question in the phone ask bar", async (t) => {
   const asked = Promise.withResolvers();
   await page.route("**/api/runs", (route) => {
     asked.resolve(route.request().postDataJSON());
-    return route.fulfill({ json: { run: { conversationId: "new-conversation" } } });
+    return route.fulfill({ json: { run: { id: "new-run", conversationId: "new-conversation" } } });
   });
   const quickWrites = [];
   page.on("request", (request) => { if (request.url().includes("/api/ops/")) quickWrites.push(request.url()); });

@@ -1,5 +1,7 @@
 /** What devices get from the calendar module (StateResponse.modules.calendar). */
 export interface CalendarEvent {
+  /** The Google version visible when an edit begins. */
+  etag?: string;
   /** `<calendar id>:<event id>`, unique within an account. */
   id: string;
   account: string;

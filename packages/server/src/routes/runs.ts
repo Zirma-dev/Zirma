@@ -1,5 +1,5 @@
 /** Runs: asking Zirma something, and what is done with a run while and after it works. */
-import { againRun, answerRequest, getRun, isSession, runInSession, submitRun, withCoreContext } from "@zirma/core";
+import { againRun, answerRequest, EngineError, getRun, isSession, runInSession, submitRun, withCoreContext } from "@zirma/core";
 import { Type } from "@zirma/module-kit";
 import type { AgainRunRequest, RespondRequest, SteerRequest, SubmitRunRequest } from "@zirma/protocol";
 import { command, profileFor } from "../commands.ts";
@@ -51,10 +51,16 @@ export const RUN_ROUTES = [
     },
   }),
   route<SteerRequest>({
-    method: "POST", path: `${RUN}/steer`, access: "device", body: { json: Type.Object({ text: Type.String({ pattern: "\\S" }) }) },
+    method: "POST", path: `${RUN}/steer`, access: "device", body: { json: Type.Object({ requestId: Type.String(), text: Type.String({ pattern: "\\S", maxLength: 8000 }) }) },
     async handle(context) {
       const id = ofRun(context);
-      if (!(await context.home.steer(id, context.body.text))) throw new HttpError(409, "That run is not working right now; send it as a new message", "not_running");
+      let delivered: boolean;
+      try { delivered = await context.home.steer(id, context.body.text, context.body.requestId); }
+      catch (error) {
+        if (error instanceof EngineError) throw new HttpError(503, "Delivery is uncertain. Check the conversation before sending again.", "delivery_unknown");
+        throw error;
+      }
+      if (!delivered) throw new HttpError(409, "That run is not working right now; send it as a new message", "not_running");
       return json(200, { delivered: true });
     },
   }),

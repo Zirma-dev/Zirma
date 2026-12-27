@@ -17,6 +17,13 @@ function requestSignal(signal?: AbortSignal): AbortSignal {
   return signal ? AbortSignal.any([signal, deadline]) : deadline;
 }
 
+async function googleBody(response: Response): Promise<Record<string, unknown>> {
+  const body: unknown = await response.json().catch(() => null);
+  if (body && typeof body === "object" && !Array.isArray(body)) return body as Record<string, unknown>;
+  if (response.ok) throw new ServiceError("unavailable", "Google returned an incomplete response");
+  return {};
+}
+
 export function googleService(connections: GoogleConnections, fetchImpl: typeof fetch = globalThis.fetch): GoogleService {
   return {
     accounts: (includeBroken) => connections.status().accounts.filter((account) => includeBroken || !account.broken).map((account) => ({ email: account.email, capabilities: account.capabilities })),
@@ -36,10 +43,7 @@ export function googleService(connections: GoogleConnections, fetchImpl: typeof 
           } catch (error) {
             throw unreachable(error);
           }
-          const body = (await response.json().catch(() => {
-            if (response.ok) throw new ServiceError("unavailable", "Google returned an incomplete response");
-            return {};
-          })) as Record<string, unknown>;
+          const body = await googleBody(response);
           if (response.status === 401) throw new ServiceError("reconnect", "Google refused the account's access", 401);
           if (!response.ok) {
             const reason = (body.error as { message?: unknown } | undefined)?.message;
@@ -59,7 +63,7 @@ export function googleService(connections: GoogleConnections, fetchImpl: typeof 
             throw unreachable(error);
           }
           if (response.status === 401) throw new ServiceError("reconnect", "Google refused the account's access", 401);
-          return { status: response.status, body: (await response.json().catch(() => ({}))) as Record<string, unknown> };
+          return { status: response.status, body: method === "DELETE" && response.ok ? {} : await googleBody(response) };
         },
       };
     },
