@@ -10,14 +10,15 @@ import { getTodoSettings, mirrorCalendar, noteTodos, setNoteTodoDone, type Sourc
 export interface CalendarView {
   today: string;
   events: readonly SourceEvent[];
-  sources: ReadonlyArray<{ account: string; error?: string | null; syncedAt?: string | null }>;
+  /** `own`: kept by Zirma itself, so an event that is gone or there again is the user's doing. */
+  sources: ReadonlyArray<{ account: string; error?: string | null; syncedAt?: string | null; own?: boolean }>;
 }
 
 /** How often the mirror is made again with nothing new: the two weeks it looks ahead move with the day. */
 const MIRROR_EVERY_MS = 60 * 60_000;
-/** What the mirror depends on: the calendar as read, the user's choice of events, and a todo finished or changed
- * (if it was one time of what repeats weekly, the next time takes its place). */
-const MIRROR_NEWS = ["calendar.synced", "todo.sources_set", "todo.completed", "todo.updated"];
+/** What the mirror depends on: the calendar as read or changed, the user's choice of events, and a todo finished or
+ * changed (if it was one time of what repeats weekly, the next time takes its place). */
+const MIRROR_NEWS = ["calendar.synced", "calendar.changed", "todo.sources_set", "todo.completed", "todo.updated"];
 
 /** Keeps the todo list in step with the calendar (`mirrorCalendar`): after the calendar has been read and something
  * in it changed, after the user changes which events become todos, after a todo is finished, at start, and now and
@@ -37,7 +38,8 @@ export function calendarTodoBridge(calendar: (world: World) => CalendarView): Mo
           if (mode === "off") return;
           const view = calendar(world);
           const healthy = new Set(view.sources.filter((source) => !source.error && source.syncedAt).map((source) => source.account));
-          const done = mirrorCalendar(world, view.events, { today: view.today, healthy, mode });
+          const returning = new Set(view.sources.filter((source) => source.own).map((source) => source.account));
+          const done = mirrorCalendar(world, view.events, { today: view.today, healthy, mode, returning });
           if (done.added || done.updated || done.removed) log(`todos from the calendar: ${done.added} added, ${done.updated} changed, ${done.removed} removed`);
         } catch (error) {
           log(`todos from the calendar: ${error instanceof Error ? error.message : String(error)}`);

@@ -2,6 +2,7 @@
  * here: an all-day event's end date is exclusive, a timed one carries its own zone, cancelled ones are left out,
  * recurring ones come expanded. Adapted from Robin's extension/robin/google-calendar.ts.
  */
+import { randomInt } from "node:crypto";
 import { localDate, type GoogleSession } from "@zirma/module-kit";
 
 const API = "https://www.googleapis.com/calendar/v3";
@@ -51,6 +52,14 @@ export interface EventRow {
   recurring: string | null;
   /** Its description, as Google holds it (which may be HTML). */
   notes: string | null;
+}
+
+/** Google's event ids are base32hex (0–9, a–v). Ours start with "isocline", the product's name when this was
+ * written, so they are recognisable in Google too; ones made earlier start with "alfred" (the UI's Calendar.tsx knows
+ * both). "zirma" cannot be a prefix: z is not base32hex. So "isocline" stays, like the stored actor "alfred". */
+export function newEventId(): string {
+  const alphabet = "0123456789abcdefghijklmnopqrstuv";
+  return `isocline${Array.from({ length: 20 }, () => alphabet[randomInt(32)]).join("")}`;
 }
 
 export function addDays(date: string, days: number): string {

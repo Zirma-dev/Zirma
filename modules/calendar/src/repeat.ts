@@ -1,0 +1,123 @@
+/** How an event repeats, and when each of its times is (docs/design/own-calendar.md §4.3). Pure: no database, no
+ * clock and no imports, so the home node and a page can both work it out.
+ *
+ * A day is `2027-01-20`. A time is what a clock on the wall shows, with the zone it hangs in (`2027-01-20T10:00`,
+ * `America/New_York`), never an instant: a class at ten is at ten on both sides of a daylight-saving change.
+ */
+
+export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
+/** Monday first, as RFC 5545 counts weeks unless told otherwise. */
+export const WEEKDAYS: readonly Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+
+/** How a new event is asked to repeat. */
+export interface Repeat {
+  /** `weekday`: Monday to Friday. */
+  every: "day" | "weekday" | "week" | "month" | "year";
+  /** For `week`: on which days; the first time's own if left out. */
+  on?: Weekday[];
+  /** For `week`: every how many weeks. */
+  interval?: number;
+  /** The last day it may be on, inclusive; for good if left out. */
+  until?: string;
+  /** Days it leaves out (a holiday). */
+  skip?: string[];
+}
+
+/** The rule an event is kept with: a week always says its days. Months and years go by the date of the first time. */
+export interface Rule { every: "day" | "week" | "month" | "year"; on?: Weekday[]; interval?: number; until?: string }
+
+/** When one time of an event is, by the clock of its zone; two days, the last one included, when it is all day. */
+export interface Walls { starts: string; ends: string }
+
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+/** How far the next time can be: 29 February, over a century year that has none. */
+const LONGEST_WAIT = 8 * 366;
+
+const numberOf = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+const dayAt = (number: number) => new Date(number * DAY_MS).toISOString().slice(0, 10);
+export const plusDays = (day: string, days: number) => dayAt(numberOf(day) + days);
+export const daysFrom = (from: string, to: string) => numberOf(to) - numberOf(from);
+/** The day of a wall time, or of a day. */
+export const dayOf = (wall: string) => wall.slice(0, 10);
+export const isAllDay = (walls: Walls) => walls.starts.length === 10;
+
+// Day 0 (1970-01-01) was a Thursday.
+export const weekdayOf = (day: string): Weekday => WEEKDAYS[(((numberOf(day) + 3) % 7) + 7) % 7];
+export const weekOf = (day: string) => Math.floor((numberOf(day) + 3) / 7);
+
+/** The rule for what was asked, for an event whose first time is on `first`. */
+export function ruleOf(repeat: Repeat, first: string): Rule {
+  const until = repeat.until ? { until: repeat.until } : {};
+  if (repeat.every !== "week" && repeat.every !== "weekday") return { every: repeat.every, ...until };
+  const asked = repeat.every === "weekday" ? WEEKDAYS.slice(0, 5) : repeat.on?.length ? repeat.on : [weekdayOf(first)];
+  return { every: "week", on: WEEKDAYS.filter((day) => asked.includes(day)), ...(repeat.interval && repeat.interval > 1 ? { interval: repeat.interval } : {}), ...until };
+}
+
+/** Whether the rule has a time on `day`, for an event with a time on `anchor` (which says the date of a month or a
+ * year, and which weeks count when it is not every one). A month without that date has none. */
+export function isOn(rule: Rule, anchor: string, day: string): boolean {
+  if (rule.until && day > rule.until) return false;
+  switch (rule.every) {
+    case "day": return true;
+    case "week": return rule.on!.includes(weekdayOf(day)) && (weekOf(day) - weekOf(anchor)) % (rule.interval ?? 1) === 0;
+    case "month": return day.slice(8) === anchor.slice(8);
+    case "year": return day.slice(5) === anchor.slice(5);
+  }
+}
+
+/** The first day from `from` on that the rule has a time on, or null when it has ended. */
+export function nextDay(rule: Rule, anchor: string, from: string): string | null {
+  const last = numberOf(from) + Math.max(LONGEST_WAIT, 7 * (rule.interval ?? 1));
+  for (let n = numberOf(from); n <= last; n++) {
+    const day = dayAt(n);
+    if (rule.until && day > rule.until) return null;
+    if (isOn(rule, anchor, day)) return day;
+  }
+  return null;
+}
+
+/** The rule's days from `from` to `to`, both included, for an event whose first time is on `first`. */
+export function daysBetween(rule: Rule, first: string, from: string, to: string): string[] {
+  const days: string[] = [];
+  for (let day = from > first ? from : first; day <= to; day = plusDays(day, 1)) if (isOn(rule, first, day)) days.push(day);
+  return days;
+}
+
+/** The same time of the clock, so many days later. */
+export const shifted = (walls: Walls, days: number): Walls => ({
+  starts: plusDays(dayOf(walls.starts), days) + walls.starts.slice(10), ends: plusDays(dayOf(walls.ends), days) + walls.ends.slice(10),
+});
+
+const clocks = new Map<string, Intl.DateTimeFormat>();
+/** What a clock in `zone` shows at an instant, to the minute. */
+export function wallAt(instant: number, zone: string): string {
+  let clock = clocks.get(zone);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    clocks.set(zone, clock);
+  }
+  const part = Object.fromEntries(clock.formatToParts(instant).map(({ type, value }) => [type, value]));
+  return `${part.year.padStart(4, "0")}-${part.month}-${part.day}T${part.hour}:${part.minute}`;
+}
+
+const asUtc = (wall: string) => Date.parse(`${wall}:00Z`);
+/** The instant a clock in `zone` shows `wall`. One the clock skips in spring is an hour later (2:30 is 3:30); of the
+ * two in autumn it is the first. */
+export function instantOf(wall: string, zone: string): number {
+  const utc = asUtc(wall);
+  const ahead = (instant: number) => asUtc(wallAt(instant, zone)) - instant;
+  // How far the clock is ahead of UTC on either side of a change that may fall on this day.
+  const before = ahead(utc - DAY_MS), after = ahead(utc + DAY_MS);
+  const fits = [utc - before, utc - after].filter((instant) => wallAt(instant, zone) === wall);
+  return fits.length ? Math.min(...fits) : utc - before;
+}
+
+/** The instants an event with a time starts and ends. When a change of the clock would end it before it starts, it
+ * lasts as long as its two times are apart. */
+export function spanOf(walls: Walls, zone: string): { start: number; end: number } {
+  const start = instantOf(walls.starts, zone), end = instantOf(walls.ends, zone);
+  if (end > start) return { start, end };
+  const apart = asUtc(walls.ends) - asUtc(walls.starts);
+  return { start, end: start + (apart > 0 ? apart : apart + HOUR_MS) };
+}

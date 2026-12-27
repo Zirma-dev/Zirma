@@ -74,12 +74,15 @@ export interface CalendarPending {
 
 /** What a change the user made by hand answers. */
 export interface CalendarWritten {
-  /** `<calendar id>:<event id>`: the event it changed, or the one it made. */
+  /** `<calendar id>:<event id>`: the event it changed, or the one it made. (One time of an event of Zirma's own has
+   * another id once it was changed from that time on.) */
   id: string;
   /** False when it already was as asked: nothing was written or sent. */
   changed: boolean;
   /** The outbound change it waits in until the calendar's own service has it. */
   queued?: string;
+  /** What takes it back (`calendar.undo`), for a change to Zirma's own calendar. */
+  undo?: string;
   /** The colour its title now has. */
   k?: string;
 }
@@ -101,5 +104,5 @@ export interface CalendarSnapshot {
 
 /** The operations a device may ask of this module (POST /api/ops/<name>), as the module defines them. A test on the
  * home node checks this list against the module's own, so a device cannot name one that is not there. */
-export const CALENDAR_OPS = ["calendar.add", "calendar.move", "calendar.respond", "calendar.retime", "calendar.create", "calendar.edit", "calendar.delete"] as const;
+export const CALENDAR_OPS = ["calendar.add", "calendar.move", "calendar.respond", "calendar.retime", "calendar.create", "calendar.edit", "calendar.delete", "calendar.undo"] as const;
 export type CalendarOp = (typeof CALENDAR_OPS)[number];

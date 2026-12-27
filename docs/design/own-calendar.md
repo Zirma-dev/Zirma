@@ -92,8 +92,9 @@ CREATE TABLE calendar_own (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 ) STRICT;
+CREATE INDEX calendar_own_root ON calendar_own(root, starts);
 CREATE TABLE calendar_own_changes (
-  event_id TEXT NOT NULL,     -- calendar_own.id
+  event_id TEXT NOT NULL REFERENCES calendar_own(id) ON DELETE CASCADE,
   day TEXT NOT NULL,          -- 按规则本来是哪一天，挪走了也不变
   cancelled INTEGER NOT NULL,
   title TEXT, starts TEXT, ends TEXT, location TEXT, notes TEXT,  -- 空着就是没改
@@ -139,15 +140,15 @@ CREATE TABLE calendar_own_changes (
 interface CalendarWriter {
   add(world: World, input: NewEvent, quiet: boolean): Taken;
   move(world: World, input: MoveInput): Taken;
-  edit(world: World, input: EditInput): Taken;
-  remove(world: World, input: DeleteInput): Taken;
+  edit(world: World, input: EditInput, from?: From): Taken;
+  remove(world: World, input: DeleteInput, from?: From): Taken;
 }
+type From = "this" | "onwards";
 /** What a change the user made by hand answers. */
-interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: string }
+interface CalendarWritten { id: string; changed: boolean; queued?: string; undo?: string; k?: string }
 ```
 
-- 上面是 O1 做成的样子。能不能写、是不是你组织的、时间对不对，两边都一样，留在操作里查；`Taken` 是写的那边补上的，现在只有 `queued`。
-- 「接着改」和撤销要的两样（从哪次起、改之前的样子）到 O2a 有人用了再加。
+- 能不能写、是不是你组织的、时间对不对，两边都一样，留在操作里查；`Taken` 是写的那边更清楚的几项，写在回答里：Google 的是 `queued`，Zirma 的是 `undo`，还有「接着改」以后那一次的新 id。
 - 回复邀请不走这一层：只有外面的日历才有邀请。
 - Google 那个就是现在的代码搬过去，行为不变。
 - Zirma 那个不排队。「对外动作」说的是主节点以外的改动，自己的日程不是。
@@ -184,7 +185,10 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: s
 - **改或删重复的某一次时，问一句**，两个选择：「只这一次」「这次和以后」。没有「全部」：过去的课已经上过，不该跟着变。点的是第一次，「这次和以后」就是整个。
 - **拖动只改这一次**，和现在一样。
 - **「接着改」怎么存**：旧的那段结束日改成前一次，新开一段，`root` 不变。这一天之后单独改过或取消的，跟到新的一段；星期几换了、对不上的就去掉。后面已经另有几段的，改到的那几项一起改；删就一起删。
-- **都能撤销。** 每次改动的事件里记着改之前的样子，底下那一行出现「撤销」。加了一整份课表，撤销就是整份拿掉。之后又改过的，不能撤，说一句。
+- **一周上几天的课，把其中一天挪走**，只能挪到那天前后六天以内、本来没课的一天。隔周上的，要在同一周里。
+- **挪到了上一次的前面**：手里这一次自己挪过去，从下一次起按新的星期几。
+- **都能撤销**（`calendar.undo`）。每次改动的事件里记着改之前的样子，底下那一行出现「撤销」。加了一整份课表，撤销就是整份拿掉：同一个提议里的改动共用提议的 id。之后又改过的，不能撤，说一句。
+- **撤销删除，待办也回来**，还是原来那一条。Google 的日程没了又出现的，待办照旧不自动回来。
 - 删除前的确认留着，和 Google 的日程一个样。
 
 ### 4.7 界面
