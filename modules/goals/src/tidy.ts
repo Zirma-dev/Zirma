@@ -26,7 +26,7 @@ import {
 } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
-import { findPage, goalDetail, goalPages, listGoals, pageWords, type Lang } from "./domain.ts";
+import { checkedPages, findPage, goalDetail, goalPages, listGoals, pageWords, type Lang } from "./domain.ts";
 import { readGoal, wordsOf } from "./format.ts";
 import { NAMES, pageIds } from "./names.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
@@ -57,7 +57,11 @@ const clip = (text: string, most: number) => (text.length > most ? `${text.slice
 
 /** What a line of a note may name as a source, and how the note shows it. */
 type Tags = Record<string, string>;
-interface Offered { tags: Tags; next: { ref: string; title: string } | null; stopped: string | null }
+interface Offered {
+  /** Older tickets have no base and cannot safely write. Null fp means the note did not exist. */
+  base?: { library: string; page: string; fp: string | null };
+  tags: Tags; next: { ref: string; title: string } | null; stopped: string | null;
+}
 
 /** What the module keeps of a goal's tidies. How a tidy stands is its job ticket's to say (core job-tickets.ts,
  * docs/design/job-runs.md), and so is which was the last to come off. */
@@ -225,6 +229,8 @@ export function pickNext(hands: GoalHands, noted: string | null): { ref: string;
 function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBooks, now: number, why: Why): { request: string; seq: number; offered: Offered } {
   const { library, lang } = deps;
   const seq = latestEventSeq(world);
+  const source = deps.notes.library(world);
+  if (source.id !== goal.library) throw new Refused("missing", "The notes library changed");
   const detail = goalDetail(world, library, goal.id), folder = detail.pages.folder;
   const note = findPage(library, detail.pages, "now");
   const today = localDate(new Date(now));
@@ -285,7 +291,8 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
   said.push(next
     ? `The piece to pick up next, by the rule (what is in progress, else the one your last note named, else the first in the user's hands): [${next.ref}] “${next.title}”.`
     : `Nothing is in the user's hands. ${plan ? "In `next`, ask whether to start on what comes next in their plan." : "There is no plan either: in `next`, ask what they want to do first."} Do not decide for them.`);
-  return { request: said.join("\n\n"), seq, offered: { tags, next, stopped } };
+  const base = { library: source.id, page: note?.id ?? `${folder}/${NAMES.now}`, fp: note?.fp ?? null };
+  return { request: said.join("\n\n"), seq, offered: { tags, next, stopped, base } };
 }
 
 // ---- when ----------------------------------------------------------------------------------------------------------
@@ -411,15 +418,19 @@ function writeNote(world: World, notes: NotesPages, library: Library, lang: Lang
   // The piece is named by rule; a line about it rests on it whether or not the model said so.
   const next = input.next && offered.next && !input.next.sources.includes(offered.next.ref) ? { ...input.next, sources: [offered.next.ref, ...input.next.sources] } : input.next;
   const text = composeNote(lang, { ...input, next }, offered, utcIso(now));
+  const base = offered.base;
+  if (!base) return { error: "No original version for this run. Nothing written." };
+  const changed = () => {
+    // The note itself is excluded from news. Arrange a fresh read rather than retrying this stale summary.
+    askTidy(world, goal.id, now);
+    return { error: "The note changed. A fresh tidy is scheduled. Stop without writing." };
+  };
   const found = findPage(library, { folder }, "now");
-  let page: string, fp: string;
-  if (!found) {
-    ({ id: page, fp } = notes.create(world, { parent: folder, title: NAMES.now, text, by: ASSISTANT_ACTOR }));
-  } else {
-    const saved = notes.save(world, { id: found.id, base: found.fp, text, by: ASSISTANT_ACTOR, why: lang === "zh" ? "收拾" : "Tidied" });
-    if (!saved.ok) return { error: "The note's page changed while you were writing. Call goal_note again." };
-    page = found.id; fp = saved.fp;
-  }
+  if ((found?.id ?? `${folder}/${NAMES.now}`) !== base.page || (found?.fp ?? null) !== base.fp) return changed();
+  const page = base.page;
+  const saved = notes.save(world, { id: page, base: base.fp, text, by: ASSISTANT_ACTOR, why: lang === "zh" ? "收拾" : "Tidied" });
+  if (!saved.ok) return changed();
+  const fp = saved.fp;
   world.tx(() => {
     writeBooks(world, { ...tidyBooks(world, goal.id), noteFp: fp, noted: { next: offered.next?.ref ?? null, stopped: offered.stopped } });
     recordDomainEvent(world, { kind: "goal.tidied", subject: `goal:${goal.id}`, payload: { id: goal.id, page, next: offered.next?.ref ?? null }, now });
@@ -472,7 +483,14 @@ export function tidyTools(deps: (world: World) => TidyDeps): ModuleTool[] {
   const mine = (world: World): { goal: GoalSummary; offered: Offered; folder: string } | null => {
     const ticket = ticketOf(world, TIDY), offered = givenTo(world, ticket)?.offered;
     const goal = offered ? listGoals(world).find((one) => one.id === ticket!.subject) : undefined;
-    return goal && offered ? { goal, offered, folder: goalPages(world, goal.id).folder } : null;
+    if (!goal || !offered?.base) return null;
+    try {
+      const { folder } = checkedPages(world, deps(world).notes, goal.id, offered.base.library);
+      return { goal, offered, folder };
+    } catch (error) {
+      if (error instanceof Refused) return null;
+      throw error;
+    }
   };
   const NOT_HERE = "This run is not tidying a goal.";
   return [

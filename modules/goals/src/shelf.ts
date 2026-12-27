@@ -2,9 +2,10 @@
  * named, and the folders put away. Which group a folder is in and whether it is put away are said in the goal's own file
  * (`group:`, `state: archived`), so they go with the folder. The groups' order, and a group with nothing in it, are in no
  * file: they are kept here, as the folders' order is. */
-import { listAutomations, partsOf, recordDomainEvent, Refused, switchAutomation, type World } from "@zirma/module-kit";
+import { recordDomainEvent, Refused, type World } from "@zirma/module-kit";
 import type { NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
+import { startAgain, stopForArchive } from "./archive.ts";
 import { goalOf, indexGoals, listGoals, saveOwn } from "./domain.ts";
 
 /** A list with the ones named put in that order, each in a place one of them had: what is not named stays where it is. */
@@ -105,37 +106,21 @@ export function removeGroup(world: World, notes: NotesPages, name: string): { at
 
 /* ── Put away, and back ── */
 
-const automationsOn = (world: World, goal: string): Set<string> =>
-  new Set(partsOf(world, `goal:${goal}`).flatMap(({ part }) => (part.startsWith("automation:") ? [part.slice("automation:".length)] : [])));
-
 /** A folder put away. The automations on its goal stop; which ones were stopped is remembered, so one the user had turned
  * off themself stays off when the folder comes back. Its to-dos are left as they are. */
-export function archiveGoal(world: World, notes: NotesPages, id: string): { stopped: number } {
+export function archiveGoal(world: World, notes: NotesPages, id: string, library?: string): { stopped: number } {
   goalOf(world, id);
   return changing(world, notes, "archived", () => {
-    saveOwn(world, notes, id, (text) => setProperty(text, "state", "archived"));
-    const on = automationsOn(world, id), running = listAutomations(world).filter((one) => on.has(one.id) && one.enabled);
-    for (const { id: automation } of running) {
-      switchAutomation(world, automation, false);
-      world.db.prepare("INSERT OR IGNORE INTO goal_stopped (goal, automation) VALUES (?, ?)").run(id, automation);
-    }
-    return { stopped: running.length };
+    saveOwn(world, notes, id, (text) => setProperty(text, "state", "archived"), library);
+    return { stopped: stopForArchive(world, id) };
   });
 }
 
-/** The automations stopped with a folder go on, each from its next turn: those still on its goal. Says how many. */
-function startAgain(world: World, id: string): number {
-  const were = new Set(world.db.prepare("SELECT automation FROM goal_stopped WHERE goal = ?").all(id).map((row) => row.automation as string)), on = automationsOn(world, id);
-  const stopped = listAutomations(world).filter((one) => were.has(one.id) && on.has(one.id) && !one.enabled);
-  for (const { id: automation } of stopped) switchAutomation(world, automation, true);
-  world.db.prepare("DELETE FROM goal_stopped WHERE goal = ?").run(id);
-  return stopped.length;
-}
 /** Back on the shelf, in the group and the place it had, and the automations stopped with it go on. */
-export function unarchiveGoal(world: World, notes: NotesPages, id: string): { started: number } {
+export function unarchiveGoal(world: World, notes: NotesPages, id: string, library?: string): { started: number } {
   goalOf(world, id);
   return changing(world, notes, "unarchived", () => {
-    saveOwn(world, notes, id, (text) => setProperty(text, "state", null));
+    saveOwn(world, notes, id, (text) => setProperty(text, "state", null), library);
     return { started: startAgain(world, id) };
   });
 }

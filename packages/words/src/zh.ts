@@ -335,6 +335,7 @@ export const zh = {
   "thread.next": "接下来做什么",
   "thread.next.put": "放进接下来",
   "thread.next.none": "不用",
+  "thread.next.kept": "有 {n} 件已变动，已保留",
   "thread.next.done": "放进接下来 {n} 件",
   "thread.next.set": "放进接下来 {n} 件 · {date}",
   "thread.result.failed": "这次没做成",

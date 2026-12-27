@@ -9,10 +9,10 @@
  * Asked from a goal, Zirma reads it as it stands (reading.ts).
  *
  * The module holds no goal of its own: every goal, its words and its deadline are the user's. */
-import { actingTurn, defineModule, defineOp, defineQuery, defineTool, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { actingTurn, defineModule, defineOp, defineQuery, defineTool, orElse, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { asRefused, type NotesPages } from "@zirma/module-notes";
 import { addItems, changeBench, goalItems, holdOnBench, makeBench, orderBenches, removeBench, restoreBench, sortItems, takeItems } from "./benches.ts";
-import { createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, NEXT_OP, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
+import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, NEXT_OP, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
 import { renameOld } from "./old-names.ts";
 import { ASK_THERE, askedFrom, readingOf, EYE, formatReading, type MiddleWeb, type MiddleWebs, type GoalBrowser, type GoalLinks, type WebLike } from "./reading.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
@@ -84,10 +84,30 @@ const Items = Type.Array(Item, { maxItems: 500 });
 /** Which of a goal's own lists: what it has from outside its folder, or what the user keeps at hand. */
 const List = oneOf(["kept", "hand"]);
 
+const Target = { id: GoalId, library: Type.Optional(GoalId) };
+const GoalFields = {
+  name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+  sentence: Type.Optional(Type.String({ maxLength: SENTENCE_MAX })),
+  why: Type.Optional(Type.String({ maxLength: 4000 })),
+  deadline: Type.Optional(Type.Union([Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }), Type.Null()])),
+  pace: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 7 }), Type.Null()])),
+  hue: Type.Optional(oneOf(GOAL_HUES)),
+  // The sites Zirma may read for this goal (desk.md §17.6), the whole list.
+  reads: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 260 }), { maxItems: 60 })),
+};
+
 export function createGoalsModule(options: GoalsOptions): ZirmaModule {
   const lang = (world: World): Lang => userLocale(world);
   const notes = (world: World) => options.notes.library(world);
-  const snapshot = (world: World): GoalsSnapshot => ({ goals: listGoals(world), groups: listGroups(world) });
+  const snapshot = (world: World): GoalsSnapshot => {
+    const goals = listGoals(world);
+    if (goals.length && goals[0].library !== notes(world).id) return { goals: [], groups: [] };
+    return { goals, groups: listGroups(world) };
+  };
+  const inLibrary = <T>(world: World, expected: string | undefined, change: () => T): T => refusing(() => {
+    if (expected !== undefined && notes(world).id !== expected) throw new Refused("changed", "The notes library changed");
+    return change();
+  });
   const tidy = (world: World): TidyDeps => ({ notes: options.notes, library: notes(world).library, todos: options.todos, lang: lang(world), quietMs: options.tidyQuietMs });
   /** The goal whose main thread the turn acting now is in. A tool of the main thread has nothing to do elsewhere. */
   const mainThread = (world: World): GoalSummary => {
@@ -143,24 +163,18 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       defineOp({
         name: "goal.update",
         input: Type.Object({
-          id: GoalId,
-          name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
-          sentence: Type.Optional(Type.String({ maxLength: SENTENCE_MAX })),
-          why: Type.Optional(Type.String({ maxLength: 4000 })),
-          deadline: Type.Optional(Type.Union([Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }), Type.Null()])),
-          pace: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 7 }), Type.Null()])),
-          hue: Type.Optional(oneOf(GOAL_HUES)),
-          // The sites Zirma may read for this goal (desk.md §17.6), the whole list.
-          reads: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 260 }), { maxItems: 60 })),
+          ...Target,
+          base: Type.Optional(Type.Object(GoalFields)),
+          ...GoalFields,
         }),
-        run: (world, { id: goal, ...patch }) => refusing(() => updateGoal(world, options.notes, goal, patch)),
+        run: (world, { id: goal, library, base, ...patch }) => refusing(() => updateGoal(world, options.notes, goal, patch, base, library)),
       }),
       defineOp({
         // The page to write the big picture or the route in, or the folder's overview, made if the goal's folder does not
         // have it.
         name: "goal.page",
-        input: Type.Object({ id: GoalId, which: Type.Union([Type.Literal("picture"), Type.Literal("route"), Type.Literal("overview")]) }),
-        run: (world, input) => refusing(() => ensurePage(world, options.notes, input.id, input.which)),
+        input: Type.Object({ ...Target, which: Type.Union([Type.Literal("picture"), Type.Literal("route"), Type.Literal("overview")]) }),
+        run: (world, input) => inLibrary(world, input.library, () => ensurePage(world, options.notes, input.id, input.which)),
       }),
       defineOp({
         // An agreed draft of the big picture or the method, written into its page: the step of a draft Zirma made in
@@ -168,33 +182,39 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         // that draft; the page's history keeps the change as one entry, so it can be taken back.
         name: WRITE_OP,
         input: Type.Object({
-          id: GoalId, page: Type.Union([Type.Literal("picture"), Type.Literal("route")]), text: Type.String({ minLength: 1, maxLength: 60_000 }),
+          ...Target, page: Type.Union([Type.Literal("picture"), Type.Literal("route")]), text: Type.String({ minLength: 1, maxLength: 60_000 }),
           base: Type.Union([Type.String({ maxLength: 200 }), Type.Null()]), mark: Type.Optional(Type.String({ maxLength: 64 })),
         }),
-        run: (world, input) => refusing(() => writePage(world, options.notes, input)),
+        run: (world, input) => inLibrary(world, input.library, () => writePage(world, options.notes, input)),
       }),
       defineOp({
         // The goal's folder goes to the notes' trash; `goal.restore` with the entry it answers puts it back.
         name: "goal.remove",
-        input: Type.Object({ id: GoalId }),
-        run: (world, input) => refusing(() => removeGoal(world, options.notes, input.id)),
+        input: Type.Object(Target),
+        run: (world, input) => refusing(() => removeGoal(world, options.notes, input.id, input.library)),
       }),
       defineOp({
         name: "goal.restore",
-        input: Type.Object({ entry: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => refusing(() => restoreGoal(world, options.notes, input.entry)),
+        input: Type.Object({ library: Type.Optional(GoalId), entry: Type.String({ minLength: 1, maxLength: 64 }) }),
+        run: (world, input) => inLibrary(world, input.library, () => restoreGoal(world, options.notes, input.entry)),
       }),
       defineOp({
         // One of the user's things (a todo, an automation) is for this goal. A thing is on one goal at a time.
         name: "goal.attach",
-        input: Type.Object({ id: GoalId, part: PartRef }),
-        run: (world, input) => refusing(() => attachPart(world, options.todos, input.id, input.part)),
+        input: Type.Object({ ...Target, part: PartRef }),
+        run: (world, input) => refusing(() => {
+          checkedPages(world, options.notes, input.id, input.library);
+          return attachPart(world, options.todos, input.id, input.part);
+        }),
       }),
       defineOp({
         // "Tidy this goal now": the note is written again within the minute (tidy.ts).
         name: "goal.tidy",
-        input: Type.Object({ id: GoalId }),
-        run: (world, input) => refusing(() => askTidy(world, input.id)),
+        input: Type.Object(Target),
+        run: (world, input) => refusing(() => {
+          checkedPages(world, options.notes, input.id, input.library);
+          return askTidy(world, input.id);
+        }),
       }),
       defineOp({
         name: "goal.detach",
@@ -213,14 +233,14 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       defineOp({
         // The folder put away, and the automations on its goal stopped with it: it answers how many.
         name: "goal.archive",
-        input: Type.Object({ id: GoalId }),
-        run: (world, input) => refusing(() => archiveGoal(world, options.notes, input.id)),
+        input: Type.Object(Target),
+        run: (world, input) => refusing(() => archiveGoal(world, options.notes, input.id, input.library)),
       }),
       defineOp({
         // Back on the shelf where it was, and those automations going on again.
         name: "goal.unarchive",
-        input: Type.Object({ id: GoalId }),
-        run: (world, input) => refusing(() => unarchiveGoal(world, options.notes, input.id)),
+        input: Type.Object(Target),
+        run: (world, input) => refusing(() => unarchiveGoal(world, options.notes, input.id, input.library)),
       }),
       // The shelf's groups (shelf.ts, docs/design/desk.md §17.1): names the user gave, each with folders in it or none.
       defineOp({
@@ -248,58 +268,69 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       defineOp({
         // A new one, by the id the device gave it: asked twice, it is made once.
         name: "goal.bench_make",
-        input: Type.Object({ id: GoalId, bench: BenchId, name: BenchName, items: Type.Optional(Items) }),
-        run: (world, { id: goal, bench, ...input }) => refusing(() => makeBench(world, options.notes, goal, { id: bench, ...input })),
+        input: Type.Object({ ...Target, bench: BenchId, name: BenchName, items: Type.Optional(Items) }),
+        run: (world, { id: goal, library, bench, ...input }) => inLibrary(world, library, () => makeBench(world, options.notes, goal, { id: bench, ...input })),
       }),
       defineOp({
         name: "goal.bench_change",
-        input: Type.Object({ id: GoalId, bench: BenchId, name: Type.Optional(BenchName), archived: Type.Optional(Type.Boolean()) }),
-        run: (world, { id: goal, ...input }) => refusing(() => changeBench(world, options.notes, goal, input)),
+        input: Type.Object({ ...Target, bench: BenchId, name: Type.Optional(BenchName), archived: Type.Optional(Type.Boolean()) }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => changeBench(world, options.notes, goal, input)),
       }),
       defineOp({
         // What is on one, the left one first; what it held besides stays the goal's.
         name: "goal.bench_hold",
-        input: Type.Object({ id: GoalId, bench: BenchId, items: Items }),
-        run: (world, { id: goal, ...input }) => refusing(() => holdOnBench(world, options.notes, goal, input)),
+        input: Type.Object({ ...Target, bench: BenchId, items: Items }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => holdOnBench(world, options.notes, goal, input)),
       }),
       defineOp({
         // The benches in the order the user dragged them into.
         name: "goal.bench_order",
-        input: Type.Object({ id: GoalId, benches: Type.Array(BenchId, { maxItems: 1000 }) }),
-        run: (world, input) => refusing(() => orderBenches(world, options.notes, input.id, input.benches)),
+        input: Type.Object({ ...Target, benches: Type.Array(BenchId, { maxItems: 1000 }) }),
+        run: (world, input) => inLibrary(world, input.library, () => orderBenches(world, options.notes, input.id, input.benches)),
       }),
       defineOp({
         // One let go; `goal.bench_restore` with the entry it answers puts it back.
         name: "goal.bench_remove",
-        input: Type.Object({ id: GoalId, bench: BenchId }),
-        run: (world, input) => refusing(() => removeBench(world, options.notes, input.id, input.bench)),
+        input: Type.Object({ ...Target, bench: BenchId }),
+        run: (world, input) => inLibrary(world, input.library, () => removeBench(world, options.notes, input.id, input.bench)),
       }),
       defineOp({
         name: "goal.bench_restore",
-        input: Type.Object({ id: GoalId, entry: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => refusing(() => restoreBench(world, options.notes, input.id, input.entry)),
+        input: Type.Object({ ...Target, entry: Type.String({ minLength: 1, maxLength: 64 }) }),
+        run: (world, input) => inLibrary(world, input.library, () => restoreBench(world, options.notes, input.id, input.entry)),
       }),
       // The goal's own lists: what it has from outside its folder (`kept`), and what is at hand (`hand`).
       defineOp({
         name: "goal.list_add",
-        input: Type.Object({ id: GoalId, list: List, items: Items, before: Type.Optional(Item) }),
-        run: (world, { id: goal, ...input }) => refusing(() => addItems(world, options.notes, goal, input)),
+        input: Type.Object({ ...Target, list: List, items: Items, before: Type.Optional(Item) }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => addItems(world, options.notes, goal, input)),
       }),
       defineOp({
         name: "goal.list_take",
-        input: Type.Object({ id: GoalId, list: List, items: Items }),
-        run: (world, { id: goal, ...input }) => refusing(() => takeItems(world, options.notes, goal, input)),
+        input: Type.Object({ ...Target, list: List, items: Items }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => takeItems(world, options.notes, goal, input)),
       }),
       defineOp({
         name: "goal.list_sort",
-        input: Type.Object({ id: GoalId, list: List, items: Items }),
-        run: (world, { id: goal, ...input }) => refusing(() => sortItems(world, options.notes, goal, input)),
+        input: Type.Object({ ...Target, list: List, items: Items }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => sortItems(world, options.notes, goal, input)),
+      }),
+      defineOp({
+        name: "goal.todo_add",
+        input: Type.Object({ ...Target, title: Type.String({ minLength: 1, maxLength: 500 }) }),
+        run: (world, input) => refusing(() => {
+          checkedPages(world, options.notes, input.id, input.library);
+          return addNext(world, options.todos, options.todoList, { id: input.id, title: input.title });
+        }),
       }),
       // A list of to-dos agreed in a goal's main thread (next.ts): each a step of its proposal; and the list taken back.
       defineOp({
         name: NEXT_OP,
-        input: Type.Object({ id: GoalId, mark: Mark, title: Type.String({ minLength: 1, maxLength: 500 }), due: Type.Optional(DayField), at: Type.Optional(HourField) }),
-        run: (world, input) => refusing(() => addNext(world, options.todos, options.todoList, input)),
+        input: Type.Object({ ...Target, mark: Mark, title: Type.String({ minLength: 1, maxLength: 500 }), due: Type.Optional(DayField), at: Type.Optional(HourField) }),
+        run: (world, input) => refusing(() => {
+          checkedPages(world, options.notes, input.id, input.library);
+          return addNext(world, options.todos, options.todoList, input);
+        }),
       }),
       defineOp({
         name: "goal.next_take",
@@ -347,7 +378,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         // What each goal has from outside its folder, for the shelf's search: its own pages are the notes'.
         name: "goal.kept",
         input: Type.Object({}),
-        run: (world) => Object.fromEntries(listGoals(world).map((goal) => [goal.id, goalItems(world, notes(world).library, goal.id).kept])) satisfies GoalsKept,
+        run: (world) => Object.fromEntries(listGoals(world).map((goal) => [goal.id, orElse(`goals: read the lists of ${goal.folder}`, () => goalItems(world, notes(world).library, goal.id).kept, [])])) satisfies GoalsKept,
       }),
     ],
     guidance: [
@@ -507,12 +538,16 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     // A goal's pages are notes.
     snapshotAfter: ["note."],
     // Folders that still have the names of before are renamed when the node starts, once each (old-names.ts).
-    start: ({ world }) => { renameOld(world, options.notes); return () => {}; },
+    start: ({ world }) => {
+      renameOld(world, options.notes);
+      if (world.db.prepare("SELECT 1 FROM goal_goals WHERE library IS NULL").get()) indexGoals(world, options.notes);
+      return () => {};
+    },
     sync: {
       // The folders are read again a moment after a page of the notes is saved, made, renamed or deleted here, or
       // read in after another app changed it (a goal's pages are pages of the notes); and now and then besides.
       everyMs: 5 * 60_000,
-      onEvents: ["note.saved", "note.edited", "note.indexed", "note.created", "note.renamed", "note.deleted", "note.undone", "note.redone"],
+      onEvents: ["note.library_set", "note.saved", "note.edited", "note.indexed", "note.created", "note.renamed", "note.deleted", "note.undone", "note.redone"],
       run: async (world) => { indexGoals(world, options.notes); startReturned(world); },
     },
   });

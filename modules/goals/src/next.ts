@@ -1,7 +1,7 @@
 /** What came of talking a goal over that is to be done (docs/design/desk.md §17.3): a short list Zirma proposes in the
  * main thread, under the turn that wrote it. Nothing is on the user's list until they say yes, and they leave out what
  * they do not want first; those kept go on the todo list and on the goal, and can be taken back together. */
-import { eventsAbout, newId, proposeChange, recordDomainEvent, Refused, withdrawProposals, type World } from "@zirma/module-kit";
+import { eventsAbout, newId, proposeChange, recordDomainEvent, Refused, wholeOf, withdrawProposals, type World } from "@zirma/module-kit";
 import { NEXT_OP, type Lang } from "./domain.ts";
 import { attachPart, handsOf, type GoalTodos } from "./hands.ts";
 import type { GoalSummary } from "./types.ts";
@@ -36,7 +36,7 @@ export function proposeNext(world: World, todos: GoalTodos | undefined, lang: La
   const mark = newId();
   const made = proposeChange(world, {
     title: TITLE[lang](list.length), summary: "",
-    steps: list.map((todo) => ({ op: NEXT_OP, input: { id: goal.id, mark, ...todo }, preview: todo.title })),
+    steps: list.map((todo) => ({ op: NEXT_OP, input: { id: goal.id, library: goal.library, mark, ...todo }, preview: todo.title })),
     // Each list is its own: the user may say no to one and be shown the same thing again when they ask.
     key: `${KEY}${goal.id}:${mark}`, ttlMs: TTL_MS, quiet: true,
   });
@@ -46,24 +46,38 @@ export function proposeNext(world: World, todos: GoalTodos | undefined, lang: La
 
 const listRef = (mark: string) => `goal-next:${mark}`;
 
-/** One of an agreed list (a step of its proposal, once the user said yes). */
-export function addNext(world: World, todos: GoalTodos | undefined, list: GoalTodoList | undefined, input: { id: string; mark: string } & NextTodo): { todo: string } {
+/** Both manual entry and an accepted proposal create and place a todo in the same transaction. */
+export function addNext(world: World, todos: GoalTodos | undefined, list: GoalTodoList | undefined, input: { id: string; mark?: string } & NextTodo): { todo: string } {
   if (!list) throw new Refused("state", "There is no todo list here");
   return world.tx(() => {
     const { id: todo } = list.add(world, { title: input.title, ...(input.due ? { due: input.due, ...(input.at ? { at: input.at } : {}) } : {}) });
     attachPart(world, todos, input.id, `todo:${todo}`);
-    recordDomainEvent(world, { kind: "goal.next_added", subject: listRef(input.mark), payload: { goal: input.id, todo } });
+    if (input.mark) recordDomainEvent(world, { kind: "goal.next_added", subject: listRef(input.mark), payload: { goal: input.id, todo } });
     return { todo };
   });
 }
 
-/** An agreed list taken back: what is still open of it leaves the todo list. Answers how many did. */
-export function takeNext(world: World, todos: GoalTodos | undefined, list: GoalTodoList | undefined, mark: string): { taken: number } {
+/** The creation receipt follows both writes. Any later event on the todo (including a move and back)
+ * means that the original proposal no longer owns it. */
+export function takeNext(world: World, todos: GoalTodos | undefined, list: GoalTodoList | undefined, mark: string): { taken: number; kept: number } {
   if (!list) throw new Refused("state", "There is no todo list here");
-  const open = new Set((todos?.(world) ?? []).filter((todo) => !todo.done).map((todo) => todo.id));
   return world.tx(() => {
-    const ids = eventsAbout(world, { after: 0, subjects: [listRef(mark)] }).flatMap((event) => (event.kind === "goal.next_added" && open.has(String(event.payload.todo)) ? [String(event.payload.todo)] : []));
-    for (const id of ids) list.remove(world, id);
-    return { taken: ids.length };
+    const open = new Set((todos?.(world) ?? []).filter((todo) => !todo.done && !todo.archivedAt).map((todo) => todo.id));
+    const subject = listRef(mark);
+    const events = eventsAbout(world, { after: 0, subjects: [subject] });
+    const previous = events.find((event) => event.kind === "goal.next_taken");
+    if (previous) return { taken: 0, kept: Number(previous.payload.kept) };
+    const added = events.filter((event) => event.kind === "goal.next_added");
+    let taken = 0;
+    for (const event of added) {
+      const id = String(event.payload.todo), part = `todo:${id}`;
+      if (!open.has(id) || wholeOf(world, part) !== `goal:${event.payload.goal}`) continue;
+      if (eventsAbout(world, { after: event.seq, subjects: [part], limit: 1 }).length) continue;
+      list.remove(world, id);
+      taken++;
+    }
+    const answer = { taken, kept: added.length - taken };
+    if (added.length) recordDomainEvent(world, { kind: "goal.next_taken", subject, payload: answer });
+    return answer;
   });
 }

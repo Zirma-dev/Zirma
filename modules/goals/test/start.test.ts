@@ -147,7 +147,7 @@ test("to-dos that came of the talk are the user's only once they say yes, less t
   assert.deepEqual(detail().listed.map((one) => [one.id, one.n, one.runId]), [[list.id, 2, run.id]]);
   // One was done meanwhile: that stays.
   op("todo.complete", { id: listTodos(world).find((todo) => todo.title === "Pick a data set")!.id });
-  assert.deepEqual(op("goal.next_take", { mark: (list.steps[0].input as { mark: string }).mark }), { taken: 1 });
+  assert.deepEqual(op("goal.next_take", { mark: (list.steps[0].input as { mark: string }).mark }), { taken: 1, kept: 1 });
   assert.deepEqual(open(), ["Read lecture one"]);
   // Said no to, the same thing may be proposed again when it is asked for.
   await tool(run, "goal_next", { todos: [{ title: "Buy a book" }] });
@@ -178,4 +178,43 @@ test("what an automation of the goal came back with is a line of the main thread
   const words = told(thread);
   assert.match(words, /last came back \d{4}-\d\d-\d\d, with:\n<result>\n## \*\*Two\*\* new ones/);
   assert.doesNotMatch(words, /Something else/);
+});
+
+test("a move keeps the goal's own page and attached work when a user page has the old name", () => {
+  const { id, op, page, detail, query } = setup();
+  const todo = op("todo.add", { title: "Keep me" }).id;
+  op("goal.attach", { id, part: `todo:${todo}` });
+  page("目标", "A separate note", detail().folder);
+  page("工作台", "Separate too", detail().folder);
+  op("goal.update", { id, name: "Moved" });
+  assert.deepEqual([detail().page, detail().overview], ["Goals/Moved/Goal", "Goals/Moved/Overview"]);
+  assert.equal(query<{ mine: { id: string }[] }>("goal.hands", { id }).mine[0].id, todo);
+});
+
+test("undo skips work that was edited, moved, or moved back even if it is still open", async () => {
+  const { world, id, say, tool, op, accept, open, detail } = setup();
+  const other = op("goal.create", { name: "Other" }).id;
+  await tool(say("What next?"), "goal_next", { todos: ["Edit", "Move", "Return", "Untouched"].map((title) => ({ title })) });
+  const [list] = listOpenProposals(world);
+  accept(list.id);
+  const mark = (list.steps[0].input as { mark: string }).mark;
+  const todo = (title: string) => listTodos(world).find((one) => one.title === title)!.id;
+  op("todo.update", { id: todo("Edit"), patch: { title: "Revised" } });
+  for (const title of ["Move", "Return"]) op("goal.attach", { id: other, part: "todo:" + todo(title) });
+  op("goal.attach", { id, part: "todo:" + todo("Return") });
+  assert.deepEqual(op("goal.next_take", { mark }), { taken: 1, kept: 3 });
+  assert.deepEqual(open().sort(), ["Move", "Return", "Revised"]);
+  assert.equal(detail().listed[0].n, 3);
+  assert.equal(op("goal.next_take", { mark }).taken, 0);
+});
+
+test("manual todo creation and placement commit together, even on failure between the two", () => {
+  const { op, query, world, id, open } = setup();
+  world.db.exec("CREATE TRIGGER fail_put BEFORE INSERT ON core_parts BEGIN SELECT RAISE(ABORT, 'placement failed'); END");
+  assert.throws(() => op("goal.todo_add", { id, title: "Read" }), /placement failed/);
+  assert.deepEqual(open(), []);
+  world.db.exec("DROP TRIGGER fail_put");
+  const { todo } = op("goal.todo_add", { id, title: "Read" });
+  assert.deepEqual(open(), ["Read"]);
+  assert.equal(query<{ mine: { id: string }[] }>("goal.hands", { id }).mine[0].id, todo);
 });

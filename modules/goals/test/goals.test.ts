@@ -25,7 +25,7 @@ function setup(locale: "zh" | "en" = "zh") {
   const detail = (id: string) => runQuery([module], world, "goal.detail", { id }) as GoalDetail;
   const file = (path: string) => readFileSync(join(root, `${path}.md`), "utf8");
   const write = (path: string, text: string) => { mkdirSync(join(root, path, ".."), { recursive: true }); writeFileSync(join(root, `${path}.md`), text); };
-  return { root, world, library, op, goals, detail, file, write, moved, index: () => indexGoals(world, notes) };
+  return { root, world, notes, module, library, op, goals, detail, file, write, moved, index: () => indexGoals(world, notes) };
 }
 
 test("the goal's file: the sentence, then why; rewriting one leaves the rest as it was", () => {
@@ -179,4 +179,124 @@ test("a property of the goal's file is read among its properties only, whatever 
   write("Goals/By hand/Goal", "Learn it\n\ncreated: 2020-01-01 was when I first tried\n");
   index();
   assert.deepEqual(goals().map((goal) => goal.name), ["Made here", "By hand"]);
+});
+
+test("a reused path cannot redirect an edit, a deletion, an archive or a draft", () => {
+  const { op, file, index, detail } = setup();
+  const id = op("goal.create", { name: "Original" }).id as string;
+  op("goal.create", { name: "Replacement" });
+  op("note.move", { id: "Goals/Original", title: "Moved" });
+  op("note.move", { id: "Goals/Replacement", title: "Original" });
+  const before = file("Goals/Original/Goal");
+  for (const name of ["goal.update", "goal.remove", "goal.archive", "goal.page"]) {
+    const patch = name === "goal.update" ? { sentence: "Only for Original" } : name === "goal.page" ? { which: "route" } : {};
+    assert.throws(() => op(name, { id, ...patch }), { code: "changed" });
+    assert.equal(file("Goals/Original/Goal"), before);
+  }
+  index();
+  op("goal.update", { id, sentence: "Only for Original" });
+  assert.equal(detail(id).folder, "Goals/Moved");
+  assert.equal(file("Goals/Original/Goal"), before);
+});
+
+test("a late deletion cannot reach a copy in another library, even with the same id", () => {
+  const { op, root, file, write, index, goals } = setup();
+  const id = op("goal.create", { name: "Study" }).id;
+  const library = goals()[0].library;
+  const page = "Other/Goals/Study/Goal", before = file("Goals/Study/Goal");
+  write(page, before);
+  op("note.library", { root: join(root, "Other") });
+  assert.throws(() => op("goal.remove", { id }), { code: "changed" });
+  assert.equal(file(page), before);
+  assert.equal(goals().length, 0);
+  index();
+  assert.equal(goals()[0].id, id);
+  assert.throws(() => op("goal.remove", { id, library }), { code: "changed" });
+  assert.equal(file(page), before);
+});
+
+/** Pages of the library that cannot be read for now, as when a drive drops out or a file's rights are wrong. */
+function failing({ notes }: Pick<ReturnType<typeof setup>, "notes">) {
+  const pages = new Set<string>(), library = notes.library;
+  notes.library = (world) => {
+    const found = library(world), read = found.library.read.bind(found.library);
+    found.library.read = (page) => {
+      if (pages.has(page)) throw new Error("Unavailable");
+      return read(page);
+    };
+    return found;
+  };
+  return pages;
+}
+
+test("an incomplete scan never hands the original's id to a copy or rewrites either file", () => {
+  const made = setup(), { op, write, file, goals, index } = made;
+  const id = op("goal.create", { name: "Original" }).id;
+  const original = "Goals/Original/Goal", copy = "Goals/Copy/Goal", text = file(original);
+  write(copy, text);
+  const unavailable = failing(made).add(original);
+  index();
+  assert.deepEqual([file(original), file(copy), goals().map((one) => [one.id, one.name])], [text, text, [[id, "Original"]]]);
+  unavailable.clear();
+  index();
+  assert.equal(file(original), text);
+  assert.notEqual(file(copy), text);
+  assert.deepEqual([goals().length, goals().find((one) => one.id === id)?.name], [2, "Original"]);
+});
+
+test("one folder that cannot be read keeps its place, and the others are changed, made and let go as before", () => {
+  const made = setup(), { op, world, root, file, write, goals, index } = made;
+  const [away, beta, gamma] = ["Away", "Beta", "Gamma"].map((name) => op("goal.create", { name, sentence: `About ${name}` }).id as string);
+  const page = "Goals/Away/Goal", before = file(page);
+  const unavailable = failing(made).add(page);
+  op("goal.update", { id: beta, sentence: "New words" });
+  op("goal.remove", { id: gamma });
+  op("goal.create", { name: "Delta" });
+  assert.deepEqual(goals().map((one) => [one.name, one.sentence]), [["Away", "About Away"], ["Beta", "New words"], ["Delta", ""]]);
+  assert.deepEqual(readdirSync(join(root, "Goals")).sort(), ["Away", "Beta", "Delta"], "nothing is left half made");
+  // Itself it cannot be changed, and says so.
+  assert.throws(() => op("goal.update", { id: away, sentence: "Lost" }), /Unavailable/);
+  // An index from before it kept the library is bound at the first start, this folder's row with it.
+  world.db.exec("UPDATE goal_goals SET library = NULL");
+  index();
+  assert.deepEqual(goals().map((one) => one.name), ["Away", "Beta", "Delta"]);
+  unavailable.clear();
+  assert.equal(file(page), before);
+  write(page, before.replace("About Away", "Back"));
+  index();
+  assert.deepEqual(goals().map((one) => [one.id === away, one.sentence]), [[true, "Back"], [false, "New words"], [false, ""]]);
+});
+
+test("an overview that cannot be read keeps its goal as it was, and the lists of the others are still told", () => {
+  const made = setup(), { op, world, module, goals, index } = made;
+  const [away, beta] = ["Away", "Beta"].map((name) => op("goal.create", { name }).id as string);
+  const link = { kind: "web", url: "https://course.example.edu/one" };
+  op("goal.list_add", { id: beta, list: "kept", items: [link] });
+  failing(made).add("Goals/Away/Overview");
+  index();
+  assert.deepEqual(goals().map((one) => [one.id, one.overview]), [[away, "Goals/Away/Overview"], [beta, "Goals/Beta/Overview"]]);
+  const kept = runQuery([module], world, "goal.kept", {}) as Record<string, { url?: string }[]>;
+  assert.deepEqual([kept[away], kept[beta].map((one) => one.url)], [[], [link.url]]);
+});
+
+test("only fields edited since the card opened may be changed, with matching original values", () => {
+  const { op, detail } = setup();
+  const id = op("goal.create", { name: "Study", sentence: "First" }).id as string;
+  op("goal.update", { id, sentence: "New" });
+  op("goal.update", { id, why: "Interested", base: { sentence: "First", why: "" } });
+  assert.equal(detail(id).sentence, "New");
+  assert.throws(() => op("goal.update", { id, name: "Moved", sentence: "Late", base: { sentence: "First" } }), { code: "changed" });
+  assert.deepEqual([detail(id).name, detail(id).sentence, detail(id).why], ["Study", "New", "Interested"]);
+  op("goal.update", { id, name: "First move" });
+  assert.throws(() => op("goal.update", { id, name: "Late", base: { name: "Study" } }), { code: "changed" });
+});
+
+test("a conflicting save during a rename rolls back the move without changing the original", () => {
+  const { op, notes, file, goals } = setup();
+  const id = op("goal.create", { name: "Original", sentence: "Keep this" }).id;
+  const before = file("Goals/Original/Goal");
+  notes.save = () => ({ ok: false, reason: "changed", current: null });
+  assert.throws(() => op("goal.update", { id, name: "Moved", sentence: "Late" }), { code: "changed" });
+  assert.equal(file("Goals/Original/Goal"), before);
+  assert.equal(goals()[0].name, "Original");
 });

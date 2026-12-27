@@ -12,7 +12,7 @@ import { useRead } from "../../useRead.ts";
 import { hostOf } from "./where.ts";
 import { arrowStep } from "./arrows.ts";
 import { benchesNow, listsNow } from "./benchBook.ts";
-import { ownPage } from "./lists.ts";
+import { goalNotes, ownPage } from "./lists.ts";
 import { BenchMark, benchName, itemName, GoalMark, ItemMark, type ItemInfo } from "./names.tsx";
 import { isPage, isWeb, itemFrom } from "./middle.ts";
 import { recentViews, type View } from "./recent.ts";
@@ -72,7 +72,7 @@ function foundIn({ goals, pages, covers, info }: Pick<Shelved, "goals" | "pages"
 /** The field, and under it what it found or, with nothing typed, `children`. */
 export function Find({ shelved, to, field, children }: { shelved: Shelved; to: FindTo; field?: Ref<HTMLInputElement>; children: ReactNode }) {
   const [typed, setTyped] = useState("");
-  const { data: kept } = useRead<GoalsKept>(typed.trim() ? query("goal.kept", {}) : null);
+  const { data: kept } = useRead<GoalsKept>(typed.trim() ? query("goal.kept", {}, { follows: goalNotes, looked: true, after: (event) => event.kind === "goal.benches" }) : null);
   const version = useBooksVersion();
   const benches = !!to.bench;
   const found = useMemo(() => foundIn(shelved, kept ?? {}, typed).filter((one) => benches || one.kind !== "bench"), [shelved, kept, typed, benches, version]);

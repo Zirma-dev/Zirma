@@ -94,7 +94,7 @@ export function ThreadTurn({ turn: { run, receipts, next, first }, opened, propo
 /** Their own words are at the top of the overview; taken back, what stood there before is. */
 function Worded({ goal, was }: { goal: GoalSummary; was: string }) {
   const api = useClient(), act = useAct();
-  const back = act(async () => { await api.op("goal.update", { id: goal.id, sentence: was }); });
+  const back = act(async () => { await api.op("goal.update", { id: goal.id, library: goal.library, base: { sentence: goal.sentence }, sentence: was }); });
   return <p className="th-receipt"><Icon name="check" /><span>{t("thread.worded")}</span><button type="button" onClick={() => void back()}>{t("mem.undo")}</button></p>;
 }
 
@@ -126,7 +126,7 @@ function Found({ items, opened, note }: { items: readonly FoundItem[]; opened: O
 function ByLetter({ opened, said }: { opened: OpenGoal; said: string }) {
   const { goal } = opened, api = useClient(), act = useAct();
   const { data } = useRead<FoundItem[]>(query("goal.look", { id: goal.id, said: said.slice(0, 4000) }));
-  const put = act(async () => { await api.op("goal.update", { id: goal.id, sentence: said }); });
+  const put = act(async () => { await api.op("goal.update", { id: goal.id, library: goal.library, base: { sentence: goal.sentence }, sentence: said }); });
   return (
     <>
       {goal.sentence ? <Worded goal={goal} was="" />
@@ -166,7 +166,11 @@ function NextList({ proposal, today, reread }: { proposal: Proposal; today: stri
   };
   const put = act(() => answer(async () => {
     await api.accept(proposal, undefined, [...off]);
-    tell.say({ text: t("thread.next.done", { n: chosen }), undo: act(async () => { await api.op("goal.next_take", { mark: steps[0].mark }); reread(); }) });
+    tell.say({ text: t("thread.next.done", { n: chosen }), undo: act(async () => {
+      const { kept } = (await api.op("goal.next_take", { mark: steps[0].mark })).result as { kept: number };
+      if (kept) tell.say({ text: t("thread.next.kept", { n: kept }) });
+      reread();
+    }) });
   }));
   const none = act(() => answer(async () => { await api.decline(proposal.id); }));
   if (answered) return null;

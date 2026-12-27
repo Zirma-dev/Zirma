@@ -31,24 +31,25 @@ export function useBenchActs(goal: GoalSummary): BenchActs {
     /** Only the home node can put a workbench's page back, so it is asked there at once; made here a moment ago, it is told
      * of it first. */
     const drop = act(async (id: string, name: string, quiet = false) => {
+      const { library } = now.current;
       await whenSent(at);
-      const { entry } = await op("goal.bench_remove", { id: at, bench: id });
+      const { entry } = await op("goal.bench_remove", { id: at, library, bench: id });
       letBenchGo(at, id);
-      if (!quiet) tell.say({ text: t("bench.dropped", { name }), ...(entry ? { undo: act(async () => { await op("goal.bench_restore", { id: at, entry }); }) } : {}) });
+      if (!quiet) tell.say({ text: t("bench.dropped", { name }), ...(entry ? { undo: act(async () => { await op("goal.bench_restore", { id: at, library, entry }); }) } : {}) });
     });
     return {
       save(name, pair) {
         const id = newId();
         storeShare(middleScope(at, id), readShare(middleScope(at)));
-        doHere(at, { op: "goal.bench_make", bench: id, name, items: entriesOf(pair) });
+        doHere(now.current, { op: "goal.bench_make", bench: id, name, items: entriesOf(pair) });
         tell.say({ text: t("bench.kept", { name }), undo: () => void drop(id, name, true) });
       },
-      rename: (id, name) => doHere(at, { op: "goal.bench_change", bench: id, name }),
+      rename: (id, name) => doHere(now.current, { op: "goal.bench_change", bench: id, name }),
       drop: (id, name) => void drop(id, name),
-      restore: (id) => doHere(at, { op: "goal.bench_change", bench: id, archived: false }),
+      restore: (id) => doHere(now.current, { op: "goal.bench_change", bench: id, archived: false }),
       move(id, beside, edge) {
         const all = benchesNow(now.current).map((one) => one.id), next = movedBeside(all, id, beside, edge);
-        if (next.join() !== all.join()) doHere(at, { op: "goal.bench_order", benches: next });
+        if (next.join() !== all.join()) doHere(now.current, { op: "goal.bench_order", benches: next });
       },
     };
   }, [at, op, act, tell]);

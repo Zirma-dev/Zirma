@@ -67,12 +67,14 @@ export interface GoalReading {
 }
 
 /** The goal the question being answered was asked from, with the page open there and the panes of the web pages
- * in sight; null when it was asked from anywhere else. A goal's page is told by its folder, as the workspace tells it. */
+ * in sight; null when it was asked from anywhere else. Only old clients need the folder fallback. */
 export function askedFrom(world: World): { goal: GoalSummary; open: string; panes: { asked?: string; beside?: string } } | null {
   const turn = actingTurn(world);
   if (!turn?.view || !VIEW.test(turn.view) || !turn.open) return null;
   const open = turn.open;
-  const goal = listGoals(world).find((one) => open === one.folder || open.startsWith(`${one.folder}/`));
+  const goal = listGoals(world).find((one) => turn.containerId !== undefined
+    ? one.id === turn.containerId
+    : open === one.folder || open.startsWith(`${one.folder}/`));
   return goal ? { goal, open, panes: turn.panes } : null;
 }
 

@@ -7,7 +7,7 @@ import { isOwn, MAIN_THREAD, sameItem, type BenchItem, type GoalBench, type Goal
 import { readValue, writeValue } from "./deviceStore.ts";
 import { THREAD_ITEM, chatItem, itemFrom } from "./middle.ts";
 
-export type GoalBenches = Pick<GoalSummary, "id" | "folder" | "benches">;
+export type GoalBenches = Pick<GoalSummary, "id" | "folder" | "benches" | "library">;
 /** A workbench as this device lists it. */
 export type Bench = Pick<GoalBench, "id" | "name" | "archived" | "items">;
 /** Which of a goal's lists: what it has from outside its folder, or what is at hand. */
@@ -39,12 +39,27 @@ function isDone(value: unknown): value is Done {
     default: return false;
   }
 }
-/** What was done here and is not sent yet, in the order it was done. */
-function owedOf(goal: string): Done[] {
+type Pending = Done & { requestId?: string; library?: string };
+type Owed = Pending & { requestId: string };
+const action = ({ requestId: _request, library: _library, ...done }: Pending): Done => done;
+const belongs = (one: { library?: string }, library?: string) => !library || !one.library || one.library === library;
+const storeOwed = (goal: string, owed: Pending[]): void => writeValue(key(goal), { owed });
+
+/** Upgrade v1 actions once before the first send, including actions queued by an earlier release. */
+function owedOf(goal: string): Pending[] {
   const stored = readValue(key(goal)) as { owed?: unknown } | null;
   return Array.isArray(stored?.owed) ? stored.owed.filter(isDone) : [];
 }
-const storeOwed = (goal: string, owed: Done[]): void => writeValue(key(goal), { owed });
+function ready(goal: string): Owed[] {
+  let upgraded = false;
+  const owed = owedOf(goal).map((one): Owed => {
+    if (typeof one.requestId === "string" && one.requestId) return one as Owed;
+    upgraded = true;
+    return { ...one, requestId: crypto.randomUUID() };
+  });
+  if (upgraded) storeOwed(goal, owed);
+  return owed;
+}
 
 /* ── What was done, over what the home node says ── */
 
@@ -100,28 +115,33 @@ export function listsAfter({ kept, hand }: GoalItems, done: Done, folder: string
 }
 
 /** What the home node has done and its answers may not say yet: that it did comes before the list does. */
-const answered = new Map<string, { done: Done; at: number }[]>();
-/** How long an answer is taken for true while the list says otherwise. */
+interface Answer { done: Done; at: number; cursor?: number; library?: string }
+const answered = new Map<string, Answer[]>();
+const live = (one: Answer) => one.cursor !== undefined || Date.now() - one.at < ANSWERED_MS;
+/** Compatibility only for older servers without a cursor. */
 const ANSWERED_MS = 20_000;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const rowsOf = (goal: GoalBenches): Bench[] => goal.benches.map(({ id, name, archived, items }) => ({ id, name, archived, items }));
 /** What was done here that the home node's answers may not have yet, in the order it was done. */
-const sinceIn = (goal: string): Done[] =>
-  [...(answered.get(goal) ?? []).filter((one) => Date.now() - one.at < ANSWERED_MS).map((one) => one.done), ...owedOf(goal)];
+const sinceIn = (goal: GoalBenches): Done[] => [
+  ...(answered.get(goal.id) ?? []).filter((one) => live(one) && belongs(one, goal.library)).map((one) => one.done),
+  ...owedOf(goal.id).filter((one) => belongs(one, goal.library)).map(action),
+];
 
 /** A goal's workbenches, archived ones too, in the user's order. */
-export const benchesNow = (goal: GoalBenches): readonly Bench[] => sinceIn(goal.id).reduce(after, rowsOf(goal));
+export const benchesNow = (goal: GoalBenches): readonly Bench[] => sinceIn(goal).reduce(after, rowsOf(goal));
 /** Its two lists, by what the home node said last; undefined while they are not read. */
 export const listsNow = (goal: GoalBenches, read: GoalItems | undefined): GoalItems | undefined =>
-  read && sinceIn(goal.id).reduce((lists, done) => listsAfter(lists, done, goal.folder), read);
+  read && sinceIn(goal).reduce((lists, done) => listsAfter(lists, done, goal.folder), read);
 /** What this device can say of a goal's lists while they cannot be read. */
 export const NO_LISTS: GoalItems = { kept: [], hand: [] };
 
 /** Done here: it shows at once, and is owed to the home node. */
-export function doHere(goal: string, ...done: Done[]): void {
+export function doHere(target: string | Pick<GoalSummary, "id" | "library">, ...done: Done[]): void {
+  const { id: goal, library } = typeof target === "string" ? { id: target, library: undefined } : target;
   const more = done.filter((one) => !("items" in one) || one.op === "goal.bench_make" || one.items?.length);
   if (!more.length) return;
-  storeOwed(goal, [...owedOf(goal), ...more]);
+  storeOwed(goal, [...owedOf(goal), ...more.map((one) => ({ ...one, library, requestId: crypto.randomUUID() }))]);
   tellAll();
 }
 /** A list with one of its items put before or after another. */
@@ -149,9 +169,9 @@ const LISTS = "lists", ORDER = "order";
 export const aboutOf = (done: Done): string => ("bench" in done ? done.bench : ofList(done) ? LISTS : ORDER);
 /** The next thing to tell the home node; null when there is none. What was done to one of `stuck` waits, and the order of
  * the workbenches for all of them: one not made yet has no place in it. */
-export function nextOwed(goal: string, stuck: ReadonlySet<string> = new Set()): Done | null {
+export function nextOwed(goal: string, stuck: ReadonlySet<string> = new Set(), library?: string): Owed | null {
   const waits = (about: string) => stuck.has(about) || (about === ORDER && [...stuck].some((one) => one !== LISTS));
-  return owedOf(goal).find((one) => !waits(aboutOf(one))) ?? null;
+  return ready(goal).find((one) => belongs(one, library) && !waits(aboutOf(one))) ?? null;
 }
 /** A workbench taken away at the home node: what this device was told of it a moment ago does not show it again. */
 export function letBenchGo(goal: string, bench: string): void {
@@ -169,30 +189,37 @@ export function whenSent(goal: string, wait = 5000): Promise<void> {
   });
 }
 /** It is done there (`done`), or never will be: no longer owed. */
-export function settle(goal: string, one: Done, done: boolean): void {
-  const owed = owedOf(goal), at = owed.findIndex((was) => same(was, one));
-  if (at !== -1) storeOwed(goal, owed.toSpliced(at, 1));
-  if (done) answered.set(goal, [...(answered.get(goal) ?? []).filter((old) => Date.now() - old.at < ANSWERED_MS), { done: one, at: Date.now() }]);
+export function settle(goal: string, one: Owed, done: boolean, cursor?: number): void {
+  const owed = owedOf(goal), at = owed.findIndex((was) => was.requestId === one.requestId);
+  if (at === -1) return;
+  storeOwed(goal, owed.toSpliced(at, 1));
+  if (done) answered.set(goal, [...(answered.get(goal) ?? []).filter(live), { done: action(one), at: Date.now(), cursor, library: one.library }]);
   tellAll();
 }
-/** The answers about one kind of thing are let go once what the home node says has them all (`said`): what another device
- * does next is then not covered. All or none: one undone by the next would show again by itself. */
-function letGo(goal: string, about: (done: Done) => boolean, said: (done: Done[]) => boolean): void {
-  const waiting = answered.get(goal), done = waiting?.filter((one) => about(one.done)).map((one) => one.done);
-  if (!waiting || !done?.length || !said(done)) return;
-  const left = waiting.filter((one) => !about(one.done));
-  if (left.length) answered.set(goal, left); else answered.delete(goal);
+
+/** Retire only writes covered by this particular read. A later edit on another device may already have
+ * superseded the answer. For older servers, match the whole batch against the returned values. */
+function letGo(goal: GoalBenches, cursor: number | undefined, about: (done: Done) => boolean, said: (done: Done[]) => boolean): void {
+  const waiting = answered.get(goal.id);
+  if (!waiting?.length) return;
+  const covered = (one: Answer) => belongs(one, goal.library) && about(one.done);
+  const legacy = waiting.filter((one) => covered(one) && one.cursor === undefined);
+  const matched = legacy.length > 0 && said(legacy.map((one) => one.done));
+  const left = waiting.filter((one) => !covered(one) || (one.cursor === undefined ? !matched : cursor === undefined || cursor < one.cursor));
+  if (left.length === waiting.length) return;
+  if (left.length) answered.set(goal.id, left); else answered.delete(goal.id);
+  tellAll();
 }
 const plain = (rows: readonly Bench[]) => rows.map((row) => ({ ...row, items: row.items.map(itemFrom) }));
 /** The home node's list of a goal's workbenches came. */
-export function listed(goal: GoalBenches): void {
+export function listed(goal: GoalBenches, cursor?: number): void {
   const rows = rowsOf(goal);
-  letGo(goal.id, (done) => !ofList(done), (done) => same(plain(done.reduce(after, rows)), plain(rows)));
+  letGo(goal, cursor, (done) => !ofList(done), (done) => same(plain(done.reduce(after, rows)), plain(rows)));
 }
 /** Its two lists came. */
-export function listsRead(goal: GoalBenches, lists: GoalItems): void {
+export function listsRead(goal: GoalBenches, lists: GoalItems, cursor?: number): void {
   const names = (one: GoalItems) => [one.kept.map(itemFrom), one.hand.map(itemFrom)];
-  letGo(goal.id, ofList, (done) => same(names(done.reduce((was, one) => listsAfter(was, one, goal.folder), lists)), names(lists)));
+  letGo(goal, cursor, ofList, (done) => same(names(done.reduce((was, one) => listsAfter(was, one, goal.folder), lists)), names(lists)));
 }
 
 let version = 0;

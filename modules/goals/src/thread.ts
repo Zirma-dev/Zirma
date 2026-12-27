@@ -11,7 +11,7 @@
  * quietly (`draftPage`): it waits in the thread, under the turn that wrote it, until the user agrees (the proposal's
  * step, `writePage`) or asks for a change (core `proposal.revise`). A draft is not a decision: nothing reads it but
  * the thread, and Zirma never writes the two pages itself. */
-import { conversationsAbout, newId, proposeChange, Refused, sameProposal, withdrawProposals, type ThingConversation, type World } from "@zirma/module-kit";
+import { conversationsAbout, newId, orElse, proposeChange, Refused, sameProposal, withdrawProposals, type ThingConversation, type World } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { parsePage } from "@zirma/module-notes/markdown";
 import { pagesIn } from "./bench-page.ts";
@@ -47,9 +47,9 @@ const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** The most of a page's words the thread's instructions carry. */
 const PAGE_WORDS_MAX = 4000;
 
-/** The goal whose main thread a conversation is, if any. */
+/** The goal whose main thread a conversation is, if any. One whose overview cannot be read now does not hide the others'. */
 export function threadGoal(world: World, library: Library, conversationId: string): GoalSummary | null {
-  return listGoals(world).find((goal) => threadOf(world, library, goal.id) === conversationId) ?? null;
+  return listGoals(world).find((goal) => orElse(`goals: read the overview of ${goal.folder}`, () => threadOf(world, library, goal.id), null) === conversationId) ?? null;
 }
 
 const clip = (text: string) => (text.length > PAGE_WORDS_MAX ? `${text.slice(0, PAGE_WORDS_MAX)}\n…` : text);
@@ -130,7 +130,7 @@ export function draftPage(world: World, library: Library, lang: Lang, input: { g
   const made = proposeChange(world, {
     title: TITLES[lang][input.page],
     summary: (input.why ?? "").trim().slice(0, 300),
-    steps: [{ op: WRITE_OP, input: { id: input.goal.id, page: input.page, text, base: found?.fp ?? null, mark: newId() }, preview: TITLES[lang][input.page], detail: text }],
+    steps: [{ op: WRITE_OP, input: { id: input.goal.id, library: input.goal.library, page: input.page, text, base: found?.fp ?? null, mark: newId() }, preview: TITLES[lang][input.page], detail: text }],
     subjects: found ? [`note:${found.id}`] : [],
     key, ttlMs: DRAFT_TTL_MS, quiet: true,
   });

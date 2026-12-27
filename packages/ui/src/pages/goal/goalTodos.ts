@@ -1,6 +1,7 @@
 /** What a goal's list of to-dos needs (NextUp.tsx): they are the todo list's own, put on the goal. Ticking one, adding
  * one, and how its day is said. */
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { readValue, writeValue } from "./deviceStore.ts";
 import { newRequestId } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
@@ -34,16 +35,15 @@ export function useTick(again: () => Promise<unknown>): { ticked: ReadonlySet<st
   return { ticked, tick: (todo) => void tick(todo) };
 }
 
-/** Adding a to-do to a goal: two steps, on the list and then on the goal. Said again after one of them failed, it is asked
- * for under the same name, so the list has it once. */
-export function useAddTodo(goal: string): (title: string) => Promise<void> {
+/** Save the request before sending. A refresh after a lost response can then use the original receipt. */
+export function useAddTodo(goal: string, library?: string): (title: string) => Promise<void> {
   const api = useClient();
-  const halfway = useRef(new Map<string, string>());
   return async (title) => {
-    const name = halfway.current.get(title) ?? newRequestId();
-    halfway.current.set(title, name);
-    const { id } = (await api.op("todo.add", { title }, name)).result as { id: string };
-    await api.op("goal.attach", { id: goal, part: `todo:${id}` });
-    halfway.current.delete(title);
+    const key = `zirma.goalTodo.v1.${library ?? ""}.${goal}`;
+    const pending = readValue(key) as { title?: string; requestId?: string } | null;
+    const requestId = pending?.title === title && typeof pending.requestId === "string" ? pending.requestId : newRequestId();
+    writeValue(key, { title, requestId });
+    await api.op("goal.todo_add", { id: goal, library, title }, requestId);
+    if ((readValue(key) as { requestId?: string } | null)?.requestId === requestId) writeValue(key, null);
   };
 }

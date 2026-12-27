@@ -24,6 +24,7 @@ import { useArchiving } from "./archiving.ts";
 import { useGoalOp } from "./goalOp.ts";
 import { Inside, type GoalActions } from "./Inside.tsx";
 import type { SheetChat } from "./ChatSheet.tsx";
+import { goalNotes } from "./lists.ts";
 import { useBenchesSent } from "./useBenches.ts";
 import { Finder, type FindTo, type Shelved } from "./Find.tsx";
 import { moving } from "./moving.ts";
@@ -51,8 +52,9 @@ function dateWord(day: string): string {
   return date.toLocaleDateString(intlLocale(), sameYear ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" });
 }
 
-export function Goals({ snapshot, refresh, notes, goalPages, modules, address, go, side, bar, head, chat, ...forNotes }: {
+export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, address, go, side, bar, head, chat, ...forNotes }: {
   snapshot: GoalsSnapshot | undefined;
+  cursor: number;
   /** Reads everything again after something done here (PageProps.refresh). */
   refresh(): void;
   notes: NotesSnapshot | undefined;
@@ -71,7 +73,7 @@ export function Goals({ snapshot, refresh, notes, goalPages, modules, address, g
   chat: SheetChat;
 } & ForNotes) {
   const goals = useMemo(() => snapshot?.goals ?? [], [snapshot?.goals]);
-  useBenchesSent(goals);
+  useBenchesSent(goals, cursor);
   const where = goalPlace(address);
   /** A phone has no middle: a folder there is its pages and its overview, one at a time. */
   const phone = useMedia(PHONE);
@@ -211,7 +213,10 @@ function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages,
   const act = useAct();
   const [card, setCard] = useState(false), openCard = () => setCard(true);
   // The goal as its files say it now; read again when the goals or the notes change, and after a change made here.
-  const { data: goal = null, failed, again } = useRead<GoalDetail>(query("goal.detail", { id }));
+  const { data: goal = null, failed, again } = useRead<GoalDetail>(query("goal.detail", { id }, {
+    follows: goalNotes, looked: true,
+    after: (event) => /^(proposal\.|conversation\.|run\.(queued|completed|failed)|goal\.next_taken)/.test(event.kind),
+  }));
   const reload = useCallback(() => void again(), [again]);
   // Gone (deleted elsewhere, or never there): back to the folders, which do not have it. One already read keeps what
   // was read of it, so the list, which no longer has it, says so.
@@ -228,9 +233,9 @@ function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages,
   const shown = useMemo<GoalSummary | null>(() => (goal && listed ? { ...goal, benches: listed.benches } : goal ?? listed ?? null), [goal, listed]);
   /** "Let Zirma see this site" on a web page of the goal: the sites it may read here, kept in the goal's file (D4). */
   const setReads = useCallback((reads: string[]) => void act(async () => {
-    await op("goal.update", { id, reads });
+    await op("goal.update", { id, library: goal?.library, base: { reads: goal?.reads }, reads });
     reload();
-  })(), [act, op, id, reload]);
+  })(), [act, op, id, goal?.library, goal?.reads, reload]);
   // An older address named the big picture or the plan: each is a page of the folder now.
   const old = where.old, oldPage = old && goal ? goal.pages[old] : undefined;
   useEffect(() => {
@@ -278,7 +283,7 @@ function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages,
             setCard(false);
             const name = goal.name;
             go(PAGE);
-            tell.say({ text: t("goals.removed", { name }), undo: entry ? () => void act(async () => { await op("goal.restore", { entry }); go(PAGE, id); })() : undefined });
+            tell.say({ text: t("goals.removed", { name }), undo: entry ? () => void act(async () => { await op("goal.restore", { entry, library: goal.library }); go(PAGE, id); })() : undefined });
           }} />
       )}
     </>
@@ -295,6 +300,7 @@ function GoalCard({ goal, onClose, onSaved, onArchived, onRemoved, onFailed }: {
 }) {
   const op = useGoalOp();
   const archiving = useArchiving();
+  const [initial] = useState(goal);
   const [sentence, setSentence] = useState(goal.sentence);
   const [why, setWhy] = useState(goal.why);
   const [deadline, setDeadline] = useState<string | null>(goal.deadline);
@@ -307,17 +313,18 @@ function GoalCard({ goal, onClose, onSaved, onArchived, onRemoved, onFailed }: {
     event.preventDefault();
     if (busy || !name.trim()) return;
     const patch = {
-      ...(sentence.trim() !== goal.sentence ? { sentence: sentence.trim() } : {}),
-      ...(why.trim() !== goal.why ? { why: why.trim() } : {}),
-      ...(deadline !== goal.deadline ? { deadline } : {}),
-      ...(pace !== goal.pace ? { pace } : {}),
-      ...(hue !== goal.hue ? { hue } : {}),
-      ...(name.trim() !== goal.name ? { name: name.trim() } : {}),
+      ...(sentence.trim() !== initial.sentence ? { sentence: sentence.trim() } : {}),
+      ...(why.trim() !== initial.why ? { why: why.trim() } : {}),
+      ...(deadline !== initial.deadline ? { deadline } : {}),
+      ...(pace !== initial.pace ? { pace } : {}),
+      ...(hue !== initial.hue ? { hue } : {}),
+      ...(name.trim() !== initial.name ? { name: name.trim() } : {}),
     };
     if (!Object.keys(patch).length) { onClose(); return; }
     setBusy(true);
     try {
-      await op("goal.update", { id: goal.id, ...patch });
+      const base = Object.fromEntries(Object.keys(patch).map((key) => [key, initial[key as keyof typeof patch]]));
+      await op("goal.update", { id: initial.id, library: initial.library, base, ...patch });
       onSaved();
       onClose();
     } catch (error) { onFailed(error); } finally { setBusy(false); }
@@ -333,7 +340,7 @@ function GoalCard({ goal, onClose, onSaved, onArchived, onRemoved, onFailed }: {
   const remove = async () => {
     setBusy(true);
     try {
-      const { entry } = await op("goal.remove", { id: goal.id });
+      const { entry } = await op("goal.remove", { id: initial.id, library: initial.library });
       onRemoved(entry ?? null);
     } catch (error) { onFailed(error); } finally { setBusy(false); }
   };

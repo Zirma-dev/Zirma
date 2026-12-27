@@ -109,23 +109,23 @@ function Face({ hue, overview, icon, refresh }: { hue: string; overview: string 
 function Sentence({ goal }: { goal: GoalSummary }) {
   const op = useGoalOp(), act = useAct();
   /** What the field starts with; null while nothing is being written. */
-  const [writing, setWriting] = useState<string | null>(null);
+  const [writing, setWriting] = useState<{ text: string; base: string } | null>(null);
   /** Written here, until the goal says it too. */
   const [said, setSaid] = useState<string | null>(null);
   useEffect(() => setSaid(null), [goal.sentence]);
   const shown = said ?? goal.sentence;
-  const write = act(async (sentence: string) => {
+  const write = act(async (sentence: string, base: string) => {
     setSaid(sentence);
-    try { await op("goal.update", { id: goal.id, sentence }); } catch (error) { setSaid(null); setWriting(sentence); throw error; }
+    try { await op("goal.update", { id: goal.id, library: goal.library, base: { sentence: base }, sentence }); } catch (error) { setSaid(null); setWriting({ text: sentence, base }); throw error; }
   });
   if (writing !== null) {
-    return <SentenceField starts={writing} done={(value) => {
+    return <SentenceField starts={writing.text} done={(value) => {
       setWriting(null);
       const next = value?.replace(/\s+/g, " ").trim();
-      if (next !== undefined && next !== shown) void write(next);
+      if (next !== undefined && next !== writing.base && next !== shown) void write(next, writing.base);
     }} />;
   }
-  return <h1><button type="button" className="ov-for" data-none={shown ? undefined : ""} title={t("over.for.edit")} onClick={() => setWriting(shown)}>{shown || t("over.for")}</button></h1>;
+  return <h1><button type="button" className="ov-for" data-none={shown ? undefined : ""} title={t("over.for.edit")} onClick={() => setWriting({ text: shown, base: shown })}>{shown || t("over.for")}</button></h1>;
 }
 function SentenceField({ starts, done }: { starts: string; done(said: string | null): void }) {
   const field = useInPlace<HTMLTextAreaElement>(done);

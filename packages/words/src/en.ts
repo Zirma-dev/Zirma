@@ -336,6 +336,7 @@ export const en: Record<keyof typeof zh, string> = {
   "thread.next": "What to do next",
   "thread.next.put": "Add to next up",
   "thread.next.none": "No thanks",
+  "thread.next.kept": "Kept {n} that changed",
   "thread.next.done": "{n} added to next up",
   "thread.next.set": "{n} added to next up · {date}",
   "thread.result.failed": "Didn’t work this time",

@@ -2,6 +2,8 @@
  * docs/design/goals-before-merge.md §1 has the words: a goal is one long-term thing of the user's, "theme" on the pages. */
 
 export interface GoalSummary {
+  /** The notes library this folder belongs to. Absent on older nodes. */
+  library?: string;
   /** Stable: kept in the goal's own file, so renaming its folder loses nothing. */
   id: string;
   /** The folder's name: a short handle the user can change. */
@@ -147,7 +149,7 @@ export interface GoalHands {
   doneThisWeek: number;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.next_add", "goal.next_take"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.todo_add", "goal.next_add", "goal.next_take"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
 /** A web address's site as a goal keeps it for "Let Zirma read this site": its host, lower-cased, without `www.`; null

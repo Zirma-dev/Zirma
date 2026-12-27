@@ -32,7 +32,7 @@ function setup(locale: "zh" | "en" = "en", links?: GoalLinks, browser?: GoalBrow
     else assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text }).ok);
   };
   /** The tool, called in a turn asked from a page (`context`), or from none. */
-  const tool = async (name: string, params: Record<string, unknown>, context?: { view: string; open?: { id: string }; things?: string; panes?: { asked?: string; beside?: string } }) => {
+  const tool = async (name: string, params: Record<string, unknown>, context?: { view: string; open?: { id: string; containerId?: string }; things?: string; panes?: { asked?: string; beside?: string } }) => {
     const found = runTools(world, [module]).find((one) => one.name === name);
     assert.ok(found, `the tool ${name}`);
     const run = submitRun(world, { requestId: `ask-${++n}`, goal: "what is on my desk?", profile: "assistant", ...(context ? { context } : {}) }).run;
@@ -247,4 +247,17 @@ test("without the Mac app's pane, there is no web page to read", async () => {
   const { goal, detail, tool } = setup();
   const id = goal("Cover the common patterns before March", "Interviews");
   assert.equal(await tool("goal_web", {}, { view: "goal.home", things: "note", open: { id: detail(id).pages.overview! } }), "Web pages in a goal are only in the Mac app.");
+});
+
+test("a page borrowed from another goal keeps both the open note and the goal asking", async () => {
+  const { goal, detail, tool, write } = setup();
+  const id = goal("Study", "Alpha"), other = goal("Read", "Beta");
+  const page = `${detail(other).folder}/Chapter`;
+  write(page, "Reading");
+  const context = { view: "goal.home", things: "note", open: { id: page, containerId: id } };
+  const reading = await tool("goal_read", {}, context);
+  assert.match(reading, /^Alpha \(/);
+  assert.match(reading, /Open now: Chapter \[page:Goals\/Beta\/Chapter\]/);
+  assert.match(await tool("goal_read", {}, { ...context, open: { id: page, containerId: "missing" } }), /^Say which goal/);
+  assert.match(await tool("goal_read", {}, { ...context, open: { id: page } }), /^Beta \(/);
 });

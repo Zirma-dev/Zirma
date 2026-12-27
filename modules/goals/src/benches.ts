@@ -11,7 +11,7 @@ import { existsSync } from "node:fs";
 import { recordDomainEvent, Refused, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { benchPageText, holding, itemsOf, nameOf, pagesIn, overviewItems, titleOf, withName, withOrder, withArchived, withoutItems, withItems, withItemsInOrder, type ItemList } from "./bench-page.ts";
-import { ensurePage, findPage, goalOf, goalPages, indexGoals, rewrite } from "./domain.ts";
+import { checkedPages, ensurePage, findPage, goalOf, goalPages, indexGoals, rewrite } from "./domain.ts";
 import { UNNAMED } from "./names.ts";
 import { isOwn, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalItems } from "./types.ts";
 
@@ -30,6 +30,7 @@ function changing(world: World, notes: NotesPages, id: string, change: (goal: Go
   world.tx(() => {
     // As its files are now: a page renamed in another app a moment ago is found.
     indexGoals(world, notes);
+    checkedPages(world, notes, id);
     change(goalOf(world, id), notes.library(world).library);
     indexGoals(world, notes);
     recordDomainEvent(world, { kind: "goal.benches", subject: `goal:${id}`, payload: { id } });
