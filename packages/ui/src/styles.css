@@ -757,6 +757,9 @@ html.desktop .topbar button, html.desktop .page-head button, html.desktop .zirma
      inset 0 its foot, and the composer in it, would sit behind the keyboard. */
   .zirma { position: fixed; inset: 0 0 auto; height: var(--vvh, 100dvh); z-index: 30; border: 0; padding-top: env(safe-area-inset-top, 0px); }
   html[data-keyboard] .zirma .composer { margin-bottom: 8px; }
+  /* All chats and close stand side by side in the sheet's head: a finger's size each, as in a page's head. */
+  .workspace > .zirma .talk-head-tools { margin-right: calc(-1 * var(--s-6)); }
+  .workspace > .zirma .talk-head-tools .icon-btn { width: 44px; height: 44px; }
   .sidebar[data-visible] { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 32; padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: var(--shadow); }
   .scrim { display: block; position: fixed; inset: 0; z-index: 31; background: var(--scrim); backdrop-filter: blur(6px); }
   /* The sheet slides in from the side it is opened at, and back out (useSheetLeaving.ts); the scrim fades with it.

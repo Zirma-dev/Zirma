@@ -902,7 +902,7 @@ export const en: Record<keyof typeof zh, string> = {
   "settings.textSize.small": "Small",
   "settings.textSize.normal": "Standard",
   "settings.textSize.large": "Large",
-  "settings.dockShortcut": "Dock shortcut",
+  "settings.dockShortcut": "Dock shortcut {n}",
   "settings.dockShortcut.none": "None",
   "settings.dockShortcut.unavailable": "Shortcut unavailable",
   "settings.sendKey": "Send with",
