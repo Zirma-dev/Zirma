@@ -118,7 +118,8 @@
 .pair .set-button { min-height: 40px; }
 @container page (max-width: 600px) {
   .settings { --set-gutter: var(--s-16); }
-  .set-tabs { margin: 0; padding: 0 var(--set-gutter); }
+  /* A tab has 8 of its own at its sides: its icon and its line start on the page's edge. */
+  .set-tabs { margin: 0; padding: 0 var(--s-8); }
   .set-pane { padding-block: var(--s-24) var(--s-32); }
   .dev-pair { flex-direction: column; align-items: center; }
   .set-row.device-access .set-end { grid-column: 1 / -1; grid-row: 3; justify-content: flex-start; margin-top: var(--s-8); }

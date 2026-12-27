@@ -91,6 +91,7 @@ const PAGES: PageDef[] = [
   {
     key: "core.settings", get title() { return t("page.settings"); }, icon: "gear", k: "gray", group: "system",
     summary: () => t("page.settings.summary"),
+    phoneQuiet: () => true,
     render: ({ name, saveName, state }) => <Settings name={name} saveName={saveName} state={state} dockOptions={dockPages(listedPages(state)).options} parts={settingsParts(state)} />,
   },
 ];

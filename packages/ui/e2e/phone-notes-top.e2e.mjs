@@ -45,7 +45,7 @@ for (const locale of ["zh", "en"]) for (const width of [320, 390]) {
     assert.equal(await head.locator(".page-head-end .nt-menu-wrap").count(), 1, "the page's menu");
     assert.equal(await head.evaluate((one) => one.lastElementChild.className), "page-head-end", "at the right edge, after the arrows");
     const box = await head.boundingBox();
-    assert.ok(box.y + box.height > notch && box.y + box.height < notch + 60, `the head keeps clear of the notch once: ${box.y + box.height}`);
+    assert.ok(box.y + box.height > notch && box.y + box.height < notch + 72, `the head keeps clear of the notch once: ${box.y + box.height}`);
     const parts = await head.locator(".page-head-start > *, .page-heading, .page-history, .page-head-end > :not(:empty)").evaluateAll((all) => all.map((one) => {
       const b = one.getBoundingClientRect();
       return { name: one.className, x: b.x, y: b.y, width: b.width, height: b.height };

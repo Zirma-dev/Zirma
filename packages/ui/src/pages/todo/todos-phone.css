@@ -20,7 +20,7 @@
 
   /* A todo: the check, the title, and one line of facts (the hour first, how long is left among them); nothing
      under the title when there is nothing to say. No column of hours: it cost every title a sixth of its width. */
-  .todos .todo-split { padding: 0 var(--s-4); }
+  .todos .todo-split { padding: 0; }
   /* A row of one line is its line (24) and 12 above and below: 48, a thumb's height, the words in the middle of it.
      The days keep the 32 between them that they have on a desk (todos.css .todo-day). */
   .todos .todo-byday .todo { grid-template-columns: 22px minmax(0, 1fr); column-gap: var(--s-12); row-gap: 0; min-height: 48px; padding: var(--s-12) var(--s-8); }
@@ -34,6 +34,9 @@
   .todos .check { position: relative; width: 22px; height: 22px; margin-top: 1px; }
   .todos .check::after { content: ""; position: absolute; inset: -11px; }
   .todos .todo:active, .todos .todo-tile:active { background: var(--wash); }
+
+  /* The page's 4 and the bar's 12, or the list's 4 and a row's 8: everything starts on the page's edge, 16 in. */
+  .page .todos { padding: 0 var(--s-4); }
 
   /* The board: a row naming the lanes, then one lane across the width with the next peeking in at the edge. */
   .lane-tabs { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 0 10px 10px; scrollbar-width: none; }

@@ -132,6 +132,9 @@ export interface PageDef<S = unknown> {
   /** What the quiet line beside the page's name says when it is not the summary: Today shows the date, since its
    * facts are the page itself. */
   topline?(state: StateResponse): string;
+  /** Nothing is said beside the name on a phone, where that line stands right over the page: the page starts with the
+   * same words (no calendar connected yet), or the line is no fact (Settings). */
+  phoneQuiet?(snapshot: S, state: StateResponse): boolean;
   /** Zirma's line about the page, shown under its name while nothing is going on. A few words: how many things,
    * not a sentence about them. */
   headline?(snapshot: S, state: StateResponse): string;
@@ -156,7 +159,7 @@ export interface PageDef<S = unknown> {
 }
 
 /** What each of a page's lines gives when it throws: nothing to show. */
-const quiet = { badge: undefined, dot: false, summary: "", headline: "", open: undefined, hint: undefined, suggestions: [] } as const;
+const quiet = { badge: undefined, dot: false, summary: "", phoneQuiet: false, headline: "", open: undefined, hint: undefined, suggestions: [] } as const;
 
 /** A module's page: its lines and its body get that module's snapshot, typed. The registry keeps every page as a plain
  * `PageDef`; the shell hands each page `state.modules[moduleOf(page)]`, which the key makes this module's.
