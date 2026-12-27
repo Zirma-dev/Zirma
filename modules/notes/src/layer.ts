@@ -38,8 +38,15 @@ export function aboutOf(library: Library, locale: Locale): string {
 
 /* ── The user's pages, by the names a link or the model gives them ── */
 
+const named = (rows: Array<Record<string, unknown>>): NamedPage[] => rows.map((row) => ({ id: row.id as string, title: row.title as string }));
+
 function userPages(world: World): NamedPage[] {
-  return world.db.prepare("SELECT id, title FROM note_pages WHERE zirma = 0 AND file = 1").all().map((row) => ({ id: row.id as string, title: row.title as string }));
+  return named(world.db.prepare("SELECT id, title FROM note_pages WHERE zirma = 0 AND file = 1").all());
+}
+
+/** Where one of the user's pages can be put: under any of them, or in a folder with no page of its own. */
+function userPlaces(world: World): NamedPage[] {
+  return named(world.db.prepare("SELECT id, title FROM note_pages WHERE zirma = 0").all());
 }
 
 /** How a link names a page: its name when no other page in the library has it, else its path. */
@@ -471,13 +478,12 @@ function proposed(world: World, key: string, proposal: { title: string; summary:
   return made.why === "declined" ? "The user already said no to this suggestion; do not make it again." : made.why === "open" ? "This suggestion is already waiting for the user." : "The user already took this suggestion.";
 }
 
-/** Moving one of the user's pages under another (or to the top), suggested. */
+/** Moving one of the user's pages under another, into a folder, or to the top, suggested. */
 export function suggestMove(world: World, input: { page: string; under: string; reason: string }): string {
-  const pages = userPages(world);
-  const id = pageIn(world, input.page, pages);
+  const id = pageIn(world, input.page, userPages(world));
   if (!id) return `The user has no page “${input.page}”.`;
-  const under = input.under.trim() ? pageIn(world, input.under, pages) : "";
-  if (under === null) return `The user has no page “${input.under}”.`;
+  const under = input.under.trim() ? pageIn(world, input.under, userPlaces(world)) : "";
+  if (under === null) return `The user has no page or folder “${input.under}”, or more than one. Find it with note_search or note_list (a/b is b in the folder a) and give its path, or leave \`under\` empty for the top.`;
   const parent = id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : "";
   if (under === parent) return "The page is already there.";
   if (under === id || under.startsWith(`${id}/`)) return "A page cannot go under itself.";
