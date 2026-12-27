@@ -249,7 +249,7 @@ export function validMaterialCitation(file: NoteFile, ref: string): boolean {
   return file.kind !== "text" && !!match && Number(match[1]) <= file.pages;
 }
 
-/** The pages that link or embed a file (`![[第20讲 课件.pdf]]`, `[[Attachments/第20讲 课件.pdf#page=3]]`): a link
+/** The pages that link or embed a file (`![[Lecture 20 slides.pdf]]`, `[[Attachments/Lecture 20 slides.pdf#page=3]]`): a link
  * names a file by its path or, as Obsidian does, by its name alone. */
 export function pagesUsing(world: World, path: string): string[] {
   const name = nameOf(path).toLowerCase();

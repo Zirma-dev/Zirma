@@ -1,4 +1,4 @@
-/** The Links page's side of 「收进链接」 (shell/keepLink.ts): whether an address is saved already, by the form the
+/** The Links page's side of "Save to Links" (shell/keepLink.ts): whether an address is saved already, by the form the
  * links keep it in (normalizeUrl), and keeping one, said in the bottom line with a way to take it back. A new object
  * whenever the saved links change, so what shows the button draws again. */
 import { useMemo } from "react";

@@ -58,74 +58,74 @@ test("the library handed to the rest of the notes only reads pages: it has no wa
 
 test("save: written over the version read; refused when the page changed since, and the file is not touched", () => {
   const { write, text, library, inTx, tidy } = setup();
-  write("页", "v0\n");
-  const base = library.read("页")!.fp;
-  assert.deepEqual(inTx((writes) => writes.save("页", base, "v1\n")), { written: fingerprint("v1\n") });
-  assert.equal(text("页"), "v1\n");
-  write("页", "v2 from elsewhere\n");
-  assert.deepEqual(inTx((writes) => writes.save("页", fingerprint("v1\n"), "mine\n")), { left: { text: "v2 from elsewhere\n", fp: fingerprint("v2 from elsewhere\n") } });
-  assert.equal(text("页"), "v2 from elsewhere\n");
-  assert.deepEqual(inTx((writes) => writes.save("新", fingerprint("x"), "mine\n")), { left: null }, "read as a page that is gone");
-  assert.equal(text("新"), null);
+  write("Page", "v0\n");
+  const base = library.read("Page")!.fp;
+  assert.deepEqual(inTx((writes) => writes.save("Page", base, "v1\n")), { written: fingerprint("v1\n") });
+  assert.equal(text("Page"), "v1\n");
+  write("Page", "v2 from elsewhere\n");
+  assert.deepEqual(inTx((writes) => writes.save("Page", fingerprint("v1\n"), "mine\n")), { left: { text: "v2 from elsewhere\n", fp: fingerprint("v2 from elsewhere\n") } });
+  assert.equal(text("Page"), "v2 from elsewhere\n");
+  assert.deepEqual(inTx((writes) => writes.save("New", fingerprint("x"), "mine\n")), { left: null }, "read as a page that is gone");
+  assert.equal(text("New"), null);
   tidy();
 });
 
 test("save: one that cannot be written leaves the page as it was and nothing beside it, however often it is tried", () => {
   const { write, text, library, inTx, tidy } = setup();
-  write("页", "v0\n");
-  const base = library.read("页")!.fp;
+  write("Page", "v0\n");
+  const base = library.read("Page")!.fp;
   const full = () => { throw new Error("ENOSPC: no space left on device"); };
-  for (let tries = 0; tries < 3; tries++) assert.throws(() => atSwap(full, () => inTx((writes) => writes.save("页", base, "mine\n"))), /ENOSPC/);
-  assert.equal(text("页"), "v0\n");
+  for (let tries = 0; tries < 3; tries++) assert.throws(() => atSwap(full, () => inTx((writes) => writes.save("Page", base, "mine\n"))), /ENOSPC/);
+  assert.equal(text("Page"), "v0\n");
   tidy();
-  assert.deepEqual(inTx((writes) => writes.save("页", base, "mine\n")), { written: fingerprint("mine\n") }, "and is written once it can be");
+  assert.deepEqual(inTx((writes) => writes.save("Page", base, "mine\n")), { written: fingerprint("mine\n") }, "and is written once it can be");
 });
 
 test("save: another app writing in the very instant keeps its version, and the save is not written", () => {
   const { write, text, library, inTx, tidy, path } = setup();
-  write("页", "v0\n");
-  const base = library.read("页")!.fp;
+  write("Page", "v0\n");
+  const base = library.read("Page")!.fp;
   const theirs = "typed in another app\n";
-  const saved = atSwap(() => writeFileSync(path("页"), theirs), () => inTx((writes) => writes.save("页", base, "mine\n")));
+  const saved = atSwap(() => writeFileSync(path("Page"), theirs), () => inTx((writes) => writes.save("Page", base, "mine\n")));
   assert.deepEqual(saved, { left: { text: theirs, fp: fingerprint(theirs) } });
-  assert.equal(text("页"), theirs);
+  assert.equal(text("Page"), theirs);
   // Deleted in the instant: it stays deleted.
-  const gone = atSwap(() => unlinkSync(path("页")), () => inTx((writes) => writes.save("页", fingerprint(theirs), "mine\n")));
+  const gone = atSwap(() => unlinkSync(path("Page")), () => inTx((writes) => writes.save("Page", fingerprint(theirs), "mine\n")));
   assert.deepEqual(gone, { left: null });
-  assert.equal(text("页"), null);
+  assert.equal(text("Page"), null);
   // Made in the instant, while this save makes the page: theirs is the page.
-  const made = atSwap(() => writeFileSync(path("页"), theirs), () => inTx((writes) => writes.save("页", null, "mine\n")));
+  const made = atSwap(() => writeFileSync(path("Page"), theirs), () => inTx((writes) => writes.save("Page", null, "mine\n")));
   assert.deepEqual(made, { left: { text: theirs, fp: fingerprint(theirs) } });
-  assert.equal(text("页"), theirs);
+  assert.equal(text("Page"), theirs);
   tidy();
 });
 
 test("save: rolled back after writing, the page is again what it was; a page made is taken away; a page changed again is left", () => {
   const { write, text, library, rolledBack, tidy, path } = setup();
-  write("页", "v0\n");
-  rolledBack((writes) => writes.save("页", library.read("页")!.fp, "v1\n"));
-  assert.equal(text("页"), "v0\n");
-  rolledBack((writes) => writes.save("新", null, "made\n"));
-  assert.equal(text("新"), null);
-  rolledBack((writes) => { writes.save("页", library.read("页")!.fp, "v1\n"); writeFileSync(path("页"), "v2 typed right after\n"); });
-  assert.equal(text("页"), "v2 typed right after\n", "never written over");
+  write("Page", "v0\n");
+  rolledBack((writes) => writes.save("Page", library.read("Page")!.fp, "v1\n"));
+  assert.equal(text("Page"), "v0\n");
+  rolledBack((writes) => writes.save("New", null, "made\n"));
+  assert.equal(text("New"), null);
+  rolledBack((writes) => { writes.save("Page", library.read("Page")!.fp, "v1\n"); writeFileSync(path("Page"), "v2 typed right after\n"); });
+  assert.equal(text("Page"), "v2 typed right after\n", "never written over");
   tidy();
 });
 
 test("create: refused when the name is taken, or taken in the very instant; rolled back, it is gone unless changed since", () => {
   const { write, text, rolledBack, inTx, tidy, path, root } = setup();
-  write("页", "theirs\n");
-  assert.throws(() => inTx((writes) => writes.create("页", "mine\n")), /already/);
-  mkdirSync(join(root, "夹"));
-  assert.throws(() => inTx((writes) => writes.create("夹", "mine\n")), /already/, "a folder of pages holds the name too");
-  assert.equal(text("夹"), null);
-  assert.throws(() => atSwap(() => writeFileSync(path("新"), "theirs\n"), () => inTx((writes) => writes.create("新", "mine\n"))), /already/);
-  assert.equal(text("新"), "theirs\n");
-  rolledBack((writes) => writes.create("再", "mine\n"));
-  assert.equal(text("再"), null);
-  rolledBack((writes) => { writes.create("再", "mine\n"); writeFileSync(path("再"), "typed right after\n"); });
-  assert.equal(text("再"), "typed right after\n");
-  assert.equal(text("页"), "theirs\n");
+  write("Page", "theirs\n");
+  assert.throws(() => inTx((writes) => writes.create("Page", "mine\n")), /already/);
+  mkdirSync(join(root, "Folder"));
+  assert.throws(() => inTx((writes) => writes.create("Folder", "mine\n")), /already/, "a folder of pages holds the name too");
+  assert.equal(text("Folder"), null);
+  assert.throws(() => atSwap(() => writeFileSync(path("New"), "theirs\n"), () => inTx((writes) => writes.create("New", "mine\n"))), /already/);
+  assert.equal(text("New"), "theirs\n");
+  rolledBack((writes) => writes.create("Again", "mine\n"));
+  assert.equal(text("Again"), null);
+  rolledBack((writes) => { writes.create("Again", "mine\n"); writeFileSync(path("Again"), "typed right after\n"); });
+  assert.equal(text("Again"), "typed right after\n");
+  assert.equal(text("Page"), "theirs\n");
   tidy();
 });
 
@@ -151,84 +151,84 @@ test("move: only the case of the name changes; rolled back, it is as it was; ano
 
 test("trash: refused for a page that is gone; rolled back, put back, unless a page took its name meanwhile", () => {
   const { write, text, rolledBack, inTx, root, path } = setup();
-  assert.throws(() => inTx((writes) => writes.trash("无")), /No page/);
-  write("页", "v0\n");
-  write("页/子", "child\n");
-  rolledBack((writes) => writes.trash("页"));
-  assert.equal(text("页"), "v0\n");
-  assert.equal(text("页/子"), "child\n");
+  assert.throws(() => inTx((writes) => writes.trash("Nothing")), /No page/);
+  write("Page", "v0\n");
+  write("Page/Child", "child\n");
+  rolledBack((writes) => writes.trash("Page"));
+  assert.equal(text("Page"), "v0\n");
+  assert.equal(text("Page/Child"), "child\n");
   let place = "";
-  rolledBack((writes) => { place = writes.trash("页"); writeFileSync(path("页"), "a new page of that name\n"); });
-  assert.equal(text("页"), "a new page of that name\n");
-  assert.equal(readFileSync(join(root, place, "页.md"), "utf8"), "v0\n", "the trashed one is still in the trash");
+  rolledBack((writes) => { place = writes.trash("Page"); writeFileSync(path("Page"), "a new page of that name\n"); });
+  assert.equal(text("Page"), "a new page of that name\n");
+  assert.equal(readFileSync(join(root, place, "Page.md"), "utf8"), "v0\n", "the trashed one is still in the trash");
 });
 
 test("restore: refused when a page took its name; rolled back, it goes into the same place in the trash", () => {
   const { write, text, rolledBack, inTx, root, library } = setup();
-  write("页", "v0\n");
-  const place = inTx((writes) => writes.trash("页"));
-  write("页", "a new page of that name\n");
-  assert.throws(() => inTx((writes) => writes.restore("页", place)), /already/);
-  assert.equal(readFileSync(join(root, place, "页.md"), "utf8"), "v0\n");
-  rmSync(join(root, "页.md"));
-  rolledBack((writes) => writes.restore("页", place));
-  assert.equal(text("页"), null);
+  write("Page", "v0\n");
+  const place = inTx((writes) => writes.trash("Page"));
+  write("Page", "a new page of that name\n");
+  assert.throws(() => inTx((writes) => writes.restore("Page", place)), /already/);
+  assert.equal(readFileSync(join(root, place, "Page.md"), "utf8"), "v0\n");
+  rmSync(join(root, "Page.md"));
+  rolledBack((writes) => writes.restore("Page", place));
+  assert.equal(text("Page"), null);
   assert.ok(library.inTrash(place), "where the history says it is");
-  inTx((writes) => writes.restore("页", place));
-  assert.equal(text("页"), "v0\n");
+  inTx((writes) => writes.restore("Page", place));
+  assert.equal(text("Page"), "v0\n");
 });
 
 test("move: refused when the new name is taken; rolled back, moved back with its pages, unless it changed since", () => {
   const { write, text, rolledBack, inTx, path } = setup();
-  write("甲", "a\n");
-  write("甲/子", "child\n");
-  write("乙", "b\n");
-  assert.throws(() => inTx((writes) => writes.move("甲", "乙")), /already/);
-  assert.equal(text("甲"), "a\n");
-  assert.equal(text("乙"), "b\n");
-  rolledBack((writes) => writes.move("甲", "丙"));
-  assert.equal(text("甲"), "a\n");
-  assert.equal(text("甲/子"), "child\n");
-  assert.equal(text("丙"), null);
-  rolledBack((writes) => { writes.move("甲", "丙"); writeFileSync(path("丙"), "a, changed right after\n"); });
-  assert.equal(text("丙"), "a, changed right after\n", "kept where it was changed");
-  assert.equal(text("丙/子"), "child\n");
+  write("One", "a\n");
+  write("One/Child", "child\n");
+  write("Two", "b\n");
+  assert.throws(() => inTx((writes) => writes.move("One", "Two")), /already/);
+  assert.equal(text("One"), "a\n");
+  assert.equal(text("Two"), "b\n");
+  rolledBack((writes) => writes.move("One", "Three"));
+  assert.equal(text("One"), "a\n");
+  assert.equal(text("One/Child"), "child\n");
+  assert.equal(text("Three"), null);
+  rolledBack((writes) => { writes.move("One", "Three"); writeFileSync(path("Three"), "a, changed right after\n"); });
+  assert.equal(text("Three"), "a, changed right after\n", "kept where it was changed");
+  assert.equal(text("Three/Child"), "child\n");
 });
 
 test("set aside and remove: rolled back, the page is back as it was", () => {
   const { write, text, rolledBack, tidy } = setup();
-  write("页", "v0\n");
-  rolledBack((writes) => writes.setAside("页"));
-  assert.equal(text("页"), "v0\n");
-  rolledBack((writes) => writes.remove("页"));
-  assert.equal(text("页"), "v0\n");
+  write("Page", "v0\n");
+  rolledBack((writes) => writes.setAside("Page"));
+  assert.equal(text("Page"), "v0\n");
+  rolledBack((writes) => writes.remove("Page"));
+  assert.equal(text("Page"), "v0\n");
   tidy();
 });
 
 test("a step rolled back after it made, trashed or put back a page leaves the file, the history and the index together", () => {
   const { world, library, write, text } = setup();
-  write("页", "v0 words\n");
+  write("Page", "v0 words\n");
   indexLibrary(world, library);
   const ids = () => listPages(world).map((page) => page.id).sort();
   const failing = (act: () => void) => assert.throws(() => world.tx(() => { act(); throw new Error("later step failed"); }), /later step failed/);
 
-  failing(() => createPage(world, library, { parent: null, title: "新" }));
-  assert.equal(text("新"), null);
-  assert.deepEqual(ids(), ["页"]);
-  assert.deepEqual(listHistory(world, "新"), []);
+  failing(() => createPage(world, library, { parent: null, title: "New" }));
+  assert.equal(text("New"), null);
+  assert.deepEqual(ids(), ["Page"]);
+  assert.deepEqual(listHistory(world, "New"), []);
 
-  failing(() => trashPage(world, library, "页"));
-  assert.equal(text("页"), "v0 words\n");
-  assert.deepEqual(ids(), ["页"]);
-  assert.deepEqual(searchPages(world, "words").map((hit) => hit.id), ["页"]);
-  assert.deepEqual(listHistory(world, "页"), []);
+  failing(() => trashPage(world, library, "Page"));
+  assert.equal(text("Page"), "v0 words\n");
+  assert.deepEqual(ids(), ["Page"]);
+  assert.deepEqual(searchPages(world, "words").map((hit) => hit.id), ["Page"]);
+  assert.deepEqual(listHistory(world, "Page"), []);
 
-  trashPage(world, library, "页");
-  const [deleted] = listHistory(world, "页");
+  trashPage(world, library, "Page");
+  const [deleted] = listHistory(world, "Page");
   failing(() => flipHistory(world, library, deleted.id));
-  assert.equal(text("页"), null);
+  assert.equal(text("Page"), null);
   assert.deepEqual(ids(), []);
-  assert.equal(listHistory(world, "页")[0].undone, false);
+  assert.equal(listHistory(world, "Page")[0].undone, false);
   assert.deepEqual(flipHistory(world, library, deleted.id), { ok: true }, "the trash still holds it where the history says");
-  assert.equal(text("页"), "v0 words\n");
+  assert.equal(text("Page"), "v0 words\n");
 });

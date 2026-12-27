@@ -28,7 +28,7 @@ test("the pages beside one, of its own layer, in the order chosen", () => {
   assert.deepEqual(besideOf(pages, pages[0], "place"), { previous: null, next: null }, "Zirma's pages are not beside the user's");
 });
 
-test("「搜索或新建」 finds pages by name or path; nothing typed finds nothing", () => {
+test("\"Search or create\" finds pages by name or path; nothing typed finds nothing", () => {
   const pages = [page("Recipes"), page("Recipes/Bread"), page("Work/Bread plan")];
   assert.deepEqual(pagesNamed(pages, " bread ").map((one) => one.id), ["Recipes/Bread", "Work/Bread plan"]);
   assert.deepEqual(pagesNamed(pages, "recipes").map((one) => one.id), ["Recipes", "Recipes/Bread"]);

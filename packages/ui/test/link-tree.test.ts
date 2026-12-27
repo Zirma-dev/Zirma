@@ -24,7 +24,7 @@ test("each link is counted at its category, every category above it, and its are
   assert.deepEqual([n.get("road"), n.get("learn"), n.get("area:learn"), n.get("jobs"), n.get("area:work"), n.get("none")], [1, 2, 2, 1, 1, 1]);
   assert.deepEqual(inNode(tree, "area:learn", items).map((item) => item.id).sort(), ["a", "sys"]);
   assert.deepEqual(inNode(tree, "none", items).map((item) => item.id), ["ccc"]);
-  assert.deepEqual(nodePath(tree, "road", (id) => ({ learn: "学习" })[id]), ["学习", "Learning", "Roadmaps"]);
+  assert.deepEqual(nodePath(tree, "road", (id) => ({ learn: "Study" })[id]), ["Study", "Learning", "Roadmaps"]);
 });
 
 test("a link goes by the name the page gives it, and is found by that name as by its address", () => {

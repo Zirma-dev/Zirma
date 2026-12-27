@@ -21,7 +21,7 @@ function fakeGmail(options: { capabilities?: string[]; answers?: Array<{ status:
           if (url.includes("format=metadata")) return { payload: { headers: [{ name: "Message-ID", value: "<leo-1@studio.example>" }, { name: "References", value: "<leo-0@studio.example>" }] } };
           if (/\/messages\?/.test(url)) return { messages: [{ id: "m1" }] };
           return { id: "m1", threadId: "t1", labelIds: ["INBOX", "UNREAD"], internalDate: String(Date.now()), snippet: "Can you sign by Friday?",
-            payload: { mimeType: "text/plain", headers: [{ name: "From", value: "Leo Chen <leo@studio.example>" }, { name: "Subject", value: "合同第二版" }], body: { data: Buffer.from("Can you sign by Friday?").toString("base64url") } } };
+            payload: { mimeType: "text/plain", headers: [{ name: "From", value: "Leo Chen <leo@studio.example>" }, { name: "Subject", value: "Contract v2" }], body: { data: Buffer.from("Can you sign by Friday?").toString("base64url") } } };
         },
         async send(_method, url, body) {
           sent.push({ url, body: body as { raw: string; threadId?: string } });
@@ -44,12 +44,12 @@ const accept = (w: World) => acceptProposal(w, listOpenProposals(w)[0].id, (step
 test("an email is written so nothing in it can add a header or a recipient", () => {
   assert.equal(checkAddress(" Leo@Studio.example "), "leo@studio.example");
   for (const bad of ["leo@studio.example\r\nBcc: spy@x.com", "Leo <leo@studio.example>", "leo@studio.example, spy@x.com", "not-an-address"]) assert.equal(checkAddress(bad), null, bad);
-  const message = decode(buildRaw({ account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: "Re: 合同\r\nBcc: spy@x.com", body: "好的，周五前签。\n\nSam" }, { messageId: "<leo-1@studio.example>", references: "<leo-0@studio.example>" }));
+  const message = decode(buildRaw({ account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: "Re: Café contract\r\nBcc: spy@x.com", body: "Yes — I’ll sign by Friday.\n\nSam" }, { messageId: "<leo-1@studio.example>", references: "<leo-0@studio.example>" }));
   const headers = message.split("\r\n\r\n")[0].split("\r\n");
   assert.deepEqual(headers.filter((line) => /^(bcc|to|cc):/i.test(line)), ["To: leo@studio.example"]);
-  assert.ok(headers.includes(`Subject: =?UTF-8?B?${Buffer.from("Re: 合同 Bcc: spy@x.com").toString("base64")}?=`), "the subject is one encoded line");
+  assert.ok(headers.includes(`Subject: =?UTF-8?B?${Buffer.from("Re: Café contract Bcc: spy@x.com").toString("base64")}?=`), "the subject is one encoded line");
   assert.ok(headers.includes("In-Reply-To: <leo-1@studio.example>") && headers.includes("References: <leo-0@studio.example> <leo-1@studio.example>"));
-  assert.equal(bodyOf(message), "好的，周五前签。\r\n\r\nSam");
+  assert.equal(bodyOf(message), "Yes — I’ll sign by Friday.\r\n\r\nSam");
 });
 
 test("nothing is sent without the user's yes: no run can call mail_send, it can only propose it", async () => {
@@ -64,8 +64,8 @@ test("nothing is sent without the user's yes: no run can call mail_send, it can 
   assert.equal(sent.length, 0, "proposed, not accepted: nothing to send");
   const [proposal] = listOpenProposals(w);
   assert.deepEqual([proposal.steps[0].preview, proposal.steps[0].detail], [
-    "Reply to leo@studio.example: Re: 合同第二版",
-    "From: me@example.com\nTo: leo@studio.example\nSubject: Re: 合同第二版\n\nFriday works.",
+    "Reply to leo@studio.example: Re: Contract v2",
+    "From: me@example.com\nTo: leo@studio.example\nSubject: Re: Contract v2\n\nFriday works.",
   ]);
 });
 
@@ -88,7 +88,7 @@ test("with two accounts that can send, a new email goes from the one named, a re
   assert.equal(listOpenProposals(w).length, 0, "nothing proposed from an account it cannot send from");
 
   updateSettings(w, { locale: "zh" });
-  await propose(w, { to: ["ana@example.com"], subject: "周一", body: "周一见。", from: "me@example.com" });
+  await propose(w, { to: ["ana@example.com"], subject: "Monday", body: "See you Monday.", from: "me@example.com" });
   assert.deepEqual(step(), ["me@example.com", "发件人：me@example.com"]);
 });
 
@@ -107,12 +107,12 @@ test("a reply, accepted: sent once in its thread, threaded for every mail progra
   const { google, sent } = fakeGmail();
   await syncMail(w, { google });
   updateSettings(w, { locale: "zh" });
-  await propose(w, { reply_to: "m1", body: "可以，周五前签好发你。" });
+  await propose(w, { reply_to: "m1", body: "Sure — I’ll sign it and send it by Friday." });
   const accepted = accept(w);
   assert.equal(accepted.state, "executed");
   assert.equal(accepted.outcome?.deliveryQueued, true);
   assert.equal(sent.length, 0, "approval did not confirm Gmail delivery");
-  assert.equal(listOutbound(w)[0].preview, "回复 leo@studio.example：Re: 合同第二版");
+  assert.equal(listOutbound(w)[0].preview, "回复 leo@studio.example：Re: Contract v2");
 
   await deliverQueued(w, mailModule, { google }, signal);
   await deliverQueued(w, mailModule, { google }, signal);
@@ -121,7 +121,7 @@ test("a reply, accepted: sent once in its thread, threaded for every mail progra
   const message = decode(sent[0].body.raw);
   assert.match(message, /^To: leo@studio\.example\r\n/);
   assert.match(message, /In-Reply-To: <leo-1@studio\.example>/);
-  assert.equal(bodyOf(message), "可以，周五前签好发你。");
+  assert.equal(bodyOf(message), "Sure — I’ll sign it and send it by Friday.");
   assert.deepEqual([listOutbound(w)[0].state, listOutbound(w)[0].result], ["done", { id: "s1", threadId: "t1" }]);
 });
 
@@ -168,7 +168,7 @@ test("the mail page hears what was sent from here: Zirma's draft once accepted, 
   assert.deepEqual(page(), [["m1", "leo@studio.example", "Friday works.", "done"]]);
 
   // The user's own words, sent by their click: the same operation a proposal's yes runs, with no proposal.
-  const own = { account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: "Re: 合同第二版", body: "One more thing: who signs first?", replyTo: { id: "m1", threadId: "t1" } };
+  const own = { account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: "Re: Contract v2", body: "One more thing: who signs first?", replyTo: { id: "m1", threadId: "t1" } };
   assert.ok((invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-1", input: own }).result as { queued?: string }).queued);
   invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-1", input: own });
   await deliverQueued(w, mailModule, { google }, signal);
@@ -217,7 +217,7 @@ test("a send-only account can compose new mail without reading an inbox or start
   await syncMail(w, { google: { ...google, session: async () => assert.fail("send-only sync must not read Gmail") } });
   assert.deepEqual(page().messages, [], "removing read access clears the previous mirror");
   assert.deepEqual(page().sources.map((source) => [source.account, source.canRead, source.canSend]), [["me@example.com", false, true]]);
-  const input = { account: "me@example.com", to: ["ana@example.com"], cc: ["leo@example.com"], subject: "你好", body: "周五见。" };
+  const input = { account: "me@example.com", to: ["ana@example.com"], cc: ["leo@example.com"], subject: "Hello", body: "See you Friday." };
   const click = { op: "mail.send", requestId: "compose-click", input };
   const queued = invokeOp(w, [mailModule], click);
   assert.equal(invokeOp(w, [mailModule], click).replayed, true);

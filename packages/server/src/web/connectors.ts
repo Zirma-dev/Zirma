@@ -1,4 +1,4 @@
-/** A connector's search tool as a search service (docs/design/web.md §4.2 「用连接器里的」): the user picks one of the
+/** A connector's search tool as a search service (docs/design/web.md §4.2 "from a connector"): the user picks one of the
  * tools a connected MCP server offers, and `web_search` calls it on the home node like any other service. Its id is
  * `mcp:<server>:<tool>`.
  *

@@ -6,7 +6,7 @@
 import { t } from "../../i18n/index.ts";
 import { iconMarkup } from "../../shell/icons.tsx";
 
-/** What a square is on: how a message names it (`[[讲义.pdf]]`, or the address), and its name for people. */
+/** What a square is on: how a message names it (`[[handout.pdf]]`, or the address), and its name for people. */
 export interface Material { ref: string; name: string }
 
 /** The page's side of a square: open the menu at it, about this material. */

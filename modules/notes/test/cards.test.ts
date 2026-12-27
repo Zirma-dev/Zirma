@@ -123,13 +123,13 @@ test("A video plays in its site's own player, from where it is told to", () => {
 });
 
 test("Times written in a page's words, and files a browser plays", () => {
-  assert.deepEqual(stamps("老师在 [12:30] 画了流程，[1:02:03] 又讲了一遍"), [{ from: 4, to: 11, seconds: 750 }, { from: 17, to: 26, seconds: 3723 }]);
+  assert.deepEqual(stamps("See [12:30] flow [1:02:03] again"), [{ from: 4, to: 11, seconds: 750 }, { from: 17, to: 26, seconds: 3723 }]);
   assert.deepEqual(stamps("[75:10] runs past the hour; [0:05]"), [{ from: 0, to: 7, seconds: 4510 }, { from: 28, to: 34, seconds: 5 }]);
   assert.deepEqual(stamps("[12:3] [1:75:00] [12:60] [x:10] 12:30 [[12:30]]").map((one) => one.seconds), [750], "only a whole time in its own brackets; a link's brackets hold one too");
   assert.equal(stampOf(750), "12:30");
   assert.equal(stampOf(3723), "1:02:03");
   assert.equal(stampOf(5), "0:05");
-  assert.equal(mediaKind("讲座.MP4"), "video");
-  assert.equal(mediaKind("录音.m4a"), "audio");
-  assert.equal(mediaKind("讲义.pdf"), null);
+  assert.equal(mediaKind("Lecture.MP4"), "video");
+  assert.equal(mediaKind("Recording.m4a"), "audio");
+  assert.equal(mediaKind("handout.pdf"), null);
 });

@@ -1,5 +1,5 @@
 /** Lines that came from a file (docs/design/notes-study.md 3.2): a line of the page that ends in a link to a page of
- * a file, `[[第20讲 课件.pdf#page=12|p.12]]`, came from it; every other line is the user's. The file keeps them as
+ * a file, `[[Lecture 20 slides.pdf#page=12|p.12]]`, came from it; every other line is the user's. The file keeps them as
  * written; here they are drawn a shade lighter with a bar on the left (amber for one that says the file disagrees),
  * and the link is a small `p.12` that opens that page's words. Plain rules first, read by a test without an editor. */
 import type { Node as PmNode } from "prosemirror-model";
@@ -10,7 +10,7 @@ import { schema } from "./schema.ts";
 const FILE_TARGET = /\.(pdf|txt|csv)$/i;
 
 /** A link's target as a file and a page or row of it: `Attachments/x.pdf#page=12` → { name, page: 12 },
- * `成绩.csv#row=42` → { name, row: 42 }. Null for a link to a page of the notes, or to a file the notes do not read. */
+ * `scores.csv#row=42` → { name, row: 42 }. Null for a link to a page of the notes, or to a file the notes do not read. */
 export function fileTarget(target: string): { name: string; page: number | null; row?: number } | null {
   const [name, rest = ""] = target.split("#");
   if (!FILE_TARGET.test(name.trim())) return null;

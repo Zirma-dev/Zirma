@@ -1,6 +1,6 @@
-/** Picking pages in the input itself (docs/design/notes-agent.md §3.5, after prototype/notes-agent.html): the 「页」
+/** Picking pages in the input itself (docs/design/notes-agent.md §3.5, after prototype/notes-agent.html): the "Pages"
  * button beside the paperclip opens a search and a list inside the input, above the words; a tick puts the page in as
- * a chip at once and the list stays; 好了, Esc or starting to type folds it away, the chips stay. With nothing
+ * a chip at once and the list stays; Done, Esc or starting to type folds it away, the chips stay. With nothing
  * searched the list offers the likely pages first, then the whole tree. State: shell/pagePick.ts. */
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "../i18n/index.ts";

@@ -19,7 +19,7 @@ for (const locale of ["zh", "en"]) for (const width of [320, 390]) for (const mo
     const { dataDir, serve } = throwawayWorld(t, "phone-sheets");
     const { home, base, op } = await serve({ modules: [createNotesModule({ defaultRoot: join(dataDir, "Notes") })] });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
-    for (const title of ["Goals", "学习", "A page with a title longer than the drawer is wide"]) await op("note.create", { title });
+    for (const title of ["Goals", "Study", "A page with a title longer than the drawer is wide"]) await op("note.create", { title });
     const page = await browser.newPage({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true, locale, reducedMotion: motion });
     page.setDefaultTimeout(5000);
     await page.goto(`${base}/#p=note.list`);

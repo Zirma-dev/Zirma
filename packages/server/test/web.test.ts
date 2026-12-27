@@ -208,7 +208,7 @@ test("web_fetch opens a saved link brought to a message without asking, in that 
   t.after(() => server.close());
   const world = openWorld(":memory:", CORE_MIGRATIONS);
   t.after(() => world.close());
-  const first = submitRun(world, { requestId: "brought", goal: "这篇说了什么", profile: "assistant", context: { view: "core.chat", links: [{ url: `${base}/brought#top`, title: "Pour-over" }] } }).run;
+  const first = submitRun(world, { requestId: "brought", goal: "What does this one say", profile: "assistant", context: { view: "core.chat", links: [{ url: `${base}/brought#top`, title: "Pour-over" }] } }).run;
   claimNextRun(world, "home");
   const [, fetchTool] = webTools(world, { web: settings(t, []), lookup: local });
   const signal = new AbortController().signal;
@@ -217,7 +217,7 @@ test("web_fetch opens a saved link brought to a message without asking, in that 
   const quiet = asking("deny");
   assert.match(await call(first.id, `${base}/brought`, quiet), /<page>/);
   finishRun(world, first.id, "home", { status: "completed", reply: "ok" });
-  const later = submitRun(world, { requestId: "later", goal: "再看看", profile: "assistant", conversationId: first.conversationId }).run;
+  const later = submitRun(world, { requestId: "later", goal: "Look again", profile: "assistant", conversationId: first.conversationId }).run;
   claimNextRun(world, "home");
   assert.match(await call(later.id, `${base}/brought`, quiet), /<page>/);
   assert.deepEqual(quiet.asked, []);
@@ -252,18 +252,18 @@ test("Settings → Web: services in order, keys kept apart, one that needs a key
   assert.deepEqual(web.records(), []);
 });
 
-test("博查's answer is read into results, and a site is kept to itself", () => {
+test("Bocha's answer is read into results, and a site is kept to itself", () => {
   const answer = { code: 200, data: { webPages: { value: [
-    { name: "手冲咖啡入门", url: "https://www.example.cn/coffee", summary: "研磨度 中细\n水温 92 度", datePublished: "2026-11-01T08:00:00+08:00" },
-    { name: "别处", url: "https://other.cn/x", snippet: "s" },
-    { name: "没有地址" },
+    { name: "Pour-over basics", url: "https://www.example.cn/coffee", summary: "Grind medium fine\nWater at 92 C", datePublished: "2026-11-01T08:00:00+08:00" },
+    { name: "Elsewhere", url: "https://other.cn/x", snippet: "s" },
+    { name: "No address" },
   ] } } };
   assert.deepEqual(parseBocha(answer), [
-    { title: "手冲咖啡入门", url: "https://www.example.cn/coffee", snippet: "研磨度 中细 水温 92 度", published: "2026-11-01T08:00:00+08:00" },
-    { title: "别处", url: "https://other.cn/x", snippet: "s" },
+    { title: "Pour-over basics", url: "https://www.example.cn/coffee", snippet: "Grind medium fine Water at 92 C", published: "2026-11-01T08:00:00+08:00" },
+    { title: "Elsewhere", url: "https://other.cn/x", snippet: "s" },
   ]);
   assert.deepEqual(parseBocha(answer, "example.cn").map((result) => result.url), ["https://www.example.cn/coffee"]);
-  assert.throws(() => parseBocha({ code: 403, msg: "余额不足" }), /余额不足/);
+  assert.throws(() => parseBocha({ code: 403, msg: "Insufficient balance" }), /Insufficient balance/);
 });
 
 test("web_search says why when every service fails", async (t) => {
@@ -531,7 +531,7 @@ test("searching with a model's key: Claude's results and excerpts, OpenAI's cita
   ]);
 
   assert.deepEqual(parseDeepSeek({ results: [{ title: "C", url: "https://c.example/z", summary: "sum", snippet: "snip" }, { title: "No address" }] }), [{ title: "C", url: "https://c.example/z", snippet: "sum" }]);
-  const long = "字".repeat(200);
+  const long = "é".repeat(200);
   const query = deepseekQuery({ query: long, count: 5, site: "example.com", freshness: "week" }, Date.UTC(2026, 10, 28));
   assert.equal([...query].length, 128);
   assert.match(query, / site:example\.com after:2026-11-21$/);

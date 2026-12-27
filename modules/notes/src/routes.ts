@@ -291,7 +291,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
       },
     }),
     /** POST /api/notes/drop?name=<file name>[&parent=<a folder>], the bytes as the body: a file dropped on the notes'
-     * home page (notes-interaction.md §4.1), or put in a long-term thing's folder from its Home (desk.md v0.5 §3.1 文件).
+     * home page (notes-interaction.md §4.1), or put in a long-term thing's folder from its Home (desk.md v0.5 §3.1).
      * It becomes a page of its own at the top, or in that folder, named as the file is, with the file in it;
      * nothing is asked of a model. A Markdown file is a page already: its words are the new page's. Answers the new
      * page's id and the name embedded (null for a page). */

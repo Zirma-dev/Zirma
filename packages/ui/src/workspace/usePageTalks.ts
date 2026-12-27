@@ -37,7 +37,7 @@ export function usePageTalks({ context, conversations, selected, select, open, i
   select(id: string | null): void;
   /** Opens a conversation in the panel. */
   open(id: string): void;
-  /** A conversation about some pages the user chose (规整): it is gone on with only on purpose. */
+  /** A conversation about some pages the user chose (Connect): it is gone on with only on purpose. */
   isScoped(id: string): boolean;
   /** The conversation this window's last question went to: it may be held before the list of conversations has it. */
   justAsked(id: string): boolean;
@@ -56,7 +56,7 @@ export function usePageTalks({ context, conversations, selected, select, open, i
     }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }, [found, conversations]);
   // The one a question on the page goes on with: the newest begun here (the list has only those). One about pages the
-  // user chose (规整) is gone on with only on purpose.
+  // user chose (Connect) is gone on with only on purpose.
   const latest = list.find((one) => !isScoped(one.id)) ?? null;
 
   // Once each time a page opens, when its conversations are known.

@@ -2,7 +2,7 @@
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-links-chats.md §4
  * (K3): a conversation put in a page is a card with Zirma's mark, its title as it is now, and the day and what was
  * first asked under it; a click opens it beside the page; one the home node does not have is faded and says so; one
- * in a sentence is a word. 「对话」 in the + list puts some in; 「放进笔记」 on the Chats page puts one at the end of
+ * in a sentence is a word. "Conversation" in the + list puts some in; "Put in a note" on the Chats page puts one at the end of
  * a page chosen, as the user's own line that can be taken back. The card's square says to Zirma what to do with it.
  * Nothing overlaps, in light and dark, at a phone's width too. */
 import assert from "node:assert/strict";
@@ -101,7 +101,7 @@ for (const locale of ["en", "zh"]) {
       assert.equal(await cards.count(), 2, `${where}: two lines that are only a conversation are cards`);
       assert.equal(await cards.first().locator(".nt-chat-mark svg").count(), 1);
       await until(async () => w.asked.test(await cards.first().locator(".nt-card-sub").textContent()), async () => `${where}: sub reads "${await cards.first().locator(".nt-card-sub").textContent()}"`);
-      // One the home node does not have: faded, its file's title, 「不在了」.
+      // One the home node does not have: faded, its file's title, said to be gone.
       const gone = cards.nth(1);
       await until(async () => (await gone.getAttribute("class")).includes("nt-chat-gone"), `${where}: an unknown conversation is shown as gone`);
       assert.equal(await gone.locator(".nt-card-title").textContent(), "Old talk");
@@ -137,7 +137,7 @@ for (const locale of ["en", "zh"]) {
         home.world.db.prepare("UPDATE core_conversations SET updated_at = ? WHERE id = ?").run(new Date(Date.now() - 2 * 86_400_000).toISOString(), offsite);
       }
 
-      // 「对话」 in the + list: the everyday conversations, the latest first; the chosen one goes in as its card.
+      // "Conversation" in the + list: the everyday conversations, the latest first; the chosen one goes in as its card.
       await page.close();
       page = await open();
       cards = page.locator(".nt-card.nt-chat");
@@ -168,7 +168,7 @@ for (const locale of ["en", "zh"]) {
       await page.close();
     }
 
-    // 「放进笔记」 on the Chats page: a page chosen, the card at its end as the user's own line, and a way to take it back.
+    // "Put in a note" on the Chats page: a page chosen, the card at its end as the user's own line, and a way to take it back.
     writeFileSync(otherPath, "Packing list.\n");
     const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, locale: locale === "en" ? "en-US" : "zh-CN" });
     page.setDefaultTimeout(5000);

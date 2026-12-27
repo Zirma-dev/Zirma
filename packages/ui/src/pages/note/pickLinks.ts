@@ -1,4 +1,4 @@
-/** The links saved in Links as 「从链接里选」 sees them (docs/design/links-notes.md §2, LinkPick.tsx). */
+/** The links saved in Links as "From Links" sees them (docs/design/links-notes.md §2, LinkPick.tsx). */
 
 /** A link saved in Links, as the notes see it: only what the list shows and what goes in the page. */
 export interface PickLink { id: string; url: string; title: string; site: string; video: boolean; savedAt: string; topic?: string }

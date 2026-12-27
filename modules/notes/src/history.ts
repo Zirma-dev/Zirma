@@ -37,7 +37,7 @@ export function recordEdit(world: World, page: string, before: string, after: st
     .run(id, page, now.toISOString(), actor, summary, before, after, extra ? JSON.stringify(extra) : null);
   if (actor === ASSISTANT_ACTOR) zirmaWrote(world, { page, entry: id, before, after, from });
   // Zirma's change says which entry it is and what it was, so the page it was made from can say so and offer to take
-  // it back (notes-agent.md §3.3: 「Zirma 起草了这一页 · 撤回」 when the page had no words before).
+  // it back (notes-agent.md §3.3: "Zirma drafted this page · Undo" when the page had no words before).
   const said = actor === ASSISTANT_ACTOR ? { entry: id, summary, ...(bodyIsEmpty(before) ? { drafted: true } : {}) } : {};
   recordDomainEvent(world, { kind: "note.edited", subject: `note:${page}`, actor, payload: { page, ...said } });
   return id;

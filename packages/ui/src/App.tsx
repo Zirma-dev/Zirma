@@ -166,7 +166,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const { shown, remove: unshow, acknowledge, told } = useNotices(state.notices, onPresented, !firstRun && !greet, !!current?.says);
   /** What Zirma said about a notice was opened, closed, or left until its time ran out. */
   const onSaid = (notice: Notice, outcome: Outcome) => {
-    if (outcome === "timeout") return; // left in 通知, not acknowledged
+    if (outcome === "timeout") return; // left in Notifications, not acknowledged
     const reminded = reminderPage(notice);
     if (reminded) {
       // Said is told: a reminder is gone once it has been seen, and opening it shows what it is about.
@@ -264,9 +264,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   // A page may want the bar in a place of its own (PageLine.placeAsk; the foot of the sheet in use on a goal's desk). It
   // is drawn into one element that moves from place to place, so going from one sheet to another keeps what was being
   // written, and the cursor.
-  // 「收进链接」 on a note's web card and after an address in a reply (shell/keepLink.ts), while there are saved links.
+  // "Save to Links" on a note's web card and after an address in a reply (shell/keepLink.ts), while there are saved links.
   const keepLinks = useKeepLinks(snapshotOf(state, "link"));
-  // 「从链接里选」 in the inputs' + (shell/bringLinks.ts), while there is Links; its card drawn over the page.
+  // "From Links" in the inputs' + (shell/bringLinks.ts), while there is Links; its card drawn over the page.
   const bringLinks = useBringLinksPort(snapshotOf(state, "link"));
   // While Zirma's panel is open its input has the page's door (one-line.md 7.3).
   const { door, setDoor } = talk;

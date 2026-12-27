@@ -63,7 +63,7 @@ export interface KeepInput {
   title: string;
   icon?: string | null;
   sections: ReadonlyArray<{ heading?: string | null; lines: ReadonlyArray<{ text: string; sources: readonly string[] }> }>;
-  /** One short line for the page's history: why it changed ("因为《周末想试的》，加了一行"). */
+  /** One short line for the page's history: why it changed ("a line added, from “To try this weekend”"). */
   why: string;
 }
 
@@ -600,7 +600,7 @@ export function looksSecret(text: string): boolean {
 const HAN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 /** Whether the user's words have anything to do with the fact: they share two Chinese characters in a row, or four
- * letters or digits. A quote that is the user's but about something else ("看看这封邮件") does not carry a fact
+ * letters or digits. A quote that is the user's but about something else ("have a look at this mail") does not carry a fact
  * that came from somewhere else. It is a bar, not a proof: what was written is shown under the reply either way. */
 export function supports(quote: string, fact: string): boolean {
   const said = plainSaid(quote), kept = plainSaid(fact);

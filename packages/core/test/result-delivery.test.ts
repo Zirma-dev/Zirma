@@ -17,7 +17,7 @@ test("words added while a run works never ask for delivery: a conversation's res
   const drain = createRunDrain(w, { submit: () => reply.promise, steer: () => steer.promise }, { owner: "home", profiles: { tasks: { tools: [], instructions: "" } } });
   const { run } = submitRun(w, { requestId: "steer", goal: "Read this.", profile: "tasks" });
   const working = drain.kick();
-  const accepted = drain.steer(run.id, "A".repeat(2500) + ". 做完告诉我");
+  const accepted = drain.steer(run.id, "A".repeat(2500) + ". Tell me when it is done");
   reply.resolve({ reply: "The report is ready." });
   await new Promise((resolve) => setImmediate(resolve));
   steer.resolve(true);
@@ -75,7 +75,7 @@ test("upgrade retires every old conversation's result notice and rebuilds the re
   const old = openWorld(path, CORE_MIGRATIONS.filter((m) => Number(m.id.split(":")[1]) < 20 || ["core:44", "core:45"].includes(m.id)));
   reportPresence(old, { clientId: "mac", kind: "active", now });
   const notices: string[] = [];
-  for (const [i, goal] of ["Tell me the time.", "整理完这份报告告诉我"].entries()) {
+  for (const [i, goal] of ["Tell me the time.", "Tell me when this report is ready"].entries()) {
     const run = submitRun(old, { requestId: "old" + i, goal, profile: "tasks", now: now + i + 1 }).run;
     claimNextRun(old, "home", { now: now + i + 1 });
     finishRun(old, run.id, "home", { status: "completed" }, { now: now + i + 10 });

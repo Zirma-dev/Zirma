@@ -1,7 +1,7 @@
 /** Tidying a page that has the user's own notes with a file or with words just pasted in (docs/design/notes-study.md
  * 3): the model merges them in, and code checks that every line of the user's is still there, word for word, before
  * anything is written (3.3). Which lines are the user's is read from the page itself: a line that ends in a link to a
- * page of a file (`[[第20讲 课件.pdf#page=12|p.12]]`) came from that file; every other line is the user's (2).
+ * page of a file (`[[Lecture 20 slides.pdf#page=12|p.12]]`) came from that file; every other line is the user's (2).
  *
  * Plain functions; tidy.ts holds the permit and does the writing. */
 import type { NoteFile } from "./material.ts";
@@ -22,7 +22,7 @@ export function explainedLines(text: string): Array<{ line: string; explained: b
     return { line, explained: inside };
   });
 }
-/** A file or a picture embedded (`![[第20讲 课件.pdf]]`): the page's furniture, which a merge may move (to the top),
+/** A file or a picture embedded (`![[Lecture 20 slides.pdf]]`): the page's furniture, which a merge may move (to the top),
  * so it is not part of the words of the line it stands in. */
 const EMBED = /!\[\[[^\]\n]+\]\]/g;
 

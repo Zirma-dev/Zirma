@@ -3,7 +3,7 @@
  *
  * What is laid out is a quiet proposal of the core (notes-suggestions.md: the one kind of thing that waits for the
  * user's yes), one `note.bring` step per thing, each a line after the cursor's: a link's address alone (a card), a
- * conversation's card, `[[a page]]`. The notes page draws it as the 「Zirma 找来的」 card, everything ticked; what the
+ * conversation's card, `[[a page]]`. The notes page draws it as the "Zirma found" card, everything ticked; what the
  * user unticks is left out of the yes (core `acceptProposal` with `drop`), and with what they said no to as a whole
  * it is never laid out on this page again (`refusedSteps`). Checked here, by code and not by what the model says:
  *
@@ -178,7 +178,7 @@ function thingOf(world: World, library: Library, item: OfferItem): { kind: Offer
   return { kind: "note", title: page.split("/").pop()!, line: `[[${page}]]`, name: `[[${page}]]`, page };
 }
 
-/** One key for one thing however it is written: an address by its one form (protocol `addressKey`, the key 「用在」
+/** One key for one thing however it is written: an address by its one form (protocol `addressKey`, the key "Used in"
  * counts its uses by), a page by the page its `[[link]]` names from this page (`resolveTarget`), so `[[Kyoto]]` and
  * `[[Travel/Kyoto]]` are one page. */
 function keyOf(name: string, resolve: PageResolver, from: string): string {

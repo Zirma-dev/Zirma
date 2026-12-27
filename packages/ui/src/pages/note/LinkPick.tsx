@@ -1,5 +1,5 @@
-/** 「从链接里选」 (docs/design/links-notes.md §2): the links saved in Links, the latest first, to put some in the page
- * (PickCard.tsx). 「放进来」 puts the chosen ones where the cursor was, a web page as its card and a video as its cover,
+/** "From Links" (docs/design/links-notes.md §2): the links saved in Links, the latest first, to put some in the page
+ * (PickCard.tsx). "Put in" puts the chosen ones where the cursor was, a web page as its card and a video as its cover,
  * as if each address had been pasted on a line of its own. Nothing more happens: Zirma writes from one when its
  * square is pressed.
  *
@@ -14,9 +14,9 @@ export type { PickLink };
 
 export function LinkPick({ links, title, put, onPut, onClose }: {
   links: readonly PickLink[];
-  /** What the card is called: 「从链接里选」 into a page, 「从链接导入」 as pages of their own. */
+  /** What the card is called: "From Links" into a page, "Import from Links" as pages of their own. */
   title?: string;
-  /** What the button that hands them over says: 「放进来」 into a page, 「带上」 for a message. */
+  /** What the button that hands them over says: "Put in" into a page, "Bring" for a message. */
   put?: string;
   /** The chosen links, in the order they were chosen. */
   onPut(chosen: readonly PickLink[]): void;

@@ -1,5 +1,5 @@
-/* The card that puts things from elsewhere in a page or a conversation in a note (PickCard.tsx: 「从链接里选」,
-   「对话」, 「放进笔记」): a search field, then the things one to a row; a chosen row is ticked. Its own file, so the
+/* The card that puts things from elsewhere in a page or a conversation in a note (PickCard.tsx: "From Links",
+   "Conversation", "Put in a note"): a search field, then the things one to a row; a chosen row is ticked. Its own file, so the
    card looks the same wherever it opens (the Chats page loads no notes styles). */
 .nt-linkpick-find { display: flex; align-items: center; gap: 8px; height: 36px; margin-bottom: 6px; padding: 0 10px; border-radius: 8px; background: var(--wash); color: var(--muted); }
 .nt-linkpick-find > svg { flex: none; width: 15px; height: 15px; }
@@ -17,7 +17,7 @@
 .nt-linkpick-words small { color: var(--muted); font-size: .75rem; }
 .nt-linkpick-tick { flex: none; width: 18px; height: 18px; color: var(--alf); }
 .nt-linkpick-tick svg { width: 18px; height: 18px; }
-/* 「Zirma 找来的」 (OfferCard.tsx): the same rows in groups, every one ticked to begin with, so a ticked row is not
+/* "Zirma found" (OfferCard.tsx): the same rows in groups, every one ticked to begin with, so a ticked row is not
    tinted; one taken out is quieter, with an empty ring where its tick was. The groups scroll together. */
 .nt-offer-groups { max-height: min(60vh, 480px); overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px; }
 .nt-offer .nt-linkpick-list { max-height: none; overflow: visible; }

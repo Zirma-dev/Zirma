@@ -126,7 +126,7 @@ test("a session in a worktree: its own folder and branch, committed, archived an
 
 test("selecting an existing branch uses its tip, keeps project edits and respects other checkouts", async () => {
   const { folder, sh } = repo();
-  const branch = "feature/聊天";
+  const branch = "feature/søk";
   sh("switch", "-qc", branch);
   writeFileSync(join(folder, "a.txt"), "feature\n");
   sh("commit", "-qam", "feature");
@@ -313,7 +313,7 @@ test("checkout failures release only Zirma's allocations and simultaneous retrie
     const { result } = await command(home, "project.add", { path: folder });
     const { id: projectId } = result as { id: string };
     await command(home, "project.trust", { id: projectId });
-    const branch = "topics/发布+v1.2";
+    const branch = "topics/løp+v1.2";
     sh("branch", branch);
     const create = (options: object) => command(home, "conversation.start", { projectId, title: "Try this", ...options });
     const hook = join(folder, ".git", "hooks", "post-checkout");

@@ -122,7 +122,7 @@ type Tuning = Pick<Tuned, "model" | "thinking" | "speed">;
 
 const thinkingOptions = () => THINKING.map(([value, label]) => ({ value, label: t(label) }));
 
-/** The 「思考与速度」 button: it opens {@link TuningOptions}, and is marked when either is set. Its parent keeps
+/** The "Thinking & speed" button: it opens {@link TuningOptions}, and is marked when either is set. Its parent keeps
  * whether they are open, so it can put the two in different rows (a session's settings, the box that starts one). */
 export function TuningToggle({ tuned, expanded, controls, onToggle }: { tuned: Tuning; expanded: boolean; controls: string; onToggle(): void }) {
   const label = t("conv.thinkingSpeed");

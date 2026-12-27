@@ -1,5 +1,5 @@
 /** What is picked to go where the cursor is, from the + list, the / menu or the bar over a phone's keyboard: saved
- * links (「从链接里选」, docs/design/links-notes.md §2), conversations (notes-links-chats.md §4), and files (any files,
+ * links ("From Links", docs/design/links-notes.md §2), conversations (notes-links-chats.md §4), and files (any files,
  * pictures from a phone's photo library, or one straight from the camera). */
 import { useImperativeHandle, useRef, type Ref, type RefObject } from "react";
 import { TextSelection } from "prosemirror-state";

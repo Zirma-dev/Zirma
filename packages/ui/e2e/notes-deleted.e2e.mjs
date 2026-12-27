@@ -1,4 +1,4 @@
-/** 「最近删除」: while the notes' trash has pages, a row under the tree opens a card listing them, the last deleted
+/** "Recently deleted": while the notes' trash has pages, a row under the tree opens a card listing them, the last deleted
  * first; each is put back where it was, with the pages under it, and then opened from its row. A name taken since is
  * said in the card. Nothing in the card overlaps, at a desktop's and a phone's width, and the bottom line that said
  * the page was deleted does not lie on the card's words, nor on a phone's drawer of pages where it reaches down to

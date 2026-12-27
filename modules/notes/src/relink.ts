@@ -26,7 +26,7 @@ function pagesWithParts(world: World): string[] {
 }
 
 /** Which page a component's row leads to, from the page it is on: one beside that page or under its folder by its path
- * there, else the page a link of that name finds. A name no link can say (`C# 入门`) is looked up as it is. */
+ * there, else the page a link of that name finds. A name no link can say (`C# basics`) is looked up as it is. */
 function rowResolver(world: World): PageResolver {
   const link = pageResolver(world), path = pathResolver(world);
   return (target, from) => {

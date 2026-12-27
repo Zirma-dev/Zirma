@@ -55,7 +55,7 @@ export function useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, f
   conversations: readonly Conversation[] | undefined;
   /** This device's order for each level of pages (order.ts). */
   orders: OrdersHere;
-  /** 规整 (Connect.tsx): what it says on the page, and starting it with this page. */
+  /** Connect (Connect.tsx): what it says on the page, and starting it with this page. */
   connect: ReturnType<typeof useConnect>;
   /** Opens a page's row in the tree. */
   expand(page: string): void;
@@ -135,7 +135,7 @@ export function useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, f
     list: chatList, read: readChat, ...(line ? { open: (id: string) => line.open(id) } : {}),
   }, [conversations, chatList, readChat, line]);
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (said) => tell.say({ text: said }), failed: (error) => tell.failed(error) });
-  // ⌘P, the menu's 打印, the Mac app's File → Print: the open page alone (print.ts).
+  // ⌘P, the menu's Print, the Mac app's File → Print: the open page alone (print.ts).
   usePrintNote(detail && detail.id === at ? detail.title : null);
   const study = useStudy({ detail, offer, setNote: tidying.setNote, failed: (error) => tell.failed(error) });
 
@@ -144,7 +144,7 @@ export function useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, f
   const closeSquare = useCallback(() => setSquareAt(null), []);
   /** Words said to Zirma about a material in the open page, the material named in them: Zirma writes what comes of
    * it into this page (the notes module's drafting rule), and the page says so at its top. A web page's words are kept
-   * as a text file first (Bruce, 2026-12-06: 「原文副本也存一下」), so the page as it was stays when the site changes or
+   * as a text file first (the user asked for it on 2026-12-06), so the page as it was stays when the site changes or
    * goes; Zirma reads that copy and points to it. */
   const sayAbout = (words: string, material: Material) => {
     setSquareAt(null);
@@ -160,7 +160,7 @@ export function useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, f
     });
   };
 
-  /** 「从链接里选」 is open on an empty page (links-notes.md §2): the links chosen are put in it; one web page asks
+  /** "From Links" is open on an empty page (links-notes.md §2): the links chosen are put in it; one web page asks
    * whether Zirma should make notes of it. */
   const [pickingLinks, setPickingLinks] = useState(false);
   const linksHere = (chosen: readonly PickLink[]) => {
@@ -189,7 +189,7 @@ export function useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, f
   const placings = detail && !detail.zirma ? [...(detail.suggestions ?? []).filter((one) => one.kind === "move"), ...proposedMoves(proposals ?? [], detail)] : [];
   const decisions = usePageDecisions({ open, moves, snapshot, proposals, savedLinks, conversations });
 
-  /** 「找相关的」 in the + list: said to Zirma as if typed, the page saved first so the cursor's line is in it. */
+  /** "Find related" in the + list: said to Zirma as if typed, the page saved first so the cursor's line is in it. */
   const findRelated = line && detail && !detail.zirma && detail.id === at
     ? () => { void saved().then((ok) => { if (ok) line.say(t("notes.related.say")); }); }
     : undefined;

@@ -49,7 +49,7 @@ const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
   { id: "devices", icon: "phone" },
 ];
 
-/** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in 笔记. */
+/** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in Notes. */
 /** Which sides of a row that scrolls sideways go on past its edge: `start`, `end`, `both`, or null while everything is
  * in sight. The row's styles fade that side, so a name the edge cuts reads as more to scroll to. Read again when the
  * row is scrolled, when it or one of its `items` changes size (the window, the language), and when there are more or

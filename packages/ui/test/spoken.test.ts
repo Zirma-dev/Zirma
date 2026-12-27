@@ -4,18 +4,18 @@ import { firstSentences, forSpeech, sentences } from "../src/speech/spoken.ts";
 
 test("a reply read aloud: its words, without code, addresses, tables or marks", () => {
   const reply = [
-    "## 今天",
-    "- **十点**组会，见 [日历](https://calendar.google.com/x)",
-    "- 改了 `useSpeech.ts`",
+    "## Today",
+    "- **Ten** team meeting, see [calendar](https://calendar.google.com/x)",
+    "- Changed `useSpeech.ts`",
     "",
     "| a | b |",
     "|---|---|",
     "```ts",
     "const x = 1;",
     "```",
-    "详情 https://example.com/very/long",
+    "Details https://example.com/very/long",
   ].join("\n");
-  assert.equal(forSpeech(reply), "今天\n十点组会，见 日历\n改了 useSpeech.ts\n详情");
+  assert.equal(forSpeech(reply), "Today\nTen team meeting, see calendar\nChanged useSpeech.ts\nDetails");
 });
 
 test("said in pieces: whole sentences, short ones joined, long ones cut at a comma", () => {

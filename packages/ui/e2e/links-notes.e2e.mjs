@@ -1,7 +1,7 @@
 /** Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build (SHOTS=<dir> to keep screenshots).
- * docs/design/links-notes.md LN1, as Bruce asked for it on 2026-12-07 (「在 notes 里加，从 links import」): links saved
- * in Links brought into the notes from the notes. 「从链接导入」 on the notes' home and in their side makes each chosen
- * link a page of its own (a web page's asks whether Zirma should make notes of it); 「从链接里选」 on an empty page and
+ * docs/design/links-notes.md LN1, as the user asked for it on 2026-12-07: links saved
+ * in Links brought into the notes from the notes. "Import from Links" on the notes' home and in their side makes each chosen
+ * link a page of its own (a web page's asks whether Zirma should make notes of it); "From Links" on an empty page and
  * in the + list puts links in the page, a web page as its card and a video as its cover. No site is reached. */
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -55,7 +55,7 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
       for (const title of titles) await pick.locator("[role=option]", { hasText: title }).locator("button").click();
     };
 
-    // On the notes' home, plainly: 「从链接导入」. Both chosen: a page each, said; the web page's asks to be written up.
+    // On the notes' home, plainly: "Import from Links". Both chosen: a page each, said; the web page's asks to be written up.
     await page.goto(`${base}/#p=note.list`);
     const importButton = page.locator(".nt-recent-head").getByRole("button", { name: w.import });
     await importButton.waitFor();
@@ -76,7 +76,7 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     await page.locator(".nt-tidy[data-kind=keep] .nt-tidy-said", { hasText: w.ask }).waitFor();
     await shot("imported");
 
-    // On an empty page, beside 「选文件」: 「从链接里选」 puts the link in this page, which asks the same.
+    // On an empty page, beside "Choose files": "From Links" puts the link in this page, which asks the same.
     await page.goto(`${base}/#p=note.list&item=Empty`);
     await page.locator(".nt-start").getByRole("button", { name: w.choose }).click();
     await choose("What is RAG");

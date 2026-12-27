@@ -58,7 +58,7 @@ function TalksJump({ sheet }: { sheet: Sheet }) {
 }
 
 /** The page's row of controls, up top: in a row of its own, or on a phone in the page's head (`head`: the drawer and
- * up before 笔记, the menu after its arrows at the right edge; the path and the jump to the talks then go above the
+ * up before Notes, the menu after its arrows at the right edge; the path and the jump to the talks then go above the
  * title, in the page). `lead` stands before everything: the way to the tree where it is a drawer. */
 export function SheetTop({ sheet, head, lead }: { sheet: Sheet; head?: PageHeadSlots | null; lead?: ReactNode }) {
   const { notes, tell } = useNoteOps();
@@ -119,7 +119,7 @@ function TopLineOf({ sheet, at, shown }: { sheet: Sheet; at: string; shown: TopL
 
 /** The open page: only its own words. For the moment between choosing another page and its words being read, the
  * page before is not shown under the new page's path; a page that could not be read says so where its words would
- * be. `connectBar` is 规整's bar where the tree is folded into a drawer, so 存成一页 and 结束 are where the
+ * be. `connectBar` is Connect's bar where the tree is folded into a drawer, so Save as a page and Leave are where the
  * conversation is going on. */
 export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: PageHeadSlots | null; connectBar?: ReactNode }) {
   const { api, tell, op } = useNoteOps();
@@ -229,7 +229,7 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
           onSquare: detail.zirma || !line ? undefined : (square, material) => sheet.setSquareAt({ at: square, material }),
           onLink: (target) => {
             const to = linkTarget(target, pages, detail);
-            // A heading after the `#`: `[[#小标题]]` is this page's own, scrolled to; `[[页#小标题]]` opens there.
+            // A heading after the `#`: `[[#heading]]` is this page's own, scrolled to; `[[page#heading]]` opens there.
             if (to.kind === "here") { if (!editor.current?.reveal(to.heading)) tell.say({ text: t("notes.noHeading", { heading: to.heading }) }); }
             else if (to.kind === "open") void openPage(to.id, to.heading ? { heading: to.heading } : undefined);
             else if (to.kind === "choose") sheet.setChoose({ name: to.name, pages: to.pages });

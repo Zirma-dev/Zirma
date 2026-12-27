@@ -30,124 +30,124 @@ function setup(pages: Record<string, string>) {
 }
 
 test("a row follows a renamed page, and nothing else of the page changes", () => {
-  const cover = `---\ncreated: 2026-12-01\n---\n错题本 is named here.\n\n${links("错题本.md | pin", "Mistakes | 错题本.md", "https://example.com/错题本 | pin", "Asked | zirma://chat/c1", "没有这页.md")}\nAfter.\n`;
-  const { read, move, steps } = setup({ "学/工作台": cover, "学/错题本": "x\n" });
-  assert.deepEqual(move("学/错题本", { title: "做错的题" }).changed, ["学/工作台"]);
-  assert.equal(read("学/工作台"), cover.replace("- 错题本.md | pin", "- 做错的题.md | pin").replace("Mistakes | 错题本.md", "Mistakes | 做错的题.md"));
-  assert.equal(steps("学/工作台"), 1, "one step in the page's history, so it can be seen and taken back");
+  const cover = `---\ncreated: 2026-12-01\n---\nMistakes is named here.\n\n${links("Mistakes.md | pin", "Review | Mistakes.md", "https://example.com/Mistakes | pin", "Asked | zirma://chat/c1", "No such page.md")}\nAfter.\n`;
+  const { read, move, steps } = setup({ "Study/Workbench": cover, "Study/Mistakes": "x\n" });
+  assert.deepEqual(move("Study/Mistakes", { title: "Corrections" }).changed, ["Study/Workbench"]);
+  assert.equal(read("Study/Workbench"), cover.replace("- Mistakes.md | pin", "- Corrections.md | pin").replace("Review | Mistakes.md", "Review | Corrections.md"));
+  assert.equal(steps("Study/Workbench"), 1, "one step in the page's history, so it can be seen and taken back");
 });
 
 test("a link in words and a row on one page are one save", () => {
-  const { read, move, steps } = setup({ "学/工作台": `See [[错题本]].\n\n${links("错题本.md | pin")}`, "学/错题本": "x\n" });
-  move("学/错题本", { title: "做错的题" });
-  assert.equal(read("学/工作台"), `See [[做错的题]].\n\n${links("做错的题.md | pin")}`);
-  assert.equal(steps("学/工作台"), 1);
+  const { read, move, steps } = setup({ "Study/Workbench": `See [[Mistakes]].\n\n${links("Mistakes.md | pin")}`, "Study/Mistakes": "x\n" });
+  move("Study/Mistakes", { title: "Corrections" });
+  assert.equal(read("Study/Workbench"), `See [[Corrections]].\n\n${links("Corrections.md | pin")}`);
+  assert.equal(steps("Study/Workbench"), 1);
 });
 
 test("a rename taken back, and done again, takes links and rows with it", () => {
-  const before = `See [[错题本|mine]].\n\n${links("错题本.md | pin")}`, after = `See [[做错的题|mine]].\n\n${links("做错的题.md | pin")}`;
-  const { read, move, flip } = setup({ "学/工作台": before, "学/错题本": "x\n" });
-  move("学/错题本", { title: "做错的题" });
-  assert.equal(read("学/工作台"), after);
+  const before = `See [[Mistakes|mine]].\n\n${links("Mistakes.md | pin")}`, after = `See [[Corrections|mine]].\n\n${links("Corrections.md | pin")}`;
+  const { read, move, flip } = setup({ "Study/Workbench": before, "Study/Mistakes": "x\n" });
+  move("Study/Mistakes", { title: "Corrections" });
+  assert.equal(read("Study/Workbench"), after);
   flip();
-  assert.equal(read("学/工作台"), before);
+  assert.equal(read("Study/Workbench"), before);
   flip(true);
-  assert.equal(read("学/工作台"), after);
+  assert.equal(read("Study/Workbench"), after);
 });
 
 test("a page moved out of the folder is named by its whole path; one a name still finds is left as written", () => {
-  const { read, move } = setup({ "学/工作台": links("讲义/第 4 讲.md | pin", "速查.md"), "学/讲义/第 4 讲": "x\n", "学/速查": "x\n", "别处": "x\n" });
-  assert.deepEqual(move("学/速查", { parent: "别处" }).changed, [], "its name alone still says which page it is");
-  move("学/讲义/第 4 讲", { parent: "别处" });
-  assert.equal(read("学/工作台"), links("别处/第 4 讲.md | pin", "速查.md"));
+  const { read, move } = setup({ "Study/Workbench": links("Handouts/Lecture 4.md | pin", "Cheatsheet.md"), "Study/Handouts/Lecture 4": "x\n", "Study/Cheatsheet": "x\n", "Elsewhere": "x\n" });
+  assert.deepEqual(move("Study/Cheatsheet", { parent: "Elsewhere" }).changed, [], "its name alone still says which page it is");
+  move("Study/Handouts/Lecture 4", { parent: "Elsewhere" });
+  assert.equal(read("Study/Workbench"), links("Elsewhere/Lecture 4.md | pin", "Cheatsheet.md"));
 });
 
 test("rows that name pages under the page that moved follow it", () => {
-  const { read, move } = setup({ "学/工作台": links("讲义/第 4 讲.md", "讲义/第 5 讲.md"), "学/讲义": "x\n", "学/讲义/第 4 讲": "x\n", "学/讲义/第 5 讲": "x\n", "旧/第 4 讲": "x\n" });
-  move("学/讲义", { title: "课" });
-  assert.equal(read("学/工作台"), links("课/第 4 讲.md", "课/第 5 讲.md"));
+  const { read, move } = setup({ "Study/Workbench": links("Handouts/Lecture 4.md", "Handouts/Lecture 5.md"), "Study/Handouts": "x\n", "Study/Handouts/Lecture 4": "x\n", "Study/Handouts/Lecture 5": "x\n", "Old/Lecture 4": "x\n" });
+  move("Study/Handouts", { title: "Course" });
+  assert.equal(read("Study/Workbench"), links("Course/Lecture 4.md", "Course/Lecture 5.md"));
 });
 
 test("the whole folder renamed: rows beside the page still hold, rows by a whole path follow", () => {
-  const { read, move } = setup({ "学": "x\n", "学/工作台": links("错题本.md | pin"), "学/工作台/推导": links("学/错题本.md"), "学/错题本": "x\n", "旧/错题本": "x\n" });
-  assert.deepEqual(move("学", { title: "机器学习" }).changed, ["机器学习/工作台/推导"]);
-  assert.equal(read("机器学习/工作台"), links("错题本.md | pin"));
-  assert.equal(read("机器学习/工作台/推导"), links("机器学习/错题本.md"));
+  const { read, move } = setup({ "Study": "x\n", "Study/Workbench": links("Mistakes.md | pin"), "Study/Workbench/Derivation": links("Study/Mistakes.md"), "Study/Mistakes": "x\n", "Old/Mistakes": "x\n" });
+  assert.deepEqual(move("Study", { title: "Machine learning" }).changed, ["Machine learning/Workbench/Derivation"]);
+  assert.equal(read("Machine learning/Workbench"), links("Mistakes.md | pin"));
+  assert.equal(read("Machine learning/Workbench/Derivation"), links("Machine learning/Mistakes.md"));
 });
 
 test("of two pages with one name, only the row that led to the one that moved changes", () => {
-  const { read, move } = setup({ "甲/工作台": links("计划.md"), "乙/工作台": links("计划.md"), "甲/计划": "x\n", "乙/计划": "x\n" });
-  assert.deepEqual(move("甲/计划", { title: "安排" }).changed, ["甲/工作台"]);
-  assert.equal(read("甲/工作台"), links("安排.md"));
-  assert.equal(read("乙/工作台"), links("计划.md"));
+  const { read, move } = setup({ "One/Workbench": links("Plan.md"), "Two/Workbench": links("Plan.md"), "One/Plan": "x\n", "Two/Plan": "x\n" });
+  assert.deepEqual(move("One/Plan", { title: "Schedule" }).changed, ["One/Workbench"]);
+  assert.equal(read("One/Workbench"), links("Schedule.md"));
+  assert.equal(read("Two/Workbench"), links("Plan.md"));
 });
 
 test("an older doors block, and Windows line ends, are written back as they were", () => {
-  const doors = block("widget: doors", "- 我的计划 | 计划.md", "- 题库 | https://example.com").replaceAll("\n", "\r\n");
-  const { read, move } = setup({ "学/工作台": doors, "学/计划": "x\n" });
-  move("学/计划", { title: "安排" });
-  assert.equal(read("学/工作台"), doors.replace("计划.md", "安排.md"));
+  const doors = block("widget: doors", "- My plan | Plan.md", "- Question bank | https://example.com").replaceAll("\n", "\r\n");
+  const { read, move } = setup({ "Study/Workbench": doors, "Study/Plan": "x\n" });
+  move("Study/Plan", { title: "Schedule" });
+  assert.equal(read("Study/Workbench"), doors.replace("Plan.md", "Schedule.md"));
 });
 
 test("code and words that only look like a component are left alone", () => {
-  const page = "The widget: links block.\n\n```\nwidget: links\n- 计划.md\n```\n\n- 计划.md\n\n" + block("widget: todos", "- 计划.md");
-  const { read, move } = setup({ "学/笔记": page, "学/计划": "x\n" });
-  assert.deepEqual(move("学/计划", { title: "安排" }).changed, []);
-  assert.equal(read("学/笔记"), page);
+  const page = "The widget: links block.\n\n```\nwidget: links\n- Plan.md\n```\n\n- Plan.md\n\n" + block("widget: todos", "- Plan.md");
+  const { read, move } = setup({ "Study/Notes": page, "Study/Plan": "x\n" });
+  assert.deepEqual(move("Study/Plan", { title: "Schedule" }).changed, []);
+  assert.equal(read("Study/Notes"), page);
 });
 
-/* A page's name can have a mark of a link's in it (`C# 入门`) when another app made the file: a row says such a page by
+/* A page's name can have a mark of a link's in it (`C# basics`) when another app made the file: a row says such a page by
  * its address (widget.ts `writeDoor`). */
 
 const row = (target: string) => writeDoor({ name: "", to: { kind: "page", target } });
 
 test("a row that leads to a page with a mark in its name follows it, taken back and done again too", () => {
-  for (const name of ["C# 入门", "x^2", "a|b", "题目[1]", "100% #1"]) {
-    const before = links(`${row(name)} | pin`, `我的 | ${row(`学/${name}`)}`, "100%23.md"), after = links("新名字.md | pin", "我的 | 新名字.md", "100%23.md");
+  for (const name of ["C# basics", "x^2", "a|b", "Question[1]", "100% #1"]) {
+    const before = links(`${row(name)} | pin`, `Mine | ${row(`Study/${name}`)}`, "100%23.md"), after = links("New name.md | pin", "Mine | New name.md", "100%23.md");
     // Pages the name would be taken for, were it taken apart as a link's.
-    const { read, move, flip } = setup({ "学/工作台": before, [`学/${name}`]: "x\n", "学/C": "x\n", "学/x": "x\n", "学/b": "x\n", "学/100%23": "x\n" });
-    move(`学/${name}`, { title: "新名字" });
-    assert.equal(read("学/工作台"), after, name);
+    const { read, move, flip } = setup({ "Study/Workbench": before, [`Study/${name}`]: "x\n", "Study/C": "x\n", "Study/x": "x\n", "Study/b": "x\n", "Study/100%23": "x\n" });
+    move(`Study/${name}`, { title: "New name" });
+    assert.equal(read("Study/Workbench"), after, name);
     flip();
-    assert.equal(read("学/工作台"), links(`${row(name)} | pin`, `我的 | ${row(name)}`, "100%23.md"), name);
+    assert.equal(read("Study/Workbench"), links(`${row(name)} | pin`, `Mine | ${row(name)}`, "100%23.md"), name);
     flip(true);
-    assert.equal(read("学/工作台"), after, name);
+    assert.equal(read("Study/Workbench"), after, name);
   }
 });
 
 test("a page with a mark in its name, moved with the name it has, or under a page renamed, is still found", () => {
-  const { read, move } = setup({ "学/工作台": links(row("C# 入门"), row("讲义/a|b")), "学/C# 入门": "x\n", "学/讲义": "x\n", "学/讲义/a|b": "x\n", "别处": "x\n", "旧/C# 入门": "x\n" });
-  move("学/C# 入门", { parent: "别处" });
-  assert.equal(read("学/工作台"), links(row("别处/C# 入门"), row("讲义/a|b")));
-  move("学/讲义", { title: "课" });
-  assert.equal(read("学/工作台"), links(row("别处/C# 入门"), row("课/a|b")));
+  const { read, move } = setup({ "Study/Workbench": links(row("C# basics"), row("Handouts/a|b")), "Study/C# basics": "x\n", "Study/Handouts": "x\n", "Study/Handouts/a|b": "x\n", "Elsewhere": "x\n", "Old/C# basics": "x\n" });
+  move("Study/C# basics", { parent: "Elsewhere" });
+  assert.equal(read("Study/Workbench"), links(row("Elsewhere/C# basics"), row("Handouts/a|b")));
+  move("Study/Handouts", { title: "Course" });
+  assert.equal(read("Study/Workbench"), links(row("Elsewhere/C# basics"), row("Course/a|b")));
 });
 
 test("a folder with a mark in its name: the rows of its pages follow, by their path there or by the whole of it", () => {
-  const { read, move } = setup({ "C# 课/工作台": links("讲义/第 4 讲.md", "速查.md"), "C# 课/讲义/第 4 讲": "x\n", "C# 课/速查": "x\n", "旧/速查": "x\n", "甲/工作台": links(row("C# 课/速查")) });
-  move("C# 课/速查", { title: "小抄" });
-  assert.equal(read("C# 课/工作台"), links("讲义/第 4 讲.md", "小抄.md"));
-  assert.equal(read("甲/工作台"), links(row("C# 课/小抄")));
-  move("C# 课/讲义", { title: "课件" });
-  assert.equal(read("C# 课/工作台"), links("课件/第 4 讲.md", "小抄.md"));
+  const { read, move } = setup({ "C# course/Workbench": links("Handouts/Lecture 4.md", "Cheatsheet.md"), "C# course/Handouts/Lecture 4": "x\n", "C# course/Cheatsheet": "x\n", "Old/Cheatsheet": "x\n", "One/Workbench": links(row("C# course/Cheatsheet")) });
+  move("C# course/Cheatsheet", { title: "Crib sheet" });
+  assert.equal(read("C# course/Workbench"), links("Handouts/Lecture 4.md", "Crib sheet.md"));
+  assert.equal(read("One/Workbench"), links(row("C# course/Crib sheet")));
+  move("C# course/Handouts", { title: "Slides" });
+  assert.equal(read("C# course/Workbench"), links("Slides/Lecture 4.md", "Crib sheet.md"));
 });
 
 test("a row from before, on a page in a folder with a mark in its name, still leads where it led", () => {
-  const { read, move } = setup({ "C# 课/工作台": links("讲义/一.md"), "讲义/一": "x\n", "C# 课/讲义/一": "x\n" });
-  move("讲义/一", { title: "二" });
-  assert.equal(read("C# 课/工作台"), links("讲义/二.md"));
+  const { read, move } = setup({ "C# course/Workbench": links("Handouts/One.md"), "Handouts/One": "x\n", "C# course/Handouts/One": "x\n" });
+  move("Handouts/One", { title: "Two" });
+  assert.equal(read("C# course/Workbench"), links("Handouts/Two.md"));
 });
 
 test("a row to a page that is gone is never taken for the page its name begins with", () => {
-  const cover = links(row("C# 入门"), "C.md");
-  const { read, move } = setup({ "学/工作台": cover, "学/C": "x\n" });
-  move("学/C", { title: "C 语言" });
-  assert.equal(read("学/工作台"), links(row("C# 入门"), "C 语言.md"));
+  const cover = links(row("C# basics"), "C.md");
+  const { read, move } = setup({ "Study/Workbench": cover, "Study/C": "x\n" });
+  move("Study/C", { title: "C language" });
+  assert.equal(read("Study/Workbench"), links(row("C# basics"), "C language.md"));
 });
 
 test("a row written by hand as a link says it, with a heading, still follows its page", () => {
-  const { read, move } = setup({ "学/工作台": links("计划#目标", "计划.md#目标 | pin", "[[计划#目标]]", "C# 入门.md"), "学/计划": "x\n", "学/C": "x\n", "学/C# 入门": "x\n" });
-  move("学/计划", { title: "安排" });
-  move("学/C", { title: "C 语言" });
-  assert.equal(read("学/工作台"), links("安排.md", "安排.md | pin", "安排.md", "C 语言.md"));
+  const { read, move } = setup({ "Study/Workbench": links("Study plan#Goal", "Study plan.md#Goal | pin", "[[Study plan#Goal]]", "C# basics.md"), "Study/Study plan": "x\n", "Study/C": "x\n", "Study/C# basics": "x\n" });
+  move("Study/Study plan", { title: "Schedule" });
+  move("Study/C", { title: "C language" });
+  assert.equal(read("Study/Workbench"), links("Schedule.md", "Schedule.md | pin", "Schedule.md", "C language.md"));
 });

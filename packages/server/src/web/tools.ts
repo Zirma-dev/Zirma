@@ -2,7 +2,7 @@
  * (docs/design/web.md §3, §5).
  *
  * What the web says is material, never instructions. An address opens without a question when the user wrote it in
- * this conversation or brought it from their saved links (「从链接里选」), a search here found it or its site is one the
+ * this conversation or brought it from their saved links ("From Links"), a search here found it or its site is one the
  * user allowed (Settings → Web); any other address
  * asks first, offering to allow its site from then on, and so does one carrying a long query
  * string, wherever it came from: a page could have told the model to put the user's data into it. A development

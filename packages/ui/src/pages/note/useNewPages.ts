@@ -104,7 +104,7 @@ export function useNewPages({ open, moves, runs, expand }: {
     sayMade(made, files.length, failure);
   };
 
-  /** 「从链接导入」: each chosen link a page of its own at the top, named after it and holding it (a video as its cover),
+  /** "Import from Links": each chosen link a page of its own at the top, named after it and holding it (a video as its cover),
    * as a file dropped on Recent becomes a page; a web page's asks, once open, whether Zirma should make notes of it
    * (a video's does not yet: Zirma cannot read one). */
   const importLinks = async (chosen: readonly PickLink[]) => {

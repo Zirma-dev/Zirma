@@ -99,7 +99,7 @@ for (const locale of ["en", "zh"]) {
     assert.ok(existsSync(join(root, "Cherry", "Banana.md")), "the file moved into Cherry's folder");
     if (shots) await page.screenshot({ path: join(shots, `notes-page-${locale}-moved.png`) });
 
-    // Recent: the sidebar has New page (the + beside 「搜索或新建」), so the page has no second one; Import is gone, files
+    // Recent: the sidebar has New page (the + beside "Search or create"), so the page has no second one; Import is gone, files
     // are dropped on it instead (notes-interaction.md §4.1). No path above.
     assert.deepEqual(await page.locator(".nt-recent-head .nt-btn:visible").allInnerTexts(), [], "no New page button, no Import");
     assert.equal(await page.locator(".nt-crumb").count(), 0);

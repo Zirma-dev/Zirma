@@ -31,7 +31,7 @@ test("links: written, bare, and never to anything but the web or mail", () => {
   assert.deepEqual(parseInline("**https://example.com**"), [{ kind: "strong", children: [{ kind: "link", url: "https://example.com/", children: ["https://example.com"] }] }]);
   assert.deepEqual(parseInline("<mailto:a@example.com>"), [{ kind: "link", url: "mailto:a@example.com", children: ["mailto:a@example.com"] }]);
   assert.deepEqual(parseInline("[click](javascript:alert(1)) [file](src/a.ts)"), ["click file"]);
-  assert.deepEqual(parseInline("in [年会去哪](zirma://chat/c_1)."), ["in ", { kind: "link", url: "zirma://chat/c_1", children: ["年会去哪"] }, "."]);
+  assert.deepEqual(parseInline("in [Offsite ideas](zirma://chat/c_1)."), ["in ", { kind: "link", url: "zirma://chat/c_1", children: ["Offsite ideas"] }, "."]);
   assert.deepEqual(parseInline("[a](zirma://settings) [b](zirma://chat/) [c](zirma://chat/x/y)"), ["a b c"], "of Zirma's own addresses, only a conversation's is a link");
   assert.deepEqual(parseInline("[1] is not a link (really)"), ["[1] is not a link (really)"]);
   // An image is a link to it: the page fetches nothing a reply names.
@@ -91,7 +91,7 @@ test("a reply as plain text, for a notification", () => {
   assert.equal(plainText("1. one\n2. two"), "1. one\n2. two");
   assert.equal(plainText(""), "");
   // A sectioned result's tags and citations are for the page that draws it, not for a preview.
-  assert.equal(plainText("先交报销。(mail:m1)\n\n## 邮件\n- [风险] 新设备登录 (mail:m2)\n- 10:00 评审 (event:e1)"), "先交报销。\n邮件\n• 新设备登录\n• 10:00 评审");
+  assert.equal(plainText("Expenses first. (mail:m1)\n\n## Mail\n- [风险] New device signed in (mail:m2)\n- 10:00 Review (event:e1)"), "Expenses first.\nMail\n• New device signed in\n• 10:00 Review");
 });
 
 

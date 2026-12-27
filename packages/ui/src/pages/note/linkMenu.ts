@@ -19,7 +19,7 @@ export function linkQuery(state: EditorState): { from: number; to: number; query
 }
 
 /** The pages for what was typed, best first, at most `most`: the page with exactly that name, names that begin with
- * it, names that have it, then paths that have it ("课/l1"); the user's pages before Zirma's, then the last edited.
+ * it, names that have it, then paths that have it ("course/l1"); the user's pages before Zirma's, then the last edited.
  * With nothing typed, the pages last edited. `fresh`: the name to link to as a page not made yet, when no page has
  * exactly that name. The page being written in is not offered. */
 export function linkChoices(query: string, pages: readonly LinkPage[], here: string | null, most = 8): { pages: LinkPage[]; fresh: string | null } {

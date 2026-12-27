@@ -55,7 +55,7 @@ export function Chats({ state, side, go, selected, onSelect, arriving, onArrived
   useLayoutEffect(() => { if (arriving) { setListing(false); onArrived(); } }, [arriving, onArrived]);
   const [menu, setMenu] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  /** 「放进笔记」 chosen on this conversation: the pages to put it in are shown (notes-links-chats.md §4). */
+  /** "Put in a note" chosen on this conversation: the pages to put it in are shown (notes-links-chats.md §4). */
   const [putting, setPutting] = useState<ConversationRow | null>(null);
   const { archive, archiving, archiveError, asking, dialogs } = useArchive(onArchive);
   const conversations = dailyConversations(state).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));

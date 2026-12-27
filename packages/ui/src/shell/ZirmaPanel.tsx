@@ -56,7 +56,7 @@ export interface ZirmaPanelProps {
 export function ZirmaPanel({ selected, title, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose, leaving, talks }: ZirmaPanelProps) {
   const open = talks?.list.find((one) => one.id === selected);
   const name = selected ? open?.title || title || t("conv.new") : t("conv.new");
-  // Where it is open: the page, and the thing open on it (「笔记 · 学习计划」).
+  // Where it is open: the page, and the thing open on it ("Notes · Study plan").
   const place = view && { icon: view.icon, text: [view.title, view.context.open?.title].filter(Boolean).join(" · ") };
   const toChats = t(phone ? "chat.all" : "panel.openChats");
   const others = talks && (talks.list.length > 1 || (talks.list.length === 1 && talks.list[0].id !== selected))

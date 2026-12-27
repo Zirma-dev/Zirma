@@ -49,7 +49,7 @@ function loneLink(children: Inline[]): string | null {
   return !rest.length && typeof only === "object" && only.kind === "link" && /^https?:\/\//i.test(only.url) ? only.url : null;
 }
 
-/** `keep`: a web address alone on a line has 「收进链接」 after it (a reply in a conversation). */
+/** `keep`: a web address alone on a line has "Save to Links" after it (a reply in a conversation). */
 function blocks(list: Block[], tight = false, keep = false): ReactNode[] {
   return list.map((block, key) => {
     switch (block.kind) {

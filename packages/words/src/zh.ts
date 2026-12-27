@@ -1,4 +1,4 @@
-/** 中文. Keys are grouped by where the words appear; `en.ts` must have every key (the type checks it).
+/** Chinese. Keys are grouped by where the words appear; `en.ts` must have every key (the type checks it).
  * `{name}` is filled in; `{n|one|other}` picks a plural form (Chinese needs none, so it is not used here). */
 export const zh = {
   // Common
@@ -979,7 +979,7 @@ export const zh = {
   "sug.todo.add": "明天交报销单",
   "sug.todos.first": "今天先做哪件？",
   "sug.todos.brunch": "周六早上要去吃早茶，上午时间到1点留出来",
-  // Begins with 帮我, so the todo page hands it to Zirma instead of putting it down (shell/read.ts `lands`).
+  // Begins as something asked of Zirma, so the todo page hands it to Zirma instead of putting it down (shell/read.ts `lands`).
   "sug.todos.late": "帮我把逾期的重新排一下",
   "sug.notes.tidy": "整理这一页",
   "sug.notes.points": "理成要点",
@@ -1784,7 +1784,7 @@ export const zh = {
   "say.later": "晚1小时",
   "say.goal.todo": "关于待办「{title}」：{text}",
   "say.goal.event": "关于日程「{title}」（{when}）：{text}",
-  // 今天 (Today.tsx, shell/today.ts): what is next, the day on one line of time, what waits, what is going on
+  // Today (Today.tsx, shell/today.ts): what is next, the day on one line of time, what waits, what is going on
   "page.today": "今天",
   "today.sum.events": "今天 {n} 件日程",
   "today.sum.noEvents": "今天没有日程",

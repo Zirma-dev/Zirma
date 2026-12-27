@@ -75,9 +75,9 @@ test("a broad ask lays things out for the user to tick: the page is not written 
   const { world, running, tool, text, print, chat } = await setup(t);
   const run = running("ask-1", "Indexes", print("B-trees keep keys in order."));
   const said = await tool("note_offer", run.id, { items: [
-    { address: "https://example.com/btree", title: "B-tree visualised", why: "同一个结构" },
-    { address: chat, title: "whatever the model said", why: "你问过范围查询" },
-    { address: "[[Postgres]]", why: "用的就是 B 树" },
+    { address: "https://example.com/btree", title: "B-tree visualised", why: "the same structure" },
+    { address: chat, title: "whatever the model said", why: "you asked about range queries" },
+    { address: "[[Postgres]]", why: "it uses B-trees" },
   ] });
   assert.match(said, /^Laid out 3 for the user on \[\[Indexes\]\], each ticked: link "B-tree visualised", chat "Which index for range queries\?", note "Postgres"/);
   assert.equal(text("Indexes"), PAGE, "nothing is written yet");
@@ -87,7 +87,7 @@ test("a broad ask lays things out for the user to tick: the page is not written 
   assert.equal(offer.title, "Zirma found");
   assert.deepEqual(offer.steps.map((step) => step.op), ["note.bring", "note.bring", "note.bring"]);
   assert.deepEqual(offer.steps.map((step) => step.preview), ["B-tree visualised", "Which index for range queries?", "Postgres"]);
-  assert.deepEqual(offer.steps.map((step) => step.detail), ["同一个结构", "你问过范围查询", "用的就是 B 树"]);
+  assert.deepEqual(offer.steps.map((step) => step.detail), ["the same structure", "you asked about range queries", "it uses B-trees"]);
   // Each line names its thing as it goes in: an address alone, a conversation's card, a page.
   const lines = offer.steps.map((step) => (step.input as { text: string }).text);
   assert.deepEqual(lines, ["https://example.com/btree", `[Which index for range queries?](${chat})`, "[[Postgres]]"]);
