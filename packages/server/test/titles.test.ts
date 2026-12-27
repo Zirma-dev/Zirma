@@ -91,5 +91,5 @@ test("a model's title is one clean line, or nothing", () => {
   assert.equal(cleanTitle("<think>hmm</think>\n\n「搬家清单」。"), "搬家清单");
   assert.equal(cleanTitle("**Budget for May**\nextra words"), "Budget for May");
   assert.equal(cleanTitle("  \n \"\" "), null);
-  assert.equal([...cleanTitle("字".repeat(80))!].length, 60);
+  assert.equal([...cleanTitle("é".repeat(80))!].length, 60);
 });

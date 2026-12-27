@@ -979,7 +979,7 @@ export const zh = {
   "sug.todo.add": "明天交报销单",
   "sug.todos.first": "今天先做哪件？",
   "sug.todos.brunch": "周六早上要去吃早茶，上午时间到1点留出来",
-  // Begins with 帮我, so the todo page hands it to Zirma instead of putting it down (shell/read.ts `lands`).
+  // Begins as something asked of Zirma, so the todo page hands it to Zirma instead of putting it down (shell/read.ts `lands`).
   "sug.todos.late": "帮我把逾期的重新排一下",
   "sug.notes.tidy": "整理这一页",
   "sug.notes.points": "理成要点",

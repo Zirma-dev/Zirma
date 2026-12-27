@@ -52,7 +52,7 @@ test("the watch shelf holds the videos not yet watched, once there are two", () 
 
 test("a pasted platform share is saved as its address, its title and the user's own words", () => {
   const url = "https://www.bilibili.com/video/BV1KoW16NEBf/";
-  const note = "下周讨论";
+  const note = "discuss next week";
   const found = parseLinkPaste(`【[Agent 记忆] 工作流-bilibili】 ${url} ${note}`)!;
   assert.deepEqual(linkSaveFields(found), { url, sharedTitle: "[Agent 记忆] 工作流", note });
   assert.deepEqual(linkSaveFields(parseLinkPaste(url)!), { url });

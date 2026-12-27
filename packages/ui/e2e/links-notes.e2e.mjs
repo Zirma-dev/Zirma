@@ -1,5 +1,5 @@
 /** Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build (SHOTS=<dir> to keep screenshots).
- * docs/design/links-notes.md LN1, as Bruce asked for it on 2026-12-07: links saved
+ * docs/design/links-notes.md LN1, as the user asked for it on 2026-12-07: links saved
  * in Links brought into the notes from the notes. "Import from Links" on the notes' home and in their side makes each chosen
  * link a page of its own (a web page's asks whether Zirma should make notes of it); "From Links" on an empty page and
  * in the + list puts links in the page, a web page as its card and a video as its cover. No site is reached. */

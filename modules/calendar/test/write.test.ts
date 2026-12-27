@@ -82,9 +82,9 @@ test("holding time: proposed in the user's words, accepted, created under its ow
   await syncCalendar(w, { google });
   updateSettings(w, { locale: "zh" });
   const start = at(2, 14), end = at(2, 16);
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "写方案", start: local(start), end: local(end) } }]);
+  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Write the proposal", start: local(start), end: local(end) } }]);
   const [outbound] = listOutbound(w);
-  assert.match(outbound.preview, /^在「Me」加「写方案」：.* 14:00–16:00$/);
+  assert.match(outbound.preview, /^在「Me」加「Write the proposal」：.* 14:00–16:00$/);
   assert.equal(outbound.state, "queued");
 
   await deliverQueued(w, calendarModule, { google }, signal);
@@ -97,7 +97,7 @@ test("holding time: proposed in the user's words, accepted, created under its ow
   assert.equal(sent[0].url, "/calendars/me%40example.com/events?sendUpdates=none");
   assert.match(body.id, /^isocline[0-9a-v]{20}$/, "base32hex, so the prefix is still isocline");
   assert.equal((sent[1].body as { id: string }).id, body.id, "the same event id both times");
-  assert.deepEqual([body.summary, Date.parse(body.start.dateTime)], ["写方案", start.getTime()]);
+  assert.deepEqual([body.summary, Date.parse(body.start.dateTime)], ["Write the proposal", start.getTime()]);
 });
 
 test("a proposed event has its id from the start, so whoever accepts the proposal can name the event to take it back", async () => {
@@ -105,7 +105,7 @@ test("a proposed event has its id from the start, so whoever accepts the proposa
   const { google, sent } = fakeGoogle();
   await syncCalendar(w, { google });
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  await propose.execute({ title: "加上？", summary: "", calls: [{ tool: "calendar_add", params: { title: "和李雷开会", start: local(at(1, 15)), end: local(at(1, 16)) } }] }, signal);
+  await propose.execute({ title: "Add it?", summary: "", calls: [{ tool: "calendar_add", params: { title: "Meet Alex", start: local(at(1, 15)), end: local(at(1, 16)) } }] }, signal);
   const [proposal] = listOpenProposals(w);
   const step = proposal.steps[0].input as { account: string; calendarId: string; eventId: string };
   assert.match(step.eventId, /^isocline[0-9a-v]{20}$/);
@@ -127,15 +127,15 @@ test("a repeating event is one event with Google's rule and the time zone; a ste
   updateSettings(w, { locale: "zh" });
   const add = calendarModule.tools.find((tool) => tool.name === "calendar_add")!;
   // Over the standup (9:30–9:45 tomorrow).
-  const over = add.pin!(w, { title: "组会", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { preview: string };
+  const over = add.pin!(w, { title: "Team meeting", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { preview: string };
   assert.match(over.preview, /（和「Standup」09:30–09:45重叠）$/);
-  const free = add.pin!(w, { title: "组会", start: local(at(1, 11)), end: local(at(1, 12)) } as never) as { preview: string };
+  const free = add.pin!(w, { title: "Team meeting", start: local(at(1, 11)), end: local(at(1, 12)) } as never) as { preview: string };
   assert.doesNotMatch(free.preview, /重叠/);
   assert.throws(() => add.pin!(w, { title: "x", start: local(at(1, 11)), until: "2027-01-01" } as never), { name: "Refused", message: /only for an event that repeats/ });
 
   const last = at(30, 0);
   const until = `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`;
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "组会", start: local(at(2, 15)), end: local(at(2, 16)), repeat: "week", until } }]);
+  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Team meeting", start: local(at(2, 15)), end: local(at(2, 16)), repeat: "week", until } }]);
   assert.match(listOutbound(w)[0].preview, new RegExp(`15:00–16:00，每周重复到 ${until}$`));
   await deliverQueued(w, calendarModule, { google }, signal);
   const body = sent[0].body as { recurrence: string[]; start: { dateTime: string; timeZone: string }; end: { timeZone: string } };
@@ -255,7 +255,7 @@ test("a proposed event is the user's to move before they say yes: the step takes
   await syncCalendar(w, { google });
   updateSettings(w, { locale: "zh" });
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  await propose.execute({ title: "把考试加入日历？", summary: "12月2日 16:00 考试。", calls: [{ tool: "calendar_add", params: { title: "Final", start: local(at(3, 16)), end: local(at(3, 17)) } }] }, signal);
+  await propose.execute({ title: "Add the exam to the calendar?", summary: "Exam on December 2 at 16:00.", calls: [{ tool: "calendar_add", params: { title: "Final", start: local(at(3, 16)), end: local(at(3, 17)) } }] }, signal);
   const [proposal] = listOpenProposals(w);
   const when = { start: at(4, 9).toISOString(), end: at(4, 10, 30).toISOString() };
 
@@ -265,7 +265,7 @@ test("a proposed event is the user's to move before they say yes: the step takes
   assert.equal(moved.id, proposal.id, "still the same proposal, still waiting");
   assert.deepEqual((moved.steps[0].input as { when: unknown }).when, when);
   assert.match(moved.steps[0].preview, /^在「Me」加「Final」：.* 09:00–10:30$/);
-  assert.match(moved.summary, /^12月2日 16:00 考试。\n↪ 你把「Final」改到了 .* 09:00–10:30$/);
+  assert.match(moved.summary, /^Exam on December 2 at 16:00\.\n↪ 你把「Final」改到了 .* 09:00–10:30$/);
   assert.equal(moved.stale, false, "their own change does not make it stale");
 
   assert.throws(() => byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when: { start: when.end, end: when.start } }), { name: "Refused", code: "invalid" });
@@ -412,7 +412,7 @@ test("two titles are the same event when they share a name, not just the kind of
   assert.ok(sameTitle("和张伟开会", "和张伟同步"));
   assert.ok(sameTitle("Daily standup", "Standup"));
   assert.ok(sameTitle("牙医。", "牙医"));
-  assert.ok(!sameTitle("和导师开会", "组会"));
+  assert.ok(!sameTitle("和导师开会", "Team meeting"));
   assert.ok(!sameTitle("和张伟开会", "和张三吃饭"));
   assert.ok(!sameTitle("Lunch with Sarah", "Lunch with Tom"));
 });

@@ -132,7 +132,7 @@ test("reading asks less (§3.1.2): temporary folders, files this conversation ch
   assert.equal(verdict(look(join(allowed, "plan.md")), situation(null, { folders: [allowed], unattended: true })), "free", "an allowed folder stays allowed");
 });
 
-test("「这次对话都允许」 offers a file's own folder, or the folder looked in; never the root, the home folder or above it", () => {
+test("“Allow in this chat” offers a file's own folder, or the folder looked in; never the root, the home folder or above it", () => {
   const s = situation(null);
   assert.deepEqual(decideCall(look(join(base, "docs", "plan.md")), s), { verdict: "ask", allowSession: false, grant: join(base, "docs") });
   assert.deepEqual(decideCall(look(join(base, "docs"), "search"), s), { verdict: "ask", allowSession: false, grant: join(base, "docs") });
@@ -160,7 +160,7 @@ test("sensitive places always ask, whatever else is allowed, and offer no folder
   assert.equal(sensitivePath(join(base, "docs", "id_ed25519.pub"), home, []), false, "a public key");
 });
 
-test("「以后都允许」: a connector's tool offers its name as the grant, and once allowed runs freely, also unattended", () => {
+test("“Always allow”: a connector's tool offers its name as the grant, and once allowed runs freely, also unattended", () => {
   const save: ExternalCall = { kind: "tool", tool: "save_note", server: "notes" };
   assert.deepEqual(decideCall(save, situation(null)), { verdict: "ask", allowSession: false, grant: "notes/save_note" });
   assert.deepEqual(decideCall({ kind: "tool", tool: "save_note" }, situation(null)), { verdict: "ask", allowSession: false }, "no server the user connected, nothing to keep");

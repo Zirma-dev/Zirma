@@ -17,12 +17,12 @@ const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebK
 /** Where Enter is pressed: a block, how many letters in, and what the file says after it. At a line's start Enter puts
  * an empty line above, which Markdown does not keep. */
 const CASES = [
-  { name: "the end of a to-do", body: "- [ ] 修好搜索 links", block: ".nt-item-text", at: 10, after: "- [ ] 修好搜索 links\n- [ ] " },
-  { name: "the middle of a to-do", body: "- [ ] 修好搜索 links", block: ".nt-item-text", at: 4, after: "- [ ] 修好搜索\n- [ ] links" },
-  { name: "the start of a to-do", body: "- [ ] 修好搜索 links", block: ".nt-item-text", at: 0, after: "- [ ] 修好搜索 links" },
-  { name: "the middle of a bullet", body: "- 苹果香蕉橙子葡萄", block: ".nt-item-text", at: 4, after: "- 苹果香蕉\n- 橙子葡萄" },
-  { name: "the middle of a numbered item", body: "1. 苹果香蕉橙子葡萄", block: ".nt-item-text", at: 4, after: "1. 苹果香蕉\n2. 橙子葡萄" },
-  { name: "the middle of a callout", body: "> [!note] 标题\n> 苹果香蕉橙子葡萄", block: ".nt-callout-body", at: 4, after: "> [!note] 标题\n> 苹果香蕉\n\n> [!note] 标题\n> 橙子葡萄" },
+  { name: "the end of a to-do", body: "- [ ] Fix search links", block: ".nt-item-text", at: 16, after: "- [ ] Fix search links\n- [ ] " },
+  { name: "the middle of a to-do", body: "- [ ] Fix search links", block: ".nt-item-text", at: 10, after: "- [ ] Fix search\n- [ ] links" },
+  { name: "the start of a to-do", body: "- [ ] Fix search links", block: ".nt-item-text", at: 0, after: "- [ ] Fix search links" },
+  { name: "the middle of a bullet", body: "- Apples, pears, plums", block: ".nt-item-text", at: 14, after: "- Apples, pears,\n- plums" },
+  { name: "the middle of a numbered item", body: "1. Apples, pears, plums", block: ".nt-item-text", at: 14, after: "1. Apples, pears,\n2. plums" },
+  { name: "the middle of a callout", body: "> [!note] Title\n> Apples, pears, plums", block: ".nt-callout-body", at: 14, after: "> [!note] Title\n> Apples, pears,\n\n> [!note] Title\n> plums" },
 ];
 
 for (const { name, body, block, at, after } of CASES) {

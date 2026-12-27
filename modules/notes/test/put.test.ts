@@ -120,7 +120,7 @@ test("with no cursor, an answer goes under the part its question named, else at 
 
 test("a conversation put in a note from the Chats page goes at the end as the user's own line, with no mark of Zirma's", async (t) => {
   const { world, append, text, detail } = await setup(t);
-  const line = "[年会去哪](zirma://chat/c_123)";
+  const line = "[Where to hold the offsite](zirma://chat/c_123)";
   const answer = append({ id: "Kafka", text: line });
   assert.ok(answer.ok && answer.added === 1);
   assert.equal(text("Kafka"), `${KAFKA}\n${line}\n`);

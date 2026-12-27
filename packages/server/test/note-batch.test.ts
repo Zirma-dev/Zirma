@@ -19,7 +19,7 @@ const fakePdf: ReadPdf = async (bytes) => {
   const pages = text.replace(/^%PDF\n?/, "").split("\f");
   return { pages, total: pages.length };
 };
-const deck = (topic: string) => `%PDF\n${topic} 课程封面，机器学习，2026 秋\f${topic}：第一个要点，讲得很清楚，带一个公式和推导\f${topic}：第二个要点和一个例子，课后作业在最后一页`;
+const deck = (topic: string) => `%PDF\n${topic}: course cover, Machine learning, autumn 2026\f${topic}: the first point, explained clearly, with a formula and its derivation\f${topic}: the second point and an example, the homework is on the last page`;
 
 function setup(engine: EnginePort) {
   const root = mkdtempSync(join(tmpdir(), "zirma-batch-notes-"));
@@ -27,26 +27,26 @@ function setup(engine: EnginePort) {
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-batch-")), engine, modules: [notes] });
   const stop = hostModules(home);
   const { library, id } = notes.library(home.world);
-  mkdirSync(join(root, "机器学习"), { recursive: true });
+  mkdirSync(join(root, "Machine learning"), { recursive: true });
   mkdirSync(join(root, "Attachments"), { recursive: true });
-  writeFileSync(join(root, "机器学习.md"), "周二、周四上课。\n");
-  writeFileSync(join(root, "机器学习", "第 3 讲 线性回归.md"), "- 最小二乘：误差平方和最小\n");
+  writeFileSync(join(root, "Machine learning.md"), "Classes on Tuesday and Thursday.\n");
+  writeFileSync(join(root, "Machine learning", "Lecture 3 Linear regression.md"), "- Least squares: the smallest sum of squared errors\n");
   for (const [name, text] of Object.entries({
-    "第01讲 绪论.pdf": deck("绪论"), "L03-线性回归.pdf": deck("线性回归"), "第07讲 神经网络.pdf": "%SCAN", "lecture12_pca.pdf": deck("主成分分析"),
+    "Lecture 01 Introduction.pdf": deck("Introduction"), "L03-linear-regression.pdf": deck("Linear regression"), "Lecture 07 Neural networks.pdf": "%SCAN", "lecture12_pca.pdf": deck("Principal components"),
   })) writeFileSync(join(root, "Attachments", name), text);
   indexLibrary(home.world, library);
   const items = [
-    { path: "Attachments/第01讲 绪论.pdf", title: "第 1 讲 绪论" },
-    { path: "Attachments/L03-线性回归.pdf", title: "第 3 讲 线性回归", into: "机器学习/第 3 讲 线性回归" },
-    { path: "Attachments/第07讲 神经网络.pdf", title: "第 7 讲 神经网络" },
-    { path: "Attachments/lecture12_pca.pdf", title: "第 12 讲 主成分分析" },
+    { path: "Attachments/Lecture 01 Introduction.pdf", title: "Lecture 1 Introduction" },
+    { path: "Attachments/L03-linear-regression.pdf", title: "Lecture 3 Linear regression", into: "Machine learning/Lecture 3 Linear regression" },
+    { path: "Attachments/Lecture 07 Neural networks.pdf", title: "Lecture 7 Neural networks" },
+    { path: "Attachments/lecture12_pca.pdf", title: "Lecture 12 Principal components" },
   ];
   /** The press on start, as the notes' own address answers it. */
   const press = async () => {
     for (const item of items) await readMaterialNow(home.world, library, id, item.path, fakePdf);
-    const started = startBatch(home.world, library, { parent: "机器学习", items });
+    const started = startBatch(home.world, library, { parent: "Machine learning", items });
     assert.ok(started.ok);
-    const run = nextBatchRun(home.world, library, id, "zh");
+    const run = nextBatchRun(home.world, library, id, "en");
     if (run) startJob(home, notes.id, "tidy", run);
     return started.id;
   };
@@ -77,7 +77,7 @@ function standIn(options: { hold?: () => Promise<void> } = {}) {
         const page = /\[\[(.+?)\]\]/.exec(request.goal)![1];
         const read = request.tools.find((tool) => tool.name === "note_read")!;
         const mine = String(await read.execute({ page }, new AbortController().signal)).split("\n").filter((line) => line.startsWith("- "));
-        const text = [`![[${path.split("/").pop()}]]`, "", "## 这一讲讲了什么", "", ...mine, `- 第一个要点 [[${path}#page=2|p.2]]`, ""].join("\n");
+        const text = [`![[${path.split("/").pop()}]]`, "", "## What this lecture covers", "", ...mine, `- First point [[${path}#page=2|p.2]]`, ""].join("\n");
         const tidy = request.tools.find((tool) => tool.name === "note_tidy")!;
         return { reply: String(await tidy.execute({ text }, new AbortController().signal)) };
       } finally { going--; }
@@ -94,17 +94,17 @@ test("one page per file, one file at a time, in the list's order; a matched page
     await settle(() => batchStates(home.world)[0]?.state === "done");
     assert.equal(model.most(), 1, "never two files at a time");
     assert.equal(model.goals.length, 3, "three files read; the scan is not");
-    assert.match(model.goals[0], /^Explain the file Attachments\/第01讲 绪论\.pdf .*on the page \[\[机器学习\/第 1 讲 绪论\]\]/, "a new page: the file explained");
-    assert.match(model.goals[1], /^Tidy the page \[\[机器学习\/第 3 讲 线性回归\]\] of the user's notes with the file/, "a matched page: merged");
+    assert.match(model.goals[0], /^Explain the file Attachments\/Lecture 01 Introduction\.pdf .*on the page \[\[Machine learning\/Lecture 1 Introduction\]\]/, "a new page: the file explained");
+    assert.match(model.goals[1], /^Tidy the page \[\[Machine learning\/Lecture 3 Linear regression\]\] of the user's notes with the file/, "a matched page: merged");
     const [state] = batchStates(home.world);
     assert.deepEqual({ made: state.made, tidied: state.tidied, unread: state.unread, failed: state.failed, finished: state.finished, total: state.total },
       { made: 3, tidied: 1, unread: 1, failed: 0, finished: 4, total: 4 });
     // The pages, under the course, in the list's order (the page the user had keeps its place in it).
-    const under = listPages(home.world).filter((page) => page.parent === "机器学习").sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)).map((page) => page.title);
-    assert.deepEqual(under, ["第 1 讲 绪论", "第 3 讲 线性回归", "第 7 讲 神经网络", "第 12 讲 主成分分析"]);
-    assert.match(readFileSync(join(root, "机器学习", "第 1 讲 绪论.md"), "utf8"), /第一个要点 \[\[Attachments\/第01讲 绪论\.pdf#page=2\|p\.2\]\]/);
-    assert.match(readFileSync(join(root, "机器学习", "第 3 讲 线性回归.md"), "utf8"), /- 最小二乘：误差平方和最小/);
-    assert.equal(readFileSync(join(root, "机器学习", "第 7 讲 神经网络.md"), "utf8"), "![[第07讲 神经网络.pdf]]\n", "the scan's page only holds it");
+    const under = listPages(home.world).filter((page) => page.parent === "Machine learning").sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)).map((page) => page.title);
+    assert.deepEqual(under, ["Lecture 1 Introduction", "Lecture 3 Linear regression", "Lecture 7 Neural networks", "Lecture 12 Principal components"]);
+    assert.match(readFileSync(join(root, "Machine learning", "Lecture 1 Introduction.md"), "utf8"), /First point \[\[Attachments\/Lecture 01 Introduction\.pdf#page=2\|p\.2\]\]/);
+    assert.match(readFileSync(join(root, "Machine learning", "Lecture 3 Linear regression.md"), "utf8"), /- Least squares: the smallest sum of squared errors/);
+    assert.equal(readFileSync(join(root, "Machine learning", "Lecture 7 Neural networks.md"), "utf8"), "![[Lecture 07 Neural networks.pdf]]\n", "the scan's page only holds it");
   } finally { close(); }
 });
 
@@ -124,21 +124,21 @@ test("stop keeps what is done and lets the rest wait; go on takes them up; takin
     gate = null;
     held();
     await settle(() => batchStates(home.world)[0]?.state === "stopped");
-    assert.equal(nextBatchRun(home.world, library, libraryId, "zh"), null, "nothing starts while stopped");
+    assert.equal(nextBatchRun(home.world, library, libraryId, "en"), null, "nothing starts while stopped");
     assert.equal(batchStates(home.world)[0].finished, 1);
-    assert.ok(!readFileSync(join(root, "机器学习", "第 3 讲 线性回归.md"), "utf8").includes("p.2"), "the merge let go wrote nothing");
+    assert.ok(!readFileSync(join(root, "Machine learning", "Lecture 3 Linear regression.md"), "utf8").includes("p.2"), "the merge let go wrote nothing");
 
     assert.ok(resumeBatch(home.world, id).ok);
     // The merge, then the last deck (the scan has no run).
     for (let i = 0; i < 2; i++) { await settle(() => !!gate, { idle: false }); const go = gate!; gate = null; go(); }
     await settle(() => batchStates(home.world)[0]?.state === "done");
-    assert.ok(readFileSync(join(root, "机器学习", "第 3 讲 线性回归.md"), "utf8").includes("p.2"));
+    assert.ok(readFileSync(join(root, "Machine learning", "Lecture 3 Linear regression.md"), "utf8").includes("p.2"));
 
     const undone = undoBatch(home.world, library, id);
     assert.deepEqual(undone, { ok: true, pages: 3, conflicts: [] });
-    assert.deepEqual(readdirSync(join(root, "机器学习")), ["第 3 讲 线性回归.md"]);
-    assert.equal(readFileSync(join(root, "机器学习", "第 3 讲 线性回归.md"), "utf8"), "- 最小二乘：误差平方和最小\n");
-    assert.ok(existsSync(join(root, "Attachments", "第01讲 绪论.pdf")), "the files stay");
+    assert.deepEqual(readdirSync(join(root, "Machine learning")), ["Lecture 3 Linear regression.md"]);
+    assert.equal(readFileSync(join(root, "Machine learning", "Lecture 3 Linear regression.md"), "utf8"), "- Least squares: the smallest sum of squared errors\n");
+    assert.ok(existsSync(join(root, "Attachments", "Lecture 01 Introduction.pdf")), "the files stay");
     assert.equal(batchStates(home.world).length, 0);
   } finally { (gate as (() => void) | null)?.(); close(); }
 });
@@ -149,27 +149,27 @@ test("batch undo keeps edited and independently created pages, reports conflicts
   try {
     const id = await press();
     await settle(() => batchStates(home.world)[0]?.state === "done");
-    const full = (page: string) => join(root, "机器学习", page);
-    const merge = full("第 3 讲 线性回归.md");
+    const full = (page: string) => join(root, "Machine learning", page);
+    const merge = full("Lecture 3 Linear regression.md");
     const merged = readFileSync(merge, "utf8");
-    writeFileSync(merge, merged.replace("第一个要点", "我补充过的要点"));
-    const edited = full("第 1 讲 绪论.md");
+    writeFileSync(merge, merged.replace("First point", "The point I added"));
+    const edited = full("Lecture 1 Introduction.md");
     const original = readFileSync(edited, "utf8");
-    writeFileSync(edited, original + "- 我的补充\n");
-    const nested = full("第 7 讲 神经网络");
+    writeFileSync(edited, original + "- My addition\n");
+    const nested = full("Lecture 7 Neural networks");
     mkdirSync(nested);
-    writeFileSync(join(nested, "我的笔记.md"), "后来写的。\n");
+    writeFileSync(join(nested, "My notes.md"), "Written later.\n");
     const partial = undoBatch(home.world, library, id);
-    assert.deepEqual(partial, { ok: true, pages: 1, conflicts: ["第 1 讲 绪论", "第 3 讲 线性回归", "第 7 讲 神经网络"] });
-    assert.match(readFileSync(merge, "utf8"), /我补充过的要点/);
-    assert.match(readFileSync(edited, "utf8"), /我的补充/);
-    assert.ok(existsSync(join(nested, "我的笔记.md")));
+    assert.deepEqual(partial, { ok: true, pages: 1, conflicts: ["Lecture 1 Introduction", "Lecture 3 Linear regression", "Lecture 7 Neural networks"] });
+    assert.match(readFileSync(merge, "utf8"), /The point I added/);
+    assert.match(readFileSync(edited, "utf8"), /My addition/);
+    assert.ok(existsSync(join(nested, "My notes.md")));
     assert.equal(batchStates(home.world)[0]?.state, "done", "the batch still offers undo");
     writeFileSync(merge, merged);
     writeFileSync(edited, original);
-    assert.deepEqual(undoBatch(home.world, library, id), { ok: true, pages: 1, conflicts: ["第 7 讲 神经网络"] });
-    assert.match(readFileSync(merge, "utf8"), /^- 最小二乘：误差平方和最小\n$/);
-    assert.ok(existsSync(join(nested, "我的笔记.md")));
+    assert.deepEqual(undoBatch(home.world, library, id), { ok: true, pages: 1, conflicts: ["Lecture 7 Neural networks"] });
+    assert.match(readFileSync(merge, "utf8"), /^- Least squares: the smallest sum of squared errors\n$/);
+    assert.ok(existsSync(join(nested, "My notes.md")));
   } finally { close(); }
 });
 
@@ -177,11 +177,11 @@ test("files dropped and not used go to the trash, never pages", async () => {
   const { root, notes, home, close } = setup(standIn().engine);
   try {
     const op = notes.ops.find((one) => one.name === "note.files_trash")!;
-    const answer = op.run(home.world, { paths: ["Attachments/第01讲 绪论.pdf", "机器学习.md", "Attachments/nope.pdf"] }) as { trashed: number };
+    const answer = op.run(home.world, { paths: ["Attachments/Lecture 01 Introduction.pdf", "Machine learning.md", "Attachments/nope.pdf"] }) as { trashed: number };
     assert.equal(answer.trashed, 1);
-    assert.ok(!existsSync(join(root, "Attachments", "第01讲 绪论.pdf")));
-    assert.ok(existsSync(join(root, "机器学习.md")));
-    assert.ok(readdirSync(join(root, ".trash"), { recursive: true }).some((name) => String(name).endsWith("第01讲 绪论.pdf")));
+    assert.ok(!existsSync(join(root, "Attachments", "Lecture 01 Introduction.pdf")));
+    assert.ok(existsSync(join(root, "Machine learning.md")));
+    assert.ok(readdirSync(join(root, ".trash"), { recursive: true }).some((name) => String(name).endsWith("Lecture 01 Introduction.pdf")));
   } finally { close(); }
 });
 
@@ -192,15 +192,15 @@ test("the queue says how each file stands; a failed one is tried again on its ow
   try {
     const id = await press();
     // Files put on the same page while it runs: the same batch, one more in its queue.
-    writeFileSync(join(root, "Attachments", "L15-聚类.pdf"), deck("聚类"));
-    await readMaterialNow(home.world, library, libraryId, "Attachments/L15-聚类.pdf", fakePdf);
-    const more = startBatch(home.world, library, { parent: "机器学习", items: [{ path: "Attachments/L15-聚类.pdf", title: "第 15 讲 聚类" }] });
+    writeFileSync(join(root, "Attachments", "L15-clustering.pdf"), deck("Clustering"));
+    await readMaterialNow(home.world, library, libraryId, "Attachments/L15-clustering.pdf", fakePdf);
+    const more = startBatch(home.world, library, { parent: "Machine learning", items: [{ path: "Attachments/L15-clustering.pdf", title: "Lecture 15 Clustering" }] });
     assert.deepEqual(more, { ok: true, id });
     await settle(() => batchStates(home.world)[0]?.state === "done");
     const [state] = batchStates(home.world);
     assert.equal(state.total, 5);
     assert.deepEqual(state.items.map((item) => [item.title, item.status, item.why ?? null]), [
-      ["第 1 讲 绪论", "failed", "run"], ["第 3 讲 线性回归", "done", null], ["第 7 讲 神经网络", "kept", null], ["第 12 讲 主成分分析", "done", null], ["第 15 讲 聚类", "done", null],
+      ["Lecture 1 Introduction", "failed", "run"], ["Lecture 3 Linear regression", "done", null], ["Lecture 7 Neural networks", "kept", null], ["Lecture 12 Principal components", "done", null], ["Lecture 15 Clustering", "done", null],
     ]);
     // Tried again: on the page made for it the first time, not a second one.
     const page = state.items[0].page!;
@@ -208,8 +208,8 @@ test("the queue says how each file stands; a failed one is tried again on its ow
     assert.throws(() => retryItem(home.world, id, 1), { name: "Refused", code: "state" }, "only a failed file");
     await settle(() => batchStates(home.world)[0]?.items[0].status === "done");
     assert.equal(batchStates(home.world)[0].items[0].page, page);
-    assert.equal(listPages(home.world).filter((one) => one.title.startsWith("第 1 讲 绪论")).length, 1);
-    assert.match(readFileSync(join(root, "机器学习", "第 1 讲 绪论.md"), "utf8"), /第一个要点/);
+    assert.equal(listPages(home.world).filter((one) => one.title.startsWith("Lecture 1 Introduction")).length, 1);
+    assert.match(readFileSync(join(root, "Machine learning", "Lecture 1 Introduction.md"), "utf8"), /First point/);
   } finally { close(); }
 });
 
@@ -223,7 +223,7 @@ test("polling nextBatchRun while an item is still working does not rewrite note_
     await settle(() => model.goals.length === 1, { idle: false });
     const before = home.world.db.prepare("SELECT at FROM note_batch WHERE id = ?").get(id)!.at;
     await new Promise((resolve) => setTimeout(resolve, 15));
-    assert.equal(nextBatchRun(home.world, library, libraryId, "zh"), null);
+    assert.equal(nextBatchRun(home.world, library, libraryId, "en"), null);
     const after = home.world.db.prepare("SELECT at FROM note_batch WHERE id = ?").get(id)!.at;
     assert.equal(after, before);
     release!();

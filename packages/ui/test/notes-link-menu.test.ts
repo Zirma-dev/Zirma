@@ -8,7 +8,7 @@ import { linkChoices, linkQuery, linkTarget, type LinkPage } from "../src/pages/
 import { blocksToDoc, schema } from "../src/pages/note/schema.ts";
 
 const page = (id: string, mtime: number, zirma = false): LinkPage => ({ id, title: id.split("/").pop()!, zirma, mtime, icon: null });
-const PAGES = [page("Course/L16", 5), page("Course/L17", 6), page("Kafka", 9), page("Cooking", 1), page("zirma_notes/Kafka 笔记", 10, true), page("Reading/Notes", 2), page("Work/Notes", 3)];
+const PAGES = [page("Course/L16", 5), page("Course/L17", 6), page("Kafka", 9), page("Cooking", 1), page("zirma_notes/Kafka recap", 10, true), page("Reading/Notes", 2), page("Work/Notes", 3)];
 
 /** The cursor at the end of a page that reads `text`. */
 function at(text: string) {
@@ -22,7 +22,7 @@ test("[[ opens the menu with what was typed after it; a closed link, a code bloc
   const found = linkQuery(at("See [[L1"))!;
   assert.equal(at("See [[L1").doc.textBetween(found.from, found.to), "[[L1");
   assert.equal(linkQuery(at("See [["))?.query, "");
-  assert.equal(linkQuery(at("中文 [[课程 一"))?.query, "课程 一");
+  assert.equal(linkQuery(at("Some text [[Course one"))?.query, "Course one");
   assert.equal(linkQuery(at("See [[L1|shown")), null);
   assert.equal(linkQuery(at("See [L1")), null);
   assert.equal(linkQuery(at("```\n[[L1\n```")), null);
@@ -30,7 +30,7 @@ test("[[ opens the menu with what was typed after it; a closed link, a code bloc
 
 test("pages are best first: the name, names that begin with it, names that have it, then paths; yours before Zirma's", () => {
   assert.deepEqual(linkChoices("l1", PAGES, null).pages.map((one) => one.id), ["Course/L17", "Course/L16"], "the last edited first among equals");
-  assert.deepEqual(linkChoices("kafka", PAGES, null).pages.map((one) => one.id), ["Kafka", "zirma_notes/Kafka 笔记"]);
+  assert.deepEqual(linkChoices("kafka", PAGES, null).pages.map((one) => one.id), ["Kafka", "zirma_notes/Kafka recap"]);
   assert.deepEqual(linkChoices("course/", PAGES, null).pages.map((one) => one.id), ["Course/L17", "Course/L16"], "a path finds the pages under it");
   assert.deepEqual(linkChoices("notes", PAGES, null).pages.map((one) => one.id), ["Work/Notes", "Reading/Notes"], "Zirma's own folder is not matched as a word");
   assert.deepEqual(linkChoices("", PAGES, "Kafka", 3).pages.map((one) => one.id), ["Course/L17", "Course/L16", "Work/Notes"],

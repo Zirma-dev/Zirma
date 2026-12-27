@@ -19,7 +19,7 @@ test("a pass runs under the notes' profile, out of the user's chats, and writes 
     async submit(request) {
       seen.push(request);
       const about = request.tools.find((tool) => tool.name === "note_about")!;
-      const said = await about.execute({ sections: [{ heading: "在做的", lines: [{ text: "在研究手冲咖啡", sources: ["V60 参数"] }] }], why: "第一次" }, new AbortController().signal);
+      const said = await about.execute({ sections: [{ heading: "Working on", lines: [{ text: "Studying pour-over coffee", sources: ["V60 settings"] }] }], why: "First time" }, new AbortController().signal);
       return { reply: String(said) };
     },
   };
@@ -27,7 +27,7 @@ test("a pass runs under the notes' profile, out of the user's chats, and writes 
   const tick = (now: number) => tickModuleJobs(home, now)[0]?.runId ?? null;
   try {
     const { library } = notes.library(home.world);
-    writeFileSync(join(root, "V60 参数.md"), "粉水比 1:15\n");
+    writeFileSync(join(root, "V60 settings.md"), "Ratio 1:15\n");
     indexLibrary(home.world, library);
     // Off until the user switches it on.
     assert.equal(tick(Date.now()), null);
@@ -45,7 +45,7 @@ test("a pass runs under the notes' profile, out of the user's chats, and writes 
     // Only the compile tools.
     assert.deepEqual(seen[0].tools.map((tool) => tool.name).sort(), ["note_about", "note_list", "note_read", "note_search"]);
     assert.match(seen[0].goal, /first pass/);
-    assert.match(readFileSync(join(root, `${aboutId("en")}.md`), "utf8"), /- 在研究手冲咖啡(（| \()\[\[V60 参数\]\][）)]/);
+    assert.match(readFileSync(join(root, `${aboutId("en")}.md`), "utf8"), /- Studying pour-over coffee(（| \()\[\[V60 settings\]\][）)]/);
     assert.ok(!existsSync(join(root, "About you.md")));
     assert.ok(aboutId("en").startsWith(`${ZIRMA_DIR}/`));
     // Nothing changed since, and a week has not passed: no second pass.

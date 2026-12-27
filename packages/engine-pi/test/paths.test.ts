@@ -24,7 +24,7 @@ mkdirSync(join(project, "src"), { recursive: true });
 writeFileSync(join(project, "Screenshot 9.41.07\u202FPM.png"), "x");
 writeFileSync(join(project, "Caf\u0065\u0301.md"), "x");
 writeFileSync(join(project, "Capture d\u2019\u00e9cran.png"), "x");
-writeFileSync(join(project, "\u4f1a\u8bae\u3000\u8bb0\u5f55.md"), "x");
+writeFileSync(join(project, "Meeting\u3000notes.md"), "x");
 writeFileSync(join(project, "plain name.md"), "x");
 symlinkSync(join(base, "nowhere"), join(project, "it\u2019s gone.md"));
 
@@ -32,7 +32,7 @@ symlinkSync(join(base, "nowhere"), join(project, "it\u2019s gone.md"));
 const WRITTEN = [
   "~", "~/.ssh/id_rsa", "~/../etc/passwd", "@/etc/passwd", "@src/app.ts", "@~/.zshrc", "file:///etc/passwd", "file:///tmp/a%20b.txt",
   "src\u00A0app.ts", "src/\u3000x", "/etc/hosts", "/etc/hosts/x", "../other/x", "src/./app.ts", "", ".", "~user/x", "a~/b",
-  "Screenshot 9.41.07 PM.png", "Café.md", "Capture d'écran.png", "会议\u3000记录.md", "会议 记录.md", "plain\u00A0name.md", "it's gone.md",
+  "Screenshot 9.41.07 PM.png", "Café.md", "Capture d'écran.png", "Meeting\u3000notes.md", "Meeting notes.md", "plain\u00A0name.md", "it's gone.md",
   pathToFileURL(join(project, "Screenshot 9.41.07 PM.png")).href, pathToFileURL(join(project, "Capture d'écran.png")).href, "file:///tmp/100%25/x",
 ];
 

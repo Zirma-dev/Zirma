@@ -62,13 +62,13 @@ test("a question asked from a long-term thing's desk is asked of the notes: its 
   const desk = run("r1", { view: "goal.home", things: "note" }), folders = run("r2", { view: "goal.home" }), todos = run("r3", { view: "todo.list" });
   assert.deepEqual([desk, folders, todos, run("r4", { view: "note.list" }), run("r5", undefined)].map(askedOfNotes), [true, false, false, true, false]);
   const receipts = {
-    r1: [event("e1", "note.created", { page: "目标/面试/题解" }), event("e2", "note.edited", { page: "目标/面试/计划", summary: "put", entry: "h1", drafted: true })],
-    r2: [event("e3", "note.created", { page: "别处" })],
-    r3: [event("e4", "note.edited", { page: "别处", summary: "put", entry: "h2" })],
+    r1: [event("e1", "note.created", { page: "Goals/Interview/Solutions" }), event("e2", "note.edited", { page: "Goals/Interview/Plan", summary: "put", entry: "h1", drafted: true })],
+    r2: [event("e3", "note.created", { page: "Elsewhere" })],
+    r3: [event("e4", "note.edited", { page: "Elsewhere", summary: "put", entry: "h2" })],
   };
   // A page Zirma made from the bar under a desk's page is one to open, and what it wrote into one is said at its top.
-  assert.deepEqual(madeFromNotes([desk, folders, todos], receipts).map((one) => one.payload.page), ["目标/面试/题解"]);
-  assert.deepEqual(writtenFromNotes([desk, folders, todos], receipts).map((one) => [one.page, one.entry, one.drafted]), [["目标/面试/计划", "h1", true]]);
+  assert.deepEqual(madeFromNotes([desk, folders, todos], receipts).map((one) => one.payload.page), ["Goals/Interview/Solutions"]);
+  assert.deepEqual(writtenFromNotes([desk, folders, todos], receipts).map((one) => [one.page, one.entry, one.drafted]), [["Goals/Interview/Plan", "h1", true]]);
 });
 
 /** Nothing known about page "A" yet: each test says one thing more. */
@@ -78,7 +78,7 @@ const none: Parameters<typeof topLine>[1] = {
 
 test("the line at the top of a page says what the home node knows before what this window knows, one at a time", () => {
   const put = { page: "A", entry: "h1" };
-  const everything = { ...none, offers: { A: pasted }, note: { page: "A", text: "联网关了" }, put, madeFor: { page: "A", pasted: true } };
+  const everything = { ...none, offers: { A: pasted }, note: { page: "A", text: "Web access is off" }, put, madeFor: { page: "A", pasted: true } };
   for (const state of ["done", "held", "failed"] as const) assert.equal(topLine("A", { ...everything, tidy: tidying("t1", "A", state) })?.kind, state);
   assert.equal(topLine("A", { ...everything, tidy: tidying("t1", "A") })?.kind, "running");
   // Then this window's own lines, newest kind first.
@@ -97,14 +97,14 @@ test("a tidying asked for here says it is running until the home node lists it, 
   assert.deepEqual(topLine("A", { ...none, starting }), { kind: "running", merging: false, explaining: undefined });
   assert.equal(topLine("A", { ...none, starting, renamed: tidying("t1", "B", "done") }), null);
   // A file put in a page of the user's words merges into them; one on a page of its own is explained there, by name.
-  const file = { path: "Attachments/讲义.pdf", name: "讲义.pdf", kind: "pdf" as const, state: "read" as const, pages: 12 };
-  assert.deepEqual(topLine("A", { ...none, starting, offers: { A: { ...pasted, file, explain: true } } }), { kind: "running", merging: true, explaining: "讲义.pdf" });
-  const explaining = { ...tidying("t1", "A"), mode: "explain" as const, material: "Attachments/讲义.pdf" };
-  assert.deepEqual(topLine("A", { ...none, tidy: explaining }), { kind: "running", merging: true, explaining: "讲义.pdf" });
+  const file = { path: "Attachments/handout.pdf", name: "handout.pdf", kind: "pdf" as const, state: "read" as const, pages: 12 };
+  assert.deepEqual(topLine("A", { ...none, starting, offers: { A: { ...pasted, file, explain: true } } }), { kind: "running", merging: true, explaining: "handout.pdf" });
+  const explaining = { ...tidying("t1", "A"), mode: "explain" as const, material: "Attachments/handout.pdf" };
+  assert.deepEqual(topLine("A", { ...none, tidy: explaining }), { kind: "running", merging: true, explaining: "handout.pdf" });
 });
 
 test("a material to keep is asked about only where there is a bar to ask in, and an offer Zirma found only once set aside", () => {
-  const material = { ref: "[[讲义]]", name: "讲义" };
+  const material = { ref: "[[handout]]", name: "handout" };
   assert.deepEqual(topLine("A", { ...none, toKeep: { A: material } }), { kind: "keep", material });
   assert.equal(topLine("A", { ...none, toKeep: { A: material }, bar: false }), null);
   const found = { id: "p1", things: [1, 2] };

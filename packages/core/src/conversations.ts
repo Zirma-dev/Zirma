@@ -35,7 +35,7 @@ export const CONVERSATION_MODEL = /^[A-Za-z0-9._-]{1,60}\/[A-Za-z0-9._:@\/-]{1,1
 /** A title from what the user first asked: the start of it, on one line. */
 export function titleFrom(goal: string): string {
   const line = goal.replace(/\s+/g, " ").trim();
-  return line.length > 40 ? `${line.slice(0, 39)}…` : line || "新对话";
+  return line.length > 40 ? `${line.slice(0, 39)}…` : line || "New conversation";
 }
 
 /** A new conversation, an everyday one or a development session, that can be given a better title than the start of

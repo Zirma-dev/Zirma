@@ -261,7 +261,7 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
 }
 
 for (const locale of ["en", "zh"]) {
-  test(`Notes (${locale}): 「最近删除」, open, lists what is deleted elsewhere, and a page put back keeps its row`, async (t) => {
+  test(`Notes (${locale}): “Recently deleted”, open, lists what is deleted elsewhere, and a page put back keeps its row`, async (t) => {
     const words = locale === "en" ? { row: "Recently deleted", back: "Put back", open: "Open" } : { row: "最近删除", back: "放回", open: "打开" };
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "notes-follow-trash");

@@ -46,13 +46,13 @@ test("turned off, nothing is told", () => {
 test("on a phone a reminder says what and when, and opens the thing's page", async () => {
   const { noticeMessage } = await import("../src/index.ts");
   const start = new Date(Date.now() + 10 * MIN + 20_000).toISOString();
-  const event = { id: "n1", kind: "reminder", payload: { keys: ["event:e@x"], items: [{ source: "event", id: "c:e", title: "组会", at: start, meeting: true }] } };
+  const event = { id: "n1", kind: "reminder", payload: { keys: ["event:e@x"], items: [{ source: "event", id: "c:e", title: "Team meeting", at: start, meeting: true }] } };
   const zh = noticeMessage(event, "zh");
-  assert.equal(zh.title, "10 分钟后：组会");
+  assert.equal(zh.title, "10 分钟后：Team meeting");
   assert.equal(zh.body, "有视频会议");
   assert.equal(zh.url, "/#p=calendar.week");
   assert.equal(zh.ack, true);
-  assert.equal(noticeMessage(event, "en").title, "In 10 min: 组会");
+  assert.equal(noticeMessage(event, "en").title, "In 10 min: Team meeting");
   const mail = { id: "n2", kind: "reminder", payload: { keys: ["mail:m"], items: [{ source: "mail", id: "m", account: "me@example.com", title: "Draft", from: "Lee", at: new Date().toISOString() }] } };
   const said = noticeMessage(mail, "en");
   assert.equal(said.title, "Mail from Lee");

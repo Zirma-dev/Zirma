@@ -7,26 +7,26 @@ import { blocksToDoc } from "../src/pages/note/schema.ts";
 import { byLecture, countLines, countText, disagrees, fileTarget, fromFile, guessTitle, lectureNumber, matchPage } from "../src/pages/note/study.ts";
 
 const PAGE = [
-  "![[第20讲 课件.pdf]]",
+  "![[Lecture 20 slides.pdf]]",
   "",
-  "## 间隔",
+  "## Margin",
   "",
-  "- 找一条线把两类分开，要离两边最远",
-  "- 超平面写成 w·x + b = 0 [[Attachments/第20讲 课件.pdf#page=3|p.3]]",
-  "- margin = 2/||w||  ??为什么是这个",
-  "  - 支持向量上 |w·x+b| = 1 [[Attachments/第20讲 课件.pdf#page=5|p.5]]",
-  "- RBF 核的 γ 越大越平滑",
-  "  - 对不上：课件写 γ 越大，边界越弯 [[Attachments/第20讲 课件.pdf#page=25|p.25]]",
-  "- 讲义里的一句 [[讲义.txt]]",
-  "- 见 [[第 8 讲]]",
+  "- find a line that splits the two classes, as far from both as can be",
+  "- the hyperplane is w·x + b = 0 [[Attachments/Lecture 20 slides.pdf#page=3|p.3]]",
+  "- margin = 2/||w||  ??why this one",
+  "  - on the support vectors |w·x+b| = 1 [[Attachments/Lecture 20 slides.pdf#page=5|p.5]]",
+  "- a larger γ in the RBF kernel is smoother",
+  "  - 对不上：the slides say a larger γ bends the boundary more [[Attachments/Lecture 20 slides.pdf#page=25|p.25]]",
+  "- a line from the handout [[handout.txt]]",
+  "- see [[Lecture 8]]",
   "",
 ].join("\n");
 
 test("a link to a page of a file is read as the file and the page; a link to a page of the notes is not one", () => {
-  assert.deepEqual(fileTarget("Attachments/第20讲 课件.pdf#page=12"), { name: "Attachments/第20讲 课件.pdf", page: 12 });
-  assert.deepEqual(fileTarget("讲义.txt"), { name: "讲义.txt", page: null });
-  assert.equal(fileTarget("第 8 讲"), null);
-  assert.equal(fileTarget("图.png"), null);
+  assert.deepEqual(fileTarget("Attachments/Lecture 20 slides.pdf#page=12"), { name: "Attachments/Lecture 20 slides.pdf", page: 12 });
+  assert.deepEqual(fileTarget("handout.txt"), { name: "handout.txt", page: null });
+  assert.equal(fileTarget("Lecture 8"), null);
+  assert.equal(fileTarget("picture.png"), null);
 });
 
 test("which lines came from a file, which says the file disagrees, and how many are the user's", () => {
@@ -38,24 +38,24 @@ test("which lines came from a file, which says the file disagrees, and how many 
   assert.deepEqual(countLines(doc), { mine: 4, from: 4 }, "the heading is neither");
   // The page's Markdown, counted before it is open (the bar over it): the same answer.
   assert.deepEqual(countText(PAGE), { mine: 4, from: 4 });
-  assert.deepEqual(countText("- 只有我的一行\n"), { mine: 1, from: 0 });
-  assert.deepEqual(countText("- 点 [[a.pdf#page=2|p.2]]\n\n> [!explain] 讲解\n> 像一屋子人。\n> 第二句。\n\n- 我的\n"), { mine: 1, from: 1 }, "the explained block is Zirma's");
+  assert.deepEqual(countText("- one line of mine\n"), { mine: 1, from: 0 });
+  assert.deepEqual(countText("- point [[a.pdf#page=2|p.2]]\n\n> [!explain] Explained\n> Like a room of people.\n> A second sentence.\n\n- mine\n"), { mine: 1, from: 1 }, "the explained block is Zirma's");
 });
 
 test("a name's number is its first number, for order and matching; a new page is named after its file", () => {
-  const names = ["第01讲 绪论.pdf", "L02-线代与概率回顾.pdf", "lecture04_logistic.pdf", "Chapter 5.pdf", "06 决策树.pdf", "期中复习.pptx", "Attention Is All You Need.pdf"];
+  const names = ["第01讲 绪论.pdf", "L02-linear-algebra-recap.pdf", "lecture04_logistic.pdf", "Chapter 5.pdf", "06 Decision trees.pdf", "Midterm review.pptx", "Attention Is All You Need.pdf"];
   assert.deepEqual(names.map(lectureNumber), [1, 2, 4, 5, 6, null, null]);
   assert.equal(guessTitle("第01讲 绪论.pdf"), "第01讲 绪论");
-  assert.equal(guessTitle("L02-线代与概率回顾.pdf"), "L02 线代与概率回顾");
+  assert.equal(guessTitle("L02-linear-algebra-recap.pdf"), "L02 linear algebra recap");
   assert.equal(guessTitle("lecture04_logistic.pdf"), "lecture04 logistic");
   assert.equal(guessTitle("Attention Is All You Need.pdf"), "Attention Is All You Need");
-  assert.deepEqual(fileTarget("成绩.csv#row=42"), { name: "成绩.csv", page: null, row: 42 });
+  assert.deepEqual(fileTarget("grades.csv#row=42"), { name: "grades.csv", page: null, row: 42 });
 });
 
 test("a file is matched to the one page with its lecture's number, and files are put in lecture order", () => {
-  const pages = [{ id: "ML/第 3 讲 线性回归", title: "第 3 讲 线性回归" }, { id: "ML/第 8 讲 正则化", title: "第 8 讲 正则化" }, { id: "ML/期末", title: "期末" }];
-  assert.equal(matchPage("L03-线性回归.pdf", pages), "ML/第 3 讲 线性回归");
+  const pages = [{ id: "ML/Lecture 3 Linear regression", title: "Lecture 3 Linear regression" }, { id: "ML/Lecture 8 Regularisation", title: "Lecture 8 Regularisation" }, { id: "ML/Final", title: "Final" }];
+  assert.equal(matchPage("L03-linear-regression.pdf", pages), "ML/Lecture 3 Linear regression");
   assert.equal(matchPage("第4讲.pdf", pages), null);
   assert.equal(matchPage("notes.pdf", pages), null);
-  assert.deepEqual(byLecture([{ name: "第10讲.pdf" }, { name: "期中复习.pptx" }, { name: "L02.pdf" }, { name: "第1讲.pdf" }]).map((one) => one.name), ["第1讲.pdf", "L02.pdf", "第10讲.pdf", "期中复习.pptx"]);
+  assert.deepEqual(byLecture([{ name: "第10讲.pdf" }, { name: "Midterm review.pptx" }, { name: "L02.pdf" }, { name: "第1讲.pdf" }]).map((one) => one.name), ["第1讲.pdf", "L02.pdf", "第10讲.pdf", "Midterm review.pptx"]);
 });

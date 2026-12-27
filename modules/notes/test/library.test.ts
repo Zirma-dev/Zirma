@@ -46,28 +46,28 @@ test("a new library is the folder, Zirma's layer in it, and a .gitignore for Abo
 
 test("the index lists pages in pages, folders as pages, skips hidden things, and resolves alias links", () => {
   const { write, index, world, module, root } = setup();
-  write("手冲", "---\nicon: cup\n---\n周末在家冲咖啡的记录。\n");
-  write("手冲/V60 参数", "水温 92 度。见 [[项目|别名]] 和 [[手冲]]。\n");
-  write("项目", "# 项目\n");
-  mkdirSync(join(root, "只有文件夹/里面"), { recursive: true });
-  writeFileSync(join(root, "只有文件夹/里面/一页.md"), "x\n");
+  write("Pour-over", "---\nicon: cup\n---\nNotes on making coffee at home at weekends.\n");
+  write("Pour-over/V60 settings", "Water at 92 degrees. See [[Project|alias]] and [[Pour-over]].\n");
+  write("Project", "# Project\n");
+  mkdirSync(join(root, "Folder only/Inside"), { recursive: true });
+  writeFileSync(join(root, "Folder only/Inside/A page.md"), "x\n");
   mkdirSync(join(root, ".obsidian"), { recursive: true });
   writeFileSync(join(root, ".obsidian/workspace.md"), "hidden\n");
-  write(`${ZIRMA_DIR}/咖啡`, "- 常用 V60（[[V60 参数]]）\n");
+  write(`${ZIRMA_DIR}/Coffee`, "- Usually the V60 ([[V60 settings]])\n");
   index();
   const snapshot = module.snapshot!(world) as NotesSnapshot;
   const byId = new Map(snapshot.pages.map((page) => [page.id, page]));
-  assert.deepEqual([...byId.keys()].sort(), ["手冲", "手冲/V60 参数", "只有文件夹", "只有文件夹/里面", "只有文件夹/里面/一页", "项目", `${ZIRMA_DIR}/咖啡`, `${ZIRMA_DIR}/About you`].sort());
-  assert.equal(byId.get("手冲/V60 参数")!.parent, "手冲");
-  assert.equal(byId.get("手冲")!.icon, "cup");
-  assert.equal(byId.get("只有文件夹")!.file, false);
-  assert.equal(byId.get(`${ZIRMA_DIR}/咖啡`)!.zirma, true);
-  assert.equal(byId.get(`${ZIRMA_DIR}/咖啡`)!.parent, null);
-  // The link with an alias is a mention of 项目; Zirma's page mentions V60 settings, listed after the user's own.
+  assert.deepEqual([...byId.keys()].sort(), ["Pour-over", "Pour-over/V60 settings", "Folder only", "Folder only/Inside", "Folder only/Inside/A page", "Project", `${ZIRMA_DIR}/Coffee`, `${ZIRMA_DIR}/About you`].sort());
+  assert.equal(byId.get("Pour-over/V60 settings")!.parent, "Pour-over");
+  assert.equal(byId.get("Pour-over")!.icon, "cup");
+  assert.equal(byId.get("Folder only")!.file, false);
+  assert.equal(byId.get(`${ZIRMA_DIR}/Coffee`)!.zirma, true);
+  assert.equal(byId.get(`${ZIRMA_DIR}/Coffee`)!.parent, null);
+  // The link with an alias is a mention of Project; Zirma's page mentions V60 settings, listed after the user's own.
   const detail = (id: string) => runQuery([module], world, "note.page", { id }) as PageDetail;
-  assert.deepEqual(detail("项目").mentions.map((page) => page.id), ["手冲/V60 参数"]);
-  assert.deepEqual(detail("手冲").mentions.map((page) => page.id), ["手冲/V60 参数"]);
-  assert.deepEqual(detail("手冲/V60 参数").mentions.map((page) => page.id), [`${ZIRMA_DIR}/咖啡`]);
+  assert.deepEqual(detail("Project").mentions.map((page) => page.id), ["Pour-over/V60 settings"]);
+  assert.deepEqual(detail("Pour-over").mentions.map((page) => page.id), ["Pour-over/V60 settings"]);
+  assert.deepEqual(detail("Pour-over/V60 settings").mentions.map((page) => page.id), [`${ZIRMA_DIR}/Coffee`]);
 });
 
 test("10. two-character Chinese words are found; longer ones use the index", () => {
@@ -127,68 +127,68 @@ test("10c. a query with a word the notes do not have finds the pages with some o
 
 test("5a. a save from a file that changed since is refused, and the file on disk is not replaced", () => {
   const { write, index, world, library, libraryId } = setup();
-  write("页", "原来的\n");
+  write("Page", "Original\n");
   index();
-  const opened = library.read("页")!;
-  writeFileSync(join(library.root, "页.md"), "别处改了\n");
-  const answer = savePage(world, library, libraryId, { library: libraryId, id: "页", base: opened.fp, text: "我改的\n" });
+  const opened = library.read("Page")!;
+  writeFileSync(join(library.root, "Page.md"), "Changed elsewhere\n");
+  const answer = savePage(world, library, libraryId, { library: libraryId, id: "Page", base: opened.fp, text: "My change\n" });
   assert.equal(answer.ok, false);
-  assert.ok(!answer.ok && answer.reason === "changed" && answer.current?.text === "别处改了\n");
-  assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "别处改了\n");
+  assert.ok(!answer.ok && answer.reason === "changed" && answer.current?.text === "Changed elsewhere\n");
+  assert.equal(readFileSync(join(library.root, "Page.md"), "utf8"), "Changed elsewhere\n");
 });
 
 test("5b. two saves from the same version: the first goes in, the second is refused", () => {
   const { write, index, world, library, libraryId } = setup();
-  write("页", "v0\n");
+  write("Page", "v0\n");
   index();
-  const base = library.read("页")!.fp;
-  const first = savePage(world, library, libraryId, { library: libraryId, id: "页", base, text: "phone\n" });
-  const second = savePage(world, library, libraryId, { library: libraryId, id: "页", base, text: "desktop\n" });
+  const base = library.read("Page")!.fp;
+  const first = savePage(world, library, libraryId, { library: libraryId, id: "Page", base, text: "phone\n" });
+  const second = savePage(world, library, libraryId, { library: libraryId, id: "Page", base, text: "desktop\n" });
   assert.ok(first.ok);
   assert.ok(!second.ok && second.reason === "changed");
-  assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "phone\n");
+  assert.equal(readFileSync(join(library.root, "Page.md"), "utf8"), "phone\n");
 });
 
 test("5c. three autosaves in a row, each from the last one's fingerprint, all go in", () => {
   const { write, index, world, library, libraryId } = setup();
-  write("页", "a\n");
+  write("Page", "a\n");
   index();
-  let base: string = library.read("页")!.fp;
+  let base: string = library.read("Page")!.fp;
   for (const text of ["ab\n", "abc\n", "abcd\n"]) {
-    const answer = savePage(world, library, libraryId, { library: libraryId, id: "页", base, text });
+    const answer = savePage(world, library, libraryId, { library: libraryId, id: "Page", base, text });
     assert.ok(answer.ok);
     base = answer.fp;
   }
-  assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "abcd\n");
-  assert.equal(listHistory(world, "页").length, 1, "saves close together are one change");
+  assert.equal(readFileSync(join(library.root, "Page.md"), "utf8"), "abcd\n");
+  assert.equal(listHistory(world, "Page").length, 1, "saves close together are one change");
 });
 
 test("5d. after the library changed, a late save meant for the old one is refused, even for the same path", () => {
   const { write, index, world, library, libraryId, op } = setup();
-  write("页", "same\n");
+  write("Page", "same\n");
   index();
-  const base = library.read("页")!.fp;
+  const base = library.read("Page")!.fp;
   const other = mkdtempSync(join(tmpdir(), "zirma-notes-other-"));
-  writeFileSync(join(other, "页.md"), "same\n");
+  writeFileSync(join(other, "Page.md"), "same\n");
   const changed = op("note.library", { root: other });
   assert.notEqual(changed.id, libraryId);
-  const late = savePage(world, new Library(other), changed.id as string, { library: libraryId, id: "页", base, text: "late\n" });
+  const late = savePage(world, new Library(other), changed.id as string, { library: libraryId, id: "Page", base, text: "late\n" });
   assert.ok(!late.ok && late.reason === "library");
-  assert.equal(readFileSync(join(other, "页.md"), "utf8"), "same\n");
+  assert.equal(readFileSync(join(other, "Page.md"), "utf8"), "same\n");
 });
 
 test("5e. another app writing in the very moment of a save: its version stays, and the save is said not written", () => {
   const { write, index, world, library, libraryId } = setup();
-  write("页", "v0\n");
+  write("Page", "v0\n");
   index();
-  const base = library.read("页")!.fp;
-  const answer = atSwap(() => writeFileSync(join(library.root, "页.md"), "obsidian wrote this\n"),
-    () => savePage(world, library, libraryId, { library: libraryId, id: "页", base, text: "mine\n" }));
+  const base = library.read("Page")!.fp;
+  const answer = atSwap(() => writeFileSync(join(library.root, "Page.md"), "obsidian wrote this\n"),
+    () => savePage(world, library, libraryId, { library: libraryId, id: "Page", base, text: "mine\n" }));
   assert.ok(!answer.ok && answer.reason === "changed");
   assert.equal(answer.current?.text, "obsidian wrote this\n", "the editor is given theirs, to merge with its own");
-  assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "obsidian wrote this\n", "their words stay in the file");
-  assert.deepEqual(listHistory(world, "页"), [], "nothing is recorded that is not in the file");
-  assert.deepEqual(searchPages(world, "obsidian").map((hit) => hit.id), ["页"], "the index reads the file as it is");
+  assert.equal(readFileSync(join(library.root, "Page.md"), "utf8"), "obsidian wrote this\n", "their words stay in the file");
+  assert.deepEqual(listHistory(world, "Page"), [], "nothing is recorded that is not in the file");
+  assert.deepEqual(searchPages(world, "obsidian").map((hit) => hit.id), ["Page"], "the index reads the file as it is");
   const versions = join(library.root, ".trash/.versions");
   assert.ok(!existsSync(versions) || readdirSync(versions).length === 0, "nothing is left aside");
 });
@@ -197,40 +197,40 @@ test("another app writing in the very moment an undo or a ticked to-do is saved:
   const { write, index, world, library, libraryId, root } = setup();
   const { setTaskChecked } = await import("../src/tasks.ts");
   const { taskRef } = await import("../src/markdown/index.ts");
-  write("页", "a\n\n- [ ] task\n");
+  write("Page", "a\n\n- [ ] task\n");
   index();
-  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: "页", base: library.read("页")!.fp, text: "b\n\n- [ ] task\n" }).ok);
+  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: "Page", base: library.read("Page")!.fp, text: "b\n\n- [ ] task\n" }).ok);
   const theirs = "OTHER APP\n\n- [ ] task\n";
   /** `act`, whose save of the page meets another app writing `words` in the instant of its swap. */
-  const meetAnother = <T>(words: string, act: () => T) => atSwap(() => writeFileSync(join(root, "页.md"), words), act);
-  const [edit] = listHistory(world, "页");
+  const meetAnother = <T>(words: string, act: () => T) => atSwap(() => writeFileSync(join(root, "Page.md"), words), act);
+  const [edit] = listHistory(world, "Page");
   assert.throws(() => meetAnother(theirs, () => flipHistory(world, library, edit.id)), { name: "Refused", code: "changed" });
-  assert.equal(library.read("页")!.text, theirs, "their words are back in place, not set aside");
-  assert.equal(listHistory(world, "页")[0].undone, false, "the change is not marked taken back");
+  assert.equal(library.read("Page")!.text, theirs, "their words are back in place, not set aside");
+  assert.equal(listHistory(world, "Page")[0].undone, false, "the change is not marked taken back");
 
   index();
-  const ref = taskRef(libraryId, "页", parsePage(theirs).blocks.map((source) => source.block), 1)!;
-  const entries = listHistory(world, "页").length;
+  const ref = taskRef(libraryId, "Page", parsePage(theirs).blocks.map((source) => source.block), 1)!;
+  const entries = listHistory(world, "Page").length;
   const again = "OTHER APP, again\n\n- [ ] task\n";
   assert.equal(meetAnother(again, () => setTaskChecked(world, library, libraryId, ref, true)), false);
-  assert.equal(library.read("页")!.text, again);
-  assert.equal(listHistory(world, "页").length, entries, "no tick in the history that is not in the file");
+  assert.equal(library.read("Page")!.text, again);
+  assert.equal(listHistory(world, "Page").length, entries, "no tick in the history that is not in the file");
 });
 
 test("an ordinary save leaves nothing behind in .trash/.versions", () => {
   const { write, index, world, library, libraryId } = setup();
-  write("页", "v0\n");
+  write("Page", "v0\n");
   index();
-  const answer = savePage(world, library, libraryId, { library: libraryId, id: "页", base: library.read("页")!.fp, text: "v1\n" });
+  const answer = savePage(world, library, libraryId, { library: libraryId, id: "Page", base: library.read("Page")!.fp, text: "v1\n" });
   assert.ok(answer.ok);
   assert.ok(!existsSync(join(library.root, ".trash/.versions")) || readdirSync(join(library.root, ".trash/.versions")).length === 0);
 });
 
 test("Zirma's layer cannot be written by a save from the editor", () => {
   const { write, index, world, library, libraryId } = setup();
-  write(`${ZIRMA_DIR}/咖啡`, "- x\n");
+  write(`${ZIRMA_DIR}/Coffee`, "- x\n");
   index();
-  const answer = savePage(world, library, libraryId, { library: libraryId, id: `${ZIRMA_DIR}/咖啡`, base: library.read(`${ZIRMA_DIR}/咖啡`)!.fp, text: "mine now\n" });
+  const answer = savePage(world, library, libraryId, { library: libraryId, id: `${ZIRMA_DIR}/Coffee`, base: library.read(`${ZIRMA_DIR}/Coffee`)!.fp, text: "mine now\n" });
   assert.ok(!answer.ok && answer.reason === "zirma");
 });
 
@@ -241,42 +241,42 @@ test("paths that would leave the library are refused", () => {
 
 test("9. a rename takes the links along; a page being changed elsewhere is skipped and named", () => {
   const { write, index, library, op } = setup();
-  write("旧名", "内容\n");
-  write("甲", "看 [[旧名]] 和 [[旧名|别名]] 还有 [[旧名#小节]]。\n");
-  write("乙", "也提到 ![[旧名]]。\n");
-  write("丙", "还有 [[旧名]]。\n");
+  write("Old name", "Content\n");
+  write("Alpha", "See [[Old name]] and [[Old name|alias]] also [[Old name#section]].\n");
+  write("Beta", "Also mentions ![[Old name]].\n");
+  write("Gamma", "Also [[Old name]].\n");
   index();
-  // Another app writes 丙 in the very instant the rename writes its link: the rename must not write over it.
-  const result = atSwap((page) => { if (page === "丙") writeFileSync(join(library.root, "丙.md"), "别处刚改：[[旧名]]\n"); },
-    () => op("note.move", { id: "旧名", title: "新名" }));
-  assert.equal(result.id, "新名");
-  assert.deepEqual((result.changed as string[]).sort(), ["乙", "甲"]);
-  assert.deepEqual(result.skipped, ["丙"]);
-  assert.equal(readFileSync(join(library.root, "甲.md"), "utf8"), "看 [[新名]] 和 [[新名|别名]] 还有 [[新名#小节]]。\n");
-  assert.equal(readFileSync(join(library.root, "乙.md"), "utf8"), "也提到 ![[新名]]。\n");
-  assert.equal(readFileSync(join(library.root, "丙.md"), "utf8"), "别处刚改：[[旧名]]\n");
-  assert.ok(existsSync(join(library.root, "新名.md")) && !existsSync(join(library.root, "旧名.md")));
+  // Another app writes Gamma in the very instant the rename writes its link: the rename must not write over it.
+  const result = atSwap((page) => { if (page === "Gamma") writeFileSync(join(library.root, "Gamma.md"), "Just changed elsewhere: [[Old name]]\n"); },
+    () => op("note.move", { id: "Old name", title: "New name" }));
+  assert.equal(result.id, "New name");
+  assert.deepEqual((result.changed as string[]).sort(), ["Alpha", "Beta"]);
+  assert.deepEqual(result.skipped, ["Gamma"]);
+  assert.equal(readFileSync(join(library.root, "Alpha.md"), "utf8"), "See [[New name]] and [[New name|alias]] also [[New name#section]].\n");
+  assert.equal(readFileSync(join(library.root, "Beta.md"), "utf8"), "Also mentions ![[New name]].\n");
+  assert.equal(readFileSync(join(library.root, "Gamma.md"), "utf8"), "Just changed elsewhere: [[Old name]]\n");
+  assert.ok(existsSync(join(library.root, "New name.md")) && !existsSync(join(library.root, "Old name.md")));
 });
 
 test("a title is the file name: a page whose properties say another title shows its file name", () => {
   const { write, index, world, module } = setup();
-  write("文件名", "---\ntitle: 属性里的名字\n---\nx\n");
+  write("File name", "---\ntitle: Name in the properties\n---\nx\n");
   index();
   const snapshot = module.snapshot!(world) as NotesSnapshot;
-  assert.equal(snapshot.pages.find((page) => page.id === "文件名")!.title, "文件名");
+  assert.equal(snapshot.pages.find((page) => page.id === "File name")!.title, "File name");
 });
 
 test("pages in pages: a new sub-page makes the folder, a move takes the sub-pages, the trash takes both", () => {
   const { op, root, world, module } = setup();
-  const parent = op("note.create", { title: "手冲" }).id as string;
-  const child = op("note.create", { parent, title: "V60 参数" }).id as string;
-  assert.equal(child, "手冲/V60 参数");
-  assert.ok(existsSync(join(root, "手冲.md")) && existsSync(join(root, "手冲/V60 参数.md")));
-  assert.equal(op("note.create", { title: "手冲" }).id, "手冲 2", "a taken name gets a number");
-  const moved = op("note.move", { id: "手冲", parent: "手冲 2" });
-  assert.equal(moved.id, "手冲 2/手冲");
-  assert.ok(existsSync(join(root, "手冲 2/手冲/V60 参数.md")));
-  op("note.delete", { id: "手冲 2" });
+  const parent = op("note.create", { title: "Pour-over" }).id as string;
+  const child = op("note.create", { parent, title: "V60 settings" }).id as string;
+  assert.equal(child, "Pour-over/V60 settings");
+  assert.ok(existsSync(join(root, "Pour-over.md")) && existsSync(join(root, "Pour-over/V60 settings.md")));
+  assert.equal(op("note.create", { title: "Pour-over" }).id, "Pour-over 2", "a taken name gets a number");
+  const moved = op("note.move", { id: "Pour-over", parent: "Pour-over 2" });
+  assert.equal(moved.id, "Pour-over 2/Pour-over");
+  assert.ok(existsSync(join(root, "Pour-over 2/Pour-over/V60 settings.md")));
+  op("note.delete", { id: "Pour-over 2" });
   const ids = (module.snapshot!(world) as NotesSnapshot).pages.map((page) => page.id);
   assert.deepEqual(ids, [`${ZIRMA_DIR}/About you`], "only the empty page about the user is left");
   assert.ok(readdirSync(join(root, ".trash")).length >= 1);
@@ -285,66 +285,66 @@ test("pages in pages: a new sub-page makes the folder, a move takes the sub-page
 test("a page's time added is kept through saves and a rename, and pages indexed before it get one", async () => {
   const { op, world, module, library, libraryId, write, index } = setup();
   const created = (id: string) => (module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === id)?.created;
-  const first = op("note.create", { title: "第 1 讲" }).id as string;
+  const first = op("note.create", { title: "Lecture 1" }).id as string;
   const added = created(first)!;
   assert.ok(added > 0 && Math.abs(added - Date.now()) < 60_000);
   await new Promise((resolve) => setTimeout(resolve, 20));
   // A save writes a new file (a new birth time on disk); the page keeps when it was added.
   const opened = pageDetail(world, library, libraryId, first);
-  assert.equal(savePage(world, library, libraryId, { library: libraryId, id: first, base: opened.fp, text: "改过\n" }).ok, true);
+  assert.equal(savePage(world, library, libraryId, { library: libraryId, id: first, base: opened.fp, text: "Edited\n" }).ok, true);
   index();
   assert.equal(created(first), added);
-  op("note.move", { id: first, title: "第一讲" });
-  assert.equal(created("第一讲"), added, "a rename keeps it");
+  op("note.move", { id: first, title: "Lecture one" });
+  assert.equal(created("Lecture one"), added, "a rename keeps it");
   // Indexed before the column was there: filled in on the next pass, from the history when that is earlier.
-  write("外面写的", "别的应用写的\n");
+  write("Written outside", "Written by another app\n");
   index();
   world.db.prepare("DELETE FROM note_added").run();
-  world.db.prepare("UPDATE note_history SET at = '2020-01-01T00:00:00.000Z' WHERE page = '第一讲'").run();
+  world.db.prepare("UPDATE note_history SET at = '2020-01-01T00:00:00.000Z' WHERE page = 'Lecture one'").run();
   index();
-  assert.equal(created("第一讲"), Date.parse("2020-01-01T00:00:00.000Z"));
-  assert.ok(created("外面写的")! > Date.parse("2025-01-01"), "a page with no history: its file's birth time");
+  assert.equal(created("Lecture one"), Date.parse("2020-01-01T00:00:00.000Z"));
+  assert.ok(created("Written outside")! > Date.parse("2025-01-01"), "a page with no history: its file's birth time");
   // The background pass at start fills it in too, though no file changed.
   world.db.prepare("DELETE FROM note_added").run();
   assert.equal(await syncLibrary(world, library, libraryId, new AbortController().signal), true);
-  assert.equal(created("第一讲"), Date.parse("2020-01-01T00:00:00.000Z"), "filled in by the background pass");
+  assert.equal(created("Lecture one"), Date.parse("2020-01-01T00:00:00.000Z"), "filled in by the background pass");
 });
 
 test("the order pages are dragged into is kept, follows a rename, and resets when a page moves under another", () => {
   const { op, world, module } = setup();
-  for (const title of ["甲", "乙", "丙"]) op("note.create", { title });
-  op("note.create", { parent: "甲", title: "子" });
+  for (const title of ["Alpha", "Beta", "Gamma"]) op("note.create", { title });
+  op("note.create", { parent: "Alpha", title: "Child" });
   const order = (parent: string | null) => (module.snapshot!(world) as NotesSnapshot).pages
     .filter((page) => page.parent === parent && !page.zirma)
     .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.title.localeCompare(b.title)).map((page) => page.id);
   const byName = order(null);
   assert.equal(new Set(byName).size, 3, "never placed: by name");
-  assert.deepEqual(op("note.order", { parent: null, ids: ["丙", "甲", "乙", "甲/子", "没有"] }), { ok: true, ids: ["丙", "甲", "乙"] }, "only the pages directly under it");
-  assert.deepEqual(order(null), ["丙", "甲", "乙"]);
-  op("note.order", { parent: "甲", ids: ["甲/子"] });
-  op("note.move", { id: "甲", title: "甲甲" });
-  assert.deepEqual(order(null), ["丙", "甲甲", "乙"], "a rename keeps its place");
-  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "甲甲/子")!.rank, 0, "the pages under it keep theirs");
-  const [renamed] = listHistory(world, "甲甲");
+  assert.deepEqual(op("note.order", { parent: null, ids: ["Gamma", "Alpha", "Beta", "Alpha/Child", "Nothing"] }), { ok: true, ids: ["Gamma", "Alpha", "Beta"] }, "only the pages directly under it");
+  assert.deepEqual(order(null), ["Gamma", "Alpha", "Beta"]);
+  op("note.order", { parent: "Alpha", ids: ["Alpha/Child"] });
+  op("note.move", { id: "Alpha", title: "Delta" });
+  assert.deepEqual(order(null), ["Gamma", "Delta", "Beta"], "a rename keeps its place");
+  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "Delta/Child")!.rank, 0, "the pages under it keep theirs");
+  const [renamed] = listHistory(world, "Delta");
   assert.deepEqual(op("note.undo", { entry: renamed.id }), { ok: true });
-  assert.deepEqual(order(null), ["丙", "甲", "乙"], "taken back, it is still in its place");
-  op("note.move", { id: "丙", parent: "乙" });
-  assert.deepEqual(order(null), ["甲", "乙"]);
-  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "乙/丙")!.rank, null, "moved under another: after the pages there");
+  assert.deepEqual(order(null), ["Gamma", "Alpha", "Beta"], "taken back, it is still in its place");
+  op("note.move", { id: "Gamma", parent: "Beta" });
+  assert.deepEqual(order(null), ["Alpha", "Beta"]);
+  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "Beta/Gamma")!.rank, null, "moved under another: after the pages there");
   assert.throws(() => op("note.order", { parent: ZIRMA_DIR, ids: [] }), { name: "Refused" }, "Zirma's pages are not reordered");
-  op("note.delete", { id: "甲" });
-  op("note.create", { title: "甲" });
+  op("note.delete", { id: "Alpha" });
+  op("note.create", { title: "Alpha" });
   const rank = (id: string) => (module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === id)?.rank;
-  assert.equal(rank("甲"), null, "a new page by a deleted one's name does not take its old place");
-  assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_order WHERE id = '甲' OR id LIKE '甲/%'").get()!.n, 0, "nothing left behind for it or the pages under it");
+  assert.equal(rank("Alpha"), null, "a new page by a deleted one's name does not take its old place");
+  assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_order WHERE id = 'Alpha' OR id LIKE 'Alpha/%'").get()!.n, 0, "nothing left behind for it or the pages under it");
 });
 
 test("the devices are told when pages are dragged into an order, and not when none were", () => {
   const { op, world } = setup();
-  for (const title of ["甲", "乙"]) op("note.create", { title });
+  for (const title of ["Alpha", "Beta"]) op("note.create", { title });
   const after = latestEventSeq(world);
-  op("note.order", { parent: null, ids: ["乙", "甲"] });
-  op("note.order", { parent: null, ids: ["没有"] });
+  op("note.order", { parent: null, ids: ["Beta", "Alpha"] });
+  op("note.order", { parent: null, ids: ["Nothing"] });
   const told = listEvents(world, { after }).events;
   // On the library, not on a page: no page changed, so nothing that waits on one is out of date.
   assert.deepEqual(told.map((event) => [event.kind, event.subject, event.payload]), [["note.ordered", "note:library", { parent: null }]]);
@@ -352,107 +352,107 @@ test("the devices are told when pages are dragged into an order, and not when no
 
 test("a change is taken back while its lines are as it left them, and put back again", () => {
   const { write, index, world, library, libraryId, op } = setup();
-  write("页", "第一行\n第二行\n第三行\n");
+  write("Page", "Line one\nLine two\nLine three\n");
   index();
-  let answer = savePage(world, library, libraryId, { library: libraryId, id: "页", base: library.read("页")!.fp, text: "第一行\n第二行改了\n第三行\n" });
+  let answer = savePage(world, library, libraryId, { library: libraryId, id: "Page", base: library.read("Page")!.fp, text: "Line one\nLine two, changed\nLine three\n" });
   assert.ok(answer.ok);
-  const [entry] = listHistory(world, "页");
-  assert.deepEqual(entry.lines, [{ k: "del", text: "第二行" }, { k: "add", text: "第二行改了" }]);
+  const [entry] = listHistory(world, "Page");
+  assert.deepEqual(entry.lines, [{ k: "del", text: "Line two" }, { k: "add", text: "Line two, changed" }]);
   // A later change elsewhere in the page does not stop it.
   const later = Date.now();
   world.db.prepare("UPDATE note_history SET at = ? WHERE id = ?").run(new Date(later - 60 * 60_000).toISOString(), entry.id);
-  answer = savePage(world, library, libraryId, { library: libraryId, id: "页", base: answer.ok ? answer.fp : "", text: "第一行\n第二行改了\n第三行\n第四行\n" });
+  answer = savePage(world, library, libraryId, { library: libraryId, id: "Page", base: answer.ok ? answer.fp : "", text: "Line one\nLine two, changed\nLine three\nLine four\n" });
   assert.ok(answer.ok);
   assert.deepEqual(op("note.undo", { entry: entry.id }), { ok: true });
-  assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "第一行\n第二行\n第三行\n第四行\n");
+  assert.equal(readFileSync(join(library.root, "Page.md"), "utf8"), "Line one\nLine two\nLine three\nLine four\n");
   assert.deepEqual(op("note.undo", { entry: entry.id, redo: true }), { ok: true });
-  assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "第一行\n第二行改了\n第三行\n第四行\n");
+  assert.equal(readFileSync(join(library.root, "Page.md"), "utf8"), "Line one\nLine two, changed\nLine three\nLine four\n");
   // Once its lines change again, it cannot be taken back.
-  writeFileSync(join(library.root, "页.md"), "第一行\n第二行又改了\n第三行\n第四行\n");
+  writeFileSync(join(library.root, "Page.md"), "Line one\nLine two, changed again\nLine three\nLine four\n");
   index();
   assert.throws(() => flipHistory(world, library, entry.id), { name: "Refused", code: "changed" });
 });
 
 test("undoing a rename, a delete and a new page", () => {
   const { op, root, world } = setup();
-  const id = op("note.create", { title: "页" }).id as string;
-  op("note.move", { id, title: "新名" });
-  const rename = listHistory(world, "新名").find((entry) => entry.kind === "rename")!;
+  const id = op("note.create", { title: "Page" }).id as string;
+  op("note.move", { id, title: "New name" });
+  const rename = listHistory(world, "New name").find((entry) => entry.kind === "rename")!;
   assert.deepEqual(op("note.undo", { entry: rename.id }), { ok: true });
-  assert.ok(existsSync(join(root, "页.md")) && !existsSync(join(root, "新名.md")));
-  op("note.delete", { id: "页" });
-  const deleted = listHistory(world, "页").find((entry) => entry.kind === "delete")!;
+  assert.ok(existsSync(join(root, "Page.md")) && !existsSync(join(root, "New name.md")));
+  op("note.delete", { id: "Page" });
+  const deleted = listHistory(world, "Page").find((entry) => entry.kind === "delete")!;
   assert.deepEqual(op("note.undo", { entry: deleted.id }), { ok: true });
-  assert.ok(existsSync(join(root, "页.md")));
-  const created = listHistory(world, "页").find((entry) => entry.kind === "create")!;
+  assert.ok(existsSync(join(root, "Page.md")));
+  const created = listHistory(world, "Page").find((entry) => entry.kind === "create")!;
   assert.deepEqual(op("note.undo", { entry: created.id }), { ok: true });
-  assert.ok(!existsSync(join(root, "页.md")));
+  assert.ok(!existsSync(join(root, "Page.md")));
 });
 
 test("every way a page is renamed or moved is told to devices with where it went, and no other change is", () => {
   const { write, index, world, op } = setup();
-  write("计划", "先看。\n");
-  write("计划/细节", "再写。\n");
-  write("归档", "旧的。\n");
+  write("Plan", "Read first.\n");
+  write("Plan/Details", "Write next.\n");
+  write("Archive", "Old ones.\n");
   index();
   const last = () => moveOf(listEvents(world, { limit: 500 }).events.filter((event) => event.kind.startsWith("note.")).at(-1)!);
-  op("note.move", { id: "计划", title: "安排" });
-  assert.deepEqual(last(), { from: "计划", to: "安排", under: true });
-  const rename = listHistory(world, "安排").find((entry) => entry.kind === "rename")!;
+  op("note.move", { id: "Plan", title: "Schedule" });
+  assert.deepEqual(last(), { from: "Plan", to: "Schedule", under: true });
+  const rename = listHistory(world, "Schedule").find((entry) => entry.kind === "rename")!;
   op("note.undo", { entry: rename.id });
-  assert.deepEqual(last(), { from: "安排", to: "计划", under: true });
+  assert.deepEqual(last(), { from: "Schedule", to: "Plan", under: true });
   op("note.undo", { entry: rename.id, redo: true });
-  assert.deepEqual(last(), { from: "计划", to: "安排", under: true });
-  op("note.move", { id: "安排", parent: "归档" });
-  assert.deepEqual(last(), { from: "安排", to: "归档/安排", under: true });
-  op("note.delete", { id: "归档/安排" });
+  assert.deepEqual(last(), { from: "Plan", to: "Schedule", under: true });
+  op("note.move", { id: "Schedule", parent: "Archive" });
+  assert.deepEqual(last(), { from: "Schedule", to: "Archive/Schedule", under: true });
+  op("note.delete", { id: "Archive/Schedule" });
   assert.equal(last(), null);
-  op("note.undo", { entry: listHistory(world, "归档/安排").find((entry) => entry.kind === "delete")!.id });
+  op("note.undo", { entry: listHistory(world, "Archive/Schedule").find((entry) => entry.kind === "delete")!.id });
   assert.equal(last(), null, "put back, it is where it was");
 });
 
 test("a rename the page has moved on from is not taken back from the page that has its old name now", () => {
   const { op, library, world } = setup();
-  op("note.create", { title: "初稿", body: "甲\n" });
-  op("note.move", { id: "初稿", title: "二稿" });
-  op("note.move", { id: "二稿", title: "定稿" });
+  op("note.create", { title: "First draft", body: "one\n" });
+  op("note.move", { id: "First draft", title: "Second draft" });
+  op("note.move", { id: "Second draft", title: "Final" });
   // Another page, with a page under it and a link to it, takes the name in between.
-  op("note.create", { title: "二稿", body: "乙\n" });
-  op("note.create", { title: "附件", parent: "二稿", body: "乙的子页\n" });
-  op("note.create", { title: "索引", body: "见 [[二稿]]\n" });
+  op("note.create", { title: "Second draft", body: "two\n" });
+  op("note.create", { title: "Attachment", parent: "Second draft", body: "two's sub-page\n" });
+  op("note.create", { title: "Index", body: "See [[Second draft]]\n" });
   const files = () => Object.fromEntries(library.list().filter((one) => !one.id.startsWith(ZIRMA_DIR)).map((one) => [one.id, library.read(one.id)?.text]));
   const before = files();
-  const [second, first] = listHistory(world, "定稿").filter((entry) => entry.kind === "rename");
-  assert.deepEqual([first.extra.to, second.extra.to], ["二稿", "定稿"]);
+  const [second, first] = listHistory(world, "Final").filter((entry) => entry.kind === "rename");
+  assert.deepEqual([first.extra.to, second.extra.to], ["Second draft", "Final"]);
   assert.throws(() => op("note.undo", { entry: first.id }), { name: "Refused", code: "changed" });
   assert.deepEqual(files(), before, "no page moved and no link changed");
-  assert.equal(listHistory(world, "定稿").find((entry) => entry.id === first.id)!.undone, false);
+  assert.equal(listHistory(world, "Final").find((entry) => entry.id === first.id)!.undone, false);
 
   // The other way round: taken back, then named otherwise, it is not done again to a page that took the name since.
-  op("note.undo", { entry: listHistory(world, op("note.move", { id: "索引", title: "目录" }).id as string).find((entry) => entry.kind === "rename")!.id });
-  const again = listHistory(world, "索引").find((entry) => entry.kind === "rename")!;
-  op("note.move", { id: "索引", title: "总表" });
-  op("note.create", { title: "索引", body: "丙\n" });
+  op("note.undo", { entry: listHistory(world, op("note.move", { id: "Index", title: "Contents" }).id as string).find((entry) => entry.kind === "rename")!.id });
+  const again = listHistory(world, "Index").find((entry) => entry.kind === "rename")!;
+  op("note.move", { id: "Index", title: "Master list" });
+  op("note.create", { title: "Index", body: "three\n" });
   assert.throws(() => op("note.undo", { entry: again.id, redo: true }), { name: "Refused", code: "changed" });
-  assert.match(library.read("索引")!.text, /丙/);
+  assert.match(library.read("Index")!.text, /three/);
 });
 
 test("renames are taken back from the last one, and done again from the first", () => {
   const { op, library, world } = setup();
-  op("note.create", { title: "甲" });
-  op("note.move", { id: "甲", title: "乙" });
-  op("note.move", { id: "乙", title: "丙" });
-  const [second, first] = listHistory(world, "丙").filter((entry) => entry.kind === "rename").map((entry) => entry.id);
-  const names = () => ["甲", "乙", "丙"].filter((id) => library.read(id));
+  op("note.create", { title: "One" });
+  op("note.move", { id: "One", title: "Two" });
+  op("note.move", { id: "Two", title: "Three" });
+  const [second, first] = listHistory(world, "Three").filter((entry) => entry.kind === "rename").map((entry) => entry.id);
+  const names = () => ["One", "Two", "Three"].filter((id) => library.read(id));
   assert.throws(() => op("note.undo", { entry: first }), { name: "Refused", code: "changed" });
   op("note.undo", { entry: second });
-  assert.deepEqual(names(), ["乙"]);
+  assert.deepEqual(names(), ["Two"]);
   op("note.undo", { entry: first });
-  assert.deepEqual(names(), ["甲"]);
+  assert.deepEqual(names(), ["One"]);
   assert.throws(() => op("note.undo", { entry: second, redo: true }), { name: "Refused", code: "changed" });
   op("note.undo", { entry: first, redo: true });
   op("note.undo", { entry: second, redo: true });
-  assert.deepEqual(names(), ["丙"]);
+  assert.deepEqual(names(), ["Three"]);
 });
 
 test("the pages in the trash can be listed and put back: deleted ones, and ones whose making was taken back", () => {
@@ -493,37 +493,37 @@ test("swapping a change back finds its lines anywhere in the page, once", () => 
 
 test("an icon is a name in the page's properties; only that line changes", () => {
   const { write, index, op, library } = setup();
-  write("页", "---\ntags: [a]\n---\n正文\n");
+  write("Page", "---\ntags: [a]\n---\nBody\n");
   index();
-  assert.ok((op("note.icon", { id: "页", icon: "book" }) as { ok: boolean }).ok);
-  assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "---\ntags: [a]\nicon: book\n---\n正文\n");
+  assert.ok((op("note.icon", { id: "Page", icon: "book" }) as { ok: boolean }).ok);
+  assert.equal(readFileSync(join(library.root, "Page.md"), "utf8"), "---\ntags: [a]\nicon: book\n---\nBody\n");
 });
 
 test("a second icon soon after the first joins its change in the history, and the devices are still told", () => {
   const { write, index, op, world, module } = setup();
-  write("页", "正文\n");
+  write("Page", "Body\n");
   index();
-  op("note.icon", { id: "页", icon: "book" });
+  op("note.icon", { id: "Page", icon: "book" });
   const after = latestEventSeq(world);
-  op("note.icon", { id: "页", icon: "cup" });
-  assert.equal(listHistory(world, "页").length, 1, "still one change in the page's history");
+  op("note.icon", { id: "Page", icon: "cup" });
+  assert.equal(listHistory(world, "Page").length, 1, "still one change in the page's history");
   // Told as the user's save: a device reads the state again on any event, and nothing says Zirma did it.
-  const told = listEvents(world, { after, subject: "note:页" }).events;
-  assert.deepEqual(told.map((event) => [event.kind, event.actor, event.payload]), [["note.saved", "user", { page: "页" }]]);
-  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "页")?.icon, "cup");
+  const told = listEvents(world, { after, subject: "note:Page" }).events;
+  assert.deepEqual(told.map((event) => [event.kind, event.actor, event.payload]), [["note.saved", "user", { page: "Page" }]]);
+  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "Page")?.icon, "cup");
 });
 
 test("a page moved in another app keeps its history (same words, new path)", () => {
   const { write, index, world, library, libraryId } = setup();
-  write("页", "v0\n");
+  write("Page", "v0\n");
   index();
-  savePage(world, library, libraryId, { library: libraryId, id: "页", base: library.read("页")!.fp, text: "v1\n" });
-  mkdirSync(join(library.root, "文件夹"));
-  writeFileSync(join(library.root, "文件夹/页.md"), readFileSync(join(library.root, "页.md")));
-  unlinkSync(join(library.root, "页.md"));
+  savePage(world, library, libraryId, { library: libraryId, id: "Page", base: library.read("Page")!.fp, text: "v1\n" });
+  mkdirSync(join(library.root, "Folder"));
+  writeFileSync(join(library.root, "Folder/Page.md"), readFileSync(join(library.root, "Page.md")));
+  unlinkSync(join(library.root, "Page.md"));
   index();
-  assert.equal(listHistory(world, "文件夹/页").length, 1);
-  assert.equal(fingerprint("v1\n"), library.read("文件夹/页")!.fp);
+  assert.equal(listHistory(world, "Folder/Page").length, 1);
+  assert.equal(fingerprint("v1\n"), library.read("Folder/Page")!.fp);
 });
 
 function moveProposal() {
@@ -716,22 +716,22 @@ for (const table of ["note_history", "note_pages"]) {
 
 test("Zirma's proposed edit goes in only while its words are still there, once", () => {
   const { write, index, op, library } = setup();
-  write("V60", "水温 92 度，焖蒸 30 秒。\n");
+  write("V60", "Water at 92 degrees, bloom 30 seconds.\n");
   index();
-  assert.ok((op("note.edit", { id: "V60", find: "92 度", replace: "94 度" }) as { ok?: boolean }).ok);
-  assert.equal(readFileSync(join(library.root, "V60.md"), "utf8"), "水温 94 度，焖蒸 30 秒。\n");
-  assert.throws(() => op("note.edit", { id: "V60", find: "92 度", replace: "90 度" }), { name: "Refused", code: "changed", message: /changed/ });
+  assert.ok((op("note.edit", { id: "V60", find: "92 degrees", replace: "94 degrees" }) as { ok?: boolean }).ok);
+  assert.equal(readFileSync(join(library.root, "V60.md"), "utf8"), "Water at 94 degrees, bloom 30 seconds.\n");
+  assert.throws(() => op("note.edit", { id: "V60", find: "92 degrees", replace: "90 degrees" }), { name: "Refused", code: "changed", message: /changed/ });
 });
 
 test("a proposed edit said yes to is a history entry of its own, found by its mark, so it can be taken back by itself", () => {
   const { write, index, op, query, library, world, libraryId } = setup();
-  write("V60", "水温 92 度，焖蒸 30 秒。\n");
+  write("V60", "Water at 92 degrees, bloom 30 seconds.\n");
   index();
   // The user typed a moment ago: their saves close together are one entry, but the yes is not folded into it.
   const read = library.read("V60")!;
-  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: "V60", base: read.fp, text: "水温 92 度，焖蒸 40 秒。\n" }).ok);
+  assert.ok(savePage(world, library, libraryId, { library: libraryId, id: "V60", base: read.fp, text: "Water at 92 degrees, bloom 40 seconds.\n" }).ok);
   assert.deepEqual(query("note.applied", { marks: ["m1"] }), { m1: null }, "nothing yet");
-  const yes = op("note.edit", { id: "V60", find: "92 度", replace: "94 度", mark: "m1" }) as { ok?: boolean; entry?: string };
+  const yes = op("note.edit", { id: "V60", find: "92 degrees", replace: "94 degrees", mark: "m1" }) as { ok?: boolean; entry?: string };
   assert.ok(yes.ok);
   const { m1 } = query<{ m1: string | null }>("note.applied", { marks: ["m1"] });
   assert.equal(m1, yes.entry);
@@ -739,93 +739,93 @@ test("a proposed edit said yes to is a history entry of its own, found by its ma
   assert.equal(last.id, m1);
   assert.equal(last.summary, "proposal.accepted");
   op("note.undo", { entry: m1 });
-  assert.equal(readFileSync(join(library.root, "V60.md"), "utf8"), "水温 92 度，焖蒸 40 秒。\n", "taking it back keeps the user's typing");
+  assert.equal(readFileSync(join(library.root, "V60.md"), "utf8"), "Water at 92 degrees, bloom 40 seconds.\n", "taking it back keeps the user's typing");
 });
 
 test("reading a page answers its text, fingerprint and library", () => {
   const { write, index, world, library, libraryId } = setup();
-  write("页", "正文\n");
+  write("Page", "Body\n");
   index();
-  const detail = pageDetail(world, library, libraryId, "页");
-  assert.equal(detail.text, "正文\n");
-  assert.equal(detail.fp, fingerprint("正文\n"));
+  const detail = pageDetail(world, library, libraryId, "Page");
+  assert.equal(detail.text, "Body\n");
+  assert.equal(detail.fp, fingerprint("Body\n"));
   assert.equal(detail.library, libraryId);
 });
 
 test("attachments go where Obsidian would put them, are named as it names them, and are found by name", () => {
   const { library, root } = setup();
-  assert.equal(library.attachmentDir("页"), "Attachments", "no Obsidian setting: Attachments/");
+  assert.equal(library.attachmentDir("Page"), "Attachments", "no Obsidian setting: Attachments/");
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]);
-  const pasted = library.saveAttachment("手冲/V60", "image.png", png);
+  const pasted = library.saveAttachment("Pour-over/V60", "image.png", png);
   assert.match(pasted.name, /^Pasted image \d{14}\.png$/);
   assert.equal(pasted.path, `Attachments/${pasted.name}`);
-  const named = library.saveAttachment(null, "收据.PDF", new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]));
-  const again = library.saveAttachment(null, "收据.pdf", new Uint8Array([1]));
-  assert.deepEqual([named.name, again.name], ["收据.pdf", "收据 1.pdf"], "a taken name gets a number");
-  assert.equal(library.findFile(pasted.name, "手冲/V60"), join(root, "Attachments", pasted.name), "found by name alone");
-  assert.equal(library.findFile("Attachments/收据.pdf", null), join(root, "Attachments", "收据.pdf"), "found by path");
+  const named = library.saveAttachment(null, "Receipt.PDF", new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]));
+  const again = library.saveAttachment(null, "Receipt.pdf", new Uint8Array([1]));
+  assert.deepEqual([named.name, again.name], ["Receipt.pdf", "Receipt 1.pdf"], "a taken name gets a number");
+  assert.equal(library.findFile(pasted.name, "Pour-over/V60"), join(root, "Attachments", pasted.name), "found by name alone");
+  assert.equal(library.findFile("Attachments/Receipt.pdf", null), join(root, "Attachments", "Receipt.pdf"), "found by path");
   assert.equal(library.findFile("../etc/passwd", null), null);
   assert.ok(!library.list().some((page) => page.id === "Attachments"), "a folder of only files is not a page");
   assert.equal(library.findFile(".obsidian/app.json", null), null);
   // Obsidian's setting wins: next to the page, or in a folder under it.
   mkdirSync(join(root, ".obsidian"), { recursive: true });
   writeFileSync(join(root, ".obsidian/app.json"), JSON.stringify({ attachmentFolderPath: "./assets" }));
-  assert.equal(library.attachmentDir("手冲/V60"), "手冲/assets");
+  assert.equal(library.attachmentDir("Pour-over/V60"), "Pour-over/assets");
   writeFileSync(join(root, ".obsidian/app.json"), JSON.stringify({ attachmentFolderPath: "/" }));
-  assert.equal(library.attachmentDir("手冲/V60"), "");
+  assert.equal(library.attachmentDir("Pour-over/V60"), "");
   // A picture next to the page, written as a path from it.
-  mkdirSync(join(root, "手冲/img"), { recursive: true });
-  writeFileSync(join(root, "手冲/img/a.png"), png);
-  assert.equal(library.findFile("img/a.png", "手冲/V60"), join(root, "手冲/img/a.png"));
+  mkdirSync(join(root, "Pour-over/img"), { recursive: true });
+  writeFileSync(join(root, "Pour-over/img/a.png"), png);
+  assert.equal(library.findFile("img/a.png", "Pour-over/V60"), join(root, "Pour-over/img/a.png"));
 });
 
 test("a page made and left as it was made is not kept; anything done to it keeps it", () => {
   const { op, root, world } = setup();
-  const untouched = op("note.create", { title: "无标题" }).id as string;
+  const untouched = op("note.create", { title: "Untitled" }).id as string;
   assert.deepEqual(op("note.discard", { id: untouched }), { ok: true });
-  assert.ok(!existsSync(join(root, "无标题.md")), "gone, not in the trash");
+  assert.ok(!existsSync(join(root, "Untitled.md")), "gone, not in the trash");
   assert.equal(listHistory(world, untouched).length, 0);
   // Written in: kept.
-  const written = op("note.create", { title: "写了字" }).id as string;
+  const written = op("note.create", { title: "Written in" }).id as string;
   const { library, id: libraryId } = createNotesModule({ defaultRoot: root }).library(world);
-  savePage(world, library, libraryId, { library: libraryId, id: written, base: library.read(written)!.fp, text: `${library.read(written)!.text}正文\n` });
+  savePage(world, library, libraryId, { library: libraryId, id: written, base: library.read(written)!.fp, text: `${library.read(written)!.text}Body\n` });
   assert.throws(() => op("note.discard", { id: written }), { name: "Refused", code: "changed" });
   // A page under it: kept.
-  const parent = op("note.create", { title: "上级" }).id as string;
-  op("note.create", { parent, title: "下级" });
+  const parent = op("note.create", { title: "Parent" }).id as string;
+  op("note.create", { parent, title: "Child" });
   assert.throws(() => op("note.discard", { id: parent }), { name: "Refused", code: "changed" });
   // Renamed: kept.
-  const named = op("note.create", { title: "无标题" }).id as string;
-  const renamed = op("note.move", { id: named, title: "起了名" }).id as string;
+  const named = op("note.create", { title: "Untitled" }).id as string;
+  const renamed = op("note.move", { id: named, title: "Named" }).id as string;
   assert.throws(() => op("note.discard", { id: renamed }), { name: "Refused", code: "changed" });
   // Not one of the library's own pages to throw away: a page that was there before.
-  writeFileSync(join(root, "原来就有.md"), "x\n");
+  writeFileSync(join(root, "Already there.md"), "x\n");
   indexLibrary(world, library);
-  assert.throws(() => op("note.discard", { id: "原来就有" }), { name: "Refused", code: "changed" });
-  assert.ok(existsSync(join(root, "原来就有.md")));
+  assert.throws(() => op("note.discard", { id: "Already there" }), { name: "Refused", code: "changed" });
+  assert.ok(existsSync(join(root, "Already there.md")));
 });
 
 test("two pages of one name: a link takes the one in its own folder; elsewhere it is not guessed", () => {
   const { write, index, world, module } = setup();
-  write("项目/会议", "项目的\n");
-  write("旅行/会议", "旅行的\n");
-  write("项目/总览", "见 [[会议]]\n");
-  write("首页", "见 [[会议]]\n");
+  write("Project/Meeting", "For the project\n");
+  write("Travel/Meeting", "For the trip\n");
+  write("Project/Overview", "See [[Meeting]]\n");
+  write("Front page", "See [[Meeting]]\n");
   index();
   const detail = (id: string) => runQuery([module], world, "note.page", { id }) as PageDetail;
-  assert.deepEqual(detail("项目/会议").mentions.map((page) => page.id), ["项目/总览"]);
-  assert.deepEqual(detail("旅行/会议").mentions.map((page) => page.id), []);
+  assert.deepEqual(detail("Project/Meeting").mentions.map((page) => page.id), ["Project/Overview"]);
+  assert.deepEqual(detail("Travel/Meeting").mentions.map((page) => page.id), []);
 });
 
 test("a change read from the folder is told to devices (an event); one Zirma made itself is not told twice", () => {
   const { write, index, world, library } = setup();
   const events = () => (world.db.prepare("SELECT count(*) AS n FROM core_events WHERE kind = 'note.indexed'").get()!.n as number);
-  write("页", "一\n");
+  write("Page", "one\n");
   assert.ok(indexLibrary(world, library, true) > 0);
   assert.equal(events(), 1);
   assert.equal(indexLibrary(world, library, true), 0, "nothing new: nothing told");
   assert.equal(events(), 1);
-  write("页", "二\n");
+  write("Page", "two\n");
   index();
   assert.equal(events(), 1, "a pass that is not the folder watcher's tells nothing");
 });
@@ -833,19 +833,19 @@ test("a change read from the folder is told to devices (an event); one Zirma mad
 test("the watcher's quick read: just the pages it saw change; anything else takes the whole pass", async () => {
   const { write, index, world, library } = setup();
   const { indexFiles } = await import("../src/page-index.ts");
-  write("甲", "一\n");
-  write("乙", "一\n");
+  write("Alpha", "one\n");
+  write("Beta", "one\n");
   index();
-  write("甲", "二，更长一点\n");
-  assert.equal(indexFiles(world, library, ["甲"]), 1);
-  assert.equal(searchPages(world, "更长一点").length, 1, "its words are read");
-  assert.equal(indexFiles(world, library, ["甲"]), 0, "unchanged since: nothing to do");
-  write("丙", "新的一页 [[甲]]\n");
-  assert.equal(indexFiles(world, library, ["丙"]), 1, "a new page is read");
-  assert.equal((world.db.prepare("SELECT resolved FROM note_links WHERE page = '丙'").get()!.resolved), "甲", "and its links found");
-  unlinkSync(join(library.root, "乙.md"));
-  assert.ok((indexFiles(world, library, ["乙"]) ?? 0) >= 1, "a page gone: the whole pass");
-  assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_pages WHERE id = '乙'").get()!.n, 0);
+  write("Alpha", "two, a little longer\n");
+  assert.equal(indexFiles(world, library, ["Alpha"]), 1);
+  assert.equal(searchPages(world, "little longer").length, 1, "its words are read");
+  assert.equal(indexFiles(world, library, ["Alpha"]), 0, "unchanged since: nothing to do");
+  write("Gamma", "A new page [[Alpha]]\n");
+  assert.equal(indexFiles(world, library, ["Gamma"]), 1, "a new page is read");
+  assert.equal((world.db.prepare("SELECT resolved FROM note_links WHERE page = 'Gamma'").get()!.resolved), "Alpha", "and its links found");
+  unlinkSync(join(library.root, "Beta.md"));
+  assert.ok((indexFiles(world, library, ["Beta"]) ?? 0) >= 1, "a page gone: the whole pass");
+  assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_pages WHERE id = 'Beta'").get()!.n, 0);
 });
 test("a save reuses its full-text row and only touches its own changed links", (t) => {
   const { write, index, world, library, libraryId, root } = setup();
@@ -947,20 +947,20 @@ test("to-dos both ways: which boxes a save changed, and ticking one box from the
   const { write, index, world, library, libraryId } = setup();
   const { taskChanges, setTaskChecked } = await import("../src/tasks.ts");
   const { taskRef } = await import("../src/markdown/index.ts");
-  const text = "- [ ] 联系客户\n- [ ] 写周报\n- [ ] 联系客户\n";
-  write("周会", text);
+  const text = "- [ ] Call the client\n- [ ] Write the weekly report\n- [ ] Call the client\n";
+  write("Weekly meeting", text);
   index();
   const blocks = readBlocksOf(text);
-  const second = taskRef(libraryId, "周会", blocks, 2)!;
-  assert.deepEqual(taskChanges(libraryId, "周会", text, "- [ ] 联系客户\n- [ ] 写周报\n- [x] 联系客户\n"), [{ ref: second, checked: true }], "the second 联系客户, not the first");
-  assert.deepEqual(taskChanges(libraryId, "周会", text, text.replace("写周报", "写月报")), [], "words changed: not a tick");
+  const second = taskRef(libraryId, "Weekly meeting", blocks, 2)!;
+  assert.deepEqual(taskChanges(libraryId, "Weekly meeting", text, "- [ ] Call the client\n- [ ] Write the weekly report\n- [x] Call the client\n"), [{ ref: second, checked: true }], "the second Call the client, not the first");
+  assert.deepEqual(taskChanges(libraryId, "Weekly meeting", text, text.replace("Write the weekly report", "Write the monthly report")), [], "words changed: not a tick");
   assert.equal(setTaskChecked(world, library, libraryId, second, true), true);
-  assert.equal(readFileSync(join(library.root, "周会.md"), "utf8"), "- [ ] 联系客户\n- [ ] 写周报\n- [x] 联系客户\n", "only that box");
+  assert.equal(readFileSync(join(library.root, "Weekly meeting.md"), "utf8"), "- [ ] Call the client\n- [ ] Write the weekly report\n- [x] Call the client\n", "only that box");
   assert.equal(setTaskChecked(world, library, libraryId, second, true), false, "already so: nothing written");
   assert.equal(setTaskChecked(world, library, "another-library", second, false), false, "another library: nothing");
-  assert.equal(listHistory(world, "周会")[0].summary, "todo.done", "the page's history says why");
+  assert.equal(listHistory(world, "Weekly meeting")[0].summary, "todo.done", "the page's history says why");
   assert.equal(setTaskChecked(world, library, libraryId, second, false), true);
-  assert.equal(readFileSync(join(library.root, "周会.md"), "utf8"), text);
+  assert.equal(readFileSync(join(library.root, "Weekly meeting.md"), "utf8"), text);
 });
 
 function readBlocksOf(text: string) {
@@ -969,16 +969,16 @@ function readBlocksOf(text: string) {
 
 test("the index tells what is put in each page besides words, and reads every page once more to tell it", () => {
   const { world, write, index } = setup();
-  write("Lecture", "讲义：\n\n![[L01 mapreduce.pdf]]\n\n![](https://www.youtube.com/watch?v=cQP8WApzIQQ)\n\n第 3 张：![[L01 mapreduce.pdf#page=3]]\n\n![[board.PNG|320]]\n");
-  write("Talk", "![[录音.m4a]]\n\n![[讲座.mp4]]\n\n![](https://example.com/a.png)\n");
+  write("Lecture", "Handout:\n\n![[L01 mapreduce.pdf]]\n\n![](https://www.youtube.com/watch?v=cQP8WApzIQQ)\n\nSlide 3: ![[L01 mapreduce.pdf#page=3]]\n\n![[board.PNG|320]]\n");
+  write("Talk", "![[Recording.m4a]]\n\n![[Lecture.mp4]]\n\n![](https://example.com/a.png)\n");
   // Not things put in the page: a link to a file, a page embedded in a page, an address as a link or a card, a page's name.
-  write("Words", "见 [[L01 mapreduce.pdf#page=3|p.3]] 和 ![[Lecture]]\n\nhttps://youtu.be/cQP8WApzIQQ\n\n<https://example.com/x.pdf>\n\n[[video.mp4]]\n");
+  write("Words", "See [[L01 mapreduce.pdf#page=3|p.3]] and ![[Lecture]]\n\nhttps://youtu.be/cQP8WApzIQQ\n\n<https://example.com/x.pdf>\n\n[[video.mp4]]\n");
   index();
   const said = () => Object.fromEntries(listPages(world).filter((page) => !page.zirma).map((page) => [page.id, page.materials]));
   assert.deepEqual(said(), { Lecture: ["pdf", "video", "image"], Talk: ["video", "audio", "image"], Words: undefined });
 
   // A page changed: what is in it now.
-  write("Talk", "只剩字了。\n");
+  write("Talk", "Only words now.\n");
   index();
   assert.equal(said().Talk, undefined);
 

@@ -20,7 +20,7 @@ function fake(): KeychainItems & { held: Map<string, string>; failAt: number | n
 
 const base64 = (value: string) => Buffer.from(value, "utf8").toString("base64");
 /** Like several providers' sign-ins in one entry: well past what one item holds. */
-const long = (seed: string) => JSON.stringify({ provider: { type: "oauth", access: seed.repeat(3000), refresh: "钥匙".repeat(400) } });
+const long = (seed: string) => JSON.stringify({ provider: { type: "oauth", access: seed.repeat(3000), refresh: "é€".repeat(400) } });
 
 test("a short secret is one keychain item, as it always was", async () => {
   const items = fake();

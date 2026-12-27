@@ -37,3 +37,4 @@ Rules for anyone changing this repository, person or coding agent. Read them bef
 - `origin` is public. Before a push, scan the unpushed commits for private details (names, hosts, addresses, keys) and for reference screenshots of other products.
 - Borrowed code, designs or assets: a header comment with source and licence, plus a row in `THIRD-PARTY-NOTICES.md`.
 - Nothing personal in code: names, accounts, categories, sites and prompts are user data; built-ins are deletable samples (`docs/ARCHITECTURE.md` §9.1).
+- English in code: comments, tests, made-up data, and any name Zirma gives a file, a folder or a row. Chinese stays in `docs/` and `prototype/`, in the Chinese interface's words, in code that reads Chinese a person or a site wrote, and in the tests of those; `packages/words/test/english-only.test.ts` lists the files and fails on any other.

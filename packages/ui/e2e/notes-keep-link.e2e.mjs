@@ -39,7 +39,7 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 
 for (const locale of ["en", "zh"]) {
-  test(`Notes and Chats (${locale}): 「收进链接」 keeps an address among the saved links only when pressed`, async (t) => {
+  test(`Notes and Chats (${locale}): “Save to Links” keeps an address among the saved links only when pressed`, async (t) => {
     const w = WORDS[locale];
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "notes-keep-link");

@@ -144,7 +144,7 @@ export function useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, f
   const closeSquare = useCallback(() => setSquareAt(null), []);
   /** Words said to Zirma about a material in the open page, the material named in them: Zirma writes what comes of
    * it into this page (the notes module's drafting rule), and the page says so at its top. A web page's words are kept
-   * as a text file first (Bruce asked for it on 2026-12-06), so the page as it was stays when the site changes or
+   * as a text file first (the user asked for it on 2026-12-06), so the page as it was stays when the site changes or
    * goes; Zirma reads that copy and points to it. */
   const sayAbout = (words: string, material: Material) => {
     setSquareAt(null);

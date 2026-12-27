@@ -7,12 +7,12 @@ import { headingBlock } from "../src/pages/note/suggest.ts";
 import { blocksToDoc } from "../src/pages/note/schema.ts";
 
 test("a heading is found by its words; a line with the same words is not a heading", () => {
-  const doc = blocksToDoc(readBlocks("Combiner 在本地先合并。\n\n## Map 阶段\n\n读进来。\n\n### Combiner\n\n可选。\n"));
+  const doc = blocksToDoc(readBlocks("Combiner merges locally first.\n\n## Map stage\n\nRead in.\n\n### Combiner\n\nOptional.\n"));
   const at = headingBlock(doc, "combiner");
   assert.notEqual(at, -1);
   assert.equal(doc.nodeAt(at)?.type.name, "heading");
   assert.equal(doc.nodeAt(at)?.textContent, "Combiner");
-  assert.equal(doc.nodeAt(headingBlock(doc, "  Map   阶段 "))?.textContent, "Map 阶段");
+  assert.equal(doc.nodeAt(headingBlock(doc, "  Map   stage "))?.textContent, "Map stage");
   assert.equal(headingBlock(doc, "Reduce"), -1);
   assert.equal(headingBlock(doc, ""), -1);
 });

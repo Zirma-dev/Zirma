@@ -22,7 +22,7 @@ test("a long completed reply survives restart in full, while the overview keeps 
   const world = openWorld(path, CORE_MIGRATIONS);
   const long = submitRun(world, { requestId: "long", conversationId: legacy.conversationId, goal: "Review", profile: "assistant" }).run;
   claimNextRun(world, "home");
-  const text = "界".repeat(4050) + "\nTests passed ✓";
+  const text = "é".repeat(4050) + "\nTests passed ✓";
   assert.equal(finishRun(world, long.id, "home", { status: "completed", reply: text }).outcome?.reply, text);
   world.close();
 

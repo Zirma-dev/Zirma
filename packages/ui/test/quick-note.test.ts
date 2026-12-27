@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NoteDraft, pageFrom } from "../src/pages/note/quickNote.ts";
 
 test("a quick note: the first line names the page, the rest is on it", () => {
-  assert.deepEqual(pageFrom("搬家清单\n先定日子\n再约车\n"), { title: "搬家清单", body: "先定日子\n再约车" });
+  assert.deepEqual(pageFrom("Moving list\nSet the date\nThen book a van\n"), { title: "Moving list", body: "Set the date\nThen book a van" });
   assert.deepEqual(pageFrom("# Moving\n\n  - boxes\n"), { title: "Moving", body: "  - boxes" }, "a list keeps its indent");
   assert.deepEqual(pageFrom("One line"), { title: "One line", body: "" });
   assert.equal(pageFrom("  \n "), null);

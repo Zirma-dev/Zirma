@@ -6,7 +6,7 @@
  *     ROBIN_DB    Robin's database   (default ~/.pi/robin/tasks.sqlite)
  *     ROBIN_REPO  Robin's checkout   (default ~/pi-web-robin), for its own family rules; without it, groups stay flat
  *
- * Folders: Robin's family (学习, 求职…) when it has one, then the group. The file holds private addresses: it is written
+ * Folders: Robin's family (Learning, Jobs…, named in Chinese) when it has one, then the group. The file holds private addresses: it is written
  * to ~/Downloads by default, never into this repository.
  */
 import { DatabaseSync } from "node:sqlite";

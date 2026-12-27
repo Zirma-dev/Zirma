@@ -50,12 +50,12 @@ for (const locale of ["zh", "en"]) for (const width of [320, 390]) {
       const b = one.getBoundingClientRect();
       return { name: one.className, x: b.x, y: b.y, width: b.width, height: b.height };
     }));
-    assert.equal(parts.length, 5, "the drawer, up, 笔记, the arrows, the menu");
+    assert.equal(parts.length, 5, "the drawer, up, the title, the arrows, the menu");
     for (let i = 0; i < parts.length; i++) {
       assert.ok(parts[i].x >= 0 && parts[i].x + parts[i].width <= width, `${parts[i].name} is on the screen`);
       for (let j = i + 1; j < parts.length; j++) assert.ok(apart(parts[i], parts[j]), `${parts[i].name} / ${parts[j].name}`);
     }
-    assert.ok(await head.locator("h1").evaluate((one) => one.getBoundingClientRect().height) < 40, "笔记 on one line");
+    assert.ok(await head.locator("h1").evaluate((one) => one.getBoundingClientRect().height) < 40, "the title on one line");
     assert.deepEqual(await page.locator(".nt-path .nt-crumb").allTextContents(), ["Log"], "the page above, over the title");
     const path = await page.locator(".nt-path").boundingBox();
     const title = await page.locator(".nt-title").boundingBox();
@@ -136,7 +136,7 @@ for (const locale of ["zh", "en"]) {
 
 // Made in this order; the last one made is first by no name order, in either language, so choosing "Last edited
 // first" is seen to change the row.
-const KIDS = ["Dec 1", "Dec 2", "Dec 3", "Dec 6", "Dec 8", "Dec 9", "Nov 29", "Nov 30", "Partitions", "关于分区的思考", "两种做法的对比", "读过的书", "Reading list"];
+const KIDS = ["Dec 1", "Dec 2", "Dec 3", "Dec 6", "Dec 8", "Dec 9", "Nov 29", "Nov 30", "Partitions", "Thoughts on partitions", "Two ways compared", "Books I have read", "Reading list"];
 
 for (const locale of ["zh", "en"]) for (const width of [320, 390]) {
   test(`The pages under a page are one row to swipe on a phone (${locale}, ${width}px), their order in the menu`, async (t) => {

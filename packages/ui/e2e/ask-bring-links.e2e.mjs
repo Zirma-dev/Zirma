@@ -43,7 +43,7 @@ const overlaps = (page, selector) => page.evaluate((selector) => {
 const CHIPS = ".pick-chip > *, .attach-chip";
 
 for (const locale of ["en", "zh"]) {
-  test(`Ask (${locale}): 「从链接里选」 in the input's + brings saved links to the message, for Zirma to read`, async (t) => {
+  test(`Ask (${locale}): “From Links” in the input's + brings saved links to the message, for Zirma to read`, async (t) => {
     const w = WORDS[locale];
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "ask-bring-links");
