@@ -36,7 +36,7 @@ import { MOD } from "./shell/platform.ts";
 import { Topbar } from "./shell/Topbar.tsx";
 import { dockOrder, moduleOf, pageView } from "./shell/pages.tsx";
 import { pageBeside, useEdgeSwipe } from "./swipe.ts";
-import { useDockShortcut } from "./prefs.ts";
+import { useDockShortcuts } from "./prefs.ts";
 import { automationTitle } from "./shell/automationText.ts";
 import { Palette } from "./shell/Palette.tsx";
 import { Pair } from "./access/Pair.tsx";
@@ -232,8 +232,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
   // On a phone, a swipe in from the screen's edge goes to the page beside this one in the dock (swipe.ts). Not while
   // something is laid over the page.
-  const dockShortcut = useDockShortcut();
-  const dockKeys = dockOrder(pages.listed, dockShortcut).map((page) => page.key);
+  const dockShortcuts = useDockShortcuts();
+  const dockKeys = dockOrder(pages.listed, dockShortcuts).map((page) => page.key);
   const sidebarKeys = pages.listed.map((page) => page.key);
   // Opening a page this way, or from the dock or the sheet, turns the dock's tabs into the ask bar (Dock.tsx).
   const openPage = (key: string) => { goPage(key); settle(); };
@@ -373,7 +373,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           <DoorContext.Provider value={doorPort}>
             <ZirmaPanel selected={selected} title={state.conversations.find((one) => one.id === selected)?.title} figure={figure} phone={phone} leaving={panelMode === "closed"}
               highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
-              onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma}
+              onOpenChats={() => phone ? openPage("core.chat") : chats.openInChats(selected)} onClose={arrangement.closeZirma}
               talks={talk.talks} />
           </DoorContext.Provider>
           </PutInContext.Provider>

@@ -33,6 +33,8 @@
 | [reminders.md](reminders.md) | 日程、待办、邮件的提醒 |
 | [one-line.md](one-line.md) | 一页只有一个输入框：待办页去掉自己的添加框，说的话先原样落在页面上，Zirma 再在原地改对；没说哪天是今天；说清楚时间的日程直接写，估的画虚线等你点 |
 | [calendar-todos.md](calendar-todos.md) | 日历上的待办 |
+| [own-calendar.md](own-calendar.md) | Zirma 自己的日历：说一遍课表就记下来，不用 Google；重复的日程、只改一次、导出 |
+| [apple-calendar.md](apple-calendar.md) | 这台 Mac 上的日历：用 EventKit 读系统日历（iCloud、Exchange），先只读 |
 
 ## 笔记
 
@@ -66,6 +68,7 @@
 | [chat-regenerate.md](chat-regenerate.md) | 重新生成和编辑：一轮对话可以有几个版本 |
 | [thinking.md](thinking.md) | 思考过程：收成一行「想了 12 秒」，点开能读；代码页夹在步骤中间，对话页一轮一行 |
 | [attachments.md](attachments.md) | 跟一句话一起发文件 |
+| [send-once.md](send-once.md) | 一句话只送一次：一次发送一个编号，回答、追加、新一轮三条路的改投规矩只写一遍 |
 | [memory.md](memory.md) | 记忆：搜以前的对话，你亲口说的直接记、能撤回 |
 | [align.md](align.md) | 推敲：动手前一次问一个问题，问完得到一份方案 |
 | [voice.md](voice.md) | 快说，和 Zirma 开口 |

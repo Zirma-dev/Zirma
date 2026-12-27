@@ -26,6 +26,7 @@ Rules for anyone changing this repository, person or coding agent. Read them bef
 ## Verify
 - `npm test`, `npm run typecheck` and `npm run lint` pass before you say it works.
 - Interface changes: look yourself, in a browser (headless Chrome through `playwright-core`, as in `packages/ui/e2e/*.e2e.mjs`), in Chinese and English, at a narrow width. No text may overlap. Say what you could not check.
+- Interface changes follow `docs/design/style.md`. Spacing (§7.2): padding, margin and gap take one of the ten steps `--s-*` from `tokens.css`, never a new px value, and a group stands at least 1.5× further from the next one than its own parts stand from each other, measured in the browser. Go through the list in §13 before you hand the change over.
 - Architecture and every large feature need an approved design doc in `docs/design/` before code.
 
 ## Commit and push

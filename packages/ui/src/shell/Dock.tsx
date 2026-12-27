@@ -4,7 +4,7 @@ import type { StateResponse } from "@zirma/protocol";
 import type { FigureState } from "../entity/tesseract.js";
 import { Figure } from "./Figure.tsx";
 import { t, getAssistant } from "../i18n/index.ts";
-import { useDockShortcut } from "../prefs.ts";
+import { useDockShortcuts } from "../prefs.ts";
 import { Icon } from "./icons.tsx";
 import { dockOrder, moduleOf, type PageDef } from "./pages.tsx";
 
@@ -32,8 +32,8 @@ export interface DockProps {
 const HOLD_MS = 350;
 
 /** The phone's dock, two bubbles floating over the foot of the page. At the left one pill, icons alone: three
- * lines for the sidebar's sheet (it comes in from that side, and holds every page), then Today and the daily pages,
- * this device's optional shortcut, and Chats beside Zirma. At the right Zirma, in a circle of its own.
+ * lines for the sidebar's sheet (it comes in from that side, and holds every page), then Today and the daily pages, and
+ * this device's two shortcuts (Notes and Links until it chooses). At the right Zirma, in a circle of its own.
  * Each button's name is its label for a screen reader; the page in view says its name at its top.
  * Opening a page, or tapping Zirma, swaps the two bubbles' widths: the pill draws in to its three lines, and Zirma's
  * circle opens leftwards into the ask bar with Zirma at its head. The three lines then bring the pill back, and are
@@ -45,10 +45,9 @@ export function Dock({ state, pages, page, figure, onPage, onZirma, onMenu, onTa
   // Drawn again with the ask bar in it (Zirma's sheet going back into it): the bar is there, it does not open anew.
   const kept = useRef(!!ask);
   if (!ask) kept.current = false;
-  const shortcut = useDockShortcut();
-  const tabs = dockOrder(pages, shortcut);
-  // The Chats button counts the everyday conversations waiting on you; the menu counts the rest (development sessions,
-  // listed in the sheet), so nothing is counted twice or lost when Chats is hidden.
+  const tabs = dockOrder(pages, useDockShortcuts());
+  // The menu counts the conversations waiting on you, everyday ones and development sessions: both are in the sheet.
+  // With Chats among the shortcuts, its button counts the everyday ones and the menu the rest, so none counts twice.
   const chats = tabs.find((item) => item.key === "core.chat");
   const shown = chats?.badge?.(state.modules[moduleOf(chats)], state) ?? 0;
   const waiting = state.conversations.reduce((sum, conversation) => sum + conversation.attention, 0) - shown;

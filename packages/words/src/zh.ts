@@ -902,7 +902,7 @@ export const zh = {
   "settings.textSize.small": "小",
   "settings.textSize.normal": "标准",
   "settings.textSize.large": "大",
-  "settings.dockShortcut": "底栏快捷入口",
+  "settings.dockShortcut": "底栏快捷入口 {n}",
   "settings.dockShortcut.none": "留空",
   "settings.dockShortcut.unavailable": "此入口暂不可选",
   "settings.sendKey": "发送键",
@@ -1686,10 +1686,12 @@ export const zh = {
 
   // Settings → Models
   "models.sub": "{assistant} 用谁来想。登录一个订阅，或者填一个 API key，就能开始。",
+  "models.onMac": "登录和 API key 在运行 Zirma 的 Mac 上管理。",
   "models.default": "默认模型",
   "models.default.note": "没选模型的对话都用这个；每个对话里还能单独换",
   "models.default.engine": "自动",
   "models.default.none": "先在下面登录一个",
+  "models.default.none.onMac": "先在 Mac 上登录一个",
   "models.thinking": "思考强度",
   "models.thinking.note": "越高越慢、越贵；难题更好",
   "models.thinking.default": "模型默认",
