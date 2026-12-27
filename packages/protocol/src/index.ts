@@ -34,7 +34,7 @@
  *   GET  /api/runs/:id                      RunDetail
  *   POST /api/runs/:id/cancel               -> Run
  *   POST /api/runs/:id/resume               -> Run
- *   POST /api/runs/:id/respond              RespondRequest -> Run (answers the question the run waits on)
+ *   POST /api/runs/:id/respond              RespondRequest -> Run (answers the question the run waits on; replays by `commandId`)
  *   POST /api/runs/:id/steer                SteerRequest -> { delivered } (words into the turn now running; 409 if none)
  *   The user's own terminal in a development session, only on the home node's machine (403 `local_only` elsewhere):
  *   POST /api/conversations/:id/terminal          { cols, rows } -> TerminalInfo (opens it, or answers the open one)
@@ -484,7 +484,9 @@ export interface LiveThinking { thought: number; text?: string; at?: number; add
  * live update with no text. */
 export type RunDoing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; label: string };
 
-export interface RespondRequest { requestId: string; answer: string }
+/** `requestId` is the question's id. `commandId` is the device's own id for this one answer: the same answer sent again
+ * under it gets the run as it is by now, even when the run no longer waits; another answer under it is 409 `conflict`. */
+export interface RespondRequest { requestId: string; answer: string; commandId?: string }
 
 export const NOTICE_STATES = ["pending", "claimed", "presented", "acknowledged", "expired"] as const;
 export type NoticeState = (typeof NOTICE_STATES)[number];

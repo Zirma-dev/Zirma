@@ -111,6 +111,22 @@ test("a steer keeps its id on retry, but two deliberate sends of the same words 
   assert.notEqual(first.requestId, second.requestId);
 });
 
+test("an answer keeps its own id on retry, beside the question's, and two answers are distinct", async () => {
+  const ok = () => Response.json({ id: "r", state: "running" });
+  const { transport, sent } = recording([new TypeError("lost response"), ok(), ok(), ok()]);
+  const client = createClient(transport);
+  await client.respond("r", "question-1", "Monday");
+  await client.respond("r", "question-1", "Monday");
+  await client.respond("r", "question-1", "Monday", "given");
+  const [first, retry, second, given] = sent.map(({ body }) => body as { requestId: string; answer: string; commandId: string });
+  assert.equal(sent[0].path, "/api/runs/r/respond");
+  assert.equal(first.requestId, "question-1");
+  assert.match(first.commandId, /^.+\..+$/);
+  assert.deepEqual(retry, first);
+  assert.notEqual(second.commandId, first.commandId);
+  assert.deepEqual(given, { requestId: "question-1", answer: "Monday", commandId: "given" });
+});
+
 test("an incomplete success never confirms an operation, a page save, a state or a turn", async () => {
   const bad = () => new Response('{"id":', { status: 200 });
   const { transport, sent } = recording([bad(), bad(), bad(), Response.json({}), Response.json({ run: {} }), Response.json({}), Response.json({}), new Response("busy", { status: 503 })]);

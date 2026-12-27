@@ -75,11 +75,11 @@ export const RUN_ROUTES = [
     },
   }),
   route<RespondRequest>({
-    method: "POST", path: `${RUN}/respond`, access: "device", body: { json: Type.Object({ requestId: Type.String(), answer: Type.String() }) },
+    method: "POST", path: `${RUN}/respond`, access: "device", body: { json: Type.Object({ requestId: Type.String(), answer: Type.String(), commandId: Type.Optional(Type.String()) }) },
     handle(context) {
       const { home, body, peer } = context;
       // Who answered: an `always` (this command, for the rest of the session) ends with the device that gave it.
-      return json(200, answerRequest(home.world, ofRun(context), { requestId: body.requestId, answer: body.answer, by: peer.local ? "home" : peer.device?.id }));
+      return json(200, answerRequest(home.world, ofRun(context), { requestId: body.requestId, answer: body.answer, commandId: body.commandId, by: peer.local ? "home" : peer.device?.id }));
     },
   }),
   ...(["cancel", "resume", "use"] as const).map((action) => route<Record<string, unknown>>({

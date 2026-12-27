@@ -6,7 +6,7 @@ import { test } from "node:test";
 import {
   acknowledgeNotice, addProject, answerRequest, claimNextRun, claimNotice, CommandConflictError, conversationRuns, CORE_MIGRATIONS, createNotice, createRunDrain, ENGINE_FAILURES, EngineError, executeNextRun, finishRun, getRun,
   interruptOrphanedRuns, listEvents, listNotices, listRuns, NoticeStateError, onEvents, openRequest, openWorld, presentNotice, recordDomainEvent,
-  isRunUnfinished, requestCancel, resumeRun, runCommand, RUN_LEASE_MS, RunError, RunLeaseLostError, runState, savedLocale, startSession, submitRun, trustProject, updateSettings, userLocale, withCoreContext,
+  isRunUnfinished, requestCancel, resumeRun, runAnswers, runCommand, RUN_LEASE_MS, RunError, RunLeaseLostError, runState, savedLocale, startSession, submitRun, trustProject, updateSettings, userLocale, withCoreContext,
   undeliveredNotices, type EnginePort, type RunProfile, type World,
 } from "../src/index.ts";
 
@@ -299,6 +299,40 @@ test("active runs stay visible outside recent history until they finish", () => 
   finishRun(w, waiting.id, "home", { status: "cancelled" }, { now });
   assert.deepEqual(listRuns(w, options).map((run) => run.id), visible);
   w.close();
+});
+
+test("an answer sent again under its command id is taken once, and the repeat gets the run as it is by now (send-once.md §3.3)", () => {
+  const w = world();
+  const now = Date.now();
+  const { run } = submitRun(w, { requestId: "ask", goal: "Plan the trip", profile: "tasks", now });
+  claimNextRun(w, "home", { now });
+  const question = openRequest(w, run.id, "home", { kind: "input", question: "Which day?", now });
+  const answer = (words: string, commandId?: string, requestId = question.id) => answerRequest(w, run.id, { requestId, answer: words, commandId, now });
+  const refused = (code: RunError["code"]) => (error: unknown) => error instanceof RunError && error.code === code;
+  const recorded = () => w.db.prepare("SELECT COUNT(*) AS n FROM core_commands").get()!.n;
+  const woken: string[] = [];
+  const onAnswer = (_run: string, _request: string, words: string) => { woken.push(words); };
+  runAnswers.on("answer", onAnswer);
+  try {
+    assert.throws(() => answer("Monday", "press-0", "another-question"), refused("conflict"));
+    assert.equal(recorded(), 0, "an answer that is refused leaves no record");
+    assert.equal(answer(" Monday ", "press-1").state, "running");
+    // The reply to the device was lost; by the time it asks again the run has finished.
+    finishRun(w, run.id, "home", { status: "completed", reply: "Booked for Monday." }, { now });
+    const again = answer("Monday", "press-1");
+    assert.equal(again.state, "completed", "the record is read before the run's state");
+    assert.equal(again.outcome?.reply, "Booked for Monday.");
+    assert.deepEqual(woken, ["Monday"], "the executor hears the answer once");
+    assert.equal(listEvents(w).events.filter((event) => event.kind === "run.answered").length, 1);
+    assert.throws(() => answer("Friday", "press-1"), CommandConflictError);
+    assert.throws(() => answer("Monday", "not an id"), /Invalid request id/);
+    // A page from before sends no command id: its repeat is refused as it always was.
+    assert.throws(() => answer("Monday"), refused("state"));
+    assert.equal(recorded(), 1);
+  } finally {
+    runAnswers.off("answer", onAnswer);
+    w.close();
+  }
 });
 
 test("old unresolved receipts and interruptions survive newer results within a device's scope", () => {

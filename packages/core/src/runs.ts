@@ -13,8 +13,9 @@ import { withCoreContext } from "./context.ts";
 import { recordAskedRefs } from "./refs.ts";
 import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, requireOpenSession, recordUnreadReply, titleFrom, touchConversation, updateConversation } from "./conversations.ts";
 import { appendEvent, isRunWork, readRunEvents } from "./events.ts";
+import { runCommand } from "./commands.ts";
 import { attachFiles } from "./files.ts";
-import { iso, newId } from "./ids.ts";
+import { iso, newId, REQUEST_ID } from "./ids.ts";
 import { createNotice, retireNotices, settleNotices, toldAboutRun } from "./notices.ts";
 import { resultDestination } from "./result-delivery.ts";
 import { FAILED_STREAK, failedStreak, heldForRetry, scheduledAttempt } from "./automation-retries.ts";
@@ -144,7 +145,6 @@ const LEASED_SQL = inPhase("state", "leased");
  * has nothing in flight, so time alone (the machine slept, nobody was there for a day) does not take it from its
  * executor; it ends when the user answers or cancels, or when the home node restarts (interruptOrphanedRuns). */
 const LAPSING_SQL = inPhase("state", "working");
-export const REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const OWNER = /^[A-Za-z0-9._:-]{1,80}$/;
 const PROFILE = /^[a-z][a-z0-9_-]{0,63}$/;
 
@@ -513,11 +513,16 @@ export function openRequest(world: World, id: string, owner: string, input: { ki
 }
 
 /** The user answered. Accepted only for the question currently asked. `by`: who answered, for an answer that
- * outlives the question (`always`): `home`, or a paired device's id. */
-export function answerRequest(world: World, id: string, input: { requestId: string; answer: string; by?: string; now?: number }): Run {
+ * outlives the question (`always`): `home`, or a paired device's id.
+ *
+ * `commandId`: the device's id for this one answer (docs/design/send-once.md §3.3; `requestId` here is the
+ * question's). The same answer sent again under it is taken once: the repeat gets the run as it is by now and wakes
+ * nobody. The record is read before the run's state, because by the time a repeat arrives the run has usually
+ * stopped waiting; it commits with the answer, so an answer that is refused leaves none. */
+export function answerRequest(world: World, id: string, input: { requestId: string; answer: string; commandId?: string; by?: string; now?: number }): Run {
   const now = input.now ?? world.now();
   const answer = String(input.answer ?? "").trim().slice(0, MAX_ANSWER);
-  const run = world.tx((db) => {
+  const take = (db: DatabaseSync) => {
     const run = load(db, id);
     if (!runIs(run.state, "waiting") || !run.request) throw new RunError("state", "This run is not waiting for an answer");
     if (run.request.id !== input.requestId) throw new RunError("conflict", "That question was already answered or replaced");
@@ -549,9 +554,15 @@ export function answerRequest(world: World, id: string, input: { requestId: stri
       kind: "run.answered", subject: `run:${id}`, runId: id, actor: "user", now,
       payload: { requestId: run.request.id, kind: run.request.kind, question: run.request.question.slice(0, 200), answer: answer.slice(0, 200) },
     });
-    return load(db, id);
+  };
+  const { commandId } = input;
+  const { run, replayed } = world.tx((db) => {
+    let replayed = false;
+    if (commandId === undefined) take(db);
+    else replayed = runCommand(world, { requestId: commandId, command: "run.respond", input: { runId: id, requestId: input.requestId, answer }, now }, () => take(db)).replayed;
+    return { run: load(db, id), replayed };
   });
-  runAnswers.emit("answer", id, input.requestId, answer, input.by);
+  if (!replayed) runAnswers.emit("answer", id, input.requestId, answer, input.by);
   return run;
 }
 
