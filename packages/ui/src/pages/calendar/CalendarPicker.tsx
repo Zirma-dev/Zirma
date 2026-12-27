@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { CalendarSource } from "@zirma/module-calendar/types";
 import { t } from "../../i18n/index.ts";
 import { calendarName } from "../../calendarName.ts";
+import { accountsOf } from "../../shell/calendarShown.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { usePressAway } from "../../shell/useMenu.ts";
 
@@ -16,6 +17,8 @@ export function CalendarPicker({ sources, hidden, onToggle }: { sources: Calenda
   const root = useRef<HTMLDivElement>(null);
   usePressAway(open, root, () => setOpen(false));
   const all = sources.flatMap((source) => source.calendars.map((calendar) => ({ ...calendar, key: `${source.account}|${calendar.id}` })));
+  /** Whose calendars these are is said when there are several accounts; Zirma's own says it with its name. */
+  const accounts = accountsOf(sources), named = (source: CalendarSource) => accounts.length > 1 && accounts.includes(source);
   const on = all.filter((calendar) => !hidden.has(calendar.key)).length;
   const mark = (calendar: (typeof all)[number]) => (
     <span key={calendar.key} className={hidden.has(calendar.key) ? "mark dim" : "mark"} data-k={calendar.varied ? undefined : calendar.k} data-varied={calendar.varied || undefined} />
@@ -32,7 +35,7 @@ export function CalendarPicker({ sources, hidden, onToggle }: { sources: Calenda
         <div className="cal-card" role="menu" aria-label={t("cal.calendars")}>
           {sources.map((source) => (
             <div key={source.account} role="group" aria-label={source.name ?? source.account}>
-              {sources.length > 1 && <p className="cal-card-label" title={source.account}>{source.name ?? source.account}</p>}
+              {named(source) && <p className="cal-card-label" title={source.account}>{source.name ?? source.account}</p>}
               {source.calendars.map((calendar) => {
                 const item = { ...calendar, key: `${source.account}|${calendar.id}` };
                 return (

@@ -9,6 +9,8 @@ function said(error: ApiError): Key | undefined {
   if (error.code === "missing") return "cal.err.gone";
   if (error.code === "no_permission") return error.detail?.organizer === false ? "cal.err.not_yours" : "cal.err.no_write";
   if (error.code === "invalid" && error.detail?.field === "when") return "cal.err.bad_time";
+  // One day of an event on several days a week, moved from some time on.
+  if (error.detail?.field === "day") return error.code === "exists" ? "cal.err.day_taken" : "cal.err.same_week";
   return undefined;
 }
 

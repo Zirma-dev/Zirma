@@ -15,8 +15,8 @@ const VIEWS = ["today", "week", "month"] as const;
 
 export function CalendarBar({ period, today, add, line }: {
   period: Period; today: string;
-  /** The button for a new event: absent while no calendar is connected. */
-  add?: { disabled: boolean; onAdd(): void };
+  /** The button for a new event. */
+  add: { disabled: boolean; onAdd(): void };
   /** The line under the page, where the door sends you. */
   line?: PageLine;
 }) {
@@ -37,9 +37,9 @@ export function CalendarBar({ period, today, add, line }: {
         <div className="mode-switch cal-view" role="group" aria-label={t("cal.view")}>
           {VIEWS.map((each) => <button type="button" key={each} aria-pressed={view === each} onClick={() => period.show(each)}>{t(`cal.view.${each}`)}</button>)}
         </div>
-        {add && (line && !phone
+        {line && !phone
           ? <DoorButton line={line} label={t("door.cal")} hint={t("door.cal.hint")} className="cal-add" />
-          : <button type="button" className="new-pill cal-add" disabled={add.disabled} onClick={add.onAdd} aria-label={t("cal.newEvent")}><Icon name="plus" /><span>{t("cal.new")}</span></button>)}
+          : <button type="button" className="new-pill cal-add" disabled={add.disabled} onClick={add.onAdd} aria-label={t("cal.newEvent")}><Icon name="plus" /><span>{t("cal.new")}</span></button>}
       </div>
     </div>
   );

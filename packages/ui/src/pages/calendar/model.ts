@@ -1,15 +1,15 @@
 /** The calendar page's words: days and hours as text, an event as the page draws it, the event being typed, and how
  * events sit side by side. No React here. */
 import type { Proposal, Run } from "@zirma/protocol";
-import type { CalendarEvent, CalendarSource, CalendarWhen } from "@zirma/module-calendar/types";
+import { OWN, type CalendarEvent, type CalendarSource, type CalendarWhen } from "@zirma/module-calendar/types";
 import { intlLocale, t } from "../../i18n/index.ts";
-import { same, whenFields, withPending, type Shown } from "../../shell/calendarShown.ts";
+import { accountsOf, calendarUsed, same, whenFields, withPending, type Shown } from "../../shell/calendarShown.ts";
 import { landedTodo } from "../../shell/said.ts";
 import { addDays, daysBetween, localDate, localTime, pad2, parseDay } from "../../time.ts";
 
 export { addDays, parseDay as parse };
 // What another page says of the calendar too (the todo page: what an hour runs into) is kept where both reach it.
-export { same, whenFields, withPending, type Shown };
+export { accountsOf, calendarUsed, same, whenFields, withPending, type Shown };
 
 export const HOUR = 48;
 /** Weeks start on Monday. */
@@ -20,6 +20,8 @@ export const minutesOf = (iso: string) => { const date = new Date(iso); return d
 export const key = (event: Pick<CalendarEvent, "account" | "calendarId">) => `${event.account}|${event.calendarId}`;
 /** A minute of the day as an hour: 545 → "09:05". */
 export const clock = (minutes: number) => `${pad2(Math.floor(minutes / 60) % 24)}:${pad2(minutes % 60)}`;
+/** Kept by Zirma itself: changed here and now, and can be undone. */
+export const isOwn = (event: Pick<CalendarEvent, "account">) => event.account === OWN;
 export const minutesIn = (time: string) => { const [h, m] = time.split(":").map(Number); return h * 60 + m; };
 export const dayDiff = daysBetween;
 export const instant = (day: string, time: string) => { const date = parseDay(day); date.setHours(0, minutesIn(time)); return date; };
@@ -101,11 +103,11 @@ export const sameWhen = (a: CalendarWhen, b: CalendarWhen) => "date" in a
 export interface Target { account: string; id: string; name: string; k: string }
 
 /** An event that can be picked up and put down at another time on the week's grid: one made here in Zirma (by the
- * user or by Zirma: its id says so, modules/calendar newEventId), or one Zirma proposes and the user has not
- * answered yet; with a time, within one day, and settled. One that came from Google keeps to its editor, where
- * moving it says who will be told. */
+ * user or by Zirma: its id says so, modules/calendar newEventId), any of Zirma's own calendar (of a repeating one,
+ * only the time that is carried moves), or one Zirma proposes and the user has not answered yet; with a time, within
+ * one day, and settled. One that came from Google keeps to its editor, where moving it says who will be told. */
 export const movable = (event: Shown) => !event.pending && !event.draft && !event.allDay && !!event.start && !!event.end && event.startDate === event.endDate
-  && (!!event.proposed || (event.editable && !event.recurring && event.attendees <= 1 && /^(isocline|alfred)/.test(event.id.slice(event.calendarId.length + 1))));
+  && (!!event.proposed || (event.editable && isOwn(event)) || (event.editable && !event.recurring && event.attendees <= 1 && /^(isocline|alfred)/.test(event.id.slice(event.calendarId.length + 1))));
 /** In the grid: a timed event within one day. The rest (all-day, across midnight) go in the row above it. */
 export const inGrid = (event: CalendarEvent) => !event.allDay && !!event.start && event.startDate === event.endDate;
 

@@ -7,8 +7,9 @@ import type { PageLine } from "../../shell/about.ts";
 import { eventChange } from "../../shell/say.ts";
 import { addDays, mondayOf, parse, whenText, type Shown } from "./model.ts";
 import { calendarRefusal } from "../../shell/calendarRefusal.ts";
+import type { Did } from "./useDid.ts";
 
-export function sayAbout(api: Pick<Client, "op">, line: PageLine, event: Shown, today: string, sent: (change: CalendarPending) => void): void {
+export function sayAbout(api: Pick<Client, "op">, line: PageLine, event: Shown, today: string, sent: (change: CalendarPending) => void, did: Did): void {
   const nextMonday = addDays(mondayOf(today), 7);
   line.attach({
     key: `cal:say:${event.account}|${event.id}`, label: event.title.length > 24 ? `${event.title.slice(0, 23)}…` : event.title, placeholder: t("say.placeholder"),
@@ -18,7 +19,9 @@ export function sayAbout(api: Pick<Client, "op">, line: PageLine, event: Shown, 
       if (!when) { await line.ask(t("say.goal.event", { title: event.title, when: whenText(event), text: words }), { id: `calendar:${event.id}`, title: event.title.slice(0, 200) }); return; }
       const { result } = await api.op("calendar.edit", { account: event.account, id: event.id, when }).catch((error: unknown) => { throw calendarRefusal(error); });
       // Nothing to change: nothing was sent.
-      if ((result as CalendarWritten).changed) sent({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, when });
+      const written = result as CalendarWritten;
+      if (written.changed) sent({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, when });
+      did("changed", event.title, written);
     },
   });
 }
