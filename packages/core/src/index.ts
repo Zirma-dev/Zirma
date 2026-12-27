@@ -71,7 +71,7 @@ export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts"
 export {
   openProposal, sameProposal, refusedSteps, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, ProposalStateError, PROPOSAL_TTL_MS,
 } from "./proposals.ts";
-export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, dropCharacter, mailRemindersOn, MAX_REMINDER_SENDERS, MAX_MAILBOX_NAMES, type UserSettings } from "./settings.ts";
+export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, tuningFor, dropCharacter, mailRemindersOn, MAX_REMINDER_SENDERS, MAX_MAILBOX_NAMES, type UserSettings } from "./settings.ts";
 export { defaultMailbox, mailboxNames } from "@zirma/protocol";
 export {
   createAutomation, updateAutomation, deleteAutomation, getAutomation, listAutomations, fireDueAutomations, runAutomationNow, ensureTemplates, firingContext,

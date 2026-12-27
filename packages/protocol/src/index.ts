@@ -551,6 +551,12 @@ export interface UserSettings {
   model: string | null;
   /** The thinking level a conversation uses unless it chose its own; null: the model's default. */
   thinking: ThinkingLevel | null;
+  /** The model a development session uses unless it chose its own; null: `model`, as any conversation. Absent from an
+   * older home node. */
+  devModel?: string | null;
+  /** The thinking level a development session uses unless it chose its own; null: `thinking`, as any conversation.
+   * Absent from an older home node. */
+  devThinking?: ThinkingLevel | null;
   /** When the first-run walkthrough was finished or skipped (ISO time). Null: it is still owed, on whichever device
    * opens next. */
   firstRunAt: string | null;
