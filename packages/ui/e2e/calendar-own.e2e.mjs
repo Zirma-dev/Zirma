@@ -48,12 +48,12 @@ const WORDS = {
   zh: {
     save: "保存", edit: "编辑", remove: "删除", undo: "撤销", undone: "撤销了", once: "只这一次", onwards: "这次和以后",
     weekly: "每周", other: "隔周", weekdays: ["星期一", "星期二", "星期三", "星期四", "星期五"], starts: /^从 .+开始/,
-    all: "加上了 2 个日程", days: "每周一、四、五", taken: "那天已经有这一项了", first: "说说你每周的安排", connect: "连接 Google 日历", added: "加上了", changed: "改好了", deleted: "删掉了", kept: "记在 Zirma 里", main: "主日历", empty: "日历还是空的",
+    all: "加上了 2 个日程", days: "每周一、四、五", taken: "那天已经有这一项了", first: "说说你每周的安排", connect: "连接 Google 日历", added: "加上了", changed: "改好了", deleted: "删掉了", kept: "记在 Zirma 里", main: "主日历", which: "放进哪个日历", often: "重复", empty: "日历还是空的",
   },
   en: {
     save: "Save", edit: "Edit", remove: "Delete", undo: "Undo", undone: "Undone", once: "This one only", onwards: "This and later",
     weekly: "Every week", other: "Every other week", weekdays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], starts: /^Starts /,
-    all: "Added 2 events", days: "every Mon, Thu and Fri", taken: "on that day already", first: "Say what your week is like", connect: "Connect Google Calendar", added: "Added", changed: "Changed", deleted: "Deleted", kept: "Kept in Zirma", main: "Main calendar", empty: "Your calendar is empty",
+    all: "Added 2 events", days: "every Mon, Thu and Fri", taken: "on that day already", first: "Say what your week is like", connect: "Connect Google Calendar", added: "Added", changed: "Changed", deleted: "Deleted", kept: "Kept in Zirma", main: "Main calendar", which: "Which calendar", often: "Repeats", empty: "Your calendar is empty",
   },
 };
 
@@ -288,7 +288,7 @@ for (const locale of ["zh", "en"]) {
     const column = await page.locator(".wk-col[data-today]").boundingBox();
     await page.mouse.click(column.x + 20, column.y + 11 * 48 + 10);
     await card.locator(".ev-title").fill("Dentist");
-    const choice = card.locator(".field-select");
+    const choice = card.getByRole("combobox", { name: words.which });
     assert.equal((await choice.textContent()).trim(), words.main);
     await choice.click();
     assert.deepEqual((await page.locator(".choice-option").allTextContents()).map((text) => text.trim()), [words.main, "Zirma"]);
@@ -321,7 +321,7 @@ for (const locale of ["zh", "en"]) {
     await page.mouse.click(column.x + 20, column.y + 11 * 48 + 10);
     await card.locator(".ev-title").fill("Dentist");
     await card.getByText(words.kept).waitFor();
-    assert.equal(await card.locator(".field-select").count(), 0);
+    assert.equal(await card.getByRole("combobox", { name: words.which }).count(), 0);
     await shoot("card");
     await button(words.save).click();
     await drawn("Dentist").waitFor();
@@ -369,7 +369,7 @@ for (const locale of ["zh", "en"]) {
     await page.mouse.click(column.x + 20, column.y + 10 * 48 + 10);
     await card.locator(".ev-title").fill("Algebra");
     const typed = page.locator(".wk-col .ev[data-draft]"), press = (name) => card.locator(".ev-days").getByRole("button", { name, exact: true }).click();
-    const choose = async (label) => { await card.locator(".field-select").first().click(); await page.getByRole("option", { name: label, exact: true }).click(); };
+    const choose = async (label) => { await card.getByRole("combobox", { name: words.often }).click(); await page.getByRole("option", { name: label, exact: true }).click(); };
     await count(typed, 1);
     await choose(words.weekly);
     await count(typed, 1, "on the day it was put on");
@@ -408,7 +408,7 @@ for (const locale of ["zh", "en"]) {
     for (const width of [320, 375, 700]) {
       const { page, card, button, words, shoot, fits } = await open(t, { locale, name: `often-${width}`, width, height: 812, view: "today" });
       await page.locator(".cal-tools button, .cal-add").last().click();
-      await card.locator(".field-select").first().click();
+      await card.getByRole("combobox", { name: words.often }).click();
       await page.getByRole("option", { name: words.other, exact: true }).click();
       await card.locator(".ev-days").waitFor();
       await fits();
