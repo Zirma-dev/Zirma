@@ -333,3 +333,35 @@ for (const locale of ["en", "zh"]) {
     await phone.waitForFunction((top) => decodeURIComponent(location.hash).includes(`item=${top}/`), words.top);
   });
 }
+
+for (const locale of ["zh", "en"]) {
+  test(`Notes (${locale}): keep the unsaved starter when another device edited that line`, async (t) => {
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-starter-conflict");
+    const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
+    const { home, base, op } = await serve({ modules: [notes] });
+    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+    const page = await browser.newPage({ viewport: { width: 1024, height: 740 } });
+    page.setDefaultTimeout(7000);
+    await page.goto(`${base}/#p=note.list`);
+    await page.locator(".notes .nt-main").waitFor();
+    await page.keyboard.press("ControlOrMeta+,");
+    await page.locator("#set-tab-notes").click();
+    const first = page.locator(".set-starters input").first();
+    await first.fill("Mine");
+    const list = WORDS[locale].starters;
+    await op("note.rules", { expectedStarters: { custom: false, list }, starters: ["Theirs", ...list.slice(1)] });
+    await first.press("Enter");
+    const cancel = page.locator(".set-starters-head button").filter({ hasText: /^(Discard my edit|放弃我的修改)$/ });
+    await cancel.waitFor();
+    assert.equal(await first.inputValue(), "Mine");
+    assert.equal(notes.snapshot(home.world).starters[0], "Theirs");
+    await page.setViewportSize({ width: 720, height: 680 });
+    await cancel.scrollIntoViewIfNeeded();
+    const rows = await page.locator(".set-starters-head > *").evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()));
+    assert.ok(rows.every((row, i) => rows.slice(i + 1).every((other) => apart(row, other))));
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `starter-conflict-${locale}.png`) });
+    await cancel.click();
+    await page.waitForFunction(() => document.querySelector(".set-starters input")?.value === "Theirs");
+  });
+}

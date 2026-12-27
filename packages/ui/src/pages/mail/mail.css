@@ -188,6 +188,8 @@
 @container page (max-width: 760px) {
   .mail { padding: 0 16px; }
   .mail-split { grid-template-columns: minmax(0, 1fr); margin: 0 -16px; }
+  /* With the row's own 10, its dot stands on the page's edge (.mail's 16). */
+  .mail-list { padding-left: var(--s-6); }
   .mail-split[data-reading] .mail-list, .mail-split:not([data-reading]) .mail-read { display: none; }
   .mail-read { padding: 14px 18px 60px; }
   .mail-back {

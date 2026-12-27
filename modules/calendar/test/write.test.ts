@@ -351,7 +351,7 @@ test("by hand: changing an event sets only what was changed, tells its guests, a
   assert.deepEqual(snapshotOf(w).pending, [{ id: standup.id, account: standup.account, calendarId: standup.calendarId, added: false, title: "Daily sync", when: { date: day, endDate: day }, location: "", k: renamed.k }]);
 
   await deliverQueued(w, calendarModule, { google }, signal);
-  assert.deepEqual([sent[0].method, sent[0].url, sent[0].headers], ["PATCH", "/calendars/me%40example.com/events/standup?sendUpdates=all", undefined]);
+  assert.deepEqual([sent[0].method, sent[0].url, sent[0].headers], ["PATCH", "/calendars/me%40example.com/events/standup?sendUpdates=all", { "If-Match": '"e1"' }]);
   const next = `${at(4, 0).getFullYear()}-${pad(at(4, 0).getMonth() + 1)}-${pad(at(4, 0).getDate())}`;
   assert.deepEqual(sent[0].body, { summary: "Daily sync", location: "", start: { date: day, dateTime: null, timeZone: null }, end: { date: next, dateTime: null, timeZone: null } });
   assert.equal(listOutbound(w)[0].state, "done");
@@ -424,7 +424,7 @@ test("two titles are the same event when they share a name, not just the kind of
 
 test("a retried edit cannot overtake a later rename or delete, and other events still go out", async () => {
   const w = world();
-  const { google, sent } = fakeGoogle({ answers: [{ status: 503 }] });
+  const { google, sent } = fakeGoogle({ answers: [{ status: 503 }], current: { summary: "Standup", etag: '"e1"' } });
   await syncCalendar(w, { google });
   const { account, id } = event(w, "Standup");
   for (const title of ["First", "Second"]) assert.ok(byHand(w, "calendar.edit", { account, id, title }).queued);
@@ -481,4 +481,72 @@ test("by hand, a refusal is a shared reason with what the page needs to say it i
   assert.throws(() => runQuery([calendarModule], w, "calendar.event", { account: demo.account, id: "me@example.com:never" }), { name: "Refused", code: "missing" });
   assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM core_commands").get()!.n, 0, "none recorded");
   assert.equal(listOutbound(w).length, 0, "nothing queued");
+});
+
+test("a lost edit reply never overwrites a later rename or tells guests twice", async () => {
+  for (const [summary, state] of [["Third", "failed"], ["Second", "done"]]) {
+    const w = world();
+    const { google, sent } = fakeGoogle({ answers: [new Error("lost reply")], current: { summary, etag: '"e3"' } });
+    await syncCalendar(w, { google });
+    const { account, id } = event(w, "Standup");
+    byHand(w, "calendar.edit", { account, id, title: "Second" });
+    await deliverQueued(w, calendarModule, { google }, signal);
+    assert.equal(listOutbound(w)[0].state, "queued");
+    await deliverQueued(w, calendarModule, { google }, signal);
+    assert.deepEqual([sent.length, listOutbound(w)[0].state], [1, state]);
+    w.close();
+  }
+});
+
+test("another device changed only the location, so apply the rename against the fresh version", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ answers: [{ status: 412 }], current: { summary: "Standup", location: "Park", etag: '"e2"' } });
+  await syncCalendar(w, { google });
+  const { account, id } = event(w, "Standup");
+  byHand(w, "calendar.edit", { account, id, title: "New" });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual(sent.map((request) => request.headers?.["If-Match"]), ['"e1"', '"e2"']);
+  assert.deepEqual(sent[1].body, { summary: "New" });
+  assert.equal(listOutbound(w)[0].state, "done");
+  w.close();
+});
+
+test("a queued rename builds on the previous local edit and never writes without a version", async () => {
+  for (const etag of ['"e2"', undefined]) {
+    const w = world();
+    const { google, sent } = fakeGoogle({ answers: [{ status: 200 }, { status: 412 }], current: { summary: "First", etag } });
+    await syncCalendar(w, { google });
+    const { account, id } = event(w, "Standup");
+    for (const title of ["First", "Second"]) byHand(w, "calendar.edit", { account, id, title });
+    await deliverQueued(w, calendarModule, { google }, signal);
+    assert.deepEqual(listOutbound(w).map((item) => item.state), ["done", etag ? "done" : "failed"]);
+    assert.equal(sent.length, etag ? 3 : 2);
+    w.close();
+  }
+});
+
+test("an editor opened before the mirror changed cannot silently take the newer version", async () => {
+  const w = world();
+  const { google } = fakeGoogle();
+  await syncCalendar(w, { google });
+  const { account, id, etag } = event(w, "Standup");
+  assert.equal(etag, '"e1"');
+  w.db.prepare("UPDATE calendar_events SET title = ?, etag = ? WHERE id = ?").run("Changed elsewhere", '"e2"', id);
+  assert.throws(() => byHand(w, "calendar.edit", { account, id, expectedEtag: etag, title: "My title" }), { code: "changed" });
+  assert.deepEqual(listOutbound(w), []);
+  w.close();
+});
+
+test("a change to any field of a multi-field edit blocks the whole retry", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ answers: [new Error("lost reply")],
+    current: { summary: "New", description: "Changed elsewhere", etag: '"e3"' } });
+  await syncCalendar(w, { google });
+  const { account, id } = event(w, "Standup");
+  byHand(w, "calendar.edit", { account, id, title: "New", notes: "My notes" });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.equal(sent.length, 1);
+  assert.equal(listOutbound(w)[0].state, "failed");
+  w.close();
 });

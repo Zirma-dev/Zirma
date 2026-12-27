@@ -18,6 +18,8 @@ export const en: Record<keyof typeof zh, string> = {
   "boot.connecting": "Connecting to the home node…",
   "boot.error": "{error}. Is the home node running?",
   "api.unreachable": "Can't reach the Zirma home node",
+  "api.uncertain": "Check the conversation before sending again. Delivery couldn't be confirmed.",
+  "api.incomplete": "The reply was incomplete. Check before trying again.",
   "api.failed": "Request failed ({status})",
 
   // A request that failed, said at the foot of the window (docs/design/errors.md §4.3)
@@ -2308,6 +2310,8 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.hint.shorter": "Make what I wrote here shorter",
   "notes.hint.drop": "Drop in a PDF, picture or link: “Keep as a note”",
   "notes.starters.title": "Ways to start a page",
+  "notes.starters.changed": "The list changed elsewhere. Your edit is still here, unsaved. Copy it before discarding it to see the latest list.",
+  "notes.starters.discard": "Discard my edit",
   "notes.starters.note": "Shown on an empty page and once something is dropped in; a click writes it that way. On an empty page, something dropped in with no words takes the first.",
   "notes.starters.one": "A way to start",
   "notes.starters.new": "Add one, like “Make a timeline”",

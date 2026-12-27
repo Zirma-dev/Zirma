@@ -130,8 +130,8 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     frames: PLAYER_HOSTS,
     snapshot,
     snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
-    // Whether its passes are running is the runs' to say.
-    snapshotAfter: ["run.", "job."],
+    // Default starters follow the language. Job tickets open alongside run.queued and close on job.ended.
+    snapshotAfter: ["settings.changed", "run.queued", "job.ended"],
     // A finished tidying's line and a batch's go after an hour (tidy.ts, batch.ts).
     snapshotReadsClock: true,
   });

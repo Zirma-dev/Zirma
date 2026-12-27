@@ -274,3 +274,17 @@ test("a newcomer's own Google client: a Desktop app client file is checked, kept
   assert.equal(statSync(path).mode & 0o777, 0o600);
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { installed: { client_id: "123-abc.apps.googleusercontent.com", client_secret: "GOCSPX-x" } });
 });
+
+test("Google writes require a readable reply except for an empty deletion", async (t) => {
+  const fixture = setup();
+  const connection = new GoogleConnections({ dataDir: fixture.dataDir, secrets: fixture.secrets, fetch: fixture.fakeFetch });
+  t.after(() => connection.close());
+  t.mock.method(connection, "accessToken", async () => "fixture-token");
+  const answers = [new Response('{"id":'), Response.json(null), new Response(null, { status: 204 }), new Response("busy", { status: 429 })];
+  const session = await googleService(connection, async () => answers.shift()!).session("sample@example.com");
+  const url = "https://example.test/messages";
+  await assert.rejects(session.send("POST", url, {}), { code: "unavailable" });
+  await assert.rejects(session.send("PATCH", url, {}), { code: "unavailable" });
+  assert.deepEqual(await session.send("DELETE", url, undefined), { status: 204, body: {} });
+  assert.equal((await session.send("POST", url, {})).status, 429);
+});

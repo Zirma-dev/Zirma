@@ -204,6 +204,7 @@ export function listEvents(world: World, from: string, to: string): CalendarEven
   return world.db.prepare(`SELECT * FROM calendar_events WHERE end_date >= ? AND start_date <= ?
     ORDER BY start_date, all_day DESC, start_at, title`).all(from, to).map((row) => ({
     id: row.id as string, account: row.account as string, calendarId: row.calendar_id as string, calendar: row.calendar as string,
+    ...(row.etag ? { etag: row.etag as string } : {}),
     title: row.title as string, allDay: row.all_day === 1, startDate: row.start_date as string, endDate: row.end_date as string,
     ...(row.start_at !== null ? { start: new Date(row.start_at as number).toISOString(), end: new Date(row.end_at as number).toISOString() } : {}),
     ...(row.location ? { location: row.location as string } : {}),

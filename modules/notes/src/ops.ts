@@ -19,7 +19,7 @@ import { applyHeld, closeTidy, tidyHeld, tidyOriginal, undoTidy } from "./tidy.t
 import { forgetOldRules, oldRules } from "./guide.ts";
 import { findMaterial, materialPage, tableRow } from "./material.ts";
 import { closeBatch, resumeBatch, retryItem, stopBatch, undoBatch } from "./batch.ts";
-import { setStarters, STARTER_CHARS, starters, STARTERS_MAX } from "./starters.ts";
+import { changeStarters, STARTER_CHARS, starters, STARTERS_MAX } from "./starters.ts";
 import { closeConnect } from "./connect.ts";
 import { appendToPage, type PutAnswer, putIntoPage } from "./put.ts";
 import { BRING_INPUT, bringToPage } from "./offer.ts";
@@ -304,11 +304,14 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
           explain: Type.Optional(Type.Null()),
           // The ways to start a page offered on an empty page and above the input (starters.ts). Null: the sample.
           starters: Type.Optional(Type.Union([Type.Array(Type.String({ maxLength: STARTER_CHARS * 4 }), { maxItems: STARTERS_MAX * 4 }), Type.Null()])),
+          expectedStarters: Type.Optional(Type.Object({
+            custom: Type.Boolean(), list: Type.Array(Type.String({ maxLength: STARTER_CHARS }), { maxItems: STARTERS_MAX }),
+          })),
         }),
         run: (world, input) => {
           if (input.tidy === null) forgetOldRules(world, "keep");
           if (input.explain === null) forgetOldRules(world, "explain");
-          if (input.starters !== undefined) setStarters(world, input.starters, userLocale(world));
+          if (input.starters !== undefined) changeStarters(world, input.starters, input.expectedStarters, userLocale(world));
           return { old: oldRules(world), starters: starters(world, userLocale(world)) };
         },
       }),

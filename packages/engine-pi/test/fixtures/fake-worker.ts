@@ -45,8 +45,13 @@ process.on("message", async (message: ToWorker) => {
     return;
   }
   if (message.type === "steer") {
+    if (message.text === "refuse this steer") {
+      send({ type: "steered", run: message.run, requestId: message.requestId, ok: false });
+      return;
+    }
+    if (message.text === "accepted") await new Promise((resolve) => setTimeout(resolve, 20));
     steers.set(message.run, message.text);
-    send({ type: "steered", run: message.run, ok: true });
+    send({ type: "steered", run: message.run, requestId: message.requestId, ok: true });
     return;
   }
   if (message.type === "release") {
