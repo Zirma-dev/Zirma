@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { BroughtLink, Conversation, StateResponse } from "@zirma/protocol";
 import { newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
-import { deliver } from "../conversation/deliver.ts";
+import { resending } from "../conversation/deliver.ts";
 import { dropSent, handSent } from "../conversation/sentTurn.ts";
 import { desktop } from "../desktop.ts";
 import type { About, AskPlace, Door, PageLine, Picked, Scope, TalkHold } from "../shell/about.ts";
@@ -66,6 +66,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   openTurn(conversationId: string, runId?: string): void;
 }): Talk {
   const api = useClient();
+  const [unsent] = useState(resending);
   const tell = useTell();
   const { conversations, runs } = state;
   const { selected, go } = route;
@@ -135,8 +136,12 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     // Words can join the turn that is working; files and links cannot, so with them it is the next message. A turn
     // that may have just finished: deliver.ts says when the words go as a new message after all.
     const into = attachments?.length || links?.length ? undefined : asking ? { answer: asking } : working ? { working } : undefined;
+    // Asked again as they were after the home node could not be reached, the words are the same send: the request
+    // that was on its way then goes out again (deliver.ts `resending`).
+    const box = [target ?? null, text, attachments ?? [], links ?? []];
+    const again = unsent.pending(box);
     // A message of its own shows at once in the conversation it is meant for.
-    const shown = !into && target ? target : null;
+    const shown = (again ? again.step === "turn" || again.step === "new" : !into) && target ? target : null;
     if (shown) show(shown, null);
     // Asked with one of the user's pages open: where their cursor is in it, for what Zirma puts in.
     const page = putInNow.current;
@@ -144,7 +149,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const placed = at && asked?.open ? { ...asked, open: { ...asked.open, at } } : asked;
     // Saved links brought to it ("From Links"): this message's only.
     const context = links?.length ? { ...(placed ?? { view: "core.chat" }), links: [...links] } : placed;
-    const done = await deliver(api, { id: newRequestId(), text, conversation: target ?? undefined, context, files: attachments, into }).catch((reason: unknown) => {
+    const done = await unsent.deliver(api, box, () => ({ id: newRequestId(), text, conversation: target ?? undefined, context, files: attachments, into })).catch((reason: unknown) => {
       if (held && shown) dropSent(shown);
       throw reason;
     });
@@ -158,7 +163,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     if (run.conversationId !== selected) go({ selected: run.conversationId });
     if (held) held.take(run.conversationId);
     else if (asked?.scope) showZirma();
-  }, [conversations, runs, selected, go, asked, goesOn, pick.picked.length, pick.started, showZirma, held]);
+  }, [conversations, runs, selected, go, asked, goesOn, pick.picked.length, pick.started, showZirma, held, unsent]);
 
   const askAnywhere = useCallback((text: string) => {
     if (phone && !solo) setAsking(true);
