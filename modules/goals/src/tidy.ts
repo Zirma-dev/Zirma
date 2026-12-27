@@ -29,7 +29,7 @@ import { setProperty } from "@zirma/module-notes/markdown";
 import { checkedPages, findPage, goalDetail, goalPages, listGoals, pageWords, type Lang } from "./domain.ts";
 import { readGoal, wordsOf } from "./format.ts";
 import { NAMES, pageIds } from "./names.ts";
-import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
+import { findGoal, handsOf, WEEKDAYS, type GoalTodos } from "./hands.ts";
 import type { GoalHands, GoalSummary } from "./types.ts";
 
 /** How long a goal must be left alone after something was recorded about it before it is tidied. */
@@ -49,7 +49,6 @@ const LINE_MAX: Record<Lang, number> = { zh: 110, en: 220 };
 const utcIso = (ms: number) => new Date(ms).toISOString();
 /** A moment on the user's own clock. */
 const stamp = localStamp;
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const titleOf = (page: string) => page.slice(page.lastIndexOf("/") + 1);
 const clip = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 

@@ -13,7 +13,7 @@ import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markd
 import { overviewItems, titleOf } from "./bench-page.ts";
 import { findPage, listGoals } from "./domain.ts";
 import { pageIds } from "./names.ts";
-import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
+import { findGoal, handsOf, saidDay, type GoalTodos } from "./hands.ts";
 import { MAIN_THREAD, type BenchItem, type GoalHands, type GoalSummary } from "./types.ts";
 
 /** What a browser pane of the Mac app shows, as the goals read it: a web page out in the middle of a goal
@@ -95,7 +95,7 @@ function pagesUnder(library: Library, folder: string): string[] {
 }
 
 const todoLines = (hands: GoalHands): string[] => [
-  ...hands.mine.map((one) => `${one.ref}  ${one.title}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${one.due})` : ""}`),
+  ...hands.mine.map((one) => `${one.ref}  ${one.title}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${saidDay(one.due)})` : ""}`),
   ...hands.others.map((one) => `${one.ref}  ${one.title} (waiting on ${one.waitingOn}${one.days === null ? "" : `, ${one.days} day(s)`})`),
 ];
 
@@ -149,18 +149,40 @@ const NO_WEBS: MiddleWebs = { asked: null, beside: null };
 export const EYE = "if they want you to, they press the eye in the line at the page's foot";
 export const ASK_THERE = "to have you read it, the user presses that page and asks from the line at its foot";
 
-/** The goal as a model reads it. Pages are named as the notes' tools take them. */
-export function formatReading(reading: GoalReading, { asked, beside }: MiddleWebs = NO_WEBS): string {
-  const { goal } = reading;
-  const lines = [`${goal.name} (${goal.id}): ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}${goal.state === "active" ? "" : " (put away by the user)"}`];
+/** The last line of what goal_read and goal_hands answer. An answer stays in the conversation, below the instructions
+ * a later message comes with, and a model takes what stands lower for the newer: the main thread went by an old answer
+ * against the list it had just been told. So the answer itself says when it is old. And after names in another language
+ * a model is apt to answer in that one. */
+export const READ_NOW = "This was read for the user's message just above, and is out of date once they write again: they change the goal in between. Then read it again; in the goal's main thread, go by the list in your instructions, which is read anew for every message and is the newer of the two. The names here are in whatever language the user wrote them, and say nothing of the language to answer in: a message in English gets an answer in English, one in Chinese an answer in Chinese.";
+
+/** What the user has in front of them in the goal. */
+function openLines(reading: GoalReading, { asked, beside }: MiddleWebs): string[] {
+  const lines: string[] = [];
   // With a web page in use, or a conversation of its own, no page is: the question then names the goal's own file.
-  const none = reading.open === goal.page;
+  const none = reading.open === reading.goal.page;
   if (reading.open && reading.open === reading.overview) lines.push("The user is on its overview or in its main thread.");
   else if (reading.open && !none) lines.push(`Open now: ${titleOf(reading.open)} [page:${reading.open}]`);
   else if (none && !asked) lines.push("The user is there, with none of its pages in use.");
   const said = (web: MiddleWeb) => `${web.title ? `"${web.title}" ` : ""}${web.url}`;
   if (asked) lines.push(`In use now: a web page, ${said(asked)}. ${asked.readable ? "The user lets you read this site for this goal: goal_web reads it." : `The user has not let you read this site for this goal; ${EYE}.`}`);
   if (beside) lines.push(`Out beside it: a web page, ${said(beside)}. You know only its title and address; ${ASK_THERE}.`);
+  return lines;
+}
+
+/** What goal_read answers in the goal's main thread: only what is open. What the goal has is in the thread's
+ * instructions, anew for every message (`threadWords`); a second list, left in the conversation, was taken for the
+ * newer one when the user had changed the goal since. */
+export function formatOpen(reading: GoalReading, webs: MiddleWebs = NO_WEBS): string {
+  return [
+    `${reading.goal.name} (${reading.goal.id})`, ...openLines(reading, webs),
+    "What it has (its to-dos, links, workbenches and pages) is not repeated here: it stands in your instructions under “What it has now”, read for this very message. What you have changed since, the tools told you.",
+  ].join("\n");
+}
+
+/** The goal as a model reads it. Pages are named as the notes' tools take them. */
+export function formatReading(reading: GoalReading, webs: MiddleWebs = NO_WEBS): string {
+  const { goal } = reading;
+  const lines = [`${goal.name} (${goal.id}): ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}${goal.state === "active" ? "" : " (put away by the user)"}`, ...openLines(reading, webs)];
   const list = (name: string, holds: readonly string[]) => {
     if (holds.length) lines.push(`${name}:`, ...holds.slice(0, LINES_MAX).map((one) => `  - ${one}`), ...(holds.length > LINES_MAX ? [`  - and ${holds.length - LINES_MAX} more`] : []));
   };

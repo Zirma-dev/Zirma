@@ -31,6 +31,15 @@ const DAY_MS = 86_400_000;
 /** Whole days from one local day to another. */
 const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** A local day as a model is told it, with its weekday and how far off it is: given the date alone, a model says
+ * "tomorrow" of a day two away. */
+export function saidDay(day: string, today: string = localDate()): string {
+  const away = daysBetween(today, day);
+  const far = away === 0 ? "today" : away === 1 ? "tomorrow" : away === -1 ? "yesterday" : away > 0 ? `in ${away} days` : `${-away} days ago`;
+  return `${WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]} ${day}, ${far}`;
+}
+
 /** The goal a reference names: its id, or a distinctive part of its name. */
 export function findGoal(world: World, ref: string): GoalSummary {
   const goals = listGoals(world), needle = ref.trim().toLowerCase();
@@ -103,7 +112,7 @@ export function handsOf(world: World, todos: GoalTodos | undefined, goalId: stri
 /** The hands as a model reads them. */
 export function formatHands(goal: GoalSummary, hands: GoalHands): string {
   const lines = [`${goal.name} (${goal.id}): ${goal.sentence}`];
-  lines.push(`In the user's hands (${hands.mine.length}):`, ...hands.mine.map((one) => `- ${one.ref}  ${one.title}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${one.due}${one.at ? ` by ${one.at}` : ""})` : ""}`));
+  lines.push(`In the user's hands (${hands.mine.length}):`, ...hands.mine.map((one) => `- ${one.ref}  ${one.title}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${saidDay(one.due)}${one.at ? `, by ${one.at}` : ""})` : ""}`));
   lines.push(`In someone else's hands (${hands.others.length}):`, ...hands.others.map((one) => `- ${one.ref}  ${one.title} (waiting on ${one.waitingOn}${one.days === null ? "" : `, ${one.days} day(s)`})`));
   lines.push(`In your hands, as automations (${hands.zirma.length}):`, ...hands.zirma.map((one) => `- ${one.ref}  ${one.title}${one.nextAt ? ` (next ${one.nextAt})` : ""}`));
   return lines.join("\n");

@@ -7,11 +7,14 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
-import { invokeOp, runQuery, runTools } from "@zirma/module-kit";
+import { invokeOp, moduleTalkGuidance, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule, createPage, savePage } from "@zirma/module-notes";
 import { benchText, newWidget } from "@zirma/module-notes/markdown";
 import { addTodo, listTodos, todoModule } from "@zirma/module-todo";
 import { askedFrom, createGoalsModule, readingOf, type GoalBrowser, type GoalDetail, type GoalLinks, type WebLike } from "../src/index.ts";
+import { saidDay } from "../src/hands.ts";
+import { CALLED } from "../src/names.ts";
+import { READ_NOW } from "../src/reading.ts";
 
 function setup(locale: "zh" | "en" = "en", links?: GoalLinks, browser?: GoalBrowser) {
   const root = mkdtempSync(join(tmpdir(), "zirma-goal-reading-test-"));
@@ -74,7 +77,7 @@ test("a goal is read as it stands: its to-dos, what is at hand, its links, its w
   assert.equal(await tool("goal_read", { goal: "interv" }), [
     `Interviews (${id}): Cover the common patterns before March`,
     "Next, its open to-dos:",
-    `  - todo:${lru}  Finish 146: eviction in put (due 2026-12-20)`,
+    `  - todo:${lru}  Finish 146: eviction in put (due ${saidDay("2026-12-20")})`,
     `  - todo:${wait}  Referral (waiting on a senior, 0 day(s))`,
     "Kept at hand by the user:",
     "  - Problem bank → https://problems.example.com/all",
@@ -87,7 +90,28 @@ test("a goal is read as it stands: its to-dos, what is at hand, its links, its w
     `  - Write the cache: LRU write-up → [page:${folder}/LRU write-up]; the main thread`,
     "Pages in the folder (3): LRU write-up [page:Goals/Interviews/LRU write-up]; Plan [page:Goals/Interviews/Plan]; Deeper [page:Goals/Interviews/Sub/Deeper]",
     "Read or change a page with the notes' tools, by the path in [page:…].",
+    READ_NOW,
   ].join("\n"));
+});
+
+test("in the main thread the goal is read for every message, and said to be newer than what was read before", () => {
+  const { world, notes, todos, op, goal, detail } = setup();
+  const module = createGoalsModule({ notes, todos });
+  const id = goal("Explain it to a friend", "Transformers");
+  const put = (title: string) => op("goal.attach", { id, part: `todo:${addTodo(world, { title }).todo.id}` });
+  const talk = submitRun(world, { requestId: "main", goal: "what is here?", profile: "assistant", context: { view: "goal.home", things: "note", open: { id: detail(id).pages.overview! } } }).run.conversationId;
+  const told = () => moduleTalkGuidance(world, [notes, module], talk);
+  put("Lecture 3");
+  assert.doesNotMatch(told(), /Lecture 4/);
+  put("Lecture 4");
+  assert.match(told(), /What it has now\. This list is read anew for every message[^\n]*\nTransformers [\s\S]*Lecture 3\n[\s\S]*Lecture 4\n/);
+});
+
+test("what the interface calls a goal is told, so that \"this folder\" on a page is the goal and not the page", () => {
+  const { notes } = setup();
+  const said = String(createGoalsModule({ notes }).guidance);
+  assert.ok(said.includes(CALLED));
+  assert.ok(said.includes("What is next in a goal is first of all its open to-dos: name every one"));
 });
 
 test("a goal's links are read as their rows say them, with what Links says of each", async () => {
@@ -133,10 +157,16 @@ test("asked from a goal, it needs no name, and the page open there is said", asy
   assert.match(onPage, new RegExp(`^Interviews \\(${id}\\): Go through the usual problems by March\\nOpen now: Plan \\[page:${folder}/Plan\\]\\n`));
   // On the overview: its overview, or its main thread.
   assert.match(await tool("goal_read", {}, { view: "goal.home", things: "note", open: { id: overview } }), /\nThe user is on its overview or in its main thread\.\n/);
+  // There the list is in the thread's instructions: no second one is left in the conversation to go out of date.
+  const inThread = await tool("goal_read", {}, { view: "goal.home", things: "note", open: { id: overview } });
+  assert.match(inThread, /stands in your instructions under “What it has now”/);
+  assert.doesNotMatch(inThread, /to-dos on it|Pages in the folder/);
+  assert.match(onPage, /\nNo open to-dos on it\.\n[\s\S]*out of date once they write again/);
   // Another goal named from this one: read, with nothing said to be open on it.
   const named = await tool("goal_read", { goal: other }, { view: "goal.home", things: "note", open: { id: overview } });
   assert.match(named, /^Japanese \(/);
   assert.doesNotMatch(named, /Open now|The user is/);
+  assert.match(named, /\nNo open to-dos on it\.\n/, "all of it: the thread is not told of another goal");
 
   // From anywhere else there is no goal to mean: the tool says so, and reads one when it is named.
   for (const context of [undefined, { view: "core.today" }, { view: "note.list", open: { id: `${folder}/Plan` } }, { view: "goal.home" }]) {

@@ -67,7 +67,7 @@ const untidy = (page) => page.evaluate(() => {
 const TIDY = { overlaps: [], outside: [] };
 
 /** A throwaway world with one goal (its overview's page, a plan, a to-do on it), and a stand-in for the model that
- * keeps what each question came with and what goal_read said when called with no goal named. */
+ * keeps what each question came with, what it was told, and what goal_read said when called with no goal named. */
 async function open(t, locale, width, height = 800) {
   const browser = await chrome(t);
   const { dataDir, serve } = throwawayWorld(t, "goal-ask");
@@ -79,7 +79,7 @@ async function open(t, locale, width, height = 800) {
   const wanted = new Promise((done) => { letGo = done; });
   const { home, base, op } = await serve({ modules: [todoModule, notes, goals], engine: { submit: async (request, signal) => {
     const read = await request.tools.find((tool) => tool.name === "goal_read").execute({}, signal);
-    asked.push({ goal: request.goal, context: request.context, thread: request.thread, read: String(read) });
+    asked.push({ goal: request.goal, context: request.context, thread: request.thread, read: String(read), told: request.instructions });
     // Asked for a page, it makes one under the plan, once the test lets it.
     if (request.goal === w.askMake) { await wanted; await request.tools.find((tool) => tool.name === "note_add").execute({ title: w.made, text: `${w.sentence}\n`, under: `${folder}/${w.plan}` }, signal); }
     return { reply: w.reply };
@@ -157,9 +157,10 @@ for (const locale of ["zh", "en"]) {
       const first = await got(1);
       assert.equal(first.goal, w.ask);
       assert.deepEqual(first.context, { view: "goal.home", title: w.goals, summary: `${w.name}${locale === "zh" ? "：" : ": "}${w.sentence}`, open: { id: `${folder}/${w.overviewPage}`, title: w.overviewPage, containerId: goal }, things: "note" });
-      assert.match(first.read, new RegExp(`^${w.name} \\(${goal}\\): `), "goal_read needs no goal named");
+      assert.match(first.read, new RegExp(`^${w.name} \\(${goal}\\)\\n`), "goal_read needs no goal named");
       assert.match(first.read, /\nThe user is on its overview or in its main thread\.\n/);
-      assert.ok(first.read.includes(w.todo), "what is on the overview's page is read");
+      assert.ok(first.told.includes(w.todo), "the main thread is told what the goal has");
+      assert.ok(!first.read.includes(w.todo), "and goal_read leaves no second list there, to go out of date");
       // The main thread fills the middle, the answer in it, the bar at its foot asking more. No card over the bar: the
       // answer is in the conversation.
       const mainThread = page.locator(".dk-sheet.dk-talk");

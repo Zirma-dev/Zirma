@@ -11,7 +11,8 @@ import { invokeOp, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
 import { addTodo, completeTodo, deleteTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { createGoalsModule, handsOf, type GoalHands } from "../src/index.ts";
-import { weekStart } from "../src/hands.ts";
+import { saidDay, weekStart } from "../src/hands.ts";
+import { READ_NOW } from "../src/reading.ts";
 
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 
@@ -146,6 +147,18 @@ test("Zirma's hands hold the goal's automations that are on", () => {
   assert.deepEqual(hands(job).zirma, [], "one that is switched off is in nobody's hands");
 });
 
+test("a day is told with its weekday and how far off it is, so that nobody has to count", () => {
+  const from = (day: string) => saidDay(day, "2026-12-30");
+  assert.deepEqual(["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-03-01"].map(from), [
+    "Tuesday 2026-12-29, yesterday", "Wednesday 2026-12-30, today", "Thursday 2026-12-31, tomorrow", "Friday 2027-01-01, in 2 days", "Monday 2027-03-01, in 61 days",
+  ]);
+  assert.equal(from("2026-12-20"), "Sunday 2026-12-20, 10 days ago");
+  const { tool, goal, todo, op } = setup();
+  const job = goal("A backend offer by March");
+  op("goal.attach", { id: job, part: `todo:${todo("Second round at B", { due: "2026-12-30", at: "15:00" })}` });
+  assert.ok(tool("goal_hands", { goal: job }).includes(`Second round at B (due ${saidDay("2026-12-30")}, by 15:00)`));
+});
+
 test("the assistant reads and changes a goal's work with its tools", () => {
   const { tool, goal, todo, hands } = setup();
   const job = goal("A backend offer by March");
@@ -156,6 +169,7 @@ test("the assistant reads and changes a goal's work with its tools", () => {
   const said = tool("goal_hands", { goal: job });
   assert.match(said, /In the user's hands \(1\):\n- todo:\S+  Update the résumé/);
   assert.match(said, /In someone else's hands \(1\):\n- todo:\S+  Hear back from D \(waiting on D's recruiter, 0 day\(s\)\)/);
+  assert.ok(said.endsWith(`\n${READ_NOW}`), "an answer kept in the conversation says it is of its own moment");
   assert.equal(tool("goal_attach", { goal: "nothing like it", part: `todo:${one}` }), "No such goal");
   assert.match(tool("goal_detach", { part: `todo:${one}` }), /^Took /);
   assert.deepEqual(titles(hands(job).mine), []);
