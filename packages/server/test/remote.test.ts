@@ -233,6 +233,13 @@ test("a device pairs with a one-time code, then reaches everything but credentia
       assert.equal(reply.status, 403, path);
       assert.equal(reply.body.code, "local_only", path);
     }
+    // The default model and thinking level are preferences, not credentials: a paired device may change them.
+    const chosen = await ask(ingress, "/api/settings", { headers: as, body: { requestId: "p-model", patch: { model: "openai/gpt-5.4", thinking: "high" } } });
+    assert.equal(chosen.status, 200);
+    const seen = (await ask(local, "/api/state")).body as unknown as { settings: { model?: string; thinking?: string } };
+    assert.deepEqual([seen.settings.model, seen.settings.thinking], ["openai/gpt-5.4", "high"]);
+    // Who is signed in to a model is the Mac's to see and change.
+    assert.equal((await ask(ingress, "/api/connections/models", { headers: as })).status, 403);
     // An address Zirma does not list is not reachable, whatever the device may do.
     assert.equal((await ask(ingress, "/api/not-an-address", { headers: as, body: {} })).status, 404);
 

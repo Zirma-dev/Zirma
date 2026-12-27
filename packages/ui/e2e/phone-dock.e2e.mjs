@@ -55,7 +55,7 @@ test("a paired phone can open Models and refresh its subscription usage", async 
   assert.equal(await meter.getAttribute("aria-valuenow"), "45");
 
   // Reloaded before /api/remote has answered, Settings opens on General, not the tab last looked at.
-  // Only usage may be requested, even during this handoff.
+  // Of the home node's connections only the usage may be requested, even during this handoff.
   const gate = Promise.withResolvers();
   identifyPhone = gate.promise;
   result = "empty";

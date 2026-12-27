@@ -1680,10 +1680,12 @@ export const en: Record<keyof typeof zh, string> = {
 
   // Settings → Models
   "models.sub": "Who {assistant} thinks with. Sign in to a subscription or add an API key to start.",
+  "models.onMac": "Sign-ins and API keys are managed on the Mac that runs Zirma.",
   "models.default": "Default model",
   "models.default.note": "Used by every conversation that hasn't picked its own; each can still change it",
   "models.default.engine": "Automatic",
   "models.default.none": "Sign in to one below first",
+  "models.default.none.onMac": "Sign in to one on the Mac first",
   "models.thinking": "Thinking",
   "models.thinking.note": "Higher is slower and costs more; better for hard problems",
   "models.thinking.default": "Model default",
