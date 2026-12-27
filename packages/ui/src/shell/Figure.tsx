@@ -18,9 +18,9 @@ export function Figure({ state, size, className, anchor, centered, enter }: { st
   useEffect(() => {
     if (!svg.current) return;
     const first = !entered;
-    // Thicker lines at small sizes; below 48 px the tesseract drops the edges joining its two cubes.
+    // The logo's line weight at every size. Below 48 px the tesseract drops the edges joining its two cubes.
     const figure = createFigure(svg.current, {
-      width: size >= 100 ? 4 : size >= 48 ? 4.6 : 5.6, small: size < 48, centered,
+      small: size < 48, centered,
       dark: isDark(), enter: Array.isArray(enter) ? enter : first || enter ? "grow" : null, ambient: true,
     });
     const born = performance.now();
