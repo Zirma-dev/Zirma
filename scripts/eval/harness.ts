@@ -11,6 +11,7 @@ import {
 import { createPiEngine } from "@zirma/engine-pi";
 import { todoModule, addTodo, listTodos, type Todo } from "@zirma/module-todo";
 import { calendarModule } from "@zirma/module-calendar";
+import type { Repeat } from "@zirma/module-calendar/repeat";
 import { mailModule } from "@zirma/module-mail";
 import { linksModule } from "@zirma/module-links";
 import { aboutId, createNotesModule, openSuggestions, readKept, rememberSaid } from "@zirma/module-notes";
@@ -25,6 +26,8 @@ export interface Seed {
   todos?: Array<{ title: string; due?: string; at?: string; startDate?: string }>;
   /** Local times "YYYY-MM-DD HH:MM", or `date` for whole days. */
   events?: Array<{ title: string; start?: string; end?: string; date?: string; mine?: boolean; attendees?: number; invite?: boolean; location?: string }>;
+  /** Events of the calendar Zirma keeps itself, as an accepted proposal adds them. */
+  own?: Array<{ title: string; start: string; end: string; repeat?: Repeat; location?: string }>;
   /** Conversations held before this one, each a list of [what the user said, what was answered], `daysAgo` days back.
    * `session`: a development session, in a project of its own (docs/design/memory.md 4.2). */
   chats?: Array<{ daysAgo: number; turns: Array<[string, string]>; session?: boolean }>;
@@ -61,7 +64,7 @@ export function simplePdf(pages: string[][]): Buffer {
   return Buffer.from(body, "latin1");
 }
 
-export interface CalendarStep { op: string; title: string; start?: string; end?: string; date?: string; endDate?: string; location?: string; notes?: string; event?: string; response?: string; repeat?: { every: string; until?: string }; preview: string }
+export interface CalendarStep { op: string; title: string; start?: string; end?: string; date?: string; endDate?: string; location?: string; notes?: string; event?: string; response?: string; repeat?: Repeat; preview: string; /** Of a change or a deletion: the event's id, and whether later times go along. */ id?: string; from?: string }
 export interface Result {
   id: string;
   goal: string;
@@ -101,6 +104,10 @@ export interface Scenario {
   session?: boolean;
   /** After the first thing said, the user presses Undo on the line about the last fact noted. */
   takeBack?: boolean;
+  /** The language the user has chosen; Chinese if left out. */
+  locale?: "zh" | "en";
+  /** A picture that goes with the (first) words, as PNG. */
+  picture?: { name: string; png(): Promise<Buffer> };
   /** What to answer if Zirma asks; otherwise its first option, or "你看着办". */
   answer?: string;
   /** The page it is said from, and what is open on it. A list: one for each thing said, in turn (a click's first
@@ -173,6 +180,15 @@ export function fakeGoogle(s: Seed): GoogleService {
   };
 }
 
+function seedOwn(world: World, s: Seed): void {
+  for (const [index, { title, start, end, repeat, location }] of (s.own ?? []).entries()) {
+    invokeOp(world, [calendarModule], { op: "calendar.add", requestId: `seed-own-${index}`, input: {
+      account: "zirma", calendarId: "zirma", calendar: "Zirma", eventId: `seed0000${index}`, title,
+      when: { start: new Date(at(start)).toISOString(), end: new Date(at(end)).toISOString() }, ...(repeat ? { repeat } : {}), ...(location ? { location } : {}),
+    } });
+  }
+}
+
 function seedTodos(world: World, s: Seed): void {
   withCoreContext({ actor: "user" }, () => { for (const todo of s.todos ?? []) addTodo(world, todo); });
 }
@@ -228,16 +244,17 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
   const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], handed: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], about: [], aboutAsked: [], pages: {}, ms: 0, saidMs: 0 };
   try {
     withCoreContext({ actor: "user" }, () => updateSettings(world, {
-      locale: options.locale ?? "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null,
+      locale: options.locale ?? scenario.locale ?? "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null,
     }));
     seedTodos(world, scenario.seed ?? BASE_SEED);
+    seedOwn(world, scenario.seed ?? BASE_SEED);
     seedChats(world, scenario.seed ?? BASE_SEED, dataDir);
     for (const name of (scenario.seed ?? BASE_SEED).projects ?? []) {
       const path = join(dataDir, name);
       mkdirSync(path, { recursive: true });
       trustProject(world, addProject(world, { path, name }).id);
     }
-    const locale = (options.locale ?? "zh") === "zh" ? "zh" : "en";
+    const locale = (options.locale ?? scenario.locale ?? "zh") === "zh" ? "zh" : "en";
     const library = notes?.library(world).library;
     // Written as if the user had said each one, by the same code a conversation uses.
     const seededAt = new Date(0).toISOString();
@@ -260,7 +277,8 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
         const { todo } = withCoreContext({ actor: "user" }, () => addTodo(world, { title: goal, said: goal, due: local(new Date().toISOString()).slice(0, 10) }));
         context = { ...(context ?? { view: "todo.list" }), selection: { id: `todo:${todo.id}`, title: goal.slice(0, 200), action: "landed" } };
       }
-      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: scenario.session ? "developer" : "assistant", conversationId, ...(context ? { context } : {}) }));
+      const picture = turn === 0 && scenario.picture ? await home.files.save({ name: scenario.picture.name, bytes: await scenario.picture.png() }) : null;
+      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, ...(picture ? { attachments: [picture.id] } : {}), profile: scenario.session ? "developer" : "assistant", conversationId, ...(context ? { context } : {}) }));
       conversationId = run.conversationId;
       home.kick();
       const deadline = Date.now() + (options.timeoutMs ?? 180_000);
@@ -315,7 +333,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
           ...(when?.date ? { date: when.date, endDate: when.endDate } : {}),
           ...(input.location ? { location: input.location } : {}), ...(input.notes ? { notes: input.notes } : {}),
           ...(input.eventId ? { event: input.eventId } : {}), ...(input.response ? { response: input.response } : {}),
-          ...(input.repeat ? { repeat: input.repeat } : {}),
+          ...(input.repeat ? { repeat: input.repeat } : {}), ...(input.id ? { id: input.id } : {}), ...(input.from ? { from: input.from } : {}),
         });
       }
     }
