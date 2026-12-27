@@ -110,10 +110,11 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
     assert.equal(posts.length, sent);
 
     // Words added while it worked: regenerate opens the box with them, nothing is sent yet.
-    detail = { ...detail, activity: { r2: [{ seq: 1, id: "e1", at: at(2), kind: "run.steered", subject: "run:r2", runId: "r2", actor: "user", payload: { text: zh ? "要好听一点" : "Make it sweet" } }] } };
+    const addition = (zh ? "要好听一点" : "Make it sweet ").repeat(500).slice(0, 2500).trimEnd() + "!";
+    detail = { ...detail, activity: { r2: [{ seq: 1, id: "e1", at: at(2), kind: "run.steered", subject: "run:r2", runId: "r2", actor: "user", payload: { text: addition } }] } };
     await show();
     await last().locator(".reply-again").click();
-    assert.equal(await last().locator(".said-editor textarea").inputValue(), `${second.goal}\n${zh ? "要好听一点" : "Make it sweet"}`);
+    assert.equal(await last().locator(".said-editor textarea").inputValue(), `${second.goal}\n${addition}`);
     assert.equal(posts.length, sent, "nothing sent until the user sends it");
 
     // Versions: the last turn shows which one is in use and switches.

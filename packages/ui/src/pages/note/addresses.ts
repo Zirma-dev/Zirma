@@ -11,7 +11,7 @@ export type BatchStart = { ok: true; id: string };
 /** A PDF or text file in the notes, as the home node read it (modules/notes material.ts `NoteFile`); `unread` while
  * it is there and not read yet. */
 export interface FileInfo { path: string; kind: "pdf" | "text" | "table"; state: "read" | "scan" | "big" | "failed" | "unread"; pages: number; cols?: number; chars?: number }
-import { ApiError, type Client } from "../../api.ts";
+import { ApiError, incomplete, type Client } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 
 /** A page's text saved: the file's new fingerprint. */
@@ -76,7 +76,9 @@ export interface NotesAddresses {
 export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses {
   return {
     async save(body) {
-      return (await api.moduleRoute<SaveAnswer>("/api/notes/save", body)).body;
+      const { body: saved } = await api.moduleRoute<SaveAnswer>("/api/notes/save", body);
+      if (saved.ok !== true || typeof saved.fp !== "string" || !saved.fp) throw incomplete();
+      return saved;
     },
     async tidy(body) {
       return (await api.moduleRoute<Extract<TidyStart, { ok: true }>>("/api/notes/tidy", body)).body;

@@ -156,7 +156,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     if ((!working && !asking) || attachments?.length || links?.length) return submit();
     // It may have just finished: then it goes as a new message.
     const orSubmit = (reason: unknown) => {
-      if (reason instanceof ApiError && reason.status === 409) return submit();
+      if (reason instanceof ApiError && reason.status === 409 && (asking || reason.code === "not_running")) return submit();
       throw reason;
     };
     // Words joining a turn still going: the page shows that conversation, wherever it was put.

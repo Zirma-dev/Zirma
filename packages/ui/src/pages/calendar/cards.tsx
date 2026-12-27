@@ -127,7 +127,7 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
       };
       if (!Object.keys(changes).length) return onClose();
       op = "calendar.edit";
-      input = { account: event.account, id: event.id, ...changes };
+      input = { account: event.account, id: event.id, expectedEtag: event.etag, ...changes };
       change = { id: event.id, account: event.account, calendarId: event.calendarId, added: false, ...changes };
     } else {
       op = "calendar.create";

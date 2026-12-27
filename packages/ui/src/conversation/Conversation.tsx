@@ -325,7 +325,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     });
     // The target may have just finished, or the question been answered elsewhere. Keep the words as a follow-up.
     const orSubmit = (reason: unknown) => {
-      if (reason instanceof ApiError && reason.status === 409) return submit();
+      if (reason instanceof ApiError && reason.status === 409 && (answerTarget || reason.code === "not_running")) return submit();
       throw reason;
     };
     const attempt = timing === "default" && answerTarget ? api.respond(answerTarget.id, answerTarget.request!.id, goal).then(() => undefined, orSubmit)

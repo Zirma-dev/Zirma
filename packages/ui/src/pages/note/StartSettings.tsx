@@ -6,13 +6,14 @@
  * - Words on tidying or explaining a user saved before v0.4: still followed in place of that part of Zirma's guide,
  *   a row each that can be read and removed. Nothing shows when there are none. */
 import { useState, type FormEvent } from "react";
+import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { query } from "../../reads.ts";
 import { useRead } from "../../useRead.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said as describeProblem, useProblem } from "../../shell/Problem.tsx";
 import "./tidy.css";
 import { useAction } from "../../shell/useAction.ts";
 
@@ -29,24 +30,32 @@ const RULES = query<WritingSettings>("note.rules", {});
 export function Starters() {
   const api = useClient();
   const rules = useRead(RULES);
-  const found = rules.data?.starters ?? null;
-  const [draft, setDraft] = useState<Record<number, string>>({});
+  // Hold the list the user began typing into, even if another window changes a row mid-edit.
+  const [draft, setDraft] = useState<{ base: WritingSettings["starters"]; index: number; text: string } | null>(null);
+  const found = draft?.base ?? rules.data?.starters;
   const [fresh, setFresh] = useState("");
-  const [problem, setProblem] = useProblem();
+  const [problem, setProblem] = useState<unknown>(null);
   const { busy, act } = useAction(setProblem);
+  const editingFailed = !!problem && !!draft;
+  const stale = editingFailed && problem instanceof ApiError && problem.code === "changed";
+  if (!found) return rules.failed ? <ReadFailed error={rules.failed} retry={() => void rules.again()} /> : null;
+  const cancel = () => { setDraft(null); setProblem(null); };
   /** The whole list goes each time (null: back to the sample); the home node trims it and drops repeats. What is typed
    * stays until the list is read again, so a line never shows what it said before. */
   const put = (list: string[] | null) => act(async () => {
-    await api.op("note.rules", { starters: list });
-    await rules.again();
-    setDraft({});
+    try {
+      await api.op("note.rules", { starters: list, expectedStarters: { list: found.list, custom: found.custom } });
+    } finally {
+      await rules.again();
+    }
+    setDraft(null);
   });
-  if (!found) return rules.failed ? <ReadFailed error={rules.failed} retry={() => void rules.again()} /> : null;
   const list = found.list;
   /** One line changed in place: saved when left; left empty, it is removed. */
   const save = (index: number) => {
-    const text = (draft[index] ?? list[index]).trim();
-    if (text === list[index]) { setDraft(({ [index]: _, ...rest }) => rest); return; }
+    if (draft?.index !== index || stale) return;
+    const text = draft.text.trim();
+    if (text === list[index]) { cancel(); return; }
     void put(text ? list.map((one, at) => (at === index ? text : one)) : list.filter((_, at) => at !== index));
   };
   const add = async (event: FormEvent) => {
@@ -56,22 +65,23 @@ export function Starters() {
   return <>
     <div className="set-row set-starters-head">
       <span className="set-name">{t("notes.starters.title")}</span>
-      <span className="set-note">{problem ?? t("notes.starters.note")}</span>
-      {found.custom && <span className="set-end"><button type="button" className="set-button ghost" disabled={busy} onClick={() => void put(null)}>{t("notes.rules.restore")}</button></span>}
+      <span className="set-note">{stale ? t("notes.starters.changed") : describeProblem(problem) ?? t("notes.starters.note")}</span>
+      {editingFailed ? <span className="set-end"><button type="button" className="set-button ghost" onClick={cancel}>{t(stale ? "notes.starters.discard" : "common.cancel")}</button></span>
+        : found.custom && <span className="set-end"><button type="button" className="set-button ghost" disabled={busy} onClick={() => void put(null)}>{t("notes.rules.restore")}</button></span>}
     </div>
     <ul className="area-rows set-starters" aria-busy={busy}>
       {list.map((one, index) => (
         <li key={`${index}:${one}`} className="area-row">
           <div className="area-line starter-line">
-            <input className="area-name" value={draft[index] ?? one} maxLength={STARTER_CHARS} aria-label={t("notes.starters.one")} disabled={busy} spellCheck={false}
-              onChange={(event) => setDraft((current) => ({ ...current, [index]: event.target.value }))}
+            <input className="area-name" value={draft?.index === index ? draft.text : one} readOnly={stale || (editingFailed && draft.index !== index)} maxLength={STARTER_CHARS} aria-label={t("notes.starters.one")} disabled={busy} spellCheck={false}
+              onChange={(event) => setDraft({ index, text: event.target.value, base: found })}
               onBlur={() => save(index)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
-                if (event.key === "Escape") setDraft(({ [index]: _, ...rest }) => rest);
+                if (event.key === "Escape") cancel();
               }} />
             <span className="area-tools">
-              <button type="button" className="area-tool" aria-label={t("notes.starters.remove", { text: one })} disabled={busy}
+              <button type="button" className="area-tool" aria-label={t("notes.starters.remove", { text: one })} disabled={busy || editingFailed}
                 onClick={() => void put(list.filter((_, at) => at !== index))}><Icon name="trash" /></button>
             </span>
           </div>
@@ -83,7 +93,7 @@ export function Starters() {
             <input className="area-name" value={fresh} maxLength={STARTER_CHARS} placeholder={t("notes.starters.new")} aria-label={t("notes.starters.new")} disabled={busy} spellCheck={false}
               onChange={(event) => setFresh(event.target.value)} />
             <span className="area-tools">
-              <button type="submit" className="set-button" disabled={busy || !fresh.trim()}>{t("areas.add")}</button>
+              <button type="submit" className="set-button" disabled={busy || !fresh.trim() || editingFailed}>{t("areas.add")}</button>
             </span>
           </form>
         </li>

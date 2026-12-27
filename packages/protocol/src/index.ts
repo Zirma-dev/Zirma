@@ -456,7 +456,7 @@ export interface UpdateConversationRequest {
   worktree?: "keep" | "discard";
 }
 
-export interface SteerRequest { text: string }
+export interface SteerRequest { requestId: string; text: string }
 
 /** A model an engine can run, for choosing one per conversation. */
 export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }

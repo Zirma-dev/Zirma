@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { amendProposal, ATTENTION, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, offeredTools, recordDomainEvent, splitAnswer, withCoreContext, type EnginePort } from "@zirma/core";
+import { amendProposal, ATTENTION, EngineError, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, offeredTools, recordDomainEvent, splitAnswer, withCoreContext, type EnginePort } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { defineModule } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
@@ -1071,4 +1071,44 @@ test("a mail favorite changes the mirror at once and reaches Gmail through the o
     assert.equal((await favorite(first, true, "missing")).status, 404);
     assert.equal((await favorite(first, "false")).status, 400);
   } finally { server.close(); server.closeAllConnections(); home.close(); }
+});
+
+test("a steer whose reply was lost is replayed after the run ends, never delivered twice", async () => {
+  const reply = Promise.withResolvers<{ reply: string }>();
+  const words: string[] = [];
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-steer-")), modules: [],
+    engine: { submit: () => reply.promise, steer: async (_, text) => {
+      words.push(text);
+      if (text === "uncertain") throw new EngineError("timeout", "lost acknowledgement");
+      return true;
+    } } });
+  const { server, base } = await start(home);
+  try {
+    const { run } = await (await post(base, "/api/runs", { requestId: "test", goal: "read" })).json() as SubmitRunResponse;
+    const url = `/api/runs/${run.id}/steer`;
+    const input = { requestId: "device.one", text: "a second thought" };
+    assert.equal((await post(base, url, { text: input.text })).status, 400);
+    assert.equal((await post(base, url, { ...input, text: "x".repeat(8001) })).status, 400);
+    assert.equal((await post(base, url, input)).status, 200);
+    assert.equal((await post(base, url, input)).status, 200);
+    assert.deepEqual(words, [input.text]);
+    assert.equal((await post(base, url, { ...input, text: "other words" })).status, 409);
+    assert.equal((await post(base, url, { ...input, requestId: "device.two" })).status, 200);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await post(base, url, { requestId: "device.lost", text: "uncertain" });
+      assert.equal(response.status, 503);
+      assert.equal((await response.json() as { code: string }).code, "delivery_unknown");
+    }
+    reply.resolve({ reply: "done" });
+    await home.idle();
+    assert.equal((await post(base, url, input)).status, 200);
+    assert.equal((await post(base, url, { ...input, requestId: "device.three" })).status, 409);
+    assert.deepEqual(words, [input.text, input.text, "uncertain"]);
+    assert.equal(listEvents(home.world).events.filter(e => e.kind === "run.steered").length, 2);
+  } finally {
+    reply.resolve({ reply: "done" });
+    await home.idle();
+    server.close(); server.closeAllConnections();
+    home.close();
+  }
 });

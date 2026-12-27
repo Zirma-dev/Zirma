@@ -4,7 +4,7 @@
  *
  * They are the user's: a sample to start from, theirs to change, delete or add to, and to set back (ARCHITECTURE §9.1).
  * Kept in the one row of `note_rules`, beside the old words on tidying and explaining (guide.ts). */
-import { recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
 import type { Locale } from "./kept-format.ts";
 
 export const STARTERS_MIGRATIONS: Migration[] = [{
@@ -31,10 +31,34 @@ export function starters(world: World, locale: Locale): Starters {
   return list ? { list, sample, custom: true } : { list: sample, sample, custom: false };
 }
 
+/** Compare with the list the device actually edited. A rename can follow a different rename
+ * if the original line is still in place. A removal, reset or ambiguous match needs a fresh look. */
+export function changeStarters(world: World, list: string[] | null, expected: Pick<Starters, "list" | "custom"> | undefined, locale: Locale): void {
+  const current = starters(world, locale);
+  if (expected && current.custom === expected.custom && JSON.stringify(current.list) === JSON.stringify(expected.list)) {
+    setStarters(world, list, locale);
+    return;
+  }
+  if (expected && current.custom && list && list.length === expected.list.length && current.list.length === list.length) {
+    const changed = list.flatMap((line, index) => line === expected.list[index] ? [] : [index]);
+    const index = changed[0];
+    if (changed.length === 1 && current.list[index] === expected.list[index]) {
+      const text = cleanStarter(list[index]);
+      if (text && !current.list.includes(text)) {
+        setStarters(world, current.list.with(index, text), locale);
+        return;
+      }
+    }
+  }
+  throw new Refused("changed", "The ways to start a page changed elsewhere");
+}
+
+const cleanStarter = (one: string) => one.replace(/\s+/g, " ").trim().slice(0, STARTER_CHARS);
+
 /** The user's phrases (one a line; empty ones dropped, the same one once), or null to go back to the sample. An empty
  * list is kept as theirs: no phrases at all. */
 export function setStarters(world: World, list: readonly string[] | null, locale: Locale): Starters {
-  const clean = list === null ? null : [...new Set(list.map((one) => one.replace(/\s+/g, " ").trim().slice(0, STARTER_CHARS)).filter(Boolean))].slice(0, STARTERS_MAX);
+  const clean = list === null ? null : [...new Set(list.map(cleanStarter).filter(Boolean))].slice(0, STARTERS_MAX);
   world.tx((db) => {
     const value = clean === null ? null : JSON.stringify(clean);
     const at = new Date().toISOString();

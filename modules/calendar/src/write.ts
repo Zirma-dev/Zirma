@@ -31,7 +31,8 @@ export interface Repeat { every: "day" | "weekday" | "week" | "month"; until?: s
 export interface AddInput { account: string; calendarId: string; calendar: string; title: string; when: When; location?: string; notes?: string; repeat?: Repeat; eventId?: string }
 export interface MoveInput { account: string; calendarId: string; eventId: string; title: string; etag: string | null; when: When; notify: boolean; attendees: number }
 /** What the user changed of an event, by hand: only what is named is set. `title` is what it was called before. */
-export interface EditInput { account: string; calendarId: string; eventId: string; title: string; changes: { title?: string; when?: When; location?: string; notes?: string }; notify: boolean; attendees: number }
+type EditFields = { title?: string; when?: When; location?: string; notes?: string };
+export interface EditInput { account: string; calendarId: string; eventId: string; title: string; changes: EditFields; etag?: string | null; before?: EditFields; notify: boolean; attendees: number }
 /** An event the user deleted by hand. `at`: when it was, for the words. */
 export interface DeleteInput { account: string; calendarId: string; eventId: string; title: string; at: string; notify: boolean; attendees: number }
 export interface RespondInput { account: string; calendarId: string; eventId: string; title: string; response: Response; at: string }
@@ -203,25 +204,36 @@ export const calendarOps = [
   }),
   defineOp({
     name: "calendar.edit",
-    input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
+    input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), expectedEtag: Type.Optional(Type.String({ maxLength: 500 })), title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }),
     run(world, input): { queued: string | null; k?: string } {
       const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
       if (!row) throw eventGone();
       if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
       if (row.organizer_self !== 1) throw notOrganizer();
+      if (input.expectedEtag !== undefined && input.expectedEtag !== row.etag) throw new Refused("changed", "The event changed while it was being edited");
       const title = input.title?.trim();
       const pending = pendingFor(world, row.account, row.id);
-      const rename = pending.findLast((entry) => entry.action === "edit" && (entry.payload as EditInput).changes.title !== undefined);
-      const currentTitle = rename ? (rename.payload as EditInput).changes.title : row.title;
+      // Include earlier local edits that will be delivered ahead of this one.
+      const before: EditFields = {
+        title: row.title, location: row.location ?? "", notes: row.notes ?? "",
+        when: row.start_at === null || row.end_at === null ? { date: row.start_date, endDate: row.end_date }
+          : { start: new Date(row.start_at).toISOString(), end: new Date(row.end_at).toISOString() },
+      };
+      for (const entry of pending) {
+        if (entry.action === "edit") Object.assign(before, (entry.payload as EditInput).changes);
+        if (entry.action === "move") before.when = (entry.payload as MoveInput).when;
+      }
       const changes: EditInput["changes"] = {
-        ...(title && title !== currentTitle ? { title } : {}), ...(input.when ? { when: input.when as When } : {}),
+        ...(title && title !== before.title ? { title } : {}), ...(input.when ? { when: input.when as When } : {}),
         ...(input.location !== undefined ? { location: input.location.trim() } : {}), ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}),
       };
       // Nothing changed is no refusal: there is nothing to send.
       if (!Object.keys(changes).length) return { queued: null };
       if (changes.when) refuseBadTime(changes.when);
+      for (const key of Object.keys(before) as (keyof EditFields)[]) if (!(key in changes)) delete before[key];
       const payload: EditInput = {
+        etag: row.etag, before,
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, changes,
         notify: row.attendees > 1, attendees: row.attendees,
       };
@@ -335,7 +347,7 @@ function whenFrom(params: { start?: string; end?: string; date?: string; end_dat
   return { start, end };
 }
 
-interface Row { account: string; id: string; calendar_id: string; calendar: string; title: string; etag: string | null; organizer_self: number; response: string | null; attendees: number; start_at: number | null; start_date: string }
+interface Row { account: string; id: string; calendar_id: string; calendar: string; title: string; etag: string | null; organizer_self: number; response: string | null; attendees: number; start_at: number | null; start_date: string; end_at: number | null; end_date: string; location: string | null; notes: string | null }
 function eventRow(world: World, ref: string): Row | null {
   return (world.db.prepare("SELECT * FROM calendar_events WHERE id = ? ORDER BY account LIMIT 1").get(ref) as Row | undefined) ?? null;
 }
@@ -523,6 +535,17 @@ const sameTime = (event: Record<string, unknown>, when: When) => {
     ? start?.date === time.start.date && end?.date === time.end.date
     : Date.parse(start?.dateTime ?? "") === Date.parse(when.start) && Date.parse(end?.dateTime ?? "") === Date.parse(when.end);
 };
+/** Only compare fields this edit would overwrite. Older queued edits have no baseline. */
+function checkEdit(current: Record<string, unknown>, { changes, before }: EditInput): "done" | "conflict" | "retry" {
+  const matches = (key: keyof EditFields, fields: EditFields) => {
+    if (key === "when") return !!fields.when && sameTime(current, fields.when);
+    const value = current[key === "title" ? "summary" : key === "notes" ? "description" : "location"] ?? "";
+    return value === fields[key];
+  };
+  const remaining = (Object.keys(changes) as (keyof EditFields)[]).filter((key) => !matches(key, changes));
+  if (!remaining.length) return "done";
+  return before && remaining.every((key) => matches(key, before)) ? "retry" : "conflict";
+}
 const reason = (body: Record<string, unknown>) => {
   const message = (body.error as { message?: unknown } | undefined)?.message;
   return typeof message === "string" ? message.slice(0, 200) : "";
@@ -566,12 +589,27 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
     return unsent(answer);
   }
   if (outbound.action === "edit") {
-    // By the user's own hand: what they set is set, whatever Google had (no If-Match). Nothing else is touched.
-    const { notify, changes } = input as EditInput;
-    const answer = await session.send("PATCH", `${url}?sendUpdates=${notify ? "all" : "none"}`, {
+    const edit = input as EditInput;
+    const { notify, changes } = edit;
+    const patch = (etag: string) => session.send("PATCH", `${url}?sendUpdates=${notify ? "all" : "none"}`, {
       ...(changes.title !== undefined ? { summary: changes.title } : {}), ...(changes.location !== undefined ? { location: changes.location } : {}),
       ...(changes.notes !== undefined ? { description: changes.notes } : {}), ...(changes.when ? patchTime(changes.when) : {}),
-    }, { signal });
+    }, { signal, headers: { "If-Match": etag } });
+    let answer = outbound.attempts === 1 && edit.etag ? await patch(edit.etag) : null;
+    if (!answer || answer.status === 412) {
+      const current = await session.get(url, signal);
+      if (current.status === "cancelled") return { state: "failed", error: "The event is no longer in the calendar" };
+      const decision = checkEdit(current, edit);
+      if (decision === "done") {
+        store(world, input.account, input.calendarId, current);
+        return { state: "done" };
+      }
+      if (decision === "conflict" || typeof current.etag !== "string" || !current.etag) {
+        return { state: "failed", error: "The event changed in Google since it was edited" };
+      }
+      answer = await patch(current.etag);
+      if (answer.status === 412) return { state: "unclear", error: "The event changed during the edit" };
+    }
     if (answer.status < 300) {
       store(world, input.account, input.calendarId, answer.body);
       return { state: "done" };
