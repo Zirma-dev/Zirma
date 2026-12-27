@@ -43,14 +43,14 @@ for (const locale of ["zh", "en"]) for (const width of [320, 390]) {
     assert.equal(await page.locator(".nt-top").count(), 0, "no row of its own under the head");
     assert.deepEqual(await head.locator(".page-head-start > *").evaluateAll((all) => all.map((one) => one.classList.contains("nt-back") ? "up" : "drawer")), ["drawer", "up"]);
     assert.equal(await head.locator(".page-head-end .nt-menu-wrap").count(), 1, "the page's menu");
-    assert.equal(await head.evaluate((one) => one.lastElementChild.className), "page-head-end", "at the right edge, after the arrows");
+    assert.equal(await head.evaluate((one) => one.lastElementChild.className), "page-head-end", "at the right edge");
     const box = await head.boundingBox();
     assert.ok(box.y + box.height > notch && box.y + box.height < notch + 72, `the head keeps clear of the notch once: ${box.y + box.height}`);
-    const parts = await head.locator(".page-head-start > *, .page-heading, .page-history, .page-head-end > :not(:empty)").evaluateAll((all) => all.map((one) => {
+    const parts = await head.locator(".page-head-start > *, .page-heading, .page-head > button, .page-head-end > :not(:empty)").evaluateAll((all) => all.map((one) => {
       const b = one.getBoundingClientRect();
       return { name: one.className, x: b.x, y: b.y, width: b.width, height: b.height };
     }));
-    assert.equal(parts.length, 5, "the drawer, up, the title, the arrows, the menu");
+    assert.equal(parts.length, 4, "the drawer, up, the title, the menu; no back arrow with nothing to go back to");
     for (let i = 0; i < parts.length; i++) {
       assert.ok(parts[i].x >= 0 && parts[i].x + parts[i].width <= width, `${parts[i].name} is on the screen`);
       for (let j = i + 1; j < parts.length; j++) assert.ok(apart(parts[i], parts[j]), `${parts[i].name} / ${parts[j].name}`);
