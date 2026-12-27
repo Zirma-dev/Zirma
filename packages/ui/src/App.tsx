@@ -242,6 +242,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     (side) => current && !document.querySelector(".ask:focus-within, .ask-over") ? pageBeside(dockKeys, sidebarKeys, current.key, side) : null, openPage);
   const edgeTo = edge && pages.all.find((page) => page.key === edge.to);
 
+  /** The quiet line beside the page's name, in the top bar or a phone's page head. A bare page has none. */
+  const beside = current && !bare ? current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) : undefined;
   // A page's own steps (a goal's desk: what its middle showed before) come before the pages before it (PageBar.steps).
   const steps = frame.steps;
   const pageHistory = (
@@ -299,7 +301,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined}
-          heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
+          heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: beside } : undefined}
           more={{ onSearch: togglePalette, fresh: newThings, onSettings: navMode === "full" ? undefined : () => goPage("core.settings") }}
           zirma={{ open: panelMode === "open", toggle: solo ? undefined : arrangement.toggleZirma }} own={frame.setBarHost} held={frame.held} />}
         <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
@@ -342,7 +344,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                   <div className="page-head-start" ref={frame.setHeadStart} />
                   <div className="page-heading">
                     <h1><Icon name={current.icon} />{current.title}</h1>
-                    {!bare && (current.topline || current.summary) && <p className="page-sub">{current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item)}</p>}
+                    {beside && !current.phoneQuiet?.(state.modules[moduleOf(current)], state) && <p className="page-sub">{beside}</p>}
                   </div>
                   {pageHistory}
                   <div className="page-head-end" ref={frame.setHeadEnd} />

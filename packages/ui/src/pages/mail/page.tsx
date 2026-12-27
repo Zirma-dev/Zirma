@@ -22,6 +22,8 @@ export const mailPages = [
       if (!mail.sources.length) return t("src.notConnected.mail");
       return mail.canRead ? t("mail.sum", { unread: mail.unread, n: mail.all }) : t("mail.sendOnly");
     },
+    // Its first line (SourceBar) says that no mailbox is connected, and where to connect one.
+    phoneQuiet: (snapshot) => !unreadMail(snapshot).sources.length,
     headline: (snapshot) => {
       const mail = unreadMail(snapshot);
       if (!mail.sources.length) return t("head.mail.connect");
