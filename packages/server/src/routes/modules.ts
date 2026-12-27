@@ -1,6 +1,6 @@
 /** What every module has through the home node: its operations and queries, the small images it keeps, and a fresh
  * read of the outside service it mirrors. (What a module answers itself is its own `routes`, in the same table.) */
-import { invokeOp, runQuery, Type } from "@zirma/module-kit";
+import { invokeOp, latestEventSeq, runQuery, Type } from "@zirma/module-kit";
 import type { OpRequest } from "@zirma/protocol";
 import { HttpError } from "../wire.ts";
 import { ANY_OBJECT, json, route } from "./table.ts";
@@ -14,13 +14,13 @@ export const MODULE_ROUTES = [
     handle({ home, params, body }) {
       const answer = invokeOp(home.world, home.modules, { op: params.name, requestId: body.requestId, input: body.input });
       home.deliver();
-      return json(200, answer);
+      return json(200, { ...answer, cursor: latestEventSeq(home.world) });
     },
   }),
   // A module's read that is too big for the state (one mail's body). Changes nothing, so it is not a command.
   route<{ input?: unknown }>({
     method: "POST", path: `/api/queries/${NAME}`, access: "device", body: { json: Type.Object({ input: Type.Optional(Type.Unknown()) }) },
-    handle: ({ home, params, body }) => json(200, { result: runQuery(home.modules, home.world, params.name, body.input) }),
+    handle: ({ home, params, body }) => json(200, { result: runQuery(home.modules, home.world, params.name, body.input), cursor: latestEventSeq(home.world) }),
   }),
   // A small image a module keeps (a site's icon). It came from the web, so it is served as an image and nothing
   // else: its type is one of a few, never sniffed by the browser, and it may load and run nothing.

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  conversationsAbout, CORE_MIGRATIONS, followRefs, openWorld, recordRef, submitRun, updateConversation, type World,
+  actingTurn, viewContext, withCoreContext, conversationsAbout, CORE_MIGRATIONS, followRefs, openWorld, recordRef, submitRun, updateConversation, type World,
 } from "../src/index.ts";
 
 const MINUTE = 60_000;
@@ -202,4 +202,16 @@ test("a world that had runs before the table finds them: asked from a page, and 
   assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L16")), [review, asked]);
   assert.deepEqual(conversationsAbout(world, "note", "Course/L16").map((one) => one.how), ["cited", "asked"]);
   assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L17")), [review]);
+});
+
+test("a view's container is separate from the open item and survives submitting a turn", (t) => {
+  const world = open(t);
+  const context = { view: "demo.home", things: "note", open: { id: "Other/Chapter", containerId: "course" } };
+  assert.deepEqual(viewContext(context), context);
+  for (const containerId of ["", 4, "a".repeat(65)]) {
+    assert.throws(() => viewContext({ ...context, open: { ...context.open, containerId } }), /Invalid view context/);
+  }
+  const { run } = submitRun(world, { requestId: "open-note", goal: "What next?", profile: "assistant", context });
+  const turn = withCoreContext({ actor: "alfred", run: { id: run.id, owner: "test" } }, () => actingTurn(world));
+  assert.deepEqual([turn?.open, turn?.containerId], [context.open.id, context.open.containerId]);
 });

@@ -210,7 +210,10 @@ export interface ViewContext {
    * the question. Not picked for this turn as a selection is, so the answer comes where answers come. `at`: where the
    * user's cursor is in it (a note's block, by its fingerprint), so what Zirma puts in goes there
    * (docs/design/notes-links-chats.md §5). */
-  open?: { id: string; title?: string; at?: string };
+  open?: { id: string; title?: string; at?: string;
+    /** The enclosing item in this view. The open item may belong to a different folder. */
+    containerId?: string;
+  };
   /** The module whose things the ids here name (`open`, `selection`, the scope's pages), when the page shows another
    * module's things: Goals shows a thing's pages, which are pages of the notes (docs/design/workbench.md §16.8), so a
    * question asked there says `note`. Left out, they are the view's own module's. A thing then has one list of
@@ -803,7 +806,9 @@ export interface RunSources {
 export interface RunDetail { run: Run; events: CoreEvent[] }
 
 export interface OpRequest { requestId: string; input: unknown }
-export interface OpResponse { result: unknown; replayed: boolean }
+/** The event log position observed when the server answered. Older servers omit it. */
+export interface OpResponse { result: unknown; replayed: boolean; cursor?: number }
+export interface QueryResponse<T> { result: T; cursor?: number }
 
 export interface NoticeRequest { client: string }
 

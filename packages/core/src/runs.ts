@@ -62,6 +62,7 @@ export function viewContext(input: unknown): ViewContext | null {
     || (selection.action === "translate" && selection.to === undefined))) throw new Error("Invalid view context");
   const open = value.open as Record<string, unknown> | undefined;
   if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000
+    || (open.containerId !== undefined && (typeof open.containerId !== "string" || !open.containerId.trim() || open.containerId.length > 64))
     || (open.at !== undefined && (typeof open.at !== "string" || !open.at || open.at.length > 64)))) throw new Error("Invalid view context");
   if (value.things !== undefined && (typeof value.things !== "string" || !THINGS.test(value.things))) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
@@ -86,7 +87,7 @@ export function viewContext(input: unknown): ViewContext | null {
       ...(selection.action !== undefined ? { action: selection.action as SelectedAction } : {}),
       ...(selection.to !== undefined ? { to: selection.to as "zh" | "en" } : {}),
     } } : {}),
-    ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}), ...(open.at !== undefined ? { at: open.at as string } : {}) } } : {}),
+    ...(open ? { open: { id: open.id as string, ...(open.containerId !== undefined ? { containerId: open.containerId as string } : {}), ...(open.title !== undefined ? { title: text(open.title, 200) } : {}), ...(open.at !== undefined ? { at: open.at as string } : {}) } } : {}),
     ...(value.things !== undefined ? { things: value.things as string } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
     ...(scope ? { scope: { title: (scope.title as string).trim(), pages: [...scope.pages as string[]] } } : {}),
