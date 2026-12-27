@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import type { Clip } from "@zirma/module-links/types";
 import { normalizeUrl } from "@zirma/module-links/url";
 import { rowUrl, type BenchItem, type GoalSummary } from "@zirma/module-goals/types";
-import { isBenchName, type NotePage } from "@zirma/module-notes/types";
+import type { NotePage } from "@zirma/module-notes/types";
 import type { Run } from "@zirma/protocol";
 import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
@@ -90,12 +90,9 @@ export function ItemMark({ item, info }: { item: string; info: ItemInfo }) {
   return <span className="gl-mark" data-k="yellow">{file ? <Icon name={file} /> : <PageGlyph name={page?.icon} />}</span>;
 }
 /** The icon chosen for each goal, by its id: its overview's. One without is not there. */
-export function overviewIcons(goals: readonly Pick<GoalSummary, "id" | "folder">[], pages: readonly NotePage[]): ReadonlyMap<string, string> {
-  const of = new Map(goals.map((goal) => [goal.folder, goal.id]));
-  return new Map(pages.flatMap((page) => {
-    const goal = page.parent === null || !page.icon || !isBenchName(page.title) ? undefined : of.get(page.parent);
-    return goal ? [[goal, page.icon!] as const] : [];
-  }));
+export function overviewIcons(goals: readonly Pick<GoalSummary, "id" | "overview">[], pages: readonly NotePage[]): ReadonlyMap<string, string> {
+  const icons = new Map(pages.map((page) => [page.id, page.icon]));
+  return new Map(goals.flatMap((goal) => { const icon = goal.overview && icons.get(goal.overview); return icon ? [[goal.id, icon] as const] : []; }));
 }
 
 /** A workbench's icon, in its goal's colour, as what is in the folder and of no other place in the app. */

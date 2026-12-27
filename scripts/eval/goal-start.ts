@@ -130,7 +130,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
     await home.syncModule("note");
     const { library } = notes.library(world);
     withCoreContext({ actor: "user" }, () => { for (const mine of scenario.has) if (!mine.url) createPage(world, library, { parent: null, title: mine.name, text: `${mine.text}\n` }); });
-    const goal = withCoreContext({ actor: "user" }, () => createGoal(world, notes, scenario.locale, { name: scenario.name })).id;
+    const goal = withCoreContext({ actor: "user" }, () => createGoal(world, notes, { name: scenario.name })).id;
     const given = new Set(listAutomations(world).map((one) => one.id));
     let conversationId: string | undefined;
     for (const words of scenario.says) {

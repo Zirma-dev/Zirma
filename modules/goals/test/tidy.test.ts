@@ -405,13 +405,13 @@ test("the workbench a new goal starts with is not shown to the model; a quick no
   const pages = detail(ml).pages;
   assert.ok(pages.overview && library.read(pages.overview), "the goal was made with its overview");
   const first = due(Date.now() + 6 * MINUTE)!;
-  assert.doesNotMatch(first.goal, /Workbench|widget:/, "the first tidy is not given the overview, by its name or by its words");
+  assert.doesNotMatch(first.goal, /Overview|widget:/, "the first tidy is not given the overview, by its name or by its words");
   stop(start(first), "completed");
 
   write(`${pages.folder}/Quick notes`, "## 2026-12-06\n\nAsk Sam which chapter the group is on.\n");
   const job = due(Date.now() + 6 * MINUTE)!;
   assert.match(job.goal, /the page “Quick notes” was created by the user \[page:.*\/Quick notes\]/, "what the user jotted from the desk is their work at the goal");
-  assert.doesNotMatch(job.goal, /Workbench|widget:/);
+  assert.doesNotMatch(job.goal, /Overview|widget:/);
 });
 
 test("arranging the workbench is not something happening to the goal", () => {
@@ -422,15 +422,15 @@ test("arranging the workbench is not something happening to the goal", () => {
   stop(first, "completed");
 
   const doors = "```zirma\nwidget: doors\n- Course | https://example.com/course\n```\n";
-  write(`${folder}/Workbench`, doors);
+  write(`${folder}/Overview`, doors);
   assert.equal(due(Date.now() + 6 * MINUTE), null, "putting a door on the overview is not working at the goal");
 
   write(`${folder}/Chapter 3`, "Forward pass: done.\n");
   write(`${folder}/Chapter 3`, "Forward pass: done.\nBackprop: the chain rule still does not click.\n");
-  write(`${folder}/Workbench`, `${doors}\n\`\`\`zirma\nwidget: note\n\`\`\`\n`);
+  write(`${folder}/Overview`, `${doors}\n\`\`\`zirma\nwidget: note\n\`\`\`\n`);
   const job = due(Date.now() + 6 * MINUTE)!;
   assert.match(job.goal, /in the page “Chapter 3” \[page:.*\/Chapter 3\] \(their words/, "where they stopped is the page they worked in, not the desk they arranged afterwards");
-  assert.doesNotMatch(job.goal, /Workbench/);
+  assert.doesNotMatch(job.goal, /Overview/);
 });
 
 test("a long sitting is read to its end: the goal is left alone from its last save, however many came before", () => {

@@ -38,32 +38,32 @@ test("a folder has a colour of its own, and may be put away; both are said in it
   const ids = GOAL_HUES.map((_, n) => op("goal.create", { name: `第 ${n + 1} 件` }).id as string);
   // Each new folder takes a colour no folder has yet; the eighth, the one fewest have.
   assert.deepEqual(snapshot().goals.map((goal) => goal.hue), [...GOAL_HUES]);
-  assert.match(file("目标/第 2 件/目标"), /\ncolor: green\n---\n/);
+  assert.match(file("Goals/第 2 件/Goal"), /\ncolor: green\n---\n/);
   assert.equal(detail(op("goal.create", { name: "第 8 件" }).id as string).hue, "blue");
   assert.ok(snapshot().goals.every((goal) => goal.state === "active"));
 
   // Another colour; put away, and back.
   op("goal.update", { id: ids[1], hue: "pink" });
   assert.deepEqual(op("goal.archive", { id: ids[1] }), { stopped: 0 });
-  assert.match(file("目标/第 2 件/目标"), /\ncolor: pink\nstate: archived\n---\n/);
+  assert.match(file("Goals/第 2 件/Goal"), /\ncolor: pink\nstate: archived\n---\n/);
   assert.deepEqual([detail(ids[1]).state, detail(ids[1]).hue], ["archived", "pink"]);
   assert.deepEqual(snapshot().goals.filter((goal) => goal.state !== "active").map((goal) => goal.id), [ids[1]]);
   assert.deepEqual(op("goal.unarchive", { id: ids[1] }), { started: 0 });
-  assert.doesNotMatch(file("目标/第 2 件/目标"), /state:/, "on the shelf is what a file that says nothing means");
+  assert.doesNotMatch(file("Goals/第 2 件/Goal"), /state:/, "on the shelf is what a file that says nothing means");
   assert.equal(detail(ids[1]).state, "active");
   assert.throws(() => op("goal.archive", { id: "gnone" }), { name: "Refused", code: "missing" });
 
   // What a file said before v0.11, set down or finished, is put away, and the file stays as it is until it is put back.
   // Anything else reads as nothing said.
-  drop("目标/手写的/目标", "---\nstate: Paused\ncolor: teal\n---\n每周跑三次\n");
-  drop("目标/做完的/目标", "---\nstate: done\n---\n一句话\n");
-  drop("目标/乱写的/目标", "---\nstate: someday\ncolor: chartreuse\n---\n一句话\n");
+  drop("Goals/手写的/Goal", "---\nstate: Paused\ncolor: teal\n---\n每周跑三次\n");
+  drop("Goals/做完的/Goal", "---\nstate: done\n---\n一句话\n");
+  drop("Goals/乱写的/Goal", "---\nstate: someday\ncolor: chartreuse\n---\n一句话\n");
   index();
   const named = (name: string) => snapshot().goals.find((goal) => goal.name === name)!;
   assert.deepEqual([named("手写的").state, named("手写的").hue, named("做完的").state], ["archived", "teal", "archived"]);
-  assert.match(file("目标/手写的/目标"), /state: Paused/);
+  assert.match(file("Goals/手写的/Goal"), /state: Paused/);
   op("goal.unarchive", { id: named("手写的").id });
-  assert.doesNotMatch(file("目标/手写的/目标"), /state:/);
+  assert.doesNotMatch(file("Goals/手写的/Goal"), /state:/);
   const odd = named("乱写的");
   assert.equal(odd.state, "active");
   assert.ok((GOAL_HUES as readonly string[]).includes(odd.hue), "a colour that stays with it");
@@ -86,7 +86,7 @@ test("groups: a name the user gave, said in the files of the folders in it; its 
   op("goal.place", { ids: [b, c, a], into: { id: b, group: "在 学" } });
   op("goal.place", { ids: [b, c, a], into: { id: c, group: "在 学" } });
   op("goal.place", { ids: [b, c, a], into: { id: a, group: "在做" } });
-  assert.match(file("目标/乙/目标"), /\ngroup: 在 学\n/);
+  assert.match(file("Goals/乙/Goal"), /\ngroup: 在 学\n/);
   assert.deepEqual([inGroups(), snapshot().goals.map((goal) => goal.name)], [{ 甲: "在做", 乙: "在 学", 丙: "在 学" }, ["乙", "丙", "甲"]]);
 
   // Another name goes for all in it, one put away too; not one that is taken. A name a file cannot say plainly is quoted.
@@ -103,7 +103,7 @@ test("groups: a name the user gave, said in the files of the folders in it; its 
   // Let go: its folders are in none. What it answers makes it again as it was.
   const gone = op("goal.group_remove", { name: "学: \"慢慢\" 来" }) as { at: number; goals: string[] };
   assert.deepEqual([gone, inGroups(), snapshot().groups], [{ at: 1, goals: [b, c] }, { 甲: "在做", 乙: null, 丙: null }, ["在做"]]);
-  assert.doesNotMatch(file("目标/乙/目标"), /group:/);
+  assert.doesNotMatch(file("Goals/乙/Goal"), /group:/);
   op("goal.group_make", { name: "学", ...gone, at: 0 });
   assert.deepEqual([snapshot().groups, inGroups()], [["学", "在做"], { 甲: "在做", 乙: "学", 丙: "学" }]);
 
@@ -111,8 +111,8 @@ test("groups: a name the user gave, said in the files of the folders in it; its 
   // is not there for a folder put away.
   op("goal.create", { name: "丁", group: "在做" });
   assert.equal(inGroups().丁, "在做");
-  drop("目标/别处来的/目标", "---\ngroup: 以后\n---\n一句话\n");
-  drop("目标/收起的/目标", "---\ngroup: 从前\nstate: archived\n---\n一句话\n");
+  drop("Goals/别处来的/Goal", "---\ngroup: 以后\n---\n一句话\n");
+  drop("Goals/收起的/Goal", "---\ngroup: 从前\nstate: archived\n---\n一句话\n");
   index();
   assert.deepEqual(snapshot().groups, ["学", "在做", "以后"]);
 });
@@ -121,7 +121,7 @@ test("put away and back, a folder has the group, the workbenches and the place i
   const { op, snapshot, world } = setup();
   const [a, b, c] = ["甲", "乙", "丙"].map((name) => op("goal.create", { name }).id as string);
   op("goal.place", { ids: [a, b, c], into: { id: b, group: "在学" } });
-  op("goal.bench_make", { id: b, bench: "b1", name: "推导", items: [{ kind: "page", page: "目标/乙/计划" }, { kind: "web", url: "https://example.com/" }] });
+  op("goal.bench_make", { id: b, bench: "b1", name: "推导", items: [{ kind: "page", page: "Goals/乙/Plan" }, { kind: "web", url: "https://example.com/" }] });
   const every = { at: "09:00", days: [1, 2, 3, 4, 5, 6, 7] };
   const [on, off, other] = ["找课", "提醒", "浇花"].map((name) => createAutomation(world, { name, goal: name, schedule: every }).id);
   updateAutomation(world, off, { enabled: false });
@@ -165,7 +165,7 @@ test("put back, only what is still on its goal goes on; a folder that came back 
   assert.deepEqual([op("goal.unarchive", { id: a }), running()], [{ started: 1 }, [stays]], "the other's folder is still put away, and the last is on no goal");
 
   op("goal.archive", { id: a });
-  write("目标/甲/目标", file("目标/甲/目标").replace("state: archived\n", ""));
+  write("Goals/甲/Goal", file("Goals/甲/Goal").replace("state: archived\n", ""));
   await module.sync!.run(world, {}, AbortSignal.timeout(1000));
   assert.deepEqual([snapshot().goals.find((goal) => goal.id === a)!.state, running()], ["active", [stays]]);
   // The user turns it off: nothing remembered from before turns it on again.
@@ -178,7 +178,7 @@ test("put back, only what is still on its goal goes on; a folder that came back 
 test("a group only a file names stays when its last folder is dragged out; made again, it passes over a folder deleted since", () => {
   const { op, snapshot, drop, index } = setup();
   const a = op("goal.create", { name: "甲" }).id as string;
-  drop("目标/带来的/目标", "---\ngroup: 从前\n---\n一句话\n");
+  drop("Goals/带来的/Goal", "---\ngroup: 从前\n---\n一句话\n");
   index();
   const brought = snapshot().goals.find((goal) => goal.name === "带来的")!.id;
   op("goal.place", { ids: [a, brought], into: { id: brought, group: null } });

@@ -9,24 +9,24 @@ import { coverPages, itemAddress, pageAt, isWeb, THREAD_ITEM, goalAt, goalOf, pa
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
 });
-const goal = (id: string, folder: string): GoalSummary => ({
-  id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, state: "active", hue: "blue", benches: [],
+const goal = (id: string, folder: string, overview: string | null = `${folder}/Overview`): GoalSummary => ({
+  id, name: folder.split("/").pop()!, folder, page: `${folder}/Goal`, overview, sentence: "", deadline: null, pace: null, state: "active", hue: "blue", benches: [],
 });
 const state = (goals: GoalSummary[], pages: NotePage[]) => ({ modules: { goal: { goals, templates: { list: [], custom: false } }, note: { pages } } });
-const GOALS = [goal("g1", "目标/求职"), goal("g2", "目标/LeetCode")];
+const GOALS = [goal("g1", "目标/求职"), goal("g2", "目标/LeetCode", null)];
 
 test("the notes leave out every page of a goal's folder, and the category that only holds goals", () => {
   const pages = [
-    page("目标", false), page("目标/求职", false), page("目标/求职/工作台"), page("目标/求职/计划"), page("目标/求职/资料", false), page("目标/求职/资料/面经"),
+    page("目标", false), page("目标/求职", false), page("目标/求职/Overview"), page("目标/求职/计划"), page("目标/求职/资料", false), page("目标/求职/资料/面经"),
     page("目标/LeetCode", false), page("目标/LeetCode/题目表"), page("读书笔记"), page("手冲", false), page("手冲/工作台"),
   ];
   const app = state(GOALS, pages);
   const ofGoals = pagesOfGoals(app);
-  assert.deepEqual([...ofGoals.hidden].sort(), ["目标", "目标/LeetCode", "目标/LeetCode/题目表", "目标/求职", "目标/求职/工作台", "目标/求职/计划", "目标/求职/资料", "目标/求职/资料/面经"].sort());
+  assert.deepEqual([...ofGoals.hidden].sort(), ["目标", "目标/LeetCode", "目标/LeetCode/题目表", "目标/求职", "目标/求职/Overview", "目标/求职/计划", "目标/求职/资料", "目标/求职/资料/面经"].sort());
   // What is left is the notes' own: a page of that name elsewhere is a page like any other.
   assert.deepEqual(pages.filter((one) => !ofGoals.hidden.has(one.id)).map((one) => one.id), ["读书笔记", "手冲", "手冲/工作台"]);
   // The covers are the folders' workbenches alone; a search leaves only those out.
-  assert.deepEqual([...ofGoals.covers], ["目标/求职/工作台"]);
+  assert.deepEqual([...ofGoals.covers], ["目标/求职/Overview"]);
   // Read once for the same pair of snapshots.
   assert.equal(coverPages(app), ofGoals.covers);
   assert.equal(pagesOfGoals(app), ofGoals);
@@ -57,7 +57,7 @@ test("with no goals, or nothing sent yet, the notes list every page", () => {
 test("a page of a goal opens in the goal's place: its folder and its overview at the goal itself, any other as a page of the folder", () => {
   const app = state(GOALS, []);
   assert.deepEqual(goalOf(app, "目标/求职"), { id: "g1", name: "求职", address: "g1" });
-  assert.deepEqual(goalOf(app, "目标/求职/工作台"), { id: "g1", name: "求职", address: "g1" });
+  assert.deepEqual(goalOf(app, "目标/求职/Overview"), { id: "g1", name: "求职", address: "g1" });
   assert.deepEqual(goalOf(app, "目标/求职/计划"), { id: "g1", name: "求职", address: "g1/p/计划" });
   assert.deepEqual(goalOf(app, "目标/求职/资料/面经"), { id: "g1", name: "求职", address: "g1/p/资料/面经" });
   // A to-do on the page keeps its place in the address.
@@ -93,12 +93,12 @@ test("an address of the goals page is read back: the folders, a goal's overview,
 });
 
 test("what a question at an address is about: the goal, and the page of the notes in the middle", () => {
-  const pages = [page("目标/求职", false), page("目标/求职/工作台"), page("目标/求职/计划"), page("目标/求职/资料", false), page("目标/求职/资料/工作台"), page("目标/LeetCode", false), page("目标/LeetCode/题目表"), page("手冲/工作台")];
+  const pages = [page("目标/求职", false), page("目标/求职/Overview"), page("目标/求职/计划"), page("目标/求职/资料", false), page("目标/求职/资料/工作台"), page("目标/LeetCode", false), page("目标/LeetCode/题目表"), page("手冲/工作台")];
   const app = state(GOALS, pages);
   // On its overview, and with nothing in the middle, the page is the overview: the folder's own, not a page
   // of that name deeper in it.
-  assert.deepEqual(goalAt(app, "g1"), { goal: GOALS[0], page: { id: "目标/求职/工作台", title: "工作台" } });
-  assert.deepEqual(goalAt(app, "g1/d"), { goal: GOALS[0], page: { id: "目标/求职/工作台", title: "工作台" } });
+  assert.deepEqual(goalAt(app, "g1"), { goal: GOALS[0], page: { id: "目标/求职/Overview", title: "Overview" } });
+  assert.deepEqual(goalAt(app, "g1/d"), { goal: GOALS[0], page: { id: "目标/求职/Overview", title: "Overview" } });
   // One of its pages, with or without a to-do named on it; a page inside a page.
   assert.deepEqual(goalAt(app, "g1/p/计划")?.page, { id: "目标/求职/计划", title: "计划" });
   assert.deepEqual(goalAt(app, "g1/p/计划#t-7")?.page, { id: "目标/求职/计划", title: "计划" });
@@ -108,7 +108,7 @@ test("what a question at an address is about: the goal, and the page of the note
   // A folder with no overview yet: the goal, and nothing in the middle.
   assert.deepEqual(goalAt(app, "g2"), { goal: GOALS[1], page: null });
   // An older address names the goal: what a question there is about is its overview.
-  assert.equal(goalAt(app, "g1/picture")?.page?.id, "目标/求职/工作台");
+  assert.equal(goalAt(app, "g1/picture")?.page?.id, "目标/求职/Overview");
   // The folders themselves, the card for a new one, a goal that is gone, nothing sent yet.
   for (const none of [null, "new", "g9", "g9/p/计划"]) assert.equal(goalAt(app, none), null, String(none));
   assert.equal(goalAt(null, "g1"), null);
@@ -146,8 +146,8 @@ test("a web page in use is named by the address it was opened at, whole; what is
   assert.equal(pageAt(job, goalPlace(address)), null);
   // What is not a web address after w/ names nothing.
   assert.equal(goalPlace("g1/w/计划").web, undefined);
-  const app = state(GOALS, [page("目标/求职/工作台")]);
-  assert.deepEqual(goalAt(app, address)?.page, { id: "目标/求职/目标", title: "求职" });
+  const app = state(GOALS, [page("目标/求职/Overview")]);
+  assert.deepEqual(goalAt(app, address)?.page, { id: "目标/求职/Goal", title: "求职" });
 });
 
 test("a conversation in use is named by its id, and is told as a web page is; the main thread has an address of its own, and is told the overview (desk.md §17.3)", () => {
@@ -156,29 +156,29 @@ test("a conversation in use is named by its id, and is told as a web page is; th
   assert.equal(address, "g1/t/c-12");
   assert.deepEqual([goalPlace(address).chat, goalPlace(address).open, pageAt(job, goalPlace(address))], ["talk:c-12", true, null]);
   assert.equal(goalPlace("g1/t/").chat, undefined);
-  const app = state(GOALS, [page("目标/求职/工作台")]);
-  assert.equal(goalAt(app, address)?.page?.id, "目标/求职/目标");
+  const app = state(GOALS, [page("目标/求职/Overview")]);
+  assert.equal(goalAt(app, address)?.page?.id, "目标/求职/Goal");
   const main = itemAddress(job, THREAD_ITEM);
   assert.equal(main, "g1/t/main");
   assert.equal(goalPlace(main).chat, THREAD_ITEM);
-  assert.equal(goalAt(app, main)?.page?.id, "目标/求职/工作台");
+  assert.equal(goalAt(app, main)?.page?.id, "目标/求职/Overview");
 });
 
 test("a workbench's page is listed nowhere and leads to that workbench; a page the user keeps beside it is a page", () => {
-  const goals = [{ ...goal("g1", "目标/求职"), benches: [{ id: "b1", name: "投简历", archived: false, items: [], page: "目标/求职/工作台/投简历" }] }];
-  const now = state(goals, [page("目标/求职", false), page("目标/求职/工作台"), page("目标/求职/工作台/投简历"), page("目标/求职/工作台/随手")]);
-  assert.deepEqual([...pagesOfGoals(now).covers].sort(), ["目标/求职/工作台", "目标/求职/工作台/投简历"]);
-  assert.equal(pagesOfGoals(now).hidden.has("目标/求职/工作台/随手"), true);
-  assert.equal(goalOf(now, "目标/求职/工作台/投简历")?.address, "g1/d/b1");
-  assert.equal(goalOf(now, "目标/求职/工作台/随手")?.address, "g1/p/工作台/随手");
+  const goals = [{ ...goal("g1", "目标/求职"), benches: [{ id: "b1", name: "投简历", archived: false, items: [], page: "目标/求职/Overview/投简历" }] }];
+  const now = state(goals, [page("目标/求职", false), page("目标/求职/Overview"), page("目标/求职/Overview/投简历"), page("目标/求职/Overview/随手")]);
+  assert.deepEqual([...pagesOfGoals(now).covers].sort(), ["目标/求职/Overview", "目标/求职/Overview/投简历"]);
+  assert.equal(pagesOfGoals(now).hidden.has("目标/求职/Overview/随手"), true);
+  assert.equal(goalOf(now, "目标/求职/Overview/投简历")?.address, "g1/d/b1");
+  assert.equal(goalOf(now, "目标/求职/Overview/随手")?.address, "g1/p/Overview/随手");
 });
 
 test("on a workbench Zirma is told the page in use, whichever way the address names it; an address that names no page, the overview (desk.md §17.3)", () => {
-  const bench = { id: "b1", name: "投简历", archived: false, items: [], page: "目标/求职/工作台/投简历" };
-  const pages = [page("目标/求职/工作台"), page("目标/求职/工作台/投简历"), page("目标/求职/计划")];
+  const bench = { id: "b1", name: "投简历", archived: false, items: [], page: "目标/求职/Overview/投简历" };
+  const pages = [page("目标/求职/Overview"), page("目标/求职/Overview/投简历"), page("目标/求职/计划")];
   const now = state([{ ...goal("g1", "目标/求职"), benches: [bench] }], pages), told = (address: string) => goalAt(now, address)?.page?.id;
   assert.equal(told("g1/d/b1/p/计划"), "目标/求职/计划");
-  for (const address of ["g1/d/b1/w/https://example.org", "g1/d/b1/t/c-12"]) assert.equal(told(address), "目标/求职/目标", address);
+  for (const address of ["g1/d/b1/w/https://example.org", "g1/d/b1/t/c-12"]) assert.equal(told(address), "目标/求职/Goal", address);
   // (What is in use has not been written into the address yet, or the workbench is not there.)
-  for (const address of ["g1", "g1/d", "g1/d/b1", "g1/d/gone", "g1/d/b1/t/main"]) assert.equal(told(address), "目标/求职/工作台", address);
+  for (const address of ["g1", "g1/d", "g1/d/b1", "g1/d/gone", "g1/d/b1/t/main"]) assert.equal(told(address), "目标/求职/Overview", address);
 });

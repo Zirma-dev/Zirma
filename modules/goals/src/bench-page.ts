@@ -1,6 +1,6 @@
 /** How a goal's own lists are written (docs/design/desk.md §17.7), all as rows of `links` blocks.
  *
- * A workbench is a name for two things side by side: a page under the folder's overview, `工作台/<its name>.md`, with an id
+ * A workbench is a name for two things side by side: a page under the folder's overview, `Overview/<its name>.md`, with an id
  * that never changes and one block of exactly those two, the left one first. The main thread is `zirma://chat/main`, so
  * the row still leads there after the user started it anew.
  *
@@ -10,7 +10,7 @@
  * ---
  * ```zirma
  * widget: links
- * - 目标/学机器学习/反向传播.md
+ * - Goals/Machine learning/Backpropagation.md
  * - https://course.example.edu/lecture-9
  * ```
  *
@@ -25,6 +25,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { localDate, newId, type Migration, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { asLinks, benchText, kindNow, newWidget, parsePage, readLink, rowsOf, setProperty, WIDGET_LANG, widgetOf, withRows, writeLink, writeWidget, type DeskLink, type DoorTo } from "@zirma/module-notes/markdown";
+import { OLD_UNNAMED, UNNAMED } from "./names.ts";
 import { rowUrl, sameItem, type BenchItem, type GoalBench, type GoalItems } from "./types.ts";
 
 export const BENCHES_MIGRATIONS: Migration[] = [{
@@ -36,9 +37,6 @@ export const BENCHES_MIGRATIONS: Migration[] = [{
 const ID = "zirma-bench";
 /** The property of the overview that says the benches' order. */
 const ORDER = "benches";
-/** What the page of a bench with no name, or with one no file can have, is called: a workbench, as the pages of the
- * interface call it. The overview has the same name, one level up: it is told by its place, and this one by its id. */
-export const UNNAMED = { zh: "工作台", en: "Workbench" } as const;
 
 /** An id for a page that has another's; a device makes its own the same way (packages/ui benches.ts `newId`). */
 const newBenchId = () => `b${newId().replace(/[^A-Za-z0-9]/g, "").slice(-16)}`;
@@ -55,7 +53,7 @@ export const titleOf = (page: string) => page.slice(page.lastIndexOf("/") + 1);
  * own (renamed in the Finder, or in another app). */
 export function nameOf(title: string, given: string): string {
   if (!given) return title;
-  const bases = safeName(given) ? [safeName(given)] : Object.values(UNNAMED);
+  const bases = safeName(given) ? [safeName(given)] : [UNNAMED, OLD_UNNAMED];
   // Whatever its capitals: the file keeps those it was made with (a disk that does not tell them apart would say the
   // name is taken).
   const file = title.toLowerCase();
@@ -253,7 +251,7 @@ export function pagesIn(library: Library, under: string): string[] {
   return [...new Set(entries.flatMap(({ name, dir }) => (dir ? [name] : /\.md$/i.test(name) ? [name.slice(0, -3)] : [])))].sort((a, b) => a.localeCompare(b)).map((title) => `${under}/${title}`);
 }
 
-/** Every bench's page under this one (the overview, in either language), at any depth: one made under another, before the
+/** Every bench's page under this one (the overview, by any name it has had), at any depth: one made under another, before the
  * benches were one level, is listed like the rest (§17.8). */
 function benchFiles(library: Library, folder: string, under: string): BenchFile[] {
   return pagesIn(library, under).flatMap((page) => {

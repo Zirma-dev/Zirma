@@ -15,12 +15,12 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 export const WORDS = {
   zh: {
-    root: "目标", overviewPage: "工作台", name: "学机器学习", sentence: "能自己推一遍，再从零写出来", untitled: "无标题", overview: "总览", main: "主线", notes: "笔记", linksIn: "链接",
+    root: "Goals", overviewPage: "Overview", name: "学机器学习", sentence: "能自己推一遍，再从零写出来", untitled: "无标题", overview: "总览", main: "主线", notes: "笔记", linksIn: "链接",
     derive: "反向传播的推导", loss: "损失函数笔记", papers: "要读的论文", symbols: "符号表", week: "第三周小结", draft: "草稿", outside: "链式法则", links: ["从零写神经网络", "可视化解释", "第九讲 讲义"],
     benches: { first: "推一遍反向传播", second: "对着符号表看损失", third: "期中复习" }, todos: ["把第三行接着推完", "读完第九讲的讲义", "用数值检查一遍梯度", "整理这周的问题", "挑一个小数据集", "写一个最小的训练循环", "画出损失曲线"], waiting: "等助教回邮件", ask: "这里还差什么？", askMore: "那先补哪个？", reply: "还差一个例子。",
   },
   en: {
-    root: "Goals", overviewPage: "Workbench", name: "Machine learning", sentence: "Derive it by hand, then write it from scratch", untitled: "Untitled", overview: "Overview", main: "Main thread", notes: "Notes", linksIn: "Links",
+    root: "Goals", overviewPage: "Overview", name: "Machine learning", sentence: "Derive it by hand, then write it from scratch", untitled: "Untitled", overview: "Overview", main: "Main thread", notes: "Notes", linksIn: "Links",
     derive: "Deriving backpropagation", loss: "Notes on loss functions", papers: "Papers to read", symbols: "Symbols", week: "Week three in short", draft: "Rough work", outside: "Chain rule", links: ["Networks from scratch", "Seen in pictures", "Lecture nine"],
     benches: { first: "Derive backpropagation", second: "Losses beside the symbols", third: "Midterm review" }, todos: ["Finish the third line of the derivation", "Read the notes of lecture nine", "Check the gradients by number", "Sort this week's questions", "Pick a small data set", "Write the smallest training loop", "Plot the loss"], waiting: "Wait for the assistant's mail", ask: "What is missing here?", askMore: "Which one first?", reply: "An example.",
   },

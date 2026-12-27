@@ -3,7 +3,7 @@
  * reworded on the way. The turn's event keeps what stood there before, to take it back. */
 import { recordDomainEvent, saidHere, type SaidHere, type World } from "@zirma/module-kit";
 import type { NotesPages } from "@zirma/module-notes";
-import { updateGoal, type Lang } from "./domain.ts";
+import { updateGoal } from "./domain.ts";
 import { SENTENCE_MAX, type GoalSummary } from "./types.ts";
 
 export const WORDED = "goal.worded";
@@ -37,12 +37,12 @@ export function exactWords(said: Pick<SaidHere, "words"> | null, quote: string):
 }
 
 /** Puts the user's own words at the top of the goal's overview. Answers what the model reads back. */
-export function writePurpose(world: World, notes: NotesPages, lang: Lang, goal: GoalSummary, quote: string): string {
+export function writePurpose(world: World, notes: NotesPages, goal: GoalSummary, quote: string): string {
   const said = saidHere(world), words = said?.asked ? exactWords(said, quote)?.replace(/\s+/g, " ").trim() : null;
   if (!words) return "Not kept: these are not the user's own words. Copy the part of their message that says what this is for, exactly as they wrote it.";
   if (words.length > SENTENCE_MAX) return "Not kept: too long for one line. Copy only the sentence that says what this is for.";
   if (words === goal.sentence) return "It says this already.";
-  updateGoal(world, notes, lang, goal.id, { sentence: words });
+  updateGoal(world, notes, goal.id, { sentence: words });
   world.tx(() => recordDomainEvent(world, { kind: WORDED, subject: `goal:${goal.id}`, payload: { goal: goal.id, sentence: words, was: goal.sentence, page: goal.page } }));
   return `Kept at the top of its overview, in their words: “${words}”. The user sees that; do not repeat it.`;
 }

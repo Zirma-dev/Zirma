@@ -125,7 +125,7 @@ test("with no model, the goal's name and the user's words are looked for by the 
   // A goal's own pages are not found for it, nor what goals keep their own facts in.
   say("能自己推一遍");
   page("机器学习 自己的", "x\n", detail().folder);
-  assert.ok(!look("").includes("机器学习 自己的") && !look("目标 工作台").some((name) => ["目标", "工作台"].includes(name)));
+  assert.ok(!look("").includes("机器学习 自己的") && !look("Goal Overview").some((name) => ["Goal", "Overview"].includes(name)));
 });
 
 test("to-dos that came of the talk are the user's only once they say yes, less those they left out, and can be taken back", async () => {

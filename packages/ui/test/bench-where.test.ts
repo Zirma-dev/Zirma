@@ -10,10 +10,10 @@ import { folderOf, hostOf, jotPage, pageNamed } from "../src/pages/note/widgets/
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
 });
-const goal = (id: string, folder: string): GoalSummary => ({ id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, state: "active", hue: "blue", benches: [] });
+const goal = (id: string, folder: string): GoalSummary => ({ id, name: folder.split("/").pop()!, folder, page: `${folder}/Goal`, overview: `${folder}/Overview`, sentence: "", deadline: null, pace: null, state: "active", hue: "blue", benches: [] });
 
 test("the folder a page is in, by its path", () => {
-  assert.equal(folderOf("目标/求职/工作台"), "目标/求职");
+  assert.equal(folderOf("目标/求职/Overview"), "目标/求职");
   assert.equal(folderOf("工作台"), null);
 });
 
@@ -44,9 +44,9 @@ test("a site is named by its host", () => {
 });
 
 test("a goal's overview is the cover of its folder: lists of the notes' pages leave only that page out", () => {
-  const pages = [page("目标/求职/工作台"), page("目标/求职/计划"), page("目标/求职/资料/工作台"), page("Goals/Learn ML/Workbench"), page("手冲/工作台"), page("工作台"), page("目标/求职")];
+  const pages = [page("目标/求职/Overview"), page("目标/求职/计划"), page("目标/求职/资料/Overview"), page("Goals/Learn ML/Overview"), page("手冲/工作台"), page("工作台"), page("目标/求职")];
   const state = (goals: GoalSummary[]) => ({ modules: { goal: { goals }, note: { pages } } });
-  assert.deepEqual([...coverPages(state([goal("g1", "目标/求职"), goal("g2", "Goals/Learn ML")]))].sort(), ["Goals/Learn ML/Workbench", "目标/求职/工作台"]);
+  assert.deepEqual([...coverPages(state([goal("g1", "目标/求职"), goal("g2", "Goals/Learn ML")]))].sort(), ["Goals/Learn ML/Overview", "目标/求职/Overview"]);
   // No goals, no notes, nothing sent yet: nothing is left out.
   assert.equal(coverPages(state([])).size, 0);
   assert.equal(coverPages({ modules: { goal: { goals: [goal("g1", "目标/求职")] } } }).size, 0);

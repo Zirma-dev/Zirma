@@ -18,7 +18,7 @@ import { untidy } from "./goalWorld.mjs";
 
 const WORDS = {
   zh: {
-    root: "目标", overviewPage: "工作台", goalPage: "目标", title: "目标", find: "搜索", all: "全部主题", away: "已归档", recent: "最近", settings: "设置", more: "更多", overview: "总览", beside: "放在旁边",
+    root: "Goals", overviewPage: "Overview", goalPage: "Goal", title: "目标", find: "搜索", all: "全部主题", away: "已归档", recent: "最近", settings: "设置", more: "更多", overview: "总览", beside: "放在旁边",
     names: ["机器学习", "学数据库", "读《城市与人》", "写一篇随笔", "摄影练习"], groups: ["在学", "在做"], fresh: "以后", again: "慢慢来",
     derive: "反向传播的推导", symbols: "符号表", loss: "损失函数笔记", street: "第二章 街道", bench: "推导逻辑回归", link: "从零写神经网络", auto: "每周找一篇新论文",
     archive: "归档", back: "放回去", archived: "「机器学习」归档了，停了 1 个自动任务", returned: "「机器学习」放回去了，1 个自动任务接着做", none: "还没有归档的。",
@@ -26,7 +26,7 @@ const WORDS = {
     book: "写一本小书", make: "新的主题「写一本小书」",
   },
   en: {
-    root: "Goals", overviewPage: "Workbench", goalPage: "Goal", title: "Goals", find: "Search", all: "All folders", away: "Archived", recent: "Recent", settings: "Settings", more: "More", overview: "Overview", beside: "Put beside",
+    root: "Goals", overviewPage: "Overview", goalPage: "Goal", title: "Goals", find: "Search", all: "All folders", away: "Archived", recent: "Recent", settings: "Settings", more: "More", overview: "Overview", beside: "Put beside",
     names: ["Machine learning", "Databases", "Reading “Cities and people”", "An essay", "Photography"], groups: ["Learning", "Making"], fresh: "Later", again: "No hurry",
     derive: "Deriving backpropagation", symbols: "Symbols", loss: "Notes on loss functions", street: "Chapter two, streets", bench: "Derive logistic regression", link: "Networks from scratch", auto: "A new paper every week",
     archive: "Archive", back: "Put back", archived: "Archived “Machine learning”; 1 automation stopped", returned: "“Machine learning” is back; 1 automation goes on", none: "Nothing archived yet.",

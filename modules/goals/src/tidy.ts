@@ -1,5 +1,5 @@
 /** Tidying a goal (docs/design/one-place.md §4.1): between the user's sittings Zirma reads what was recorded
- * about the goal since it last looked, and leaves one short note in the goal's folder (`近况.md`, `Now.md`): where the
+ * about the goal since it last looked, and leaves one short note in the goal's folder (`Now.md`): where the
  * user left off, what happened since, what to pick up next. The user reads that note when they sit down again.
  *
  * It is a background job of this module (`jobs.tidy`). What is decided here, by code and not by what a model says:
@@ -26,8 +26,9 @@ import {
 } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
-import { findPage, goalDetail, goalPageName, goalPages, listGoals, pageIds, pageWords, type Lang } from "./domain.ts";
+import { findPage, goalDetail, goalPages, listGoals, pageWords, type Lang } from "./domain.ts";
 import { readGoal, wordsOf } from "./format.ts";
+import { NAMES, pageIds } from "./names.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
 import type { GoalHands, GoalSummary } from "./types.ts";
 
@@ -111,7 +112,8 @@ export function askTidy(world: World, goalId: string, now = Date.now()): { goal:
 
 // ---- what was recorded ---------------------------------------------------------------------------------------------
 
-/** What counts as something happening to a goal: its pages written, its work changed, its automations run. */
+/** What counts as something happening to a goal: its pages written, its work changed, its automations run. A page Zirma
+ * renamed (old-names.ts) is none of it. */
 const NEWS = /^(note\.(saved|edited|created|renamed|deleted)|todo\.(added|updated|completed|deleted)|part\.(put|taken)|goal\.(created|updated)|automation\.fired)$/;
 
 /** Whether writing this page of a goal's folder is not something happening to the goal: Zirma's own note, and the
@@ -135,7 +137,7 @@ function newsOf(world: World, goal: GoalSummary, folder: string, after: number):
   const news: CoreEvent[] = [];
   for (let from = after; ;) {
     const told = eventsAbout(world, { after: from, subjects, prefixes, limit: LOG_AT_ONCE });
-    for (const event of told) if (NEWS.test(event.kind) && !(event.subject?.startsWith("note:") && aside(event.subject.slice(5)))) news.push(event);
+    for (const event of told) if (NEWS.test(event.kind) && !(event.kind === "note.renamed" && event.actor === ASSISTANT_ACTOR) && !(event.subject?.startsWith("note:") && aside(event.subject.slice(5)))) news.push(event);
     if (told.length < LOG_AT_ONCE) return news;
     from = told[told.length - 1].seq;
   }
@@ -224,7 +226,7 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
   const { library, lang } = deps;
   const seq = latestEventSeq(world);
   const detail = goalDetail(world, library, goal.id), folder = detail.pages.folder;
-  const note = findPage(library, folder, "now");
+  const note = findPage(library, detail.pages, "now");
   const today = localDate(new Date(now));
   const hands = handsOf(world, deps.todos, goal.id, today);
   const todoTitles = new Map((deps.todos?.(world) ?? []).map((todo) => [todo.id, todo.title]));
@@ -255,7 +257,7 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
   const chats = stopped ? conversationsAbout(world, "note", stopped, { limit: 3 }).filter((one) => !books.at || one.updatedAt > books.at) : [];
 
   const next = pickNext(hands, books.noted?.next ?? null);
-  const planPage = findPage(library, folder, "route"), plan = planPage ? pageWords(planPage.text) : "";
+  const planPage = findPage(library, detail.pages, "route"), plan = planPage ? pageWords(planPage.text) : "";
 
   const changed = !!note && !!books.noteFp && note.fp !== books.noteFp;
   const said: string[] = [
@@ -409,10 +411,10 @@ function writeNote(world: World, notes: NotesPages, library: Library, lang: Lang
   // The piece is named by rule; a line about it rests on it whether or not the model said so.
   const next = input.next && offered.next && !input.next.sources.includes(offered.next.ref) ? { ...input.next, sources: [offered.next.ref, ...input.next.sources] } : input.next;
   const text = composeNote(lang, { ...input, next }, offered, utcIso(now));
-  const found = findPage(library, folder, "now");
+  const found = findPage(library, { folder }, "now");
   let page: string, fp: string;
   if (!found) {
-    ({ id: page, fp } = notes.create(world, { parent: folder, title: goalPageName(lang, "now"), text, by: ASSISTANT_ACTOR }));
+    ({ id: page, fp } = notes.create(world, { parent: folder, title: NAMES.now, text, by: ASSISTANT_ACTOR }));
   } else {
     const saved = notes.save(world, { id: found.id, base: found.fp, text, by: ASSISTANT_ACTOR, why: lang === "zh" ? "收拾" : "Tidied" });
     if (!saved.ok) return { error: "The note's page changed while you were writing. Call goal_note again." };

@@ -10,7 +10,7 @@ import { recentViews } from "../src/pages/goal/recent.ts";
 import { groupOf, orderOf, rowsOf, sameRows, withMoved } from "../src/pages/goal/shelfRows.ts";
 
 const goal = (id: string, over: Partial<GoalSummary> = {}): GoalSummary => ({
-  id, name: id.toUpperCase(), folder: `目标/${id}`, page: `目标/${id}/目标`, sentence: "", deadline: null, state: "active", group: null, hue: "blue", benches: [], ...over,
+  id, name: id.toUpperCase(), folder: `目标/${id}`, page: `目标/${id}/Goal`, overview: null, sentence: "", deadline: null, state: "active", group: null, hue: "blue", benches: [], ...over,
 } as GoalSummary);
 const bench = (id: string, name: string, items: GoalBench["items"], archived = false): GoalBench => ({ id, page: `目标/x/${name}`, name, items, archived } as GoalBench);
 

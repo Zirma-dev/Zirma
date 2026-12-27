@@ -20,7 +20,7 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    root: "目标", name: "读懂 Transformer", sentence: "三月前能把注意力讲清楚", picture: "世界观", plan: "计划", planText: "## 打底\n- 线代过一遍",
+    root: "Goals", name: "读懂 Transformer", sentence: "三月前能把注意力讲清楚", picture: "Big picture", pictureName: "世界观", plan: "Plan", planText: "## 打底\n- 线代过一遍",
     ask1: "这件事现在到哪了？", reply1: "计划里有一段打底。", askPicture: "帮我写一页世界观", drafted: "写好了世界观的草稿。",
     draft1: "想弄明白大模型为什么能工作，不只是会用它。\n\n做到能把注意力讲给别人听，算好。\n\n不追新论文，先把原论文和它背后的基础弄扎实。\n\n每周留两个晚上，一次读一节。",
     change: "加一句：能自己写一个小的", draft2: "想弄明白大模型为什么能工作，不只是会用它。\n\n做到两件事算好：能把注意力讲给别人听；能自己写一个小的。",
@@ -28,7 +28,7 @@ const WORDS = {
     over: "总览", main: "主线", newChat: "重新开始", askNew: "换个话题：先读哪篇？", replyNew: "先读原论文。", askAgain: "那之后呢？", replyAgain: "再写一个小的。",
   },
   en: {
-    root: "Goals", name: "Transformers", sentence: "Explain attention by March", picture: "Big picture", plan: "Plan", planText: "## Basics\n- Linear algebra once over",
+    root: "Goals", name: "Transformers", sentence: "Explain attention by March", picture: "Big picture", pictureName: "Big picture", plan: "Plan", planText: "## Basics\n- Linear algebra once over",
     ask1: "Where does this stand?", reply1: "The plan has a part on basics.", askPicture: "Write me a big picture page", drafted: "Drafted the big picture.",
     draft1: "I want to see why large models work, not only use them.\n\nGood: I can explain attention to someone.\n\nNo chasing new papers. The original paper and the basics under it first.\n\nTwo evenings a week, one part at a time.",
     change: "Add: I can write a small one", draft2: "I want to see why large models work, not only use them.\n\nGood: I can explain attention, and write a small one.",
@@ -192,7 +192,7 @@ for (const locale of ["zh", "en"]) {
       // The draft of the big picture, under the turn that wrote it; the page not written.
       const draft = chat.locator(".th-draft");
       await draft.waitFor();
-      assert.equal(await draft.locator(".th-draft-head b").textContent(), w.picture);
+      assert.equal(await draft.locator(".th-draft-head b").textContent(), w.pictureName, "the interface's own word for the page");
       assert.equal(world.file(w.picture).trim(), "");
       // A long draft shows its start until opened.
       await draft.locator(".th-more").click();
