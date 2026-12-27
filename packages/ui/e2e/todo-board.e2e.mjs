@@ -1,5 +1,7 @@
 /** Run after npm run build:ui, with Chrome installed: node packages/ui/e2e/todo-board.e2e.mjs
- * The todo page on a real node, in English on a desktop and Chinese on a phone. A board tile says a range's days once.
+ * The todo page on a real node, in English on a desktop and Chinese on a phone. The strip of days is on one line of
+ * dots however full a day is, so every day ends at the same height. A board tile says a range's days once, and not
+ * the day its lane names already.
  * A card dropped back on its own lane keeps its days; dropped on another, it takes that lane's day. The sources
  * panel says a refusal inside itself (on a phone it covers the page's own line) and keeps the word typed. Today's
  * timeline draws no deadline that passed before this hour; the list says that one is late. Screenshots go to SHOTS
@@ -32,6 +34,8 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     const range = { title: "Move the old files", startDate: day(-1), due: day(3) };
     await op("todo.add", range);
     await op("todo.add", { title: "Call the bank", due: day(1) });
+    // A day with more todos than the strip has dots for.
+    for (let n = 1; n <= 6; n++) await op("todo.add", { title: `Errand ${n}`, due: day(2) });
     // A deadline in the hour before this one, when today has one.
     const hour = new Date().getHours();
     if (hour >= 1) await op("todo.add", { title: "Passed at dawn", due: day(0), at: `${pad(hour - 1)}:00` });
@@ -49,7 +53,17 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
       assert.ok(!lines.some((text) => text.includes("Passed at dawn")), `a deadline that passed is not on the timeline: ${lines}`);
     }
 
+    const cells = await page.locator(".todo-cell").evaluateAll((all) => all.filter((cell) => cell.offsetWidth > 0).map((cell) => ({ height: cell.offsetHeight, dots: cell.querySelectorAll(".dots i").length, row: cell.querySelector(".dots").offsetHeight })));
+    assert.equal(new Set(cells.map((cell) => cell.height)).size, 1, `every day of the strip is as high as the next: ${JSON.stringify(cells)}`);
+    assert.ok(cells.every((cell) => cell.row <= 6), `a day's dots are one row: ${JSON.stringify(cells)}`);
+    assert.equal(Math.max(...cells.map((cell) => cell.dots)), 5, "four dots and one for the rest");
+
     await page.locator(".todo-views button").nth(1).click();
+    // The lane of tomorrow names the day: a tile in it does not say it again.
+    const tomorrow = page.locator(".todo-lane", { hasText: "Call the bank" });
+    const laneName = await tomorrow.locator("h3").evaluate((heading) => heading.firstChild.textContent.trim());
+    const said = await tomorrow.locator(".todo-tile", { hasText: "Call the bank" }).innerText();
+    assert.ok(laneName.length > 0 && !said.includes(laneName), `a tile does not repeat its lane's name (${laneName}): ${JSON.stringify(said)}`);
     const tile = page.locator(".todo-tile", { hasText: range.title });
     await tile.waitFor();
     const text = await tile.innerText();

@@ -50,6 +50,8 @@ export function Board({ open, suggested, all, today, now, areas, fresh, leaving,
     <div className="todo-board" ref={strip} onScroll={phone ? followScroll : undefined}>
       {filled.map(({ lane, items }) => {
         const heading = <h3>{lane.name}<span className="date">{lane.sub}</span><span className="count">{items.length}</span></h3>;
+        // A lane of one day (today, tomorrow) names the day itself: its tiles say only the hour, not the day again.
+        const oneDay = !!lane.days && lane.days.from === lane.days.until;
         return (
           <section key={lane.id} className="todo-lane" data-today={lane.id === "today" || undefined} data-over={over === lane.id || undefined}
             onDragOver={(event) => { if (event.dataTransfer.types.includes("text/todo")) { event.preventDefault(); setOver(lane.id); } }}
@@ -61,16 +63,18 @@ export function Board({ open, suggested, all, today, now, areas, fresh, leaving,
               {items.map((todo) => {
                 const area = areas.find((candidate) => candidate.id === todo.area);
                 const movable = !todo.suggested && !todo.source?.repeat;
+                const laneSaysDay = oneDay && todo.due === lane.to && !todo.startDate;
+                const day = !todo.due || laneSaysDay ? null : todo.due < today && !todo.startDate ? md(todo.due) : dueLabel(todo, today);
                 return (
                   <li key={todo.id} className="todo-tile" data-k={area?.k} data-suggested={todo.suggested || undefined} data-fresh={fresh.has(`todo:${todo.id}`) || undefined} data-leaving={leaving.has(todo.id) || undefined}
                     draggable={movable} onDragStart={(event) => { event.dataTransfer.setData("text/todo", todo.id); event.dataTransfer.effectAllowed = "move"; }}
                     onClick={() => onOpen(todo.id)}>
                     <div className="todo-tile-top"><Lead todo={todo} today={today} onError={onError} onLeave={onLeave} /><span className="todo-title"><span className="todo-strike"><Linked text={todo.title} /></span></span></div>
-                    {todo.due && !phone && <div className="todo-tile-when"><span className="due">{todo.due < today && !todo.startDate ? md(todo.due) : dueLabel(todo, today)}</span><Countdown todo={todo} now={now} /></div>}
-                    {/* A phone: the day joins the other facts on one line, and only says what the lane does not. The tile
-                        says a range's days itself, on either. */}
-                    <Meta todo={todo} today={today} all={all} areas={areas} ownRange hour={phone && todo.due === lane.to && !todo.startDate ? todo.at : null}>
-                      {phone && todo.due && !(todo.due === lane.to && !todo.startDate) && <span className="due">{todo.due < today && !todo.startDate ? md(todo.due) : dueLabel(todo, today)}</span>}
+                    {/* When: what the lane does not say already (the day, or only the hour), and how long is left. On a
+                        phone it joins the other facts on one line. The tile says a range's days itself, on either. */}
+                    {todo.due && !phone && <div className="todo-tile-when">{day || todo.at ? <span className="due">{day || todo.at}</span> : null}<Countdown todo={todo} now={now} /></div>}
+                    <Meta todo={todo} today={today} all={all} areas={areas} ownRange hour={phone && laneSaysDay ? todo.at : null}>
+                      {phone && day && <span className="due">{day}</span>}
                       {phone && <Countdown todo={todo} now={now} />}
                     </Meta>
                     {todo.suggested && <KeepDrop todo={todo} onError={onError} />}
