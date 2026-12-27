@@ -902,7 +902,7 @@ export const zh = {
   "settings.textSize.small": "小",
   "settings.textSize.normal": "标准",
   "settings.textSize.large": "大",
-  "settings.dockShortcut": "底栏快捷入口",
+  "settings.dockShortcut": "底栏快捷入口 {n}",
   "settings.dockShortcut.none": "留空",
   "settings.dockShortcut.unavailable": "此入口暂不可选",
   "settings.sendKey": "发送键",

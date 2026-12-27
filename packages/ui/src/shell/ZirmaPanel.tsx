@@ -40,7 +40,8 @@ export interface ZirmaPanelProps {
   onEvent(listener: (event: CoreEvent) => void): () => void;
   onView(module: string, view: string): void;
   onStarted(conversationId: string): void;
-  /** The open conversation on the Chats page, across the whole page (docs/design/chat.md §4.3). */
+  /** To the Chats page: the open conversation across the whole page (docs/design/chat.md §4.3). On a phone, where it
+   * already has the whole screen, the list of them all (§4.4). */
   onOpenChats(): void;
   onClose(): void;
   /** The conversations about the thing open on the page: to change to beside the head's name, and the last one while
@@ -57,16 +58,15 @@ export function ZirmaPanel({ selected, title, figure, phone, highlighted, view, 
   const name = selected ? open?.title || title || t("conv.new") : t("conv.new");
   // Where it is open: the page, and the thing open on it (「笔记 · 学习计划」).
   const place = view && { icon: view.icon, text: [view.title, view.context.open?.title].filter(Boolean).join(" · ") };
+  const toChats = t(phone ? "chat.all" : "panel.openChats");
   const others = talks && (talks.list.length > 1 || (talks.list.length === 1 && talks.list[0].id !== selected))
     ? { list: talks.list, current: selected, open: talks.open, fresh: talks.fresh } : null;
   return (
     <aside className="zirma talk-paper" aria-label={getAssistant()} inert={leaving || undefined}>
       <TalkHead title={name} place={place} talks={others} lead={<Figure state={figure} size={28} anchor />}>
-        {!phone && (
-          <button type="button" className="icon-btn" onClick={onOpenChats} aria-label={t("panel.openChats")} title={t("panel.openChats")}>
-            <Icon name="chat" />
-          </button>
-        )}
+        <button type="button" className="icon-btn" onClick={onOpenChats} aria-label={toChats} title={toChats}>
+          <Icon name="chat" />
+        </button>
         <button type="button" className="icon-btn" onClick={onClose} aria-label={t("panel.close")} title={phone ? t("panel.close") : t("panel.closeKey", { key: `${MOD}.` })}>
           <Icon name={phone ? "down" : "close"} />
         </button>
