@@ -217,7 +217,9 @@ export function createClient(transport: Transport = browser) {
     /** `seen`: the `printed` of the last reading; with nothing printed since, the answer is `unchanged` and has no text. */
     processLogs: (id: string, processId: string, seen?: number) => call<{ process: SessionProcess; text: string; printed?: number; unchanged?: true }>(
       `/api/conversations/${id}/processes/${processId}/logs${seen === undefined ? "" : `?seen=${seen}`}`),
-    respond: (runId: string, requestId: string, answer: string) => post<Run>(`/api/runs/${runId}/respond`, { requestId, answer }),
+    /** `requestId` is the question's. `commandId` is this answer's own: when the answer was taken and its reply was
+     * lost, the retry is answered from the record, not refused because the run no longer waits. */
+    respond: (runId: string, requestId: string, answer: string, commandId = newRequestId()) => post<Run>(`/api/runs/${runId}/respond`, { requestId, answer, commandId }),
     run: (runId: string) => call<{ run: Run }>(`/api/runs/${runId}`),
     /** What an automation's run actually read (its calendar, todos and opened mail), for a result shown in sections. */
     runSources: (runId: string) => call<{ evidence: RunSources | null }>(`/api/runs/${encodeURIComponent(runId)}/sources`),

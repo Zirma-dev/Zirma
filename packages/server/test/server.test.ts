@@ -11,7 +11,7 @@ import { amendProposal, ATTENTION, EngineError, getProposal, openProposal, creat
 import { createPiEngine } from "@zirma/engine-pi";
 import { defineModule } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
-import type { ConversationDetail, CoreEvent, ProposalResponse, RunDetail, SessionChanges, StateResponse, SubmitRunResponse } from "@zirma/protocol";
+import type { ConversationDetail, CoreEvent, ProposalResponse, Run, RunDetail, SessionChanges, StateResponse, SubmitRunResponse } from "@zirma/protocol";
 import { AUTOMATION_PROFILE, ASSISTANT_PROFILE, createHttpServer, openHome, profiles, type Home } from "../src/index.ts";
 
 /** Adds the todo named in the goal through the run's own tool. */
@@ -259,7 +259,8 @@ test("conversations over HTTP: a run asks, the device answers, the reply streams
     assert.deepEqual(state.views, { todo: [{ id: "list", title: "Todos" }] });
 
     assert.equal((await post(base, `/api/runs/${run.id}/respond`, { requestId: "wrong", answer: "Friday" })).status, 409);
-    assert.equal((await post(base, `/api/runs/${run.id}/respond`, { requestId: waiting.runs[0].request!.id, answer: "Monday" })).status, 200);
+    const respond = (answer: string, commandId = "press-1") => post(base, `/api/runs/${run.id}/respond`, { requestId: waiting.runs[0].request!.id, answer, commandId });
+    assert.equal((await respond("Monday")).status, 200);
 
     // Live text arrives as `live` events; the record arrives as `core` events.
     const decoder = new TextDecoder();
@@ -274,6 +275,19 @@ test("conversations over HTTP: a run asks, the device answers, the reply streams
     const detail = (await (await fetch(`${base}/api/conversations/${run.conversationId}`)).json()) as ConversationDetail;
     assert.equal(detail.runs[0].outcome?.reply, "Added for Monday.");
     assert.deepEqual(detail.activity[run.id].map((event) => event.kind), ["run.step", "run.waiting", "run.answered", "run.step", "run.step", "run.step"]);
+    // The answer's reply was lost and the device sends it again (send-once.md §3.3): the run is done by now, and the
+    // repeat is answered with it, not refused and not carried out again.
+    const again = await respond("Monday");
+    assert.equal(again.status, 200);
+    assert.equal(((await again.json()) as Run).outcome?.reply, "Added for Monday.");
+    assert.equal(listEvents(home.world).events.filter((event) => event.kind === "run.answered").length, 1);
+    const other = await respond("Friday");
+    assert.equal(other.status, 409);
+    assert.equal(((await other.json()) as { code: string }).code, "conflict");
+    assert.equal((await respond("Monday", "not an id")).status, 400);
+    const unnumbered = await post(base, `/api/runs/${run.id}/respond`, { requestId: waiting.runs[0].request!.id, answer: "Monday" });
+    assert.equal(unnumbered.status, 409, "a page from before sends no command id and is refused as it always was");
+    assert.equal(((await unnumbered.json()) as { code: string }).code, "state");
     assert.equal((await post(base, `/api/conversations/${run.conversationId}`, { title: "Reports" })).status, 200);
     assert.equal((await post(base, `/api/conversations/nope`, { title: "x" })).status, 404);
   } finally {
