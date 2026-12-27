@@ -3,8 +3,9 @@ import { flushSync } from "react-dom";
 import type { ConversationDetail, CoreEvent, Run, ViewContext } from "@zirma/protocol";
 import { runIs } from "@zirma/protocol";
 import { mergeHistory } from "./conversationHistory.ts";
-import { ApiError } from "../api.ts";
+import { ApiError, newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
+import { deliver } from "./deliver.ts";
 import { AddButton, BroughtChips, PageChips, PagePicker } from "../shell/PagePicker.tsx";
 import { DoorLabel, useDoor } from "../shell/Door.tsx";
 import { useBringLinks } from "../shell/bringLinks.ts";
@@ -315,23 +316,20 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     const scope = pick?.scope;
     const scoped = scope ? { ...(context ?? { view: "note.list" }), scope } : context;
     const asked = links.length ? { ...(scoped ?? { view: "core.chat" }), links } : scoped;
-    const submit = () => api.submit(goal, id ?? undefined, asked, files, picked).then(({ run }) => {
-      const turn = { goal, files: shown, ...(links.length ? { links } : {}), runId: run.id };
-      if (newTurn) setSent(turn);
-      if (!id) {
-        handSent(run.conversationId, turn);
-        onStarted(run.conversationId);
-      }
-    });
-    // The target may have just finished, or the question been answered elsewhere. Keep the words as a follow-up.
-    const orSubmit = (reason: unknown) => {
-      if (reason instanceof ApiError && reason.status === 409 && (answerTarget || reason.code === "not_running")) return submit();
-      throw reason;
-    };
-    const attempt = timing === "default" && answerTarget ? api.respond(answerTarget.id, answerTarget.request!.id, goal).then(() => undefined, orSubmit)
-      : timing === "default" && steerTarget ? api.steer(steerTarget.id, goal).then(() => undefined, orSubmit)
-      : submit();
-    attempt
+    // The target may have just finished, or the question been answered elsewhere: the words then go as a follow-up
+    // (deliver.ts, which also says when they do not).
+    const into = timing !== "default" ? undefined : answerTarget ? { answer: answerTarget } : steerTarget ? { working: steerTarget } : undefined;
+    deliver(api, { id: newRequestId(), text: goal, conversation: id ?? undefined, context: asked, files, tuning: picked, into })
+      .then((done) => {
+        if (done.as !== "turn") return;
+        const { run } = done;
+        const turn = { goal, files: shown, ...(links.length ? { links } : {}), runId: run.id };
+        if (newTurn) setSent(turn);
+        if (!id) {
+          handSent(run.conversationId, turn);
+          onStarted(run.conversationId);
+        }
+      })
       .then(() => { store.sent(text, files); if (links.length) bring?.sent("panel"); if (door) doorPort?.close(); })
       .catch((reason: Error) => {
         setError(reason);
