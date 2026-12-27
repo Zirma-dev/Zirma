@@ -117,8 +117,9 @@ test("an account that cannot be read keeps its last events and says why; one dis
 
   await syncCalendar(w, { google: fakeGoogle({}, { accounts: () => [] }) }, undefined, NOW);
   const empty = calendarModule.snapshot!(w) as CalendarSnapshot;
-  assert.deepEqual(empty, { today: empty.today, ...mirrorWindow(empty.today), events: [], pending: [], sources: [] });
-  assert.match(describeEvents(w, "2026-11-19", "2026-11-19"), /not connected/);
+  assert.deepEqual(empty, { today: empty.today, ...mirrorWindow(empty.today), events: [], pending: [], sources: empty.sources });
+  assert.deepEqual(empty.sources.map((source) => [source.account, source.used]), [["zirma", false]], "only Zirma's own calendar is left, with nothing in it");
+  assert.match(describeEvents(w, "2026-11-19", "2026-11-19"), /calendar is empty/);
   await syncCalendar(w, {}, undefined, NOW);
 });
 
