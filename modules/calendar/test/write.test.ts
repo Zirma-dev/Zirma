@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { acceptProposal, CORE_MIGRATIONS, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, runQuery, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
 import { calendarModule, listEvents, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
+import type { CalendarWritten } from "../src/types.ts";
 import { sameTitle } from "../src/write.ts";
 
 const snapshotOf = (w: World) => calendarModule.snapshot!(w) as CalendarSnapshot;
@@ -111,6 +112,7 @@ test("a proposed event has its id from the start, so whoever accepts the proposa
   assert.match(step.eventId, /^isocline[0-9a-v]{20}$/);
   assert.equal(acceptProposal(w, proposal.id, (one) => { applyStep(w, [calendarModule], one); }).state, "executed");
   assert.equal((listOutbound(w)[0].payload as { eventId: string }).eventId, step.eventId, "queued under the id the proposal showed");
+  assert.equal(listOutbound(w)[0].quiet, false, "one from a proposal is told when it is done");
   // Taken back before Google has heard of it: the delete waits behind the add, for that very event.
   const undone = invokeOp(w, [calendarModule], { op: "calendar.delete", requestId: "undo-0001-aaaaaaaa", input: { account: step.account, id: `${step.calendarId}:${step.eventId}` } }).result as { queued?: string; error?: string };
   assert.ok(undone.queued, JSON.stringify(undone));
@@ -203,7 +205,7 @@ test("an event made by hand can be taken back at once: the delete goes after the
   await syncCalendar(w, { google });
   const start = at(2, 16), end = at(2, 17);
   const said = byHand(w, "calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: "Final", when: { start: start.toISOString(), end: end.toISOString() } });
-  assert.ok(byHand(w, "calendar.delete", { account: "me@example.com", id: said.id! }).queued, "not in the mirror yet, and still theirs to take back");
+  assert.ok(byHand(w, "calendar.delete", { account: "me@example.com", id: said.id }).queued, "not in the mirror yet, and still theirs to take back");
   assert.deepEqual(snapshotOf(w).pending.map((change) => [change.id, change.added, change.removed ?? false]), [[said.id, true, false], [said.id, false, true]]);
   await deliverQueued(w, calendarModule, { google }, signal);
   await deliverQueued(w, calendarModule, { google }, signal);
@@ -219,7 +221,7 @@ test("an undo waits for its own add to finish retrying while unrelated calendar 
   const account = "me@example.com";
   const input = { account, calendarId: account, title: "Focus", when: { start: at(2, 16).toISOString(), end: at(2, 17).toISOString() } };
   const made = byHand(w, "calendar.create", input);
-  const undo = byHand(w, "calendar.delete", { account, id: made.id! });
+  const undo = byHand(w, "calendar.delete", { account, id: made.id });
   byHand(w, "calendar.create", { ...input, title: "Lunch" });
 
   await deliverQueued(w, calendarModule, { google }, signal);
@@ -228,7 +230,7 @@ test("an undo waits for its own add to finish retrying while unrelated calendar 
   assert.deepEqual([waiting.state, waiting.attempts], ["queued", 0]);
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual(sent.map((request) => request.method), ["POST", "POST", "POST", "DELETE"]);
-  assert.ok(sent.at(-1)!.url.includes(made.id!.slice(account.length + 1)));
+  assert.ok(sent.at(-1)!.url.includes(made.id.slice(account.length + 1)));
   assert.ok(listOutbound(w).every((entry) => entry.state === "done"));
 });
 
@@ -238,7 +240,7 @@ test("upgrading an outstanding add repeats an undo that was delivered prematurel
   await syncCalendar(w, { google });
   const account = "me@example.com";
   const made = byHand(w, "calendar.create", { account, calendarId: account, title: "Focus", when: { start: at(2, 16).toISOString(), end: at(2, 17).toISOString() } });
-  byHand(w, "calendar.delete", { account, id: made.id! });
+  byHand(w, "calendar.delete", { account, id: made.id });
   w.db.prepare("UPDATE core_outbound SET after_id = NULL").run();
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual(listOutbound(w).map((entry) => entry.state), ["queued", "done"]);
@@ -304,7 +306,7 @@ test("without the user's permission to change the calendar: nothing is proposed,
 
 let request = 0;
 /** What the calendar page sends when the user saves. */
-const byHand = (w: World, op: string, input: unknown) => invokeOp(w, [calendarModule], { op, requestId: `hand-${++request}`, input }).result as { queued?: string | null; id?: string; k?: string };
+const byHand = (w: World, op: string, input: unknown) => invokeOp(w, [calendarModule], { op, requestId: `hand-${++request}`, input }).result as CalendarWritten;
 
 test("by hand: an event typed into the page goes out with no proposal, shows as on its way, and is in the mirror the moment Google answers", async () => {
   const w = world();
@@ -314,12 +316,13 @@ test("by hand: an event typed into the page goes out with no proposal, shows as 
   await syncCalendar(w, { google });
 
   const said = byHand(w, "calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: " Lunch with Mia ", when: { start: start.toISOString(), end: end.toISOString() }, location: "Cafe", notes: "Bring the draft" });
-  assert.match(said.id!, /^me@example\.com:isocline[0-9a-v]{20}$/);
+  assert.match(said.id, /^me@example\.com:isocline[0-9a-v]{20}$/);
+  assert.deepEqual([said.changed, listOutbound(w)[0].id, listOutbound(w)[0].quiet], [true, said.queued, true]);
   assert.deepEqual(listOpenProposals(w), [], "saving was the yes");
   const [pending] = snapshotOf(w).pending;
   assert.deepEqual(pending, { id: said.id, account: "me@example.com", calendarId: "me@example.com", added: true, title: "Lunch with Mia", when: { start: start.toISOString(), end: end.toISOString() }, location: "Cafe", k: said.k });
 
-  created.id = said.id!.slice("me@example.com:".length);
+  created.id = said.id.slice("me@example.com:".length);
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual(sent[0].body, { id: created.id, summary: "Lunch with Mia", start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, location: "Cafe", description: "Bring the draft" });
   const snapshot = snapshotOf(w);
@@ -338,10 +341,12 @@ test("by hand: changing an event sets only what was changed, tells its guests, a
   const standup = event(w, "Standup");
   const day = `${at(3, 0).getFullYear()}-${pad(at(3, 0).getMonth() + 1)}-${pad(at(3, 0).getDate())}`;
 
-  assert.deepEqual(byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Standup" }), { queued: null });
+  assert.deepEqual(byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Standup" }), { id: standup.id, changed: false });
+  assert.deepEqual(listOutbound(w), []);
   const renamed = byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Daily sync", location: "", when: { date: day, endDate: day } });
   const [outbound] = listOutbound(w);
   assert.deepEqual([outbound.action, outbound.quiet], ["edit", true]);
+  assert.deepEqual(renamed, { id: standup.id, changed: true, queued: outbound.id, k: renamed.k });
   assert.match(outbound.preview, /^Change “Standup” → “Daily sync”: .* \(tells 2 other guests\)$/);
   assert.deepEqual(snapshotOf(w).pending, [{ id: standup.id, account: standup.account, calendarId: standup.calendarId, added: false, title: "Daily sync", when: { date: day, endDate: day }, location: "", k: renamed.k }]);
 

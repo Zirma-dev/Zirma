@@ -70,6 +70,18 @@ export interface CalendarPending {
   removed?: boolean;
 }
 
+/** What a change the user made by hand answers. */
+export interface CalendarWritten {
+  /** `<calendar id>:<event id>`: the event it changed, or the one it made. */
+  id: string;
+  /** False when it already was as asked: nothing was written or sent. */
+  changed: boolean;
+  /** The outbound change it waits in until the calendar's own service has it. */
+  queued?: string;
+  /** The colour its title now has. */
+  k?: string;
+}
+
 export interface CalendarSnapshot {
   /** The home node's local date. */
   today: string;
