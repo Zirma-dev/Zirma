@@ -1,4 +1,4 @@
-/** The overview's page in the notes (docs/design/desk.md §17.2, §17.7): 工作台 in a goal's folder, whose `zirma` blocks say
+/** The overview's page in the notes (docs/design/desk.md §17.2, §17.7): `Overview` in a goal's folder, whose `zirma` blocks say
  * what the goal has. Nothing draws it: the folder opens on its overview, its side with the links written on that page
  * (rows Zirma found and the user has not kept are left out). The notes list nothing of the folder (the tree, Recent). The
  * page opened in the notes all the same, by its address, is that page and nothing more, with a line that says whose it is
@@ -16,11 +16,11 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    sentence: "三月前拿到一个后端的 offer，能接着做自己想做的方向", name: "求职", folder: "目标/求职", overviewPage: "工作台", jots: "速记",
-    door: "题库", door2: "面经汇总", found: "Zirma 找到的", overviewOf: "「求职」的总览", toOverview: "去总览", root: "目标", loose: "读书笔记",
+    sentence: "三月前拿到一个后端的 offer，能接着做自己想做的方向", name: "求职", folder: "Goals/求职", overviewPage: "Overview", jots: "速记",
+    door: "题库", door2: "面经汇总", found: "Zirma 找到的", overviewOf: "「求职」的总览", toOverview: "去总览", root: "Goals", loose: "读书笔记",
   },
   en: {
-    sentence: "Land a backend offer by March, in a direction I want to keep working in", name: "Job search", folder: "Goals/Job search", overviewPage: "Workbench", jots: "Quick notes",
+    sentence: "Land a backend offer by March, in a direction I want to keep working in", name: "Job search", folder: "Goals/Job search", overviewPage: "Overview", jots: "Quick notes",
     door: "Problems", door2: "Interview notes", found: "Found by Zirma", overviewOf: "The overview of “Job search”", toOverview: "Open the overview", root: "Goals", loose: "Reading notes",
   },
 };
@@ -134,7 +134,7 @@ test("A folder without the overview's page opens on its overview; in the notes a
   updateSettings(home.world, { locale: "en", firstRunAt: new Date().toISOString() });
   const goal = await op("goal.create", { sentence: "Run three times a week", name: "Running" });
   // As a folder made before goals had an overview's page: it goes to the trash, as the user would delete it.
-  await op("note.delete", { id: "Goals/Running/Workbench" });
+  await op("note.delete", { id: "Goals/Running/Overview" });
   // Two pages that are no goal's: one with components written in it, one that only has the overview's page's name.
   const write = async (title, text) => {
     const made = await op("note.create", { parent: null, title });
@@ -143,7 +143,7 @@ test("A folder without the overview's page opens on its overview; in the notes a
     assert.equal(saved.status, 200);
   };
   await write("Loose", "Before.\n\n```zirma\nwidget: doors\n- https://example.com/a\n```\n\n```zirma\nwidget: timeline\nuntil: 2027-03-01\n```\n\nAfter.\n");
-  await write("Workbench", "```zirma\nwidget: note\n```\n");
+  await write("Overview", "```zirma\nwidget: note\n```\n");
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
   await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
@@ -166,9 +166,9 @@ test("A folder without the overview's page opens on its overview; in the notes a
   assert.equal(await page.locator(".notes .bw, .notes .nt-widget, .nt-desk-of").count(), 0);
   assert.deepEqual(await doc.locator("pre[data-lang=zirma]").allTextContents(), ["widget: doors\n- https://example.com/a", "widget: timeline\nuntil: 2027-03-01"]);
   // A page that has that name but is in no goal's folder is a page like any other: listed, and leading nowhere.
-  await page.goto(`${base}/#p=note.list&item=Workbench`);
+  await page.goto(`${base}/#p=note.list&item=Overview`);
   await page.locator(".notes .nt-doc pre[data-lang=zirma]").waitFor();
   assert.equal(await page.locator(".nt-desk-of, .notes .bw").count(), 0);
   const tree = (await page.locator(".nt-side .nt-node-main").allTextContents()).map((name) => name.trim());
-  assert.ok(tree.includes("Workbench") && tree.includes("Loose"), tree.join(", "));
+  assert.ok(tree.includes("Overview") && tree.includes("Loose"), tree.join(", "));
 });

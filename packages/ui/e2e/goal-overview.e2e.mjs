@@ -58,7 +58,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await page.locator("textarea.ov-for").fill(said.sentence);
     await page.keyboard.press("Enter");
     await world.becomes(() => page.locator(".ov-head h1").textContent(), said.sentence);
-    await world.becomes(async () => world.file(world.inFolder(locale === "zh" ? "目标" : "Goal")).includes(said.sentence), true, "in the goal's own page");
+    await world.becomes(async () => world.file(world.inFolder("Goal")).includes(said.sentence), true, "in the goal's own page");
     // Its icon, which the top bar has too: chosen twice, for the notes tell of a page changed only once in a while.
     await page.locator(".ov-face").click();
     await page.locator(".gl-icons").waitFor();

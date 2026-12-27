@@ -24,14 +24,14 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    root: "目标", goalPage: "目标", overviewPage: "工作台", picture: "世界观", plan: "计划", now: "近况", all: "全部主题", groups: ["笔记", "链接"], top: ["总览", "主线"], old: "架子",
+    root: "Goals", goalPage: "Goal", overviewPage: "Overview", picture: "Big picture", plan: "Plan", now: "Now", all: "全部主题", groups: ["笔记", "链接"], top: ["总览", "主线"], old: "架子",
     sentence: "三月前把 Hot 100 刷完，面试时中等题能手写出来", rest: "学日语", loose: "读书笔记", door: "题库", fresh: "新的事",
     table: "题目表",
     todos: ["刷 5 道滑动窗口", "复盘周赛第三题：为什么超时"], archive: "归档",
     into: "放进一件事…", inGoal: "在「LeetCode」里", put: "放进了「LeetCode」",
   },
   en: {
-    root: "Goals", goalPage: "Goal", overviewPage: "Workbench", picture: "Big picture", plan: "Plan", now: "Now", all: "All folders", groups: ["Notes", "Links"], top: ["Overview", "Main thread"], old: "Shelf",
+    root: "Goals", goalPage: "Goal", overviewPage: "Overview", picture: "Big picture", plan: "Plan", now: "Now", all: "All folders", groups: ["Notes", "Links"], top: ["Overview", "Main thread"], old: "Shelf",
     sentence: "Finish the Hot 100 by March and write a medium problem by hand in an interview", rest: "Japanese", loose: "Reading notes", door: "Problems site", fresh: "Something new",
     table: "Problems",
     todos: ["Five sliding-window problems", "Go over contest problem three: why it timed out"], archive: "Archive",

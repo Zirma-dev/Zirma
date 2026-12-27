@@ -6,7 +6,8 @@
  * What was offered is an event of the turn that offered it, so it is read back with the turn and kept nowhere else. */
 import { eventsAbout, recordDomainEvent, type World } from "@zirma/module-kit";
 import type { NotesPages } from "@zirma/module-notes";
-import { listGoals, pageIds } from "./domain.ts";
+import { listGoals } from "./domain.ts";
+import { pageIds } from "./names.ts";
 import type { GoalLinks, LinkLike } from "./reading.ts";
 import { sameUrl, type FoundItem, type GoalSummary } from "./types.ts";
 
@@ -32,7 +33,7 @@ interface Known extends FoundItem { title: string; words: string }
  * not a page of this goal's folder. */
 function known(world: World, { notes, links }: LookIn, goal: GoalSummary): Map<string, Known> {
   const goals = listGoals(world);
-  const own = new Set(goals.flatMap((one) => [one.page, ...(["goal", "overview", "now"] as const).flatMap((kind) => pageIds(one.folder, kind)), ...one.benches.map((bench) => bench.page)]));
+  const own = new Set(goals.flatMap((one) => [one.page, ...(one.overview ? [one.overview] : []), ...pageIds(one.folder, "now"), ...one.benches.map((bench) => bench.page)]));
   const out = new Map<string, Known>();
   for (const page of notes.pages(world)) {
     if (!page.file || page.zirma || own.has(page.id) || page.id.startsWith(`${goal.folder}/`)) continue;

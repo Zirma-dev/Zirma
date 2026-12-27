@@ -13,6 +13,7 @@ import { actingTurn, defineModule, defineOp, defineQuery, defineTool, PartError,
 import { asRefused, type NotesPages } from "@zirma/module-notes";
 import { addItems, changeBench, goalItems, holdOnBench, makeBench, orderBenches, removeBench, restoreBench, sortItems, takeItems } from "./benches.ts";
 import { createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, NEXT_OP, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
+import { renameOld } from "./old-names.ts";
 import { ASK_THERE, askedFrom, readingOf, EYE, formatReading, type MiddleWeb, type MiddleWebs, type GoalBrowser, type GoalLinks, type WebLike } from "./reading.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { lookByLetter, lookFor, offerFound, FOUND_MAX } from "./look.ts";
@@ -137,7 +138,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           // The group on the shelf it was made in.
           group: Type.Optional(GroupName),
         }),
-        run: (world, input) => refusing(() => createGoal(world, options.notes, lang(world), input)),
+        run: (world, input) => refusing(() => createGoal(world, options.notes, input)),
       }),
       defineOp({
         name: "goal.update",
@@ -152,14 +153,14 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           // The sites Zirma may read for this goal (desk.md §17.6), the whole list.
           reads: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 260 }), { maxItems: 60 })),
         }),
-        run: (world, { id: goal, ...patch }) => refusing(() => updateGoal(world, options.notes, lang(world), goal, patch)),
+        run: (world, { id: goal, ...patch }) => refusing(() => updateGoal(world, options.notes, goal, patch)),
       }),
       defineOp({
         // The page to write the big picture or the route in, or the folder's overview, made if the goal's folder does not
         // have it.
         name: "goal.page",
         input: Type.Object({ id: GoalId, which: Type.Union([Type.Literal("picture"), Type.Literal("route"), Type.Literal("overview")]) }),
-        run: (world, input) => refusing(() => ensurePage(world, options.notes, lang(world), input.id, input.which)),
+        run: (world, input) => refusing(() => ensurePage(world, options.notes, input.id, input.which)),
       }),
       defineOp({
         // An agreed draft of the big picture or the method, written into its page: the step of a draft Zirma made in
@@ -170,7 +171,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           id: GoalId, page: Type.Union([Type.Literal("picture"), Type.Literal("route")]), text: Type.String({ minLength: 1, maxLength: 60_000 }),
           base: Type.Union([Type.String({ maxLength: 200 }), Type.Null()]), mark: Type.Optional(Type.String({ maxLength: 64 })),
         }),
-        run: (world, input) => refusing(() => writePage(world, options.notes, lang(world), input)),
+        run: (world, input) => refusing(() => writePage(world, options.notes, input)),
       }),
       defineOp({
         // The goal's folder goes to the notes' trash; `goal.restore` with the entry it answers puts it back.
@@ -248,24 +249,24 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         // A new one, by the id the device gave it: asked twice, it is made once.
         name: "goal.bench_make",
         input: Type.Object({ id: GoalId, bench: BenchId, name: BenchName, items: Type.Optional(Items) }),
-        run: (world, { id: goal, bench, ...input }) => refusing(() => makeBench(world, options.notes, lang(world), goal, { id: bench, ...input })),
+        run: (world, { id: goal, bench, ...input }) => refusing(() => makeBench(world, options.notes, goal, { id: bench, ...input })),
       }),
       defineOp({
         name: "goal.bench_change",
         input: Type.Object({ id: GoalId, bench: BenchId, name: Type.Optional(BenchName), archived: Type.Optional(Type.Boolean()) }),
-        run: (world, { id: goal, ...input }) => refusing(() => changeBench(world, options.notes, lang(world), goal, input)),
+        run: (world, { id: goal, ...input }) => refusing(() => changeBench(world, options.notes, goal, input)),
       }),
       defineOp({
         // What is on one, the left one first; what it held besides stays the goal's.
         name: "goal.bench_hold",
         input: Type.Object({ id: GoalId, bench: BenchId, items: Items }),
-        run: (world, { id: goal, ...input }) => refusing(() => holdOnBench(world, options.notes, lang(world), goal, input)),
+        run: (world, { id: goal, ...input }) => refusing(() => holdOnBench(world, options.notes, goal, input)),
       }),
       defineOp({
         // The benches in the order the user dragged them into.
         name: "goal.bench_order",
         input: Type.Object({ id: GoalId, benches: Type.Array(BenchId, { maxItems: 1000 }) }),
-        run: (world, input) => refusing(() => orderBenches(world, options.notes, lang(world), input.id, input.benches)),
+        run: (world, input) => refusing(() => orderBenches(world, options.notes, input.id, input.benches)),
       }),
       defineOp({
         // One let go; `goal.bench_restore` with the entry it answers puts it back.
@@ -282,17 +283,17 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       defineOp({
         name: "goal.list_add",
         input: Type.Object({ id: GoalId, list: List, items: Items, before: Type.Optional(Item) }),
-        run: (world, { id: goal, ...input }) => refusing(() => addItems(world, options.notes, lang(world), goal, input)),
+        run: (world, { id: goal, ...input }) => refusing(() => addItems(world, options.notes, goal, input)),
       }),
       defineOp({
         name: "goal.list_take",
         input: Type.Object({ id: GoalId, list: List, items: Items }),
-        run: (world, { id: goal, ...input }) => refusing(() => takeItems(world, options.notes, lang(world), goal, input)),
+        run: (world, { id: goal, ...input }) => refusing(() => takeItems(world, options.notes, goal, input)),
       }),
       defineOp({
         name: "goal.list_sort",
         input: Type.Object({ id: GoalId, list: List, items: Items }),
-        run: (world, { id: goal, ...input }) => refusing(() => sortItems(world, options.notes, lang(world), goal, input)),
+        run: (world, { id: goal, ...input }) => refusing(() => sortItems(world, options.notes, goal, input)),
       }),
       // A list of to-dos agreed in a goal's main thread (next.ts): each a step of its proposal; and the list taken back.
       defineOp({
@@ -353,7 +354,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       "Goals are the user's long-term things (learning something, finding a job). Each has its own todos and automations: the pieces of its work.",
       "When the user says a todo or an automation is for one of their goals, make it as usual, then put it on the goal with goal_attach, so it is found under that goal.",
       "goal_hands says whose hands a goal's work is in now: the user's, someone they wait on, or yours (automations).",
-      "Each goal's folder has a short note you keep (近况 / Now): where they left off, what happened since, what is next. It is written again by itself after the goal has been left alone for a few minutes; goal_tidy asks for it now, when the user wants it brought up to date.",
+      "Each goal's folder has a short note you keep (Now): where they left off, what happened since, what is next. It is written again by itself after the goal has been left alone for a few minutes; goal_tidy asks for it now, when the user wants it brought up to date.",
       "Each goal has its own to-dos, notes (the pages of its folder, which are pages of the notes, and some from elsewhere), links, a few items the user keeps at hand, workbenches (a name the user gave two items side by side), and one main thread. When the user asks from the Goals page with a goal open, goal_read, with no goal named, reads what is there and what they have open. Read it before answering what is here, what is next, or where something is; read or change a page itself with the notes' tools. A web page can be open there too (in the Mac app); goal_web reads it, only for a site the user let you read there.",
     ].join(" "),
     tools: [
@@ -386,7 +387,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         description: "In a goal's main thread: put the user's own words for what it is for at the top of its overview. Copy them from their message exactly: one sentence, not reworded, not translated.",
         parameters: Type.Object({ words: Type.String({ minLength: 1, maxLength: 1000, description: "The part of the user's message that says what this is for, exactly as they wrote it" }) }),
         describe: (_world, params) => params.words.slice(0, 80),
-        execute: (world, params) => said(() => writePurpose(world, options.notes, lang(world), mainThread(world), params.words)),
+        execute: (world, params) => said(() => writePurpose(world, options.notes, mainThread(world), params.words)),
       }),
       defineTool({
         // Nothing to an automation: it is in no main thread.
@@ -505,6 +506,8 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     snapshot,
     // A goal's pages are notes.
     snapshotAfter: ["note."],
+    // Folders that still have the names of before are renamed when the node starts, once each (old-names.ts).
+    start: ({ world }) => { renameOld(world, options.notes); return () => {}; },
     sync: {
       // The folders are read again a moment after a page of the notes is saved, made, renamed or deleted here, or
       // read in after another app changed it (a goal's pages are pages of the notes); and now and then besides.

@@ -30,7 +30,7 @@ function storage(t: TestContext) {
 function home(id: string, start: Bench[] = [], lists: GoalItems = NO_LISTS) {
   let rows: readonly Bench[] = start, held = lists, cut = false, down = false;
   const calls: Done["op"][] = [];
-  const benches = (): GoalBench[] => rows.map((row) => ({ ...row, page: `g/工作台/${row.id}` }));
+  const benches = (): GoalBench[] => rows.map((row) => ({ ...row, page: `g/Overview/${row.id}` }));
   return {
     calls, goal: () => ({ id, folder: "g", benches: benches() }), held: () => held,
     cut() { cut = true; }, down(is: boolean) { down = is; },

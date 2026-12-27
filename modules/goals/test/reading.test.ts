@@ -126,11 +126,11 @@ test("asked from a goal, it needs no name, and the page open there is said", asy
   const { world, goal, detail, write, tool } = setup("zh");
   const id = goal("三月前把常见题型过一遍", "面试"), other = goal("学日语", "日语");
   const folder = detail(id).folder, overview = detail(id).pages.overview!;
-  write(`${folder}/计划`, "十二月：哈希表。");
+  write(`${folder}/Plan`, "十二月：哈希表。");
 
   // On one of the folder's pages: the question is from this goal, and that page is the one open.
-  const onPage = await tool("goal_read", {}, { view: "goal.home", things: "note", open: { id: `${folder}/计划` } });
-  assert.match(onPage, new RegExp(`^面试 \\(${id}\\): 三月前把常见题型过一遍\\nOpen now: 计划 \\[page:${folder}/计划\\]\\n`));
+  const onPage = await tool("goal_read", {}, { view: "goal.home", things: "note", open: { id: `${folder}/Plan` } });
+  assert.match(onPage, new RegExp(`^面试 \\(${id}\\): 三月前把常见题型过一遍\\nOpen now: Plan \\[page:${folder}/Plan\\]\\n`));
   // On the overview: its overview, or its main thread.
   assert.match(await tool("goal_read", {}, { view: "goal.home", things: "note", open: { id: overview } }), /\nThe user is on its overview or in its main thread\.\n/);
   // Another goal named from this one: read, with nothing said to be open on it.
@@ -139,7 +139,7 @@ test("asked from a goal, it needs no name, and the page open there is said", asy
   assert.doesNotMatch(named, /Open now|The user is/);
 
   // From anywhere else there is no goal to mean: the tool says so, and reads one when it is named.
-  for (const context of [undefined, { view: "core.today" }, { view: "note.list", open: { id: `${folder}/计划` } }, { view: "goal.home" }]) {
+  for (const context of [undefined, { view: "core.today" }, { view: "note.list", open: { id: `${folder}/Plan` } }, { view: "goal.home" }]) {
     assert.equal(await tool("goal_read", {}, context), "Say which goal: the user is not asking from a goal");
   }
   assert.match(await tool("goal_read", { goal: "面试" }, { view: "core.today" }), /^面试 \(/);

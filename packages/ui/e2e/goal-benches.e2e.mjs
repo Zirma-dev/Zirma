@@ -14,8 +14,8 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { folder: "目标/学机器学习", name: "学机器学习", overviewPage: "工作台", pages: ["反向传播", "梯度检查", "分类器"], benches: ["推一遍: 反向传播", "做一个分类器"], renamed: "分类器第二版", fresh: "读论文", offline: "没网时开的", overview: "总览", last: "上次", rename: "改名", beside: "放在旁边" },
-  en: { folder: "Goals/Learn ML", name: "Learn ML", overviewPage: "Workbench", pages: ["Backprop", "Gradient check", "Classifier"], benches: ["Derive: backprop", "Build a classifier"], renamed: "Classifier, again", fresh: "Read papers", offline: "Made with no connection", overview: "Overview", last: "Last time", rename: "Rename", beside: "Put beside" },
+  zh: { folder: "Goals/学机器学习", name: "学机器学习", overviewPage: "Overview", pages: ["反向传播", "梯度检查", "分类器"], benches: ["推一遍: 反向传播", "做一个分类器"], renamed: "分类器第二版", fresh: "读论文", offline: "没网时开的", overview: "总览", last: "上次", rename: "改名", beside: "放在旁边" },
+  en: { folder: "Goals/Learn ML", name: "Learn ML", overviewPage: "Overview", pages: ["Backprop", "Gradient check", "Classifier"], benches: ["Derive: backprop", "Build a classifier"], renamed: "Classifier, again", fresh: "Read papers", offline: "Made with no connection", overview: "Overview", last: "Last time", rename: "Rename", beside: "Put beside" },
 };
 
 const until = async (is, message) => {

@@ -69,7 +69,7 @@ export function threadWords(world: World, deps: { library: Library; todos?: Goal
   const pages = goalPages(world, goal.id);
   const own = library.read(pages.goal);
   const file = own ? readGoal(own.text) : null;
-  const words = (kind: ThreadPage) => { const found = findPage(library, pages.folder, kind); return found ? pageWords(found.text) : ""; };
+  const words = (kind: ThreadPage) => { const found = findPage(library, pages, kind); return found ? pageWords(found.text) : ""; };
   const picture = words("picture"), route = words("route");
   const language = lang === "zh" ? "Chinese" : "English";
   const sentence = file?.sentence || goal.sentence, looked = lookedAt(world, goal.id), results = formatResults(world, goal.id);
@@ -120,7 +120,7 @@ export function draftPage(world: World, library: Library, lang: Lang, input: { g
   const text = input.text.trim();
   if (!text) return "A draft needs its words.";
   const pages = goalPages(world, input.goal.id);
-  const found = findPage(library, pages.folder, input.page);
+  const found = findPage(library, pages, input.page);
   if (found && pageWords(found.text) === pageWords(text)) return "The page already says this.";
   const key = `${DRAFT_KEY}${input.goal.id}:${input.page}:${hashOf(text)}`;
   const before = sameProposal(world, key);
@@ -142,9 +142,9 @@ export function draftPage(world: World, library: Library, lang: Lang, input: { g
  * its words become the draft's. Refused when the page changed since the draft was written (`base`), or, drafted when
  * there was no such page, when one with words of its own is there now, so nothing the user wrote meanwhile is lost; a
  * page that is not there is made. */
-export function writePage(world: World, notes: NotesPages, lang: Lang, input: { id: string; page: ThreadPage; text: string; base: string | null; mark?: string }): { page: string } {
+export function writePage(world: World, notes: NotesPages, input: { id: string; page: ThreadPage; text: string; base: string | null; mark?: string }): { page: string } {
   const { library } = notes.library(world);
-  const { page } = ensurePage(world, notes, lang, input.id, input.page);
+  const { page } = ensurePage(world, notes, input.id, input.page);
   const read = library.read(page);
   if (!read) throw new Refused("missing", "The page is gone");
   if (input.base !== null && read.fp !== input.base) throw new Refused("changed", "The page changed since this draft was written");

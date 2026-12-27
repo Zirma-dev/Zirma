@@ -19,11 +19,11 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    root: "目标", overviewPage: "工作台", plan: "计划", name: "面试", sentence: "三月前把常见题型过一遍", todo: "做完 146，补上 put 的淘汰", placeholder: /^问 /, ask: "桌上现在有什么？", askPage: "这一页还差什么？",
-    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintGoal: "跟主线说…", hintPage: "问这一页…", hintMore: "接着说…", about: "计划", over: "总览", main: "主线", back: "上一页",
+    root: "Goals", overviewPage: "Overview", plan: "Plan", name: "面试", sentence: "三月前把常见题型过一遍", todo: "做完 146，补上 put 的淘汰", placeholder: /^问 /, ask: "桌上现在有什么？", askPage: "这一页还差什么？",
+    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintGoal: "跟主线说…", hintPage: "问这一页…", hintMore: "接着说…", about: "Plan", over: "总览", main: "主线", back: "上一页",
   },
   en: {
-    root: "Goals", overviewPage: "Workbench", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", todo: "Finish 146: eviction in put", placeholder: /^Ask /, ask: "What is on the desk now?",
+    root: "Goals", overviewPage: "Overview", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", todo: "Finish 146: eviction in put", placeholder: /^Ask /, ask: "What is on the desk now?",
     askPage: "What is this page missing?", askMore: "What next, then?", reply: "One thing is on the list.", goals: "Goals", hintGoal: "Tell the main thread…", hintPage: "Ask about this page…", hintMore: "Go on…",
     about: "Plan", over: "Overview", main: "Main thread", back: "Previous page",
   },

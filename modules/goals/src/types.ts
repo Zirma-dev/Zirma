@@ -1,16 +1,18 @@
 /** What devices get from the goals module (StateResponse.modules.goal). No imports, so browser code can use them.
- * docs/design/goals-before-merge.md §1 has the words: a goal is one long-term thing of the user's, 「主题」 on the pages. */
+ * docs/design/goals-before-merge.md §1 has the words: a goal is one long-term thing of the user's, "theme" on the pages. */
 
 export interface GoalSummary {
   /** Stable: kept in the goal's own file, so renaming its folder loses nothing. */
   id: string;
   /** The folder's name: a short handle the user can change. */
   name: string;
-  /** The folder itself, as a path in the notes (`目标/学机器学习`): a page in it belongs to this goal. */
+  /** The folder itself, as a path in the notes (`Goals/Machine learning`): a page in it belongs to this goal. */
   folder: string;
   /** The goal's own file in that folder (its sentence, deadline, colour): kept out of the pages its overview counts and its
    * folder counts, as its overview page is. */
   page: string;
+  /** The page it opens on, which lists what it has (docs/design/desk.md §17.7); null while the folder has none. */
+  overview: string | null;
   /** The goal in the user's own words. Zirma never rewrites it. */
   sentence: string;
   /** `YYYY-MM-DD`, the user's; null while they have not set one. */
@@ -31,7 +33,7 @@ export interface GoalSummary {
 }
 
 /** One of a goal's workbenches: a name the user gave two things side by side (docs/design/desk.md §17.4). It is a page
- * under the folder's overview (`工作台/推一遍反向传播.md`), so it goes with the folder. How wide a device has them, and
+ * under the folder's overview (`Overview/Derive it once.md`), so it goes with the folder. How wide a device has them, and
  * where each was read to, stays on that device. */
 export interface GoalBench {
   /** Stable: kept in its page, so renaming or moving the page loses nothing. */
@@ -64,7 +66,7 @@ export const isOwn = (item: BenchItem, folder: string): boolean => (item.kind ==
 
 /** What a goal's overview lists (docs/design/desk.md §17.7), each in the user's order: what the goal has that is not a
  * page of its folder (web pages, pages of the notes from elsewhere, conversations begun elsewhere), and what the user
- * keeps at hand (「手边」). */
+ * keeps at hand ("At hand"). */
 export interface GoalItems { kept: BenchItem[]; hand: BenchItem[] }
 /** The first of the two of every goal, by the goal's id (the query `goal.kept`). */
 export type GoalsKept = Record<string, BenchItem[]>;
@@ -100,7 +102,7 @@ export interface GoalDetail extends GoalSummary {
   /** Why the user wants it: theirs to write, never Zirma's. */
   why: string;
   /** The sites Zirma may read for this goal (docs/design/desk.md §17.6): the user let it, one by one, with
-   * 「让 Zirma 看这个网站」 on the page's bar; kept in the goal's file (`reads:`). */
+   * "Let Zirma read this site" on the page's bar; kept in the goal's file (`reads:`). */
   reads: string[];
   pages: GoalPages;
   /** Its main thread (docs/design/desk.md §4): the conversation that began on its main thread page; null before the
@@ -148,7 +150,7 @@ export interface GoalHands {
 export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.next_add", "goal.next_take"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
-/** A web address's site as a goal keeps it for 「让 Zirma 看这个网站」: its host, lower-cased, without `www.`; null
+/** A web address's site as a goal keeps it for "Let Zirma read this site": its host, lower-cased, without `www.`; null
  * for anything that is not an http or https address. */
 export function siteOf(url: string): string | null {
   try {

@@ -9,7 +9,7 @@ import type { CalendarOp, CalendarSnapshot } from "@zirma/module-calendar/types"
 import { MAIN_THREAD, type GoalOp, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
 import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
 import type { MailOp, MailSnapshot } from "@zirma/module-mail/types";
-import { isBenchName, type NoteOp, type NotesSnapshot } from "@zirma/module-notes/types";
+import type { NoteOp, NotesSnapshot } from "@zirma/module-notes/types";
 import type { TodoOp, TodoSnapshot } from "@zirma/module-todo/types";
 
 export interface ModuleSnapshots {
@@ -39,8 +39,7 @@ export interface PagesOfGoals {
    * (目标 / Goals) while nothing else is in it: a page the user keeps there themselves stays listed, under it. */
   hidden: ReadonlySet<string>;
   /** The covers among them: each folder's overview, and its workbenches' pages under it (docs/design/desk.md §17.7),
-   * which no list of pages shows, a search included. A page of that name anywhere else, and a page the user keeps
-   * under one, is a page like any other. (`covers` is the notes editor's name for them.) */
+   * which no list of pages shows, a search included. A page the user keeps under one is a page like any other. (`covers` is the notes editor's name for them.) */
   covers: ReadonlySet<string>;
 }
 
@@ -58,12 +57,11 @@ export function pagesOfGoals(state: AppState): PagesOfGoals {
   const folders = goals.goals.map((goal) => goal.folder);
   const inside = (id: string) => folders.some((folder) => id === folder || id.startsWith(`${folder}/`));
   const hidden = new Set<string>(), covers = new Set<string>();
-  for (const page of notes.pages) {
-    if (!inside(page.id)) continue;
-    hidden.add(page.id);
-    if (page.parent !== null && folders.includes(page.parent) && isBenchName(page.title)) covers.add(page.id);
+  for (const page of notes.pages) if (inside(page.id)) hidden.add(page.id);
+  for (const goal of goals.goals) {
+    if (goal.overview) covers.add(goal.overview);
+    for (const bench of goal.benches) { hidden.add(bench.page); covers.add(bench.page); }
   }
-  for (const goal of goals.goals) for (const bench of goal.benches) { hidden.add(bench.page); covers.add(bench.page); }
   // The category the folders are in is only their holder: hidden with them unless it is a page itself or holds
   // something that is not a goal's.
   for (const root of new Set(folders.flatMap((folder) => (folder.includes("/") ? [folder.slice(0, folder.lastIndexOf("/"))] : [])))) {
@@ -89,7 +87,7 @@ export function goalOf(state: AppState, page: string): { id: string; name: strin
   const bench = goal.benches.find((one) => one.page === id);
   if (bench) return { id: goal.id, name: goal.name, address: itemAddress(goal, null, bench.id) };
   const within = id.slice(goal.folder.length + 1);
-  return { id: goal.id, name: goal.name, address: !within || isBenchName(within) ? goal.id : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
+  return { id: goal.id, name: goal.name, address: !within || id === goal.overview ? goal.id : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
 }
 
 /** The address of the folders put away (docs/design/desk.md §17.1). No goal's id is it. */
@@ -185,6 +183,6 @@ export function goalAt(state: AppState, address: string | null): { goal: GoalSum
   const id = pageAt(goal, where);
   if (id) return { goal, page: { id, title: pages.find((one) => one.id === id)?.title ?? id.slice(id.lastIndexOf("/") + 1) } };
   if (where.web || (where.chat && where.chat !== THREAD_ITEM)) return { goal, page: { id: goal.page, title: goal.name } };
-  const overview = pages.find((one) => one.file && one.parent === goal.folder && isBenchName(one.title));
+  const overview = pages.find((one) => one.file && one.id === goal.overview);
   return { goal, page: overview ? { id: overview.id, title: overview.title } : null };
 }

@@ -122,7 +122,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
     withCoreContext({ actor: "user" }, () => updateSettings(world, { locale: scenario.locale, preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null }));
     await home.syncModule("note");
     const { library, id: libraryId } = notes.library(world);
-    const goal = withCoreContext({ actor: "user" }, () => createGoal(world, library, scenario.locale, { sentence: scenario.sentence, name: scenario.name })).id;
+    const goal = withCoreContext({ actor: "user" }, () => createGoal(world, notes, { sentence: scenario.sentence, name: scenario.name })).id;
     const folder = goalDetail(world, library, goal).pages.folder;
     const desk: Desk = {
       world, library, libraryId, goal, folder,

@@ -11,7 +11,8 @@ import { actingTurn, Refused, type World } from "@zirma/module-kit";
 import type { Library } from "@zirma/module-notes";
 import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markdown";
 import { overviewItems, titleOf } from "./bench-page.ts";
-import { findPage, listGoals, pageIds } from "./domain.ts";
+import { findPage, listGoals } from "./domain.ts";
+import { pageIds } from "./names.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
 import { MAIN_THREAD, type BenchItem, type GoalHands, type GoalSummary } from "./types.ts";
 
@@ -113,7 +114,7 @@ export function readingOf(world: World, deps: { library: Library; todos?: GoalTo
   const here = askedFrom(world);
   const goal = ref?.trim() ? findGoal(world, ref) : here?.goal;
   if (!goal) throw new Refused("invalid", "Say which goal: the user is not asking from a goal");
-  const overview = findPage(deps.library, goal.folder, "overview");
+  const overview = findPage(deps.library, goal, "overview");
   const widgets = overview ? parsePage(overview.text).blocks.map((source) => widgetOf(source.block)) : [];
   let links: Map<string, LinkLike> | null = null;
   const saved = () => (links ??= new Map((deps.links?.(world) ?? []).map((one) => [one.url, one])));
@@ -121,9 +122,9 @@ export function readingOf(world: World, deps: { library: Library; todos?: GoalTo
   const found = widgets.flatMap((widget) => (widget && kindNow(widget.kind) === "links" ? linksOf(widget) : []))
     .flatMap(({ link }) => (link.found !== undefined && link.to.kind === "web" ? [lineOf({ ...link.to, name: link.name }, saved, link.found)] : []));
   const line = (item: BenchItem) => lineOf(item, saved);
-  // Not listed as pages: the goal's own file, its overview, and the note Zirma keeps there (each under either name); and
+  // Not listed as pages: the goal's own file, its overview, and the note Zirma keeps there; and
   // its workbenches, which say what is on them and hold no words.
-  const own = new Set([...pageIds(goal.folder, "goal"), ...pageIds(goal.folder, "overview"), ...pageIds(goal.folder, "now"), ...goal.benches.map((bench) => bench.page)]);
+  const own = new Set([goal.page, ...(overview ? [overview.id] : []), ...pageIds(goal.folder, "now"), ...goal.benches.map((bench) => bench.page)]);
   const all = pagesUnder(deps.library, goal.folder).filter((id) => !own.has(id));
   return {
     goal, overview: overview?.id ?? null,
