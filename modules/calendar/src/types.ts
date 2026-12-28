@@ -81,6 +81,10 @@ export interface CalendarPending {
   removed?: boolean;
 }
 
+/** What the user changes of an event by hand: only what is named is set. An edit refused as `changed` says in
+ * `detail.now` what the fields it would have written over are by now. */
+export interface CalendarFields { title?: string; when?: CalendarWhen; location?: string; notes?: string }
+
 /** What a change the user made by hand answers. */
 export interface CalendarWritten {
   /** `<calendar id>:<event id>`: the event it changed, or the one it made. (One time of an event of Zirma's own has
