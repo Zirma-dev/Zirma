@@ -19,6 +19,11 @@ export function sayAttention(window: BrowserWindow | null = state.main, locked: 
   window.webContents.send("attention", !locked && window.isVisible() && window.isFocused());
 }
 
+/** Chromium's code for a page left before it had loaded: another one is on its way, so nothing was missed. */
+const ABORTED = -3;
+/** Whether the main window's page could not be loaded, and nothing was loaded since. */
+let missedPage = false;
+
 function createMain(path = "/"): BrowserWindow {
   const window = new BrowserWindow({
     width: 1120, height: 760, minWidth: 720, minHeight: 480, show: false, title: "Zirma",
@@ -67,12 +72,20 @@ function createMain(path = "/"): BrowserWindow {
   window.webContents.on("console-message", (event) => {
     if (event.level === "error" && event.message.startsWith("[zirma]")) console.error(`[zirma] window: ${event.message.slice("[zirma]".length).trim().slice(0, 8000)}`);
   });
+  // Opened while the home node was not there, the window is empty: remembered, for loadMissedPage.
+  window.webContents.on("did-start-navigation", (_event, _url, inPage, mainFrame) => { if (mainFrame && !inPage) missedPage = false; });
+  window.webContents.on("did-fail-load", (_event, code, _why, _url, mainFrame) => { if (mainFrame && code !== ABORTED) missedPage = true; });
   const tell = (channel: string, what: unknown) => { if (!window.isDestroyed()) window.webContents.send(channel, what); };
   const browser = state.browser = new Browser(window, { own: client.base, onState: (pane) => tell("browser-state", pane), onPress: (id) => tell("browser-press", id) });
   // A page that reloads (or leaves the session) no longer holds a place for its panes.
   window.webContents.on("did-start-navigation", (_event, _url, inPage, mainFrame) => { if (mainFrame && !inPage) browser.panes.hideAll(); });
   void window.loadURL(`${client.base}${path}`);
   return window;
+}
+
+/** The home node answers again: a window whose page could not be loaded without it loads that page now. */
+export function loadMissedPage(): void {
+  if (missedPage && state.main && !state.main.isDestroyed()) state.main.webContents.reload();
 }
 
 export function showMain(options: { runId?: string; item?: string | null; page?: { page: string; item?: string }; composer?: boolean } = {}): void {
