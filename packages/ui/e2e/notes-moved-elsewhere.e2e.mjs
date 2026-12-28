@@ -4,7 +4,8 @@
  * being written are kept: the window goes with the page, the cursor staying in a half-typed word; words that were not
  * saved when their page closed are saved where the page is now, or are there when it is opened; and those of a deleted
  * page open again from the bottom line, to be kept as a new page. A new page made under a name another page had is
- * not taken for that one. In Chinese and English, wide and at a phone's width. */
+ * not taken for that one: also not when both happened while this window was away, whichever it hears of first, the
+ * rename or what is there now. In Chinese and English, wide and at a phone's width. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,8 +15,8 @@ import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { plan: "Plan", renamed: "Plan B", look: "Look", shelf: "Shelf", first: "First line.", more: " Words typed while the page above is renamed", held: "Not saved, will retry: Look", stuck: "Not saved: Look", saved: "Saved: Look", see: "Look", keep: "Save mine as a new page", gone: "This page was deleted elsewhere; your changes are not saved yet.", copy: "Look (mine)", untitled: "Untitled", thought: "A thought for a page of its own." },
-  zh: { plan: "计划", renamed: "新计划", look: "看法", shelf: "书架", first: "第一行。", more: "上面那一页改名的时候接着写的这些字一个也不能少", held: "还没存上，稍后自动存：看法", stuck: "没存上：看法", saved: "存上了：看法", see: "看看", keep: "把我的另存一页", gone: "这一页在别处被删了，你的改动还没存。", copy: "看法（我的）", untitled: "无标题", thought: "一个想法，单独放一页。" },
+  en: { plan: "Plan", renamed: "Plan B", look: "Look", shelf: "Shelf", first: "First line.", more: " Words typed while the page above is renamed", held: "Not saved, will retry: Look", stuck: "Not saved: Look", saved: "Saved: Look", see: "Look", keep: "Save mine as a new page", gone: "This page was deleted elsewhere; your changes are not saved yet.", copy: "Look (mine)", untitled: "Untitled", thought: "A thought for a page of its own.", second: "Another page says this.", meeting: "Meeting", draft: "Draft", trip: "Trip" },
+  zh: { plan: "计划", renamed: "新计划", look: "看法", shelf: "书架", first: "第一行。", more: "上面那一页改名的时候接着写的这些字一个也不能少", held: "还没存上，稍后自动存：看法", stuck: "没存上：看法", saved: "存上了：看法", see: "看看", keep: "把我的另存一页", gone: "这一页在别处被删了，你的改动还没存。", copy: "看法（我的）", untitled: "无标题", thought: "一个想法，单独放一页。", second: "这一句是另一页的。", meeting: "会议", draft: "草稿", trip: "旅行" },
 };
 
 /** The window written in, open at the page under the plan. `other`: a second window, open at the plan. */
@@ -37,6 +38,18 @@ async function twoWindows(t, name, locale, width = 1180) {
     const context = await browser.newContext({ viewport: { width: size, height: 790 }, isMobile: phone, hasTouch: phone, locale: locale === "en" ? "en-US" : "zh-CN" });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
+    // What the home node tells of can be kept from the window for a while, as on a phone that slept (`away`).
+    await page.addInitScript(() => {
+      const kept = [];
+      window.away = { on: false, back() { this.on = false; for (const tell of kept.splice(0)) tell(); } };
+      const Stream = window.EventSource;
+      window.EventSource = class extends Stream {
+        constructor(...given) { super(...given); window.away.stream = this; }
+        addEventListener(kind, listener) {
+          super.addEventListener(kind, (event) => { if (window.away.on && kind === "core") kept.push(() => listener(event)); else listener(event); });
+        }
+      };
+    });
     await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(item)}`);
     await page.locator(".nt-doc").getByText(w.first).waitFor();
     return page;
@@ -126,6 +139,101 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     await until("the words are saved in the new page", () => read(w.untitled)?.includes(w.thought));
     assert.equal(at(), w.untitled);
     assert.doesNotMatch(read(w.renamed), new RegExp(w.thought));
+  });
+
+  test(`Notes (${locale}, ${width}px): a page renamed while the window was away, its name given to a new one: what is typed is saved in the page it is typed on`, async (t) => {
+    const { w, op, page, doc, read, at } = await twoWindows(t, "notes-moved-away", locale, width);
+    const title = () => page.locator(".nt-title").inputValue();
+    const type = async (words) => { await doc.getByText(w.thought).first().click(); await page.keyboard.press("End"); await page.keyboard.type(words); };
+    const away = async (from, to) => {
+      await op("note.create", { title: from, body: `${w.thought}\n` });
+      await page.evaluate((hash) => { location.hash = hash; }, `p=note.list&item=${encodeURIComponent(from)}`);
+      await until("the page is open", async () => await title().catch(() => "") === from && await doc.getByText(w.thought).count() === 1);
+      await page.evaluate(() => { window.away.on = true; });
+      await op("note.move", { id: from, title: to });
+      await op("note.create", { title: from, body: `${w.thought}\n\n${w.second}\n` });
+    };
+
+    // The rename is heard of first: the window goes with its page, though another page has the old name.
+    await away(w.untitled, w.meeting);
+    await page.evaluate(() => window.away.back());
+    await until("the window went with its page", async () => at() === w.meeting && await title() === w.meeting);
+    await type(" 1111");
+    await until("the words are in it", () => read(w.meeting).includes(`${w.thought} 1111`));
+    assert.doesNotMatch(read(w.untitled), /1111/);
+    assert.equal(await doc.getByText(w.second).count(), 0);
+
+    // What is there now is read first (the stream dropped and is not back yet): the page stays, what is typed is saved
+    // in it wherever it is, and the window goes with it once the rename is heard of.
+    await away(w.draft, w.trip);
+    await page.evaluate(() => window.away.stream.dispatchEvent(new Event("error")));
+    await page.waitForTimeout(600);
+    await type(" 2222");
+    await until("the words are in the page they were typed on", () => read(w.trip).includes(`${w.thought} 2222`));
+    assert.equal(await doc.getByText(w.second).count(), 0);
+    await page.evaluate(() => window.away.back());
+    await until("the window goes with it", async () => at() === w.trip && await title() === w.trip);
+    await type(" 3333");
+    await until("so are those typed after it", () => /2222/.test(read(w.trip)) && /3333/.test(read(w.trip)));
+    assert.doesNotMatch(read(w.draft), /2222|3333/);
+
+    // Not renamed but deleted, and another made with its name: that one is shown, and typed in.
+    await op("note.delete", { id: w.trip });
+    await op("note.create", { title: w.trip, body: `${w.thought}\n\n${w.second}\n` });
+    await doc.getByText(w.second).waitFor();
+    await type(" 4444");
+    await until("the words are in the page shown", () => read(w.trip).includes(`${w.thought} 4444`));
+    assert.doesNotMatch(read(w.trip), /2222/);
+    assert.equal(await page.locator(".nt-banner[role=alert]").count(), 0);
+  });
+
+  test(`Notes (${locale}, ${width}px): words waiting while their page is renamed elsewhere are saved in it, not in the new page with its old name`, async (t) => {
+    const { w, op, page, doc, read, at } = await twoWindows(t, "notes-moved-waiting", locale, width);
+    let down = true;
+    await page.route("**/api/notes/save", (route) => (down ? route.abort() : route.fallback()));
+    const open = async (id) => {
+      await page.evaluate((hash) => { location.hash = hash; }, `p=note.list&item=${encodeURIComponent(id)}`);
+      await until(`${id} is open`, async () => await page.locator(".nt-title").inputValue().catch(() => "") === id && await doc.getByText(w.thought).count() === 1);
+    };
+    const same = `${w.thought}\n`;
+    const waiting = async (from, words) => {
+      down = true;
+      await page.evaluate(() => window.away.back());
+      await op("note.create", { title: from, body: same });
+      await open(from);
+      await doc.getByText(w.thought).click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(words);
+      await page.waitForTimeout(900);
+      await page.evaluate(() => { window.away.on = true; });
+    };
+
+    // Still open, the save getting through before the rename is heard of; both pages say the same, so only which page
+    // is meant tells them apart.
+    await waiting(w.untitled, " 1111");
+    await op("note.move", { id: w.untitled, title: w.meeting });
+    await op("note.create", { title: w.untitled, body: same });
+    down = false;
+    await page.keyboard.type("2");
+    await until("saved in the page they were written on", () => read(w.meeting).includes(`${w.thought} 11112`));
+    assert.doesNotMatch(read(w.untitled), /1111/);
+    await page.evaluate(() => window.away.back());
+    await until("the window went with it", () => at() === w.meeting);
+    assert.equal(await page.locator(".nt-banner[role=alert]").count(), 0);
+
+    // Closed with the words held, and the new page opened before the rename is heard of: they are not put in it.
+    await waiting(w.draft, " 3333");
+    await page.evaluate((hash) => { location.hash = hash; }, `p=note.list&item=${encodeURIComponent(w.shelf)}`);
+    await page.locator(".nt-title").filter({ hasText: w.shelf }).waitFor();
+    await op("note.move", { id: w.draft, title: w.trip });
+    await op("note.create", { title: w.draft, body: same });
+    down = false;
+    await open(w.draft);
+    assert.doesNotMatch(await doc.innerText(), /3333/);
+    await page.evaluate(() => window.away.back());
+    await until("saved where they were written", () => read(w.trip).includes(`${w.thought} 3333`));
+    assert.doesNotMatch(read(w.draft), /3333/);
+    assert.equal(at(), w.draft);
   });
 
   test(`Notes (${locale}, ${width}px): words not saved when their page closed follow it when the page above is moved elsewhere`, async (t) => {
