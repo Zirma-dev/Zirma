@@ -68,7 +68,7 @@ export function useNewPages({ open, moves, runs, expand }: {
     if (text === undefined) fresh.made.add(made.id);
     else {
       const found = await api.query<PageDetail>("note.page", { id: made.id });
-      await notes.save({ library: found.library, id: made.id, base: found.fp, text });
+      await notes.save({ library: found.library, id: made.id, seen: found.seen, base: found.fp, text });
       if (editor.current?.id !== at || editor.current.markdown() !== text) return;
       editor.current.copied();
     }

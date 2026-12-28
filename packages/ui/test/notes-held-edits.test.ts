@@ -9,9 +9,17 @@ import { PageMoves } from "../src/pages/note/pageMoves.ts";
 const doc = {} as PmNode;
 const edit = (id = "Apple", text = "old\n"): HeldEdit => {
   const at = id.lastIndexOf("/");
-  const page: PageDetail = { id, title: id.slice(at + 1), parent: at === -1 ? null : id.slice(0, at), file: true, zirma: false, icon: null, first: "", mtime: 0, created: 0, library: "lib", text, fp: "f0", mentions: [] };
+  const page: PageDetail = { id, title: id.slice(at + 1), parent: at === -1 ? null : id.slice(0, at), file: true, zirma: false, icon: null, first: "", mtime: 0, created: 0, seen: 0, library: "lib", text, fp: "f0", mentions: [] };
   return { page, doc };
 };
+/** The home node numbers its events. */
+let seq = 0;
+/** This window hears of moves, and what is held follows them. */
+function hears(held: HeldEdits) {
+  const moves = new PageMoves();
+  moves.onMove(() => held.moved(moves));
+  return (from: string, to: string) => moves.heard({ seq: ++seq, kind: "note.renamed", payload: { page: to, from, to } });
+}
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A home node that answers saves in turn: saved, refused, or a request that failed on the way (throws). */
@@ -76,8 +84,8 @@ test("what only the user can settle is kept, not tried, and said: changed elsewh
   assert.deepEqual(news, [["held", "Apple"], ["stuck", "Apple"], ["stuck", "Berry"]]);
 
   // Opening the page takes the words back; nothing is held any more, so the window may go without asking.
-  assert.equal(held.take("lib", "Apple")?.edit, apple);
-  assert.equal(held.take("lib", "Berry")?.edit, berry);
+  assert.equal(held.take(edit("Apple").page)?.edit, apple);
+  assert.equal(held.take(edit("Berry").page)?.edit, berry);
   assert.equal(held.size, 0);
 });
 
@@ -91,7 +99,7 @@ test("a page opened while a save from here is on its way gets the version it wro
   held.settle(apple, { saved: false, text: "old\n", fp: "f0", write: "new\n", stuck: false, save });
   await wait(20);
   assert.deepEqual(asked, ["new\n"]);
-  const taken = held.take("lib", "Apple");
+  const taken = held.take(edit("Apple").page);
   assert.ok(taken);
   land({ ok: true, fp: "f5" });
   assert.deepEqual(await taken.landed, { text: "new\n", fp: "f5" });
@@ -103,7 +111,7 @@ test("a page opened while a save from here is on its way gets the version it wro
   const berry = edit("Berry");
   const { asked: berryAsked, save: berrySave } = node();
   held.hold(berry);
-  const early = held.take("lib", "Berry");
+  const early = held.take(edit("Berry").page);
   assert.equal(await early?.landed, null);
   held.settle(berry, { saved: false, text: "old\n", fp: "f0", write: "new\n", stuck: false, save: berrySave });
   await wait(20);
@@ -145,7 +153,7 @@ test("words held follow their page when it, or a page above it, is renamed or mo
   const held = new HeldEdits([60_000]);
   const news = heard(held);
   const moves = new PageMoves();
-  moves.onMove((move) => held.moved(move));
+  moves.onMove(() => held.moved(moves));
   const look = edit("Plan/Look"), other = edit("Plans/Look");
   const { to, asked, save } = node();
   const others = node();
@@ -155,13 +163,13 @@ test("words held follow their page when it, or a page above it, is renamed or mo
   held.settle(other, unsaved(others.save));
 
   // Another window renames the page above: sent at once to the new path, on the version the words stand on.
-  moves.heard({ kind: "note.renamed", payload: { page: "Plan B", from: "Plan", to: "Plan B" } });
+  moves.heard({ seq: ++seq, kind: "note.renamed", payload: { page: "Plan B", from: "Plan", to: "Plan B" } });
   await wait(5);
   assert.deepEqual(to, ["Plan B/Look"]);
   assert.deepEqual(asked, [{ base: "f0", text: "new\n" }]);
   assert.deepEqual(news, [["held", "Plan/Look"], ["held", "Plans/Look"], ["saved", "Plan B/Look"]]);
   assert.deepEqual(others.to, [], "a page whose name only begins the same stays where it is");
-  assert.equal(held.take("lib", "Plans/Look")?.edit, other);
+  assert.equal(held.take(edit("Plans/Look").page)?.edit, other);
   assert.equal(held.size, 0);
 
   // Renamed itself, and that taken back in another window: each is followed; anything else said of a page is not a move.
@@ -169,26 +177,27 @@ test("words held follow their page when it, or a page above it, is renamed or mo
   const pear = edit("Pear");
   held.hold(pear);
   held.settle(pear, unsaved(down.save));
-  moves.heard({ kind: "note.renamed", payload: { page: "Fruit/Quince", from: "Pear", to: "Fruit/Quince" } });
+  moves.heard({ seq: ++seq, kind: "note.renamed", payload: { page: "Fruit/Quince", from: "Pear", to: "Fruit/Quince" } });
   await wait(5);
   assert.deepEqual([pear.page.id, pear.page.title, pear.page.parent], ["Fruit/Quince", "Quince", "Fruit"]);
-  assert.equal(held.take("lib", "Pear"), null, "nothing is held where it was");
-  moves.heard({ kind: "note.undone", payload: { entry: "e", page: "Fruit/Quince" } });
+  assert.equal(held.take(edit("Pear").page), null, "nothing is held where it was");
+  moves.heard({ seq: ++seq, kind: "note.undone", payload: { entry: "e", page: "Fruit/Quince" } });
   assert.equal(pear.page.id, "Fruit/Quince", "another change taken back moves nothing");
-  moves.heard({ kind: "note.undone", payload: { entry: "e", page: "Fruit/Quince", from: "Fruit/Quince", to: "Pear" } });
+  moves.heard({ seq: ++seq, kind: "note.undone", payload: { entry: "e", page: "Fruit/Quince", from: "Fruit/Quince", to: "Pear" } });
   await wait(5);
   assert.deepEqual(down.to, ["Fruit/Quince", "Pear"]);
-  assert.equal(held.take("lib", "Pear")?.edit, pear, "opened where it is now, the page gets its words");
+  assert.equal(held.take(edit("Pear").page)?.edit, pear, "opened where it is now, the page gets its words");
 });
 
 test("a page that moves while a save of its words is on its way gets them where it went, and nothing is said of it", async () => {
   const held = new HeldEdits([60_000]);
+  const move = hears(held);
   const news = heard(held);
   // The closed editor's own last save was sent to where the page was.
   const first = node();
   const look = edit("Plan/Look");
   held.hold(look);
-  held.moved({ from: "Plan", to: "Plan B", under: true });
+  move("Plan", "Plan B");
   held.settle(look, unsaved(first.save, { stuck: true }));
   await wait(5);
   assert.deepEqual(first.to, ["Plan B/Look"]);
@@ -198,9 +207,9 @@ test("a page that moves while a save of its words is on its way gets them where 
   const to: string[] = [];
   const berry = edit("Plan/Berry");
   held.hold(berry);
-  held.moved({ from: "Plan", to: "Plan B", under: true });
+  move("Plan", "Plan B");
   held.settle(berry, unsaved((body) => { to.push(body.id); return new Promise((resolve) => { answer = resolve; }); }));
-  held.moved({ from: "Plan B", to: "Plan C", under: true });
+  move("Plan B", "Plan C");
   assert.deepEqual(to, ["Plan B/Berry"], "one save at a time");
   answer(notThere);
   await wait(5);
@@ -213,6 +222,7 @@ test("a page that moves while a save of its words is on its way gets them where 
 
 test("words only the user can settle follow the page too, and are tried once more where it is now", async () => {
   const held = new HeldEdits([5]);
+  const move = hears(held);
   const news = heard(held);
   // Refused where the page was, before this window heard that it had moved.
   const { to, save } = node(notThere);
@@ -221,7 +231,7 @@ test("words only the user can settle follow the page too, and are tried once mor
   held.settle(look, unsaved(save));
   await wait(30);
   assert.deepEqual(news, [["held", "Plan/Look"], ["stuck", "Plan/Look"]]);
-  held.moved({ from: "Plan", to: "Plan B", under: true });
+  move("Plan", "Plan B");
   await wait(5);
   assert.deepEqual(to, ["Plan/Look", "Plan B/Look"]);
   assert.deepEqual(news.at(-1), ["saved", "Plan B/Look"]);
@@ -231,14 +241,15 @@ test("words only the user can settle follow the page too, and are tried once mor
   const berry = edit("Plan/Berry");
   held.hold(berry);
   held.settle(berry, unsaved(never.save, { write: null }));
-  held.moved({ from: "Plan", to: "Plan B", under: true });
+  move("Plan", "Plan B");
   await wait(5);
   assert.deepEqual(never.to, []);
-  assert.equal(held.take("lib", "Plan B/Berry")?.edit, berry);
+  assert.equal(held.take(edit("Plan B/Berry").page)?.edit, berry);
 });
 
 test("a deleted page can be shown as it was while its words are held, and a page that comes to its place takes none of them away", async () => {
   const held = new HeldEdits([60_000]);
+  const move = hears(held);
   const gone = edit("Plan", "the first plan\n"), draft = edit("Draft", "the second\n");
   held.hold(gone);
   held.settle(gone, unsaved(node(notThere).save, { stuck: true }));
@@ -246,10 +257,35 @@ test("a deleted page can be shown as it was while its words are held, and a page
   assert.equal(held.page("other", "Plan"), null, "another notes folder's page of that name is another page");
   held.hold(draft);
   held.settle(draft, unsaved(node(new Error("not reached")).save));
-  held.moved({ from: "Draft", to: "Plan", under: true });
+  move("Draft", "Plan");
   await wait(5);
   assert.equal(held.size, 2, "the words of both are held");
-  assert.equal(held.take("lib", "Plan")?.edit, draft);
-  assert.equal(held.take("lib", "Plan")?.edit, gone);
+  assert.equal(held.take(edit("Plan").page)?.edit, draft);
+  assert.equal(held.take(edit("Plan").page)?.edit, gone);
   assert.equal(held.page("lib", "Plan"), null);
+});
+
+test("a move told of after its page's name was read again as another page's moves only the page that had it before", async () => {
+  const held = new HeldEdits([60_000]);
+  const move = hears(held);
+  const down = () => node(new Error("not reached"), new Error("not reached"));
+  const before = edit("Draft"), renamed = down(), kept = down();
+  held.hold(before);
+  held.settle(before, unsaved(renamed.save));
+  // Another page made as Draft since, read when this window had not heard of the rename yet, and closed unsaved too.
+  const after: HeldEdit = { page: { ...edit("Draft").page, created: 1, seen: seq + 1 }, doc };
+  held.hold(after);
+  held.settle(after, unsaved(kept.save));
+  assert.equal(held.take({ ...after.page, created: 2 }), null, "a page gets no words of another that had its name");
+  move("Draft", "Trip");
+  await wait(5);
+  assert.deepEqual([before.page.id, after.page.id], ["Trip", "Draft"]);
+  assert.deepEqual([renamed.to, kept.to], [["Trip"], []]);
+  assert.equal(held.take(after.page)?.edit, after);
+
+  // Deleted, not renamed: its words can go nowhere, so the page now there shows them and the user says what to do.
+  const gone = edit("Plan");
+  held.hold(gone);
+  held.settle(gone, unsaved(node(notThere).save, { stuck: true }));
+  assert.equal(held.take({ ...edit("Plan").page, created: 3 })?.edit, gone);
 });

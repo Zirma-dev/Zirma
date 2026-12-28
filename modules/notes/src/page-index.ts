@@ -4,7 +4,7 @@
  * built again from them. */
 import { statSync } from "node:fs";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
-import { recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { latestEventSeq, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { isImageName, linkPage, pageRef, parsePage, readableBlock } from "./markdown/index.ts";
 import { bornOf, fingerprint, type Library, LibraryError, parentOf, ZIRMA_DIR, type PageFile } from "./library.ts";
 import type { Material, NotePage, PageDetail } from "./types.ts";
@@ -467,6 +467,7 @@ export function pageDetail(world: World, library: Library, libraryId: string, id
     library: libraryId,
     text: read?.text ?? "",
     fp: read?.fp ?? null,
+    seen: latestEventSeq(world),
     mentions,
     marks: marksOf(world, id),
   };

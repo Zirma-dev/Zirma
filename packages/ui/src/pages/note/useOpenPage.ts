@@ -1,19 +1,21 @@
 /** The page open in the notes: which one the address names, its words as the home node has them and as this window
  * holds them (docs/design/reads.md §3.3), its history, and the way from it to another page. Everything done to the
  * open page works with this. */
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { NotePage, NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
 import { query } from "../../reads.ts";
 import { useRead } from "../../useRead.ts";
 import { heldEdits } from "./heldEdits.ts";
 import { usePageHistory, type PageHistory } from "./History.tsx";
 import type { EditorHandle } from "./NoteEditor.tsx";
-import { movedPage } from "./pageMoves.ts";
-import { useWent, type PageMoves } from "./usePageMoves.ts";
+import { pageMoves } from "./pageMoves.ts";
+import type { PageMoves } from "./usePageMoves.ts";
 import type { SaveState } from "./usePageSave.ts";
 
 /** Words to bring into view in a page as it opens: some of its words, or one of its headings. */
 export type Flash = { page: string; words: string | { heading: string } };
+
+const hearMoves = (heard: () => void) => pageMoves.onMove(heard);
 
 export interface OpenPage {
   /** The open page, or null on Recent. */
@@ -34,11 +36,11 @@ export interface OpenPage {
   readAgain(): Promise<boolean>;
   /** The open page is no longer in the list of pages (deleted or renamed elsewhere). */
   unlisted: boolean;
-  /** The id the open page is in the list under now, when it is no longer there under its own: it, or a page it is
+  /** The id the open page is in the list under now, when that is another than it was opened by: it, or a page it is
    * under, was renamed or moved elsewhere. */
   wentTo: string | null;
   /** The window goes with the open page to the id it has now: the same page and the same editor. */
-  goWith(to: string): void;
+  goWith(): void;
   /** The open page is still a page (it has pages under it), but its file is gone. */
   fileGone: boolean;
   /** Saves the editor's words now. False when they could not be saved, or the editor is no longer the same one: a blur
@@ -83,16 +85,19 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   const here = !!(at && detail && detail.fp !== null);
   const unlisted = !!(here && snapshot && !pages.some((page) => page.id === at) && !moves.isKnown(at!));
   const fileGone = here && opened.data?.id === at && opened.data.fp === null;
-  // No longer in the list under its own id, but there under the one this window heard it was given (`useWent`).
-  const went = useWent(at);
-  const wentTo = at && detail && snapshot && !pages.some((page) => page.id === at) && pages.some((page) => page.id === went) ? went : null;
-  const goWith = (to: string) => {
+  // In the list under the id this window heard it was given since it was read (pageMoves.ts), whether or not another
+  // page has its old one by now.
+  const went = useSyncExternalStore(hearMoves, () => (detail && detail.id === at ? pageMoves.now(detail).id : at));
+  const wentTo = snapshot && went !== at && pages.some((page) => page.id === went) ? went : null;
+  const goWith = () => {
     if (!detail) return;
-    const now = movedPage(detail, to);
+    const now = pageMoves.now(detail);
     setDetail(now);
     if (now.title !== detail.title) setTitle(now.title);
-    moves.openMoved(detail.id, to);
+    moves.openMoved(detail.id, now.id);
   };
+  /** The open page is nowhere in the list, whatever its name (`created` goes with a page wherever it is moved). */
+  const lost = !!(detail && snapshot) && !pages.some((page) => page.created === detail.created);
   const [opening, setOpening] = useState(0);
   const opens = useEffectEvent((id: string | null) => {
     // The page that was open, gone on under its new id (`goWith`).
@@ -125,6 +130,15 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   const take = useEffectEvent((found: PageDetail) => {
     const current = editor.current;
     if (!detail || detail.id !== found.id) { setDetail(found); setTitle(found.title); return; }
+    // Another page has this one's name now. This one is still in the list: it was renamed or moved, and the window goes
+    // with it as soon as it hears so (`wentTo`). Gone, the other is opened in its place, unless words wait here.
+    if (detail.created !== found.created) {
+      if (!lost || current?.dirty()) return;
+      setDetail(found);
+      setTitle(found.title);
+      setOpening((n) => n + 1);
+      return;
+    }
     if (!current || current.id !== found.id || found.fp === current.fp()) { setDetail(found); return; }
     if (found.fp === null || current.dirty() || writes.current) { setDetail({ ...found, text: detail.text, fp: detail.fp, mtime: detail.mtime }); return; }
     current.follow(found.text, found.fp);
@@ -133,7 +147,7 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   useEffect(() => {
     const found = opened.data;
     if (at && found) take(found);
-  }, [at, opened.data, readPast]);
+  }, [at, opened.data, readPast, lost]);
 
   const saved = async () => {
     const current = editor.current;
