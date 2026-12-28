@@ -248,6 +248,49 @@ for (const locale of ["zh", "en"]) {
   });
 }
 
+test("A to-do said while another is not answered yet (en, 1180px): the same words are a second to-do, and other words do not make the first a new one when it is tried again", async (t) => {
+  const world = await goalWorld(t, { locale: "en", width: 1180 });
+  const { page, becomes } = world;
+  await world.go();
+  const field = page.locator(".ov-todo-add input");
+  const say = async (title) => { await field.fill(title); await field.press("Enter"); };
+  const named = async (title) => (await (await fetch(`${world.base}/api/state`)).json()).modules.todo.todos.filter((one) => one.title === title).length;
+  // Each is carried out at once; its answer waits here until it is let through, or is lost.
+  const answers = [];
+  await page.route("**/api/ops/goal.todo_add", async (route) => {
+    const response = await route.fetch(), { promise, resolve } = Promise.withResolvers();
+    answers.push(resolve);
+    await (await promise ? route.fulfill({ response }) : route.fulfill({ status: 500, json: { error: "lost response" } }));
+  });
+  const answered = async (count) => becomes(async () => answers.length, count);
+
+  await say("Read a page");
+  await answered(1);
+  await say("Read a page");
+  await answered(2);
+  assert.equal(await named("Read a page"), 2);
+  for (const letThrough of answers.splice(0)) letThrough(true);
+  await becomes(() => field.inputValue(), "");
+
+  await say("Copy the notes");
+  await answered(1);
+  await say("Draw the figure");
+  await answered(2);
+  const [first, second] = answers.splice(0);
+  first(false);
+  await becomes(() => field.inputValue(), "Copy the notes", "its words are back, to be tried again");
+  second(false);
+  await page.locator(".tell").first().waitFor();
+  for (const title of ["Copy the notes", "Draw the figure"]) {
+    await say(title);
+    await answered(1);
+    answers.pop()(true);
+    await becomes(() => field.inputValue(), "");
+    assert.equal(await named(title), 1, title);
+  }
+  assert.deepEqual(world.broke, []);
+});
+
 test("an acknowledged add with a lost reply cannot reverse a later removal after reload", async (t) => {
   const world = await goalWorld(t, { locale: "en", width: 1180 });
   const { page, goal, op, w, hand, inFolder, becomes } = world;

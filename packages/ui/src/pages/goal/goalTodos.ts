@@ -35,15 +35,26 @@ export function useTick(again: () => Promise<unknown>): { ticked: ReadonlySet<st
   return { ticked, tick: (todo) => void tick(todo) };
 }
 
-/** Save the request before sending. A refresh after a lost response can then use the original receipt. */
+/** A to-do sent whose answer has not come, and the request it went as. */
+interface Sent { title: string; requestId: string }
+const sentOf = (key: string): Sent[] => { const kept = readValue(key); return Array.isArray(kept) ? kept as Sent[] : []; };
+/** The requests this window is still waiting on. The same words said meanwhile are another to-do, not a second try. */
+const out = new Set<string>();
+
+/** Adding a to-do to a goal. Its request is stored before it goes, so the same words said again after its answer was
+ * lost, also after a reload, go as the same request and the list has them once. Other words let go of what was lost. */
 export function useAddTodo(goal: string, library?: string): (title: string) => Promise<void> {
   const api = useClient();
   return async (title) => {
-    const key = `zirma.goalTodo.v1.${library ?? ""}.${goal}`;
-    const pending = readValue(key) as { title?: string; requestId?: string } | null;
-    const requestId = pending?.title === title && typeof pending.requestId === "string" ? pending.requestId : newRequestId();
-    writeValue(key, { title, requestId });
-    await api.op("goal.todo_add", { id: goal, library, title }, requestId);
-    if ((readValue(key) as { requestId?: string } | null)?.requestId === requestId) writeValue(key, null);
+    const key = `zirma.goalTodo.v1.${library ?? ""}.${goal}`, sent = sentOf(key);
+    const lost = sent.find((one) => one.title === title && !out.has(one.requestId));
+    const requestId = lost?.requestId ?? newRequestId();
+    if (!lost) writeValue(key, [...sent.filter((one) => out.has(one.requestId)), { title, requestId }]);
+    out.add(requestId);
+    try {
+      await api.op("goal.todo_add", { id: goal, library, title }, requestId);
+      const left = sentOf(key).filter((one) => one.requestId !== requestId);
+      writeValue(key, left.length ? left : null);
+    } finally { out.delete(requestId); }
   };
 }
