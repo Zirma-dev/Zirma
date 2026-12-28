@@ -20,6 +20,7 @@ import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
 import { isKnown, know, type NotesShared } from "./shared.ts";
 import { useKeptPlace } from "./useKeptPlace.ts";
 import type { Middle } from "./useMiddle.ts";
+import { useGoalWorld } from "./world.ts";
 
 /** An address without the to-do it may point at, and that to-do. */
 export function atTodo(address: string): { page: string; todo: string | null } {
@@ -65,13 +66,14 @@ export function PageSheet({ goal, middle: { apply, moved, holds, now }, sheet: {
     else if (to) { if (halfOf(now(), atTodo(to).page) === null) follow(atTodo(to).page); }
     else apply((was) => setAside(was, key));
   }, [go, follow, apply, now, key]);
+  const { cursor } = useGoalWorld();
   const moves = useMemo<PageMoves>(() => ({
-    isKnown: (id) => isKnown(shared, id),
+    isKnown: (id) => isKnown(shared, id, cursor),
     openNew: (id) => { know(shared, id); goFrom("note.list", id); },
     // It only follows its page: it shows that still, or by now another one the user went to, which an answer coming late
     // is no reason to leave.
     openMoved: moved,
-  }), [shared, goFrom, moved]);
+  }), [shared, cursor, goFrom, moved]);
   // The conversations about a page, and the way to put an answer in it, are the one's in use.
   const pageLine = forNotes.line;
   const line = useMemo(() => (pageLine && !active ? { ...pageLine, talks: { ...pageLine.talks, list: [] }, offerPut: () => NOTHING } : pageLine), [pageLine, active]);

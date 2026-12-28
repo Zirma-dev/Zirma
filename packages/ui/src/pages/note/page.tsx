@@ -63,7 +63,7 @@ export const notePages = [
     // Tidying is first among the sayings until the page has a button of its own for it (7.6, D3).
     hint: (snapshot, _state, item) => pageAt(snapshot, item) ? ["line.notes.job", "line.notes.rest"] : undefined,
     suggestions: (snapshot, _state, item) => pageAt(snapshot, item) ? ["sug.notes.tidy", "sug.notes.points", "sug.notes.about"] : [],
-    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} goals={goalsHere(state, go)}
+    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} cursor={state.cursor} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} goals={goalsHere(state, go)}
       runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),

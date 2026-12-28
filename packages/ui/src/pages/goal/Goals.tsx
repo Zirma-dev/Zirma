@@ -77,7 +77,7 @@ export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, ad
   const where = goalPlace(address);
   /** A phone has no middle: a folder there is its pages and its overview, one at a time. */
   const phone = useMedia(PHONE);
-  const world = useMemo<GoalWorld>(() => ({ pages: notes?.pages ?? [], modules }), [notes?.pages, modules]);
+  const world = useMemo<GoalWorld>(() => ({ cursor, pages: notes?.pages ?? [], modules }), [cursor, notes?.pages, modules]);
   const actions = useRef<GoalActions | null>(null);
   const [finding, setFinding] = useState(false);
   /** The search in the shelf's side, while that is there: ⌘K goes to it, and elsewhere brings the search over the page. */

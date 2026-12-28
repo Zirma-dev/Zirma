@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MAIN_THREAD, siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { Conversation } from "@zirma/protocol";
+import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import type { GoalPlace } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -94,7 +95,8 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
 }) {
   const tell = useTell(), op = useGoalOp();
   const line = forNotes.line;
-  const [shared] = useState(notesShared);
+  const { position } = useClient();
+  const [shared] = useState(() => notesShared(position));
   const pages = notes?.pages;
 
   /* ── Its main thread ── */

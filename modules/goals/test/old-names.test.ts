@@ -1,9 +1,11 @@
 /** Goals from before their pages had English names (docs/design/goals-before-merge.md §1.1): read as they are,
  * renamed once when the node starts, with everything that is kept by a page's path; and left alone where the user has a
- * page of their own by the new name. Every library is a temporary folder of made-up goals. */
+ * page of their own by the new name. And a world that has only run the migrations the production app has (goal:1 to
+ * goal:3): brought to today's in one go, with nothing of a goal lost. Every library is a temporary folder of made-up
+ * goals. */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, type World } from "@zirma/core";
@@ -14,26 +16,33 @@ import { createGoalsModule, indexGoals, listGoals, tidyDue, type GoalDetail, typ
 const CHAT = { kind: "chat", id: "8f2c" } as const;
 const MINUTE = 60_000;
 
-/** A node's world before the names changed, with `files` in the library: opened with every migration but the last, its
- * goals indexed as that version did; then the node of today. */
-function upgraded(t: TestContext, files: Record<string, string>) {
+/** A node's world before the names changed, with `files` in the library: opened with the migrations there were then
+ * (`ran`), its goals indexed as that version did; then, after what happened while it was shut (`meanwhile`), the node of
+ * today. */
+function upgraded(t: TestContext, files: Record<string, string>, { ran = (id) => id !== "goal:7", before: then, meanwhile }: {
+  ran?(migration: string): boolean;
+  before?(world: World): void;
+  meanwhile?(root: string): void;
+} = {}) {
   const dir = mkdtempSync(join(tmpdir(), "zirma-goal-old-names-test-")), root = join(dir, "notes");
   const write = (page: string, text: string) => { mkdirSync(join(root, page, ".."), { recursive: true }); writeFileSync(join(root, `${page}.md`), text); };
   for (const [page, text] of Object.entries(files)) write(page, text);
   const notes = createNotesModule({ defaultRoot: root }), module = createGoalsModule({ notes });
   const all = [...CORE_MIGRATIONS, ...notes.migrations, ...module.migrations];
-  const before = openWorld(join(dir, "world.sqlite"), all.filter((one) => one.id !== "goal:7"));
+  const before = openWorld(join(dir, "world.sqlite"), all.filter((one) => ran(one.id)));
   indexLibrary(before, notes.library(before).library);
   for (const [page, text] of Object.entries(files)) {
     const id = /^zirma-goal: (\w+)$/m.exec(text)?.[1], folder = page.slice(0, page.lastIndexOf("/"));
     if (id) before.db.prepare("INSERT INTO goal_goals (id, folder, name, sentence, goal_page) VALUES (?, ?, ?, '', ?)").run(id, folder, folder.slice(folder.indexOf("/") + 1), page);
   }
+  then?.(before);
   before.db.close();
+  meanwhile?.(root);
   const world: World = openWorld(join(dir, "world.sqlite"), all);
   t.after(() => { world.db.close(); rmSync(dir, { recursive: true, force: true }); });
   let n = 0;
   return {
-    world, notes, write,
+    world, notes, module, root, write,
     /** The node starts, with the notes' index as it was left. */
     start: () => { module.start!({ world } as Parameters<NonNullable<typeof module.start>>[0]); },
     op,
@@ -117,4 +126,65 @@ test("renaming is not something happening to a goal: none is tidied for it", (t)
   start();
   const { library } = notes.library(world);
   assert.equal(tidyDue(world, { now: Date.now() + 6 * MINUTE } as Parameters<typeof tidyDue>[1], { notes, library, lang: "zh" }), null);
+});
+
+/** What a goal had in the production app: the pages of before, a goal put away, and nothing of workbenches. */
+const PRODUCTION = {
+  "目标/日语/目标": "---\nzirma-goal: g1\ncreated: 2026-12-01\ndeadline: 2027-06-30\n---\n能看懂工作邮件\n\n## 我为什么要它\n\n工作要用。\n",
+  "目标/日语/计划": "## 第一步\n\n- [ ] 背五十音\n",
+  "目标/日语/生词": "看 [[目标/日语/计划]]。\n",
+  "目标/跑步/目标": "---\nzirma-goal: g2\ncreated: 2026-12-02\nstate: paused\n---\n跑完十公里\n",
+};
+const production = {
+  ran: (id: string) => !/^goal:([4-9]|\d\d)/.test(id),
+  before({ db }: World) {
+    db.prepare("UPDATE goal_goals SET state = 'paused', hue = 'green' WHERE id = 'g2'").run();
+    db.prepare("INSERT INTO goal_steps (goal, step, done_at) VALUES ('g1', '背五十音', '2026-12-03')").run();
+    // One tidied and come off, one whose run was under way when the app was shut.
+    const tidied = db.prepare("INSERT INTO goal_tidy (goal, seq, at, day, runs, run, run_seq, run_at, note_fp) VALUES (?, ?, ?, '2026-12-05', 1, ?, ?, ?, 'fp')");
+    tidied.run("g1", 7, "2026-12-05T10:00:00.000Z", null, null, null);
+    tidied.run("g2", 0, null, "lost", 3, "2026-12-05T11:00:00.000Z");
+    // The order they were dragged into, which is in no file.
+    db.exec("INSERT INTO goal_places (id, place) VALUES ('g2', 0), ('g1', 1)");
+  },
+};
+
+for (const [how, folder, meanwhile] of [
+  ["as it was left", "目标/日语", undefined],
+  ["with a folder moved while the app was shut", "目标/日本語", (root: string) => renameSync(join(root, "目标/日语"), join(root, "目标/日本語"))],
+] as const) test(`a world of the production app, ${how}: every goal is there with its words, its place and its pages, and can be worked on`, (t) => {
+  const { world, notes, module, root, start, op, has, file, detail, items, due } = upgraded(t, PRODUCTION, { ...production, meanwhile });
+  const ran = world.db.prepare("SELECT id FROM world_migrations WHERE id LIKE 'goal:%' ORDER BY id").all().map((row) => row.id);
+  assert.deepEqual(ran, module.migrations.map((one) => one.id).sort(), "every migration, once");
+  start();
+  indexLibrary(world, notes.library(world).library);
+  indexGoals(world, notes);
+  const whole = () => {
+    assert.deepEqual([world.db.prepare("PRAGMA integrity_check").get()!.integrity_check, world.db.prepare("PRAGMA foreign_key_check").all()], ["ok", []]);
+    assert.deepEqual(listGoals(world).map((one) => [one.id, one.folder, one.state]), [["g2", "目标/跑步", "archived"], ["g1", folder, "active"]], "in the user's order, one of them put away");
+    assert.deepEqual([detail("g1").sentence, detail("g1").why, detail("g1").deadline], ["能看懂工作邮件", "工作要用。", "2027-06-30"]);
+    assert.deepEqual([detail("g1").pages.goal, detail("g1").pages.route], [`${folder}/Goal`, `${folder}/Plan`]);
+    assert.equal(file(`${folder}/Plan`), PRODUCTION["目标/日语/计划"], "the plan's words are untouched");
+    assert.ok(has(`${folder}/生词`) && !has(`${folder}/目标`) && !has(`${folder}/计划`));
+    assert.deepEqual(due(), [], "each was renamed");
+  };
+  whole();
+  assert.deepEqual([listGoals(world)[1].benches, items("g1")], [[], { kept: [], hand: [] }]);
+  // What was tidied is not tidied for that again: how far it had read went over; the run that was lost ended nothing.
+  assert.deepEqual(world.db.prepare("SELECT seq, at FROM goal_tidy_given ORDER BY at").all().map((row) => ({ ...row })), [{ seq: 7, at: "2026-12-05T10:00:00.000Z" }, { seq: 3, at: "2026-12-05T11:00:00.000Z" }]);
+
+  // Started again, nothing is done a second time.
+  const files = () => [`${folder}/Goal`, `${folder}/Plan`, `${folder}/生词`, "目标/跑步/Goal"].map(file);
+  const were = files();
+  start();
+  whole();
+  assert.deepEqual(files(), were);
+
+  // And it is worked on: its words, a workbench on two of its pages, a group on the shelf.
+  op("goal.update", { id: "g1", why: "也想看书。" });
+  op("goal.bench_make", { id: "g1", bench: "b1", name: "背词", items: [{ kind: "page", page: `${folder}/生词` }, { kind: "page", page: `${folder}/Plan` }] });
+  op("goal.group_make", { name: "Languages", goals: ["g1"] });
+  const after = listGoals(world).find((one) => one.id === "g1")!;
+  assert.deepEqual([detail("g1").why, after.benches.map((one) => one.name), after.group], ["也想看书。", ["背词"], "Languages"]);
+  assert.ok(existsSync(join(root, `${folder}/Overview/背词.md`)));
 });

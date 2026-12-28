@@ -142,3 +142,27 @@ test("an incomplete success never confirms an operation, a page save, a state or
   await assert.rejects(client.state(), { status: 503 });
   assert.equal(sent.length, 8, "broken receipts do not trigger an automatic retry");
 });
+
+test("a client knows how far the home node's log was at what it did there last", async () => {
+  const seen = { id: "p1", updatedAt: "2026-01-01T00:00:00Z" };
+  const { transport } = recording([
+    Response.json({ result: null, replayed: false, cursor: 7 }),
+    Response.json({ result: [], cursor: 40 }),
+    Response.json({ proposal: { ...seen, state: "executed", outcome: null }, replayed: false, cursor: 9 }),
+    Response.json({ result: null, replayed: true, cursor: 11 }),
+    Response.json({ result: null, replayed: false }),
+  ]);
+  const client = createClient(transport), at = () => client.position.now().seq;
+  assert.equal(at(), 0);
+  await client.op("note.create", {});
+  assert.equal(at(), 7);
+  await client.queryAt("note.page", {});
+  assert.equal(at(), 7, "a question does nothing there");
+  await client.accept(seen);
+  assert.equal(at(), 9);
+  client.position.told(12);
+  await client.op("note.create", {});
+  assert.equal(at(), 12, "an answer that comes late takes nothing back");
+  await client.op("note.create", {});
+  assert.equal(at(), null, "a home node from before answers said it");
+});

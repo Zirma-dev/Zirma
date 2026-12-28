@@ -73,7 +73,7 @@ export interface NotesAddresses {
   drop(file: File, parent?: string): Promise<{ id: string; name: string | null }>;
 }
 
-export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses {
+export function notesAddresses(api: Pick<Client, "moduleRoute" | "position">): NotesAddresses {
   return {
     async save(body) {
       const { body: saved } = await api.moduleRoute<SaveAnswer>("/api/notes/save", body);
@@ -91,8 +91,9 @@ export function notesAddresses(api: Pick<Client, "moduleRoute">): NotesAddresses
     },
     async drop(file, parent) {
       const where = parent ? `&parent=${encodeURIComponent(parent)}` : "";
-      const { body } = await api.moduleRoute<{ id?: string; name?: string | null }>(`/api/notes/drop?name=${encodeURIComponent(file.name || "file")}${where}`, file);
+      const { body } = await api.moduleRoute<{ id?: string; name?: string | null; cursor?: number }>(`/api/notes/drop?name=${encodeURIComponent(file.name || "file")}${where}`, file);
       if (!body.id) throw new Error("The file was not kept");
+      api.position.told(body.cursor);
       return { id: body.id, name: body.name ?? null };
     },
     async batch(body) {

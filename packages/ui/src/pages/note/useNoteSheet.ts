@@ -192,7 +192,7 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
     if (chosen.length === 1 && !(only.video && videoOf(only.url))) toKeep.keep(at, { ref: only.url, name: only.site || only.title });
   };
 
-  const acts = usePageActs({ open, page, moves, go, root: snapshot?.library.root ?? "", closeMenu: () => setMenu(null), showText: setText, expand });
+  const acts = usePageActs({ open, moves, go, root: snapshot?.library.root ?? "", closeMenu: () => setMenu(null), showText: setText, expand });
 
   // Asking about selected words (notes-zirma.md 2.4, 2.6): explain, translate or ask; the answer shows under the words,
   // and a change Zirma proposes shows where they are. The words stay marked while the answer is open or a change to

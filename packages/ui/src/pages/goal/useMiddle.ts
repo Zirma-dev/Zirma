@@ -4,17 +4,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NotePage } from "@zirma/module-notes/types";
 import type { GoalSummary } from "@zirma/module-goals/types";
+import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { itemAddress, pageAt, type GoalPlace } from "../../modules.ts";
+import { has } from "../../position.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import type { PageBar } from "../../shell/page.ts";
 import { asMain } from "./benchBook.ts";
 import { isKnown, know, type NotesShared } from "./shared.ts";
 import { arrived, back, everyItem, forward, inUse, storeMiddle, movedTo, placesMoved, readMiddle, remembered, stillThere, webItem, type MiddleState } from "./middle.ts";
+import { useGoalWorld } from "./world.ts";
 
 const PAGE = "goal.home";
-/** How long a sheet the middle opened with waits for its page to be listed, before it is taken for gone. */
-const UNSURE_MS = 5000;
 
 export type Change = (state: MiddleState) => MiddleState;
 
@@ -28,7 +29,7 @@ export interface Middle {
   arrive(change: Change): void;
   /** What is out as of now, a change made a moment ago included: for what comes later than the press that asked for it. */
   now(): MiddleState;
-  /** Whether a page is in the notes, or was made or renamed here a moment ago. */
+  /** Whether a page is in the notes, or was made or renamed here and the list is from before that. */
   there(page: string): boolean;
   /** A page moved or renamed, with the pages under it: what is out follows it, and what ‹ › go back to. */
   moved(from: string, to: string): void;
@@ -54,7 +55,7 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
   bar: PageBar | null;
   go(page: string, item?: string): void;
 }): Middle {
-  const tell = useTell();
+  const tell = useTell(), { position } = useClient(), { cursor } = useGoalWorld();
   const written = (where.web && webItem(where.web)) ?? where.chat ?? pageAt(goal, where), named = written && asMain(thread)(written);
   // An address of a workbench, or of what was open last, names no one item: Inside lays it out, and the address then
   // says what is in use.
@@ -102,26 +103,22 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
 
   // What is no longer in the notes leaves the middle. A sheet stays: it may hold words not saved yet, and says itself what
   // happened to its page. Only the sheets this opened with (as it was left, or as the address named) are let go when their
-  // page is not there, and only after a moment: a page moved here a moment ago is named by the address before any list has
-  // it.
+  // page is not there, and only by a list read after this opened: a page moved just before is named by the address before
+  // any list has it.
   const listed = useMemo(() => new Set((pages ?? []).filter((one) => !covers.has(one.id)).map((one) => one.id)), [pages, covers]);
-  const there = useCallback((page: string) => listed.has(page) || isKnown(shared, page), [listed, shared]);
+  const there = useCallback((page: string) => listed.has(page) || isKnown(shared, page, cursor), [listed, shared, cursor]);
   const unsure = useRef<Set<number> | null>(null);
   unsure.current ??= new Set([state.left, state.right].flatMap((one) => (one ? [one.key] : [])));
-  const since = useRef(Date.now());
-  const settle = useCallback(() => {
+  const [opened] = useState(() => position.now());
+  const sure = has(cursor, opened);
+  useEffect(() => {
     if (!pages) return;
-    const waiting = unsure.current!, late = Date.now() - since.current >= UNSURE_MS;
+    const waiting = unsure.current!;
     apply((was) => {
       for (const one of [was.left, was.right]) if (one && listed.has(one.page)) waiting.delete(one.key);
-      return stillThere(was, there, (one) => !waiting.has(one.key) || !late);
+      return stillThere(was, there, (one) => !waiting.has(one.key) || !sure);
     }, false);
-  }, [pages, listed, there, apply]);
-  useEffect(settle, [settle]);
-  const settleNow = useRef(settle);
-  settleNow.current = settle;
-  // Once the wait is over, a last look, in case no list came since (just after it, so it counts as late).
-  useEffect(() => { const timer = setTimeout(() => settleNow.current(), UNSURE_MS + 100); return () => clearTimeout(timer); }, []);
+  }, [pages, listed, there, sure, apply]);
 
   const folder = useRef(goal.folder);
   useEffect(() => { if (folder.current !== goal.folder) placesMoved(goal.id, folder.current, goal.folder); folder.current = goal.folder; }, [goal.id, goal.folder]);
