@@ -117,10 +117,11 @@ for (const locale of ["zh", "en"]) {
     // The card that opens over the page: its heading is on its close button's line, and it is its own width.
     await wide.locator(".today-head .today-btn[data-solid]").click();
     await wide.locator(".today-pop .inbox-detail h2").waitFor();
-    await wide.waitForTimeout(300);
-    const card = await wide.locator(".today-pop").evaluate((pop) => {
+    // The card grows as it opens: wait for that to end, and take the width it is laid out at, which the growing does not change.
+    const card = await wide.locator(".today-pop").evaluate(async (pop) => {
+      await Promise.all(document.getAnimations().filter((motion) => Number.isFinite(motion.effect?.getComputedTiming().endTime)).map((motion) => motion.finished.catch(() => {})));
       const middle = (element) => { const box = element.getBoundingClientRect(); return box.top + box.height / 2; };
-      return { width: pop.getBoundingClientRect().width, heading: middle(pop.querySelector(".inbox-detail h2")), close: middle(pop.querySelector(".ev-card-head button")) };
+      return { width: pop.offsetWidth, heading: middle(pop.querySelector(".inbox-detail h2")), close: middle(pop.querySelector(".ev-card-head button")) };
     });
     assert.ok(Math.abs(card.heading - card.close) <= 2, `the card's heading is on its close button's line: ${JSON.stringify(card)}`);
     assert.equal(card.width, 560, "the card is as wide as its own rule says");
