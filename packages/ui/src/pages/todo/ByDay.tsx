@@ -53,11 +53,12 @@ export function ByDay({ open, suggested, all, today, now, areas, fresh, leaving,
               data-far={index >= 7 || undefined} title={[`${md(date)} ${weekdayName(date)}`, ...off.map((x) => x.title), on.length ? t("todo.nOpen", { n: on.length }) : ""].filter(Boolean).join("\n")}>
               <span className="wd">{index === 0 ? t("todo.today") : weekdayName(date)}</span>
               <span className="d">{Number(date.slice(8))}</span>
+              {/* One row of dots, so every cell ends at the same height: four of the day's todos, and one more for
+                  the rest. A day off is its hatching here; its name is in the day's heading under the strip. */}
               <span className="dots">
-                {on.slice(0, 6).map((todo) => <i key={todo.id} data-k={areas.find((area) => area.id === todo.area)?.k} data-hour={todo.at ? true : undefined} />)}
-                {on.length > 6 && <i />}
+                {on.slice(0, 4).map((todo) => <i key={todo.id} data-k={areas.find((area) => area.id === todo.area)?.k} data-hour={todo.at ? true : undefined} />)}
+                {on.length > 4 && <i data-more />}
               </span>
-              {off.length > 0 && <span className="off">{off[0].title}</span>}
             </button>
           );
         })}
