@@ -40,7 +40,7 @@
 
 ## 目标模式
 
-下面这些是目标模式的草图。2026-12-19 起，目标模式在 `feat/goals` 分支上做（[goals-branch.md](../docs/design/goals-branch.md)）：这些草图只在那里改，主线上的留着、不再改。
+下面这些是目标模式的草图。
 
 ### 现在照的：[desk.md](../docs/design/desk.md)
 

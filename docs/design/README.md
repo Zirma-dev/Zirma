@@ -100,11 +100,11 @@
 
 ## 目标模式
 
-2026-12-19 起，目标模式在 `feat/goals` 分支上做，做完再合回 `zirma`，见 [goals-branch.md](goals-branch.md)。它的设计文档、原型和研究（`docs/research/goals-trial/`）只在 `feat/goals` 上改；主线上的这几份留着，不再改。
+现在照 [desk.md](desk.md) 第 17 节，另外几份说的是怎么走到这里的。2026-12-19 到 12-28 它在 `feat/goals` 分支上做，已经合回 `zirma`，见 [goals-branch.md](goals-branch.md)。
 
 | 文档 | 讲什么 |
 | --- | --- |
-| [goals-branch.md](goals-branch.md) | 目标模式移出主线：在 `feat/goals` 上做完再合回，主线上只留三条迁移；怎么同步、怎么合回、什么时候合回 |
+| [goals-branch.md](goals-branch.md) | 目标模式移出主线，在 `feat/goals` 上做完再合回。做完了，2026-12-28 合回 |
 | [goals.md](goals.md) | 第三种模式「目标」：一个长期目标一个地方 |
 | [goal-talk.md](goal-talk.md) | 目标开头那场对话怎么搭 |
 | [job-web.md](job-web.md) | 模块的后台任务能上网 |
