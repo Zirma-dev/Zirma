@@ -1,16 +1,17 @@
-/** An open goal on a phone (docs/design/desk.md §17.9): its overview in one column, on a touch screen at 390px and at
- * 320px. The user's sentence, the to-dos, what is at hand, and under "Links" what the goal has from elsewhere that is not at
- * hand: a phone has no side to list it. There is no middle for two, so there are no workbenches: a page opens on the
- * notes' own page, a link in the user's own browser. The goal's card opens by its name. A question in the bar goes to the
- * goal's main thread. Nothing overlaps or leaves the page, in Chinese and English. A real home node on a throwaway world,
- * with a stand-in for the model (goalWorld.mjs). Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
+/** Goals on a phone (docs/design/desk.md §17.9), on a touch screen at 390px and at 320px: reached from the menu like
+ * every page, and an open goal's overview in one column. The user's sentence, the to-dos, what is at hand, and under
+ * "Links" what the goal has from elsewhere that is not at hand: a phone has no side to list it. There is no middle for
+ * two, so there are no workbenches: a page opens on the notes' own page, a link in the user's own browser. The goal's
+ * card opens by its name. A question in the bar goes to the goal's main thread. Nothing overlaps or leaves the page, in
+ * Chinese and English. A real home node on a throwaway world, with a stand-in for the model (goalWorld.mjs). Run with
+ * Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { goalWorld } from "./goalWorld.mjs";
 
 const SAID = {
-  zh: { links: "链接", put: "放到手边", keep: "从这个主题拿掉", add: "添加链接", why: "我为什么要它" },
-  en: { links: "Links", put: "Keep at hand", keep: "Take out of this folder", add: "Add a link", why: "Why I want it" },
+  zh: { goals: "目标", links: "链接", put: "放到手边", keep: "从这个主题拿掉", add: "添加链接", why: "我为什么要它" },
+  en: { goals: "Goals", links: "Links", put: "Keep at hand", keep: "Take out of this folder", add: "Add a link", why: "Why I want it" },
 };
 const NEW = "https://notes.example.net/a-new-one";
 
@@ -20,6 +21,16 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
     const { page, w, goal, becomes } = world, said = SAID[locale];
     const links = page.locator(`section[aria-label="${said.links}"]`), names = () => links.locator(".ov-hand-main > span").allTextContents();
     const hand = async () => (await world.items()).hand.length;
+    // From Today, by the menu: the folders, and into this one.
+    await page.goto(world.base);
+    await page.locator(".dock-tabs button").first().tap();
+    await page.locator(".nav-item", { hasText: said.goals }).tap();
+    await page.locator(".goals").getByText(w.name).waitFor();
+    await world.tidy("the folders on a phone");
+    await page.locator(".goals").getByText(w.name).tap();
+    await becomes(world.item, goal);
+    // (The window opened anew: a page opened from the menu has the ask bar out already.)
+    await page.goto("about:blank");
     await world.go();
     await page.locator(".ov-todo").first().waitFor();
     // The goal's name, the sentence, the to-dos; at hand what is at hand, and under "Links" the one that is not. No picture

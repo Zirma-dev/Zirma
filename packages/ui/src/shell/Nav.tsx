@@ -20,7 +20,7 @@ export interface NavProps {
   pages: PageDef[];
   page: string;
   /** Daily: the workspace and modules. Dev: the Code page and its projects' sessions. Goals: the Goals page (which
-   * brings its own side column). All (phone): daily and dev; the conversations are on the Chats page. */
+   * brings its own side column). All (phone): all three; the conversations are on the Chats page. */
   mode: Mode | "all";
   /** The development session open on the Code page, if any. */
   session: string | null;
@@ -112,8 +112,7 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
     [t("nav.g.work"), daily ? pages.filter((item) => item.group === "work") : []],
     [t("nav.g.modules"), daily ? pages.filter((item) => item.group === "modules") : []],
     [t("nav.g.dev"), mode === "dev" || mode === "all" ? pages.filter((item) => item.group === "dev") : []],
-    // Goals has no phone layout yet, so the phone's list ("all") leaves it out.
-    [t("nav.g.goals"), mode === "goals" ? pages.filter((item) => item.group === "goals") : []],
+    [t("nav.g.goals"), mode === "goals" || mode === "all" ? pages.filter((item) => item.group === "goals") : []],
     // Settings has a row of its own under every sidebar (SettingsRow); a phone's sheet lists it here.
     [t("nav.g.system"), mode === "all" ? pages.filter((item) => item.group === "system") : []],
   ];

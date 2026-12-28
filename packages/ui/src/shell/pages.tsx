@@ -127,8 +127,7 @@ export function listedPages(state: StateResponse, pages: PageDef[] = availablePa
 /** The dock always has the first three daily pages; every other page is offered for its shortcuts. */
 export function dockPages(pages: PageDef[]) {
   const daily = pages.filter((page) => page.group === "today" || page.group === "work").slice(0, 3);
-  // The Goals workspace has no phone layout yet (docs/design/goals.md 4.13): it is not offered as a shortcut.
-  return { daily, options: pages.filter((page) => !daily.includes(page) && page.group !== "goals") };
+  return { daily, options: pages.filter((page) => !daily.includes(page)) };
 }
 
 /** The dock's pages from left to right: the daily ones, then this device's shortcuts as they were chosen. A swipe from
