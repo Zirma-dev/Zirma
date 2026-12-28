@@ -25,12 +25,11 @@ export function RunFailure({ run }: { run: Run }) {
     if (state !== "failed" || !mark) return;
 
     const dark = () => document.documentElement.dataset.scheme === "dark";
-    const options = { width: 4.5, dark: dark() };
     let figure = (wasPending || expanded) && !matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? createFigure(mark, { ...options, state: "error" }) : null;
+      ? createFigure(mark, { state: "error", dark: dark() }) : null;
     const paint = () => {
       if (figure) figure.setDark(dark());
-      else drawFigurePose(mark, "error", { ...options, dark: dark() });
+      else drawFigurePose(mark, "error", { dark: dark() });
     };
     paint();
     const timer = figure ? window.setTimeout(() => {

@@ -20,7 +20,7 @@ import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./e
 import { filesChangedIn, listFolderGrants, listToolGrants, toolKey } from "./grants.ts";
 import { listRunFiles } from "./files.ts";
 import { newId } from "./ids.ts";
-import { assistantNameOf, getSettings, userLocale } from "./settings.ts";
+import { assistantNameOf, getSettings, tuningFor, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
 import {
   answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, runState, sweepRuns, waitingRequest,
@@ -478,9 +478,10 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       }
     },
   }));
-  // The conversation's own choice, else the user's default model and thinking (settings).
+  // The conversation's own choice; else, in a development session, the user's defaults for those; else the user's
+  // default model and thinking (settings).
   const preferred = getSettings(world);
-  const model = conversation.model ?? preferred.model, thinking = conversation.thinking ?? preferred.thinking;
+  const { model, thinking } = tuningFor(preferred, conversation);
   // An automation's firing starts from a fresh context, not from its conversation's earlier firings.
   const firing = firingContext(world, run);
   // The day this attempt began in, as its start recorded it (claimNextRun).

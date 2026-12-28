@@ -34,7 +34,7 @@
  *   GET  /api/runs/:id                      RunDetail
  *   POST /api/runs/:id/cancel               -> Run
  *   POST /api/runs/:id/resume               -> Run
- *   POST /api/runs/:id/respond              RespondRequest -> Run (answers the question the run waits on)
+ *   POST /api/runs/:id/respond              RespondRequest -> Run (answers the question the run waits on; replays by `commandId`)
  *   POST /api/runs/:id/steer                SteerRequest -> { delivered } (words into the turn now running; 409 if none)
  *   The user's own terminal in a development session, only on the home node's machine (403 `local_only` elsewhere):
  *   POST /api/conversations/:id/terminal          { cols, rows } -> TerminalInfo (opens it, or answers the open one)
@@ -480,7 +480,9 @@ export interface LiveThinking { thought: number; text?: string; at?: number; add
  * live update with no text. */
 export type RunDoing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; label: string };
 
-export interface RespondRequest { requestId: string; answer: string }
+/** `requestId` is the question's id. `commandId` is the device's own id for this one answer: the same answer sent again
+ * under it gets the run as it is by now, even when the run no longer waits; another answer under it is 409 `conflict`. */
+export interface RespondRequest { requestId: string; answer: string; commandId?: string }
 
 export const NOTICE_STATES = ["pending", "claimed", "presented", "acknowledged", "expired"] as const;
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -549,6 +551,12 @@ export interface UserSettings {
   model: string | null;
   /** The thinking level a conversation uses unless it chose its own; null: the model's default. */
   thinking: ThinkingLevel | null;
+  /** The model a development session uses unless it chose its own; null: `model`, as any conversation. Absent from an
+   * older home node. */
+  devModel?: string | null;
+  /** The thinking level a development session uses unless it chose its own; null: `thinking`, as any conversation.
+   * Absent from an older home node. */
+  devThinking?: ThinkingLevel | null;
   /** When the first-run walkthrough was finished or skipped (ISO time). Null: it is still owed, on whichever device
    * opens next. */
   firstRunAt: string | null;
@@ -922,6 +930,14 @@ export interface DeviceInfo {
 export interface PushInfo { publicKey: string; subscribed: boolean }
 /** Accepted by the push service, not proof it was seen. */
 export interface PushResult { accepted: number; failed: number; expired: number }
+/** Another of the owner's devices on Tailscale, whether or not it is paired with Zirma. */
+export interface TailnetDevice {
+  /** Its name in the tailnet, e.g. iphone-15. */
+  name: string;
+  kind: "ios" | "android" | "computer";
+  /** Its Tailscale is on. */
+  online: boolean;
+}
 /** What Tailscale on the home node's machine says. */
 export interface TailscaleStatus {
   /** The `tailscale` command was found. */
@@ -932,6 +948,8 @@ export interface TailscaleStatus {
   dnsName: string | null;
   /** The tailnet login that owns this machine; devices of other logins are refused. */
   owner: string | null;
+  /** The owner's other devices, so adding one can say which step it is at. An older home node leaves them out. */
+  devices?: TailnetDevice[];
   error?: string;
 }
 export interface WebLockStatus {
@@ -954,6 +972,8 @@ export type RemoteResponse =
     tailscale: TailscaleStatus;
     devices: DeviceInfo[];
     error?: string;
+    /** Tailscale has to allow HTTPS addresses once before Zirma can be served: the page where its owner does that. */
+    enableUrl?: string;
   }
   | { local: false; device: DeviceInfo };
 export interface PairingCode { code: string; url: string | null; expiresAt: string }
