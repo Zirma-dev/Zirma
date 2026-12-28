@@ -50,6 +50,17 @@ test("the goal's file: the sentence, then why; rewriting one leaves the rest as 
   assert.equal(writeGoal(titled, { sentence: "Read work mail within six months" }, "Why"), "# Japanese\n\nRead work mail within six months\n\n## Why it matters\n\nNeeded at work.\n");
 });
 
+test("reading the state makes nothing in the notes: the page about the user waits until the notes are opened", () => {
+  const root = mkdtempSync(join(tmpdir(), "zirma-goals-test-")), notes = createNotesModule({ defaultRoot: root }), module = createGoalsModule({ notes });
+  const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...notes.migrations, ...module.migrations]);
+  invokeOp(world, [notes, module], { op: "goal.create", requestId: "r1", input: { sentence: "Learn to sail", name: "Sailing" } });
+  // The app opens and saves the language it found: from now on opening the notes makes that page.
+  world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', '\"en\"', '2026-01-01T00:00:00Z')").run();
+  const kept = () => [world.db.prepare("SELECT count(*) AS n FROM core_events").get()!.n, readdirSync(root, { recursive: true }).toSorted()], before = kept();
+  assert.deepEqual((module.snapshot!(world) as GoalsSnapshot).goals.map((goal) => goal.name), ["Sailing"]);
+  assert.deepEqual(kept(), before);
+});
+
 test("a folder's name comes from the sentence, cut at a clause", () => {
   assert.equal(nameFrom("学会线性代数，到能看懂机器学习论文里的推导"), "学会线性代数");
   assert.equal(nameFrom("Ship a small product people pay for"), "Ship a small product people");

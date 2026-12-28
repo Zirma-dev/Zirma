@@ -16,6 +16,8 @@ export type Writer = "user" | AssistantActor;
 export interface NotesPages {
   /** The library as it is now, made the first time it is asked for; for reading pages. */
   library(world: World): { library: Library; id: string };
+  /** Which library it is now, and nothing made: `library` also sets a new one up, which a snapshot must not do. */
+  libraryId(world: World): string;
   /** Every page in the index. */
   pages(world: World): NotePage[];
   /** Pages with every one of these words in their name or their text, the best first, at most `most`; each with the line
@@ -38,10 +40,11 @@ export interface NotesPages {
   restore(world: World, entry: string): { ok: true };
 }
 
-/** The door over a way to find each world's library (the notes module's own). */
-export function notesPages(libraryOf: (world: World) => { library: Library; id: string }): NotesPages {
+/** The door over a way to find each world's library, and one to tell only which it is (the notes module's own). */
+export function notesPages(libraryOf: (world: World) => { library: Library; id: string }, libraryId: (world: World) => string): NotesPages {
   return {
     library: libraryOf,
+    libraryId,
     pages: (world) => listPages(world),
     search: (world, words, most) => searchPages(world, words, { limit: most }),
     history: (world, page, most) => listHistory(world, page, most),

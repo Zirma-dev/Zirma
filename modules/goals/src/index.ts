@@ -102,7 +102,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
   const notes = (world: World) => options.notes.library(world);
   const snapshot = (world: World): GoalsSnapshot => {
     const goals = listGoals(world);
-    if (goals.length && goals[0].library !== notes(world).id) return { goals: [], groups: [] };
+    if (goals.length && goals[0].library !== options.notes.libraryId(world)) return { goals: [], groups: [] };
     return { goals, groups: listGroups(world) };
   };
   const inLibrary = <T>(world: World, expected: string | undefined, change: () => T): T => refusing(() => {

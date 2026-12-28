@@ -136,7 +136,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     snapshotReadsClock: true,
   });
   return Object.assign(module, {
-    ...notesPages(libraryOf),
+    ...notesPages(libraryOf, (world) => open(world).id),
     saved,
     tasks: {
       onTicked(listener) { ticked.add(listener); return () => { ticked.delete(listener); }; },
