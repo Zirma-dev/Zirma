@@ -380,7 +380,7 @@ export function NoteEditor(props: NoteEditorProps) {
   useEffect(() => {
     const editable = !readOnly;
     // Words not saved when this page last closed (back or forward, another module): they are put back, and saved.
-    const taken = readOnly ? null : heldEdits.take(detail.library, detail.id);
+    const taken = readOnly ? null : heldEdits.take(detail);
     if (taken) {
       keptDoc.current = taken.edit.doc;
       saving.page.current = standingOn(taken.edit.page.text, taken.edit.page.fp);

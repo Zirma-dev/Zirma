@@ -163,6 +163,9 @@ export interface PageDetail extends NotePage {
   text: string;
   /** The text's fingerprint: the first save's `base`. Null for a page with nothing written. */
   fp: string | null;
+  /** The newest event when this was read. The page is the one that had this id then: renamed or moved since, its id is
+   * another, and another page may have this one (history.ts `pathSince`). */
+  seen: number;
   /** Pages that link here, Zirma's after the user's. */
   mentions: NotePage[];
   /** For a page of Zirma's: its lines and sources. */

@@ -340,6 +340,46 @@ test("a line that came from the user's own page and was replaced is not written 
   assert.deepEqual([...facts()].sort(), ["Moved to Beijing", "Likes keeping a journal"].sort());
 });
 
+test("a corrected fact put back stays through the weekly passes, and the correction taken back does not return", () => {
+  const { world, library, root, remember, facts, undo } = setup();
+  writeFileSync(join(root, "Journal.md"), "Team meeting on Tuesday at 3 pm\n");
+  indexLibrary(world, library);
+  const week = (...lines: string[]) => keepAbout(world, library, { sections: [{ heading: null, lines: [...lines, "Likes keeping a journal"].map((text) => ({ text, sources: ["Journal"] })) }], why: "weekly" }, "en");
+  const three = "The team meeting is on Tuesday at 3 pm", four = "The team meeting is on Tuesday at 4 pm";
+  week(three);
+  const correct = () => remember({ fact: four, quote: "the team meeting is on Tuesday at 4 pm", replaces: three }, saidLater("No, the team meeting is on Tuesday at 4 pm"));
+  assert.match(correct(), /^Changed/);
+
+  // Taken back, the old line is there again, and the next pass leaves it, in its own words or nearly.
+  undo();
+  assert.deepEqual(facts(), [three, "Likes keeping a journal"]);
+  const kept = week(three);
+  assert.ok(kept.ok && kept.removed === 0);
+  assert.deepEqual(facts(), [three, "Likes keeping a journal"]);
+  week("Team meeting is on Tuesday at 3 pm");
+  assert.deepEqual(facts(), ["Team meeting is on Tuesday at 3 pm", "Likes keeping a journal"]);
+  // What was taken back is not written again.
+  const again = week("Team meeting is on Tuesday at 3 pm", four);
+  assert.ok(again.ok && again.removed === 1);
+  assert.deepEqual(facts(), ["Team meeting is on Tuesday at 3 pm", "Likes keeping a journal"]);
+});
+
+test("a correction holds back the line it replaced, also in nearly its words, not what the notes say later", () => {
+  const { world, library, root, remember, facts } = setup();
+  writeFileSync(join(root, "Journal.md"), "Team meeting on Tuesday at 3 pm\n");
+  indexLibrary(world, library);
+  const week = (text: string) => keepAbout(world, library, { sections: [{ heading: null, lines: [{ text, sources: ["Journal"] }] }], why: "weekly" }, "en");
+  const at = (hour: number) => `The team meeting is on Tuesday at ${hour} pm`;
+  week(at(3));
+  remember({ fact: at(4), quote: "the team meeting is on Tuesday at 4 pm", replaces: at(3) }, saidLater("No, the team meeting is on Tuesday at 4 pm"));
+  week(at(3));
+  week("Team meeting is on Tuesday at 3 pm");
+  assert.deepEqual(facts(), [at(4)]);
+  // The page itself says five now: that is another fact, beside what the user said.
+  week(at(5));
+  assert.deepEqual([...facts()].sort(), [at(4), at(5)]);
+});
+
 test("the everyday tools: remembering takes the user's words, forgetting is there, and without a run nothing is written straight in", () => {
   const { module, world, facts, events } = setup();
   const tools = runTools(world, [module]);

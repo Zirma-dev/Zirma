@@ -9,6 +9,7 @@ import { defineRoute, latestEventSeq, localDate, logFailure, recordDomainEvent, 
 import { createPage, type SaveAnswer, savePage } from "./domain.ts";
 import { type JotAnswer, jotOnPage } from "./jot.ts";
 import type { Library } from "./library.ts";
+import { pathSince } from "./history.ts";
 import { refusing } from "./context.ts";
 import { askTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { NoteCard, TidyStart } from "./types.ts";
@@ -153,7 +154,11 @@ const ConnectBody = Type.Object({
 
 const WebBody = Type.Object({ page: Type.Optional(Type.Union([Type.String({ maxLength: 1000 }), Type.Null()])), url: Type.String({ minLength: 1, maxLength: 2000 }) });
 
-const SaveBody = Type.Object({ library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String() });
+const SaveBody = Type.Object({
+  library: Type.String(), id: Type.String(), base: Type.Union([Type.String(), Type.Null()]), text: Type.String(),
+  /** The page is the one that had this id at this event (`PageDetail.seen`); left out, the one that has it now. */
+  seen: Type.Optional(Type.Integer({ minimum: 0 })),
+});
 /** A quick note is a few lines, not a page. */
 const JotBody = Type.Object({ id: Type.String({ minLength: 1, maxLength: 1000 }), text: Type.String({ minLength: 1, maxLength: 20_000 }) });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
@@ -166,12 +171,14 @@ const TidyBody = Type.Object({
 
 export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
   return [
-    /** POST /api/notes/save {library, id, base, text}: 200 {fp}, or refused with why (another library; the file is
-     * not the version the text was made from, with the file as it is now in `detail.current`; a page of Zirma's). */
-    defineRoute<{ library: string; id: string; base: string | null; text: string }>({
+    /** POST /api/notes/save {library, id, base, text, seen}: 200 {fp}, or refused with why (another library; the file
+     * is not the version the text was made from, with the file as it is now in `detail.current`; a page of Zirma's). A
+     * page renamed or moved since it was read is saved where it is now, not in one that was given its name. */
+    defineRoute<{ library: string; id: string; base: string | null; text: string; seen?: number }>({
       method: "POST", path: "/api/notes/save", access: "device", body: { json: SaveBody, maxBytes: MAX_PAGE_BYTES },
-      handle({ world, body, changed, log }) {
+      handle({ world, body: { seen, ...sent }, changed, log }) {
         const { library, id } = notes.library(world);
+        const body = { ...sent, id: seen === undefined ? sent.id : pathSince(world, sent.id, seen) };
         // What the page was, to see which to-dos were ticked or unticked by this save.
         let before: string | null = null;
         try { before = library.read(body.id)?.text ?? null; } catch (error) {

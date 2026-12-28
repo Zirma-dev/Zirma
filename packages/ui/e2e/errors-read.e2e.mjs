@@ -19,10 +19,12 @@ for (const locale of ["en", "zh"]) {
     const { dataDir, serve } = throwawayWorld(t, "read");
     const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
     const { home, base, op } = await serve({ modules: [notes, createGoalsModule({ notes })] });
+    // The language first: the notes' own page about the user is made with the first page once there is one. Saved after
+    // them, that page came two seconds later, a change that made the open page read itself again, Retry or not.
+    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     await op("note.create", { title: "Trip" });
     await op("note.create", { title: "Recipes" });
     await op("goal.create", { sentence: "Learn to sail", name: "Learn to sail" });
-    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     const shots = process.env.SHOTS;
 
     const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: locale === "en" ? "en-US" : "zh-CN" });
@@ -30,9 +32,23 @@ for (const locale of ["en", "zh"]) {
     const broke = [];
     page.on("pageerror", (error) => broke.push(error.message));
     const shot = async (name) => { if (shots) await page.screenshot({ path: join(shots, `read-${locale}-${name}.png`) }); };
-    /** This query fails (status, or `abort`: the network is gone) until let go. */
+    /** This query fails (status, or `abort`: the network is gone) until Retry is pressed (`retry`) or it is let go. */
     const failing = (query, how) => page.route(`**/api/queries/${query}`, (route) => how === "abort" ? route.abort("failed") : route.fulfill({ status: how, contentType: "application/json", body: "{}" }));
     const letGo = (query) => page.unroute(`**/api/queries/${query}`);
+    /** Presses Retry and waits for what it reads. The query fails up to the press itself, not only until just before it:
+     * the open page also reads itself again whenever the notes change, and such a read, let through before the press,
+     * would open the page and take Retry away. */
+    const retry = async (scope, query) => {
+      await page.evaluate(() => {
+        window.pressed = false;
+        document.addEventListener("click", () => { window.pressed = true; }, { capture: true, once: true });
+      });
+      // Not pressed yet: on to the route that fails.
+      await page.route(`**/api/queries/${query}`, async (route) => (await page.evaluate(() => window.pressed) ? route.continue() : route.fallback()));
+      await scope.locator(".read-failed button").click();
+      await scope.locator(".read-failed").waitFor({ state: "detached" });
+      await letGo(query);
+    };
     const said = (scope) => scope.locator(".read-failed span").innerText();
     const row = (name) => page.locator(".nt-node .nt-name", { hasText: new RegExp(`^${name}$`) }).first();
 
@@ -47,8 +63,7 @@ for (const locale of ["en", "zh"]) {
     assert.match(await said(page.locator(".nt-doc-wrap")), SAID.read);
     assert.match(await where.locator("button").innerText(), SAID.retry);
     await shot("page");
-    await letGo("note.page");
-    await where.locator("button").click();
+    await retry(page.locator(".nt-doc-wrap"), "note.page");
     await page.locator(".nt-title").waitFor();
     assert.equal(await page.locator(".nt-title").inputValue(), "Trip");
     assert.equal(await where.count(), 0);
@@ -62,9 +77,7 @@ for (const locale of ["en", "zh"]) {
     await panel.locator(".read-failed").waitFor();
     assert.match(await said(panel), SAID.read);
     await shot("history");
-    await letGo("note.history");
-    await panel.locator(".read-failed button").click();
-    await panel.locator(".read-failed").waitFor({ state: "detached" });
+    await retry(panel, "note.history");
     await panel.locator(".nt-history-head .nt-ib").click();
 
     // Not reached at all: "Not connected", and Retry all the same (reading again does no harm).
@@ -73,8 +86,7 @@ for (const locale of ["en", "zh"]) {
     await where.waitFor({ timeout: 8000 });
     assert.match(await said(page.locator(".nt-doc-wrap")), SAID.offline);
     assert.equal(await where.locator("button").count(), 1);
-    await letGo("note.page");
-    await where.locator("button").click();
+    await retry(page.locator(".nt-doc-wrap"), "note.page");
     await page.locator(".nt-title").waitFor();
     assert.equal(await page.locator(".nt-title").inputValue(), "Recipes");
 

@@ -41,10 +41,10 @@ export function saveRefused(error: unknown): error is ApiError {
 export type ConnectStart = { ok: true; id: string };
 
 export interface NotesAddresses {
-  /** A page's text, made from the version `base`. Refused (an `ApiError`, refusals.md §3.3) when the file changed
+  /** A page's text, made from the version `base`; the page is the one that had this id when it was `seen`. Refused (an `ApiError`, refusals.md §3.3) when the file changed
    * since (`changedPage` has it as it is now), the notes moved to another library (`state`), or it is Zirma's; any
    * other failure throws too, and `saveRefused` tells them apart. */
-  save(body: { library: string; id: string; base: string | null; text: string }): Promise<SaveAnswer>;
+  save(body: { library: string; id: string; seen: number; base: string | null; text: string }): Promise<SaveAnswer>;
   /** Tidies a page as it was when the user pressed (its `fp`). Refused with why (`notesReason`); a failed request
    * throws as well. */
   tidy(body: { library: string; id: string; fp: string; material?: string; pasted?: string }): Promise<Extract<TidyStart, { ok: true }>>;

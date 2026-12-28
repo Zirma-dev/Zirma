@@ -4,6 +4,8 @@
  * - When the node's word comes first and the answer to the save after it, the event is still drawn once: both name
  *   the same event.
  * - When Google answers they are events like any other.
+ * - An event another device changed while it is open here is saved all the same when that was something else; when it
+ *   was the very field typed in, the save says what it is now, and saved again it is the user's.
  * Screenshots go to SHOTS when set. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -20,6 +22,7 @@ function slowGoogle() {
   const events = [{ id: "focus", summary: "Focus", status: "confirmed", etag: "\"e1\"", organizer: { self: true, email: ME }, start: { dateTime: at(10) }, end: { dateTime: at(11) } }];
   const waiting = [];
   return {
+    events,
     /** Answers the change being sent, once there is one. */
     async answer() {
       for (let tries = 0; !waiting.length && tries < 100; tries++) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -59,7 +62,7 @@ async function gate(page, path) {
 for (const locale of ["zh", "en"]) {
   test(`a saved event is drawn at once, and once (${locale})`, { timeout: 60_000 }, async (t) => {
     const { serve } = throwawayWorld(t, "calendar-save");
-    const { google, answer } = slowGoogle();
+    const { google, answer, events } = slowGoogle();
     const { home, base } = await serve({ modules: [calendarModule], services: () => ({ google }) });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     await home.syncModule("calendar");
@@ -125,5 +128,44 @@ for (const locale of ["zh", "en"]) {
     await once("Writing");
     await answer();
     await arrived("Writing");
+
+    // Changed elsewhere while it is open here: a guest answered and the place is another, and only the title is typed.
+    const edit = async (title) => {
+      await drawn(title).click();
+      await page.getByRole("button", { name: zh ? "编辑" : "Edit", exact: true }).click();
+    };
+    const elsewhere = async (fields) => { Object.assign(events[0], fields); await home.syncModule("calendar"); };
+    await edit("Writing");
+    await elsewhere({ etag: "\"e5\"", location: "Room 2" });
+    await form.locator(".ev-title").fill("Reading");
+    await save();
+    await form.waitFor({ state: "detached" });
+    await answer();
+    await arrived("Reading");
+    assert.equal(events[0].location, "Room 2");
+
+    // The title itself: said, with what it is now, nothing lost; saved again, it is the user's.
+    await edit("Reading");
+    await elsewhere({ etag: "\"e6\"", summary: "Review" });
+    await form.locator(".ev-title").fill("Reading aloud");
+    await save();
+    const refused = form.getByRole("alert");
+    await refused.filter({ hasText: "Review" }).waitFor();
+    assert.equal(await form.locator(".ev-title").inputValue(), "Reading aloud");
+    for (const width of [1180, 390]) {
+      await page.setViewportSize({ width, height: 760 });
+      await page.waitForTimeout(500);
+      await shoot(`refused-${width}`);
+      assert.deepEqual(await form.evaluate((element) => {
+        const box = element.getBoundingClientRect(), [words, ...others] = [...element.querySelectorAll(".ev-foot > *")].sort((a) => (a.matches(".ev-error") ? -1 : 1)).map((one) => one.getBoundingClientRect());
+        return { out: words.left < box.left || words.right > box.right || words.bottom > Math.min(box.bottom, innerHeight), over: others.some((other) => words.left < other.right && other.left < words.right && words.top < other.bottom && other.top < words.bottom) };
+      }), { out: false, over: false }, `the words fit at ${width}px`);
+    }
+    await page.setViewportSize({ width: 1180, height: 760 });
+    await save();
+    await form.waitFor({ state: "detached" });
+    await answer();
+    await arrived("Reading aloud");
+    assert.equal(events[0].summary, "Reading aloud");
   });
 }

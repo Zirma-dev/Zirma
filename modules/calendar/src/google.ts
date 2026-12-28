@@ -70,6 +70,13 @@ export function addDays(date: string, days: number): string {
 const https = (value: string | undefined) => (value && /^https:\/\//.test(value) ? value : null);
 const RESPONSES = new Set(["accepted", "declined", "tentative", "needsAction"]);
 
+/** An event's words as the mirror keeps them. */
+export const wordsOf = (item: GoogleEvent): Pick<EventRow, "title" | "location" | "notes"> => ({
+  title: item.summary?.trim().slice(0, 300) || "(no title)",
+  location: item.location?.trim().slice(0, 300) || null,
+  notes: item.description?.slice(0, 4000) || null,
+});
+
 /** Null for what is not an event the user has: cancelled, or without a usable start. */
 export function mapEvent(item: GoogleEvent, calendarId: string, calendar: string): EventRow | null {
   if (item.status === "cancelled" || !item.id) return null;
@@ -94,16 +101,14 @@ export function mapEvent(item: GoogleEvent, calendarId: string, calendar: string
   const organizer = item.organizer?.self ? null : item.organizer?.displayName?.trim() || item.organizer?.email?.trim() || null;
   return {
     id: `${calendarId}:${item.id}`.slice(0, 300), calendarId, calendar,
-    title: item.summary?.trim().slice(0, 300) || "(no title)",
+    ...wordsOf(item),
     allDay, startDate, endDate, startAt, endAt,
-    location: item.location?.trim().slice(0, 300) || null,
     link: https(item.htmlLink), meeting, organizer: organizer?.slice(0, 200) ?? null,
     response: self && RESPONSES.has(self) ? self : null,
     attendees: item.attendees?.length ?? 0,
     etag: item.etag?.slice(0, 200) ?? null,
     organizerSelf: !!item.organizer?.self || (!item.organizer && !item.attendees?.length),
     recurring: item.recurringEventId ? `${calendarId}:${item.recurringEventId}`.slice(0, 300) : null,
-    notes: item.description?.slice(0, 4000) || null,
   };
 }
 

@@ -1656,6 +1656,7 @@ export const en: Record<keyof typeof zh, string> = {
   "cal.outside": "Not read here: Google Calendar is read for this month and next.",
   "cal.err.no_write": "This calendar can’t be changed",
   "cal.err.gone": "That event is gone",
+  "cal.err.changed": "Changed elsewhere: {now}. Save again to use yours",
   "cal.err.not_yours": "Someone else organizes this",
   "cal.err.bad_time": "End after start, two weeks at most",
   "cal.err.same_week": "From now on, only to a day of the same week",

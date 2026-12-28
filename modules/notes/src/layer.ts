@@ -153,6 +153,7 @@ function writePage(world: World, library: Library, input: KeepInput, locale: Loc
     return { ok: false, reason: "edited", message: `“${title}” was changed outside Zirma; it stays as it is until the user decides. Leave it.` };
   }
   const rejects = rejectsOf(world, id);
+  const standing = read ? readKept(read.text).lines.map((line) => line.text) : [];
   let unsourced = 0, removed = 0;
   const seen = new Set<string>();
   const sections: Array<{ heading: string | null; lines: Array<{ text: string; sources: KeptSource[] }> }> = [];
@@ -164,7 +165,7 @@ function writePage(world: World, library: Library, input: KeepInput, locale: Loc
       const ids = [...new Set(names.map((name) => pageIn(world, name, pages)).filter((found): found is string => !!found))];
       if (!split.text) continue;
       if (!ids.length) { unsourced++; continue; }
-      if (isRejected(rejects, split.text, sourceKeys(world, ids))) { removed++; continue; }
+      if (isRejected(rejects, split.text, sourceKeys(world, ids), standing)) { removed++; continue; }
       const key = plainWords(split.text);
       if (seen.has(key)) continue;
       seen.add(key);

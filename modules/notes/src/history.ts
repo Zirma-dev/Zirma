@@ -1,11 +1,12 @@
 /** Each page's history: Zirma's record of who changed what (notes.md 4.4), the one table of the notes the files cannot
  * give back. A change is written down with the write that made it, can be taken back and put back again while the
  * lines it touched are still as it left them (notes-two-layers.md 4.6), and its texts are let go after a while. */
-import { ASSISTANT_ACTOR, type AssistantActor, newId, recordDomainEvent, Refused, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, type AssistantActor, eventsAbout, newId, recordDomainEvent, Refused, type World } from "@zirma/module-kit";
 import { fingerprint, inZirma, type Library, LibraryError } from "./library.ts";
 import type { DeletedPage, HistoryEntry } from "./types.ts";
 import { pageWrites } from "./writes.ts";
 import { followPage } from "./follow.ts";
+import { movedPath, moveOf } from "./moves.ts";
 import { addReject, addSkip, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
 import { markAgain, zirmaWrote, type WrittenFrom } from "./marks.ts";
@@ -55,6 +56,21 @@ export function recordStep(world: World, page: string, kind: "create" | "rename"
   if (actor === ASSISTANT_ACTOR) zirmaWrote(world, { page, entry: id, before: texts.before ?? null, after: kind === "create" ? texts.after ?? null : null, from });
   recordDomainEvent(world, { kind: `note.${kind === "links" ? "links_updated" : kind === "create" ? "created" : kind === "rename" ? "renamed" : kind === "adopt" ? "adopted" : "deleted"}`, subject: `note:${page}`, actor, payload: { page, ...told(extra) } });
   return id;
+}
+
+/** Where the page that had this path at an event (`PageDetail.seen`) is now: it goes with every rename and move told
+ * since. For who names a page it read a while ago (a device's save): the path alone may be another page's by now. */
+export function pathSince(world: World, path: string, seen: number): string {
+  const most = 500;
+  for (let after = seen; ;) {
+    const events = eventsAbout(world, { after, prefixes: ["note:"], limit: most });
+    for (const event of events) {
+      const move = moveOf(event);
+      if (move) path = movedPath(path, move) ?? path;
+    }
+    if (events.length < most) return path;
+    after = events[events.length - 1].seq;
+  }
 }
 
 /* ── Reading it, and taking a change back ── */

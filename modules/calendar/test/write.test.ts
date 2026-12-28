@@ -569,3 +569,58 @@ test("a change to any field of a multi-field edit blocks the whole retry", async
   assert.equal(listOutbound(w)[0].state, "failed");
   w.close();
 });
+
+test("an edit is refused only over what someone else changed of the same field, and says what that is now", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ answers: [{ status: 200, body: { id: "standup", etag: '"e2"', summary: "First", organizer: { self: true },
+    start: { dateTime: at(1, 9, 30).toISOString() }, end: { dateTime: at(1, 9, 45).toISOString() } } }] });
+  await syncCalendar(w, { google });
+  const { account, id } = event(w, "Standup");
+  const when = (hour: number) => ({ start: at(1, hour).toISOString(), end: at(1, hour, 15).toISOString() });
+
+  // The user's own save goes out while the event is open again: its version is another, its title as they saw it.
+  assert.ok(byHand(w, "calendar.edit", { account, id, title: "First", were: { title: "Standup" } }).queued);
+  assert.ok(byHand(w, "calendar.edit", { account, id, location: "Room 2", notes: "Bring slides", were: { location: "", notes: "" } }).queued, "still on its way");
+  assert.equal((runQuery([calendarModule], w, "calendar.event", { account, id }) as { notes: string }).notes, "Bring slides", "notes on their way are what the event says");
+  assert.ok(byHand(w, "calendar.edit", { account, id, notes: "Bring two", were: { notes: "Bring slides" } }).queued);
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.equal(event(w, "First").etag, '"e2"');
+  assert.ok(byHand(w, "calendar.edit", { account, id, title: "Second", were: { title: "First" } }).queued);
+  assert.equal(sent.length, 3);
+
+  // A guest answered, or someone moved it: nothing of what is typed. The same field changed: said, with what it is.
+  w.db.prepare("UPDATE calendar_events SET etag = ?, location = 'Room 2', start_at = ?, end_at = ? WHERE id = ?").run('"e7"', Date.parse(when(11).start), Date.parse(when(11).end), id);
+  assert.ok(byHand(w, "calendar.edit", { account, id, location: "Room 3", were: { location: "Room 2" } }).queued);
+  const before = listOutbound(w).length;
+  const mine = { account, id, title: "Mine", when: when(14) };
+  try {
+    byHand(w, "calendar.edit", { ...mine, were: { title: "Second", when: { start: at(1, 9, 30).toISOString(), end: at(1, 9, 45).toISOString() } } });
+    assert.fail("written over a time someone else set");
+  } catch (error) {
+    assert.deepEqual([(error as { code?: string }).code, (error as { detail?: unknown }).detail], ["changed", { now: { when: when(11) } }]);
+  }
+  assert.equal(listOutbound(w).length, before);
+  // Moved there by both: no clash.
+  assert.ok(byHand(w, "calendar.edit", { account, id, when: when(11), were: { when: when(10) } }).queued);
+  // Told so, the user keeps theirs.
+  assert.ok(byHand(w, "calendar.edit", { ...mine, were: { title: "Second", when: when(11) } }).queued);
+  w.close();
+});
+
+test("an edit Google was too busy for goes out on the next try, whatever its words look like at Google", async () => {
+  const long = "Agenda. ".repeat(700);
+  for (const [current, mirrored] of [[{}, "(no title)"], [{ summary: "  Standup " }, "Standup"], [{ summary: "Standup", description: long }, "Standup"], [{ summary: "Standup", location: " Room 1 " }, "Standup"]] as const) {
+    const w = world();
+    const { google, sent } = fakeGoogle({ answers: [{ status: 503 }, { status: 200 }], current: { ...current, etag: '"e1"' } });
+    await syncCalendar(w, { google });
+    const { account, id } = event(w, "Standup");
+    const { summary = null, description = null, location = null } = current as { summary?: string; description?: string; location?: string };
+    w.db.prepare("UPDATE calendar_events SET title = ?, notes = ?, location = ? WHERE id = ?").run(summary === null ? "(no title)" : summary.trim(), description?.slice(0, 4000) ?? null, location?.trim() ?? null, id);
+    assert.equal(snapshotOf(w).events.find((one) => one.id === id)!.title, mirrored);
+    byHand(w, "calendar.edit", { account, id, title: "New", notes: "Mine", location: "Room 9" });
+    await deliverQueued(w, calendarModule, { google }, signal);
+    await deliverQueued(w, calendarModule, { google }, signal);
+    assert.deepEqual([sent.length, listOutbound(w)[0].state], [2, "done"], JSON.stringify(current).slice(0, 60));
+    w.close();
+  }
+});

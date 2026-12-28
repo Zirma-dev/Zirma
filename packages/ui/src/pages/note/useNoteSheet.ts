@@ -94,7 +94,7 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
   // tidying gave it the name: that one is followed above, and read anew.
   const wentTo = renamed ? null : open.wentTo;
   const goWith = useEffectEvent(open.goWith);
-  useEffect(() => { if (wentTo) goWith(wentTo); }, [wentTo]);
+  useEffect(() => { if (wentTo) goWith(); }, [wentTo]);
   // The open page's file is gone (deleted, or renamed by another app): no longer in the list under any id this window
   // knows it by, or, with pages under it, still a page there but one with no file.
   const gone = (open.unlisted && !renamed && !wentTo) || open.fileGone;

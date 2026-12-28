@@ -16,12 +16,12 @@
  * `CalendarWriter`. Google's puts it in the outbound queue; Zirma's own calendar (own.ts) has it at once.
  */
 import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localDate, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
-import { addDays, mapEvent, newEventId, type GoogleEvent } from "./google.ts";
+import { addDays, mapEvent, newEventId, wordsOf, type GoogleEvent } from "./google.ts";
 import { recurrence } from "./ics.ts";
 import { colourOf, colourSeries, everySource, mirrorWindow, putEvent, type MirrorRow } from "./mirror.ts";
 import { changedInProposal, dayRefusal, here, ownOnwards, ownRow, ownWriter, undoOwn } from "./own.ts";
-import { beginning, carried, dayOf, daysFrom, isOn, plusDays, ruleOf, timesOf, wallsIn, WEEKDAYS, type Repeat } from "./repeat.ts";
-import { OWN, type CalendarPending, type CalendarWhen, type CalendarWritten } from "./types.ts";
+import { beginning, carried, dayOf, daysFrom, isOn, plusDays, ruleOf, sameWhen, timesOf, wallsIn, WEEKDAYS, type Repeat } from "./repeat.ts";
+import { OWN, type CalendarFields, type CalendarPending, type CalendarWhen, type CalendarWritten } from "./types.ts";
 import { format, SAY } from "./words.ts";
 
 const API = "https://www.googleapis.com/calendar/v3";
@@ -34,9 +34,9 @@ type When = CalendarWhen;
 export interface AddInput { account: string; calendarId: string; calendar: string; title: string; when: When; location?: string; notes?: string; repeat?: Repeat; eventId?: string }
 type NewEvent = AddInput & { eventId: string };
 export interface MoveInput { account: string; calendarId: string; eventId: string; title: string; etag: string | null; when: When; notify: boolean; attendees: number }
-/** What the user changed of an event, by hand: only what is named is set. `title` is what it was called before. */
-type EditFields = { title?: string; when?: When; location?: string; notes?: string };
-export interface EditInput { account: string; calendarId: string; eventId: string; title: string; changes: EditFields; etag?: string | null; before?: EditFields; notify: boolean; attendees: number }
+/** What the user changed of an event, by hand. `title` is what it was called before; `before`, what the fields changed
+ * were. */
+export interface EditInput { account: string; calendarId: string; eventId: string; title: string; changes: CalendarFields; etag?: string | null; before?: CalendarFields; notify: boolean; attendees: number }
 /** An event the user deleted by hand. `at`: when it was, for the words. */
 export interface DeleteInput { account: string; calendarId: string; eventId: string; title: string; at: string; notify: boolean; attendees: number }
 export interface RespondInput { account: string; calendarId: string; eventId: string; title: string; response: Response; at: string }
@@ -51,6 +51,10 @@ const Every = Type.Union([Type.Literal("day"), Type.Literal("weekday"), Type.Lit
 const RepeatSchema = Type.Object({ every: Every, until: Type.Optional(Day),
   on: Type.Optional(Type.Array(Type.Union(WEEKDAYS.map((day) => Type.Literal(day))), { minItems: 1, maxItems: 7 })),
   interval: Type.Optional(Type.Integer({ minimum: 1, maximum: 52 })), skip: Type.Optional(Type.Array(Day, { maxItems: MOST_SKIPPED })) });
+/** What the fields an edit changes were, as whoever changed them saw them: one that someone else changed since is not
+ * written over. The rest of the event may have changed (a guest answered, an earlier edit went out). */
+const Were = Type.Optional(Type.Object({ title: Type.Optional(Type.String({ maxLength: 300 })), when: Type.Optional(WhenSchema),
+  location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }));
 /** Which times of a repeating event a change is for: that one, or that one and all after it (Zirma's own only). */
 export type From = "this" | "onwards";
 /** The event's version as whoever proposed the change read it: changed since, it is refused. */
@@ -198,7 +202,7 @@ export const calendarOps = [
   }),
   defineOp({
     name: "calendar.edit",
-    input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), expectedEtag: ExpectedEtag, title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
+    input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), expectedEtag: ExpectedEtag, were: Were, title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), from: FromSchema }),
     run(world, input): CalendarWritten {
       refuseOnwards(input);
@@ -208,17 +212,7 @@ export const calendarOps = [
       if (row.organizer_self !== 1) throw notOrganizer();
       refuseChanged(world, row, input.expectedEtag);
       const title = input.title?.trim();
-      const pending = pendingFor(world, row.account, row.id);
-      // Include earlier local edits that will be delivered ahead of this one.
-      const before: EditFields = {
-        title: row.title, location: row.location ?? "", notes: row.notes ?? "",
-        when: row.start_at === null || row.end_at === null ? { date: row.start_date, endDate: row.end_date }
-          : { start: new Date(row.start_at).toISOString(), end: new Date(row.end_at).toISOString() },
-      };
-      for (const entry of pending) {
-        if (entry.action === "edit") Object.assign(before, (entry.payload as EditInput).changes);
-        if (entry.action === "move") before.when = (entry.payload as MoveInput).when;
-      }
+      const before = fieldsOf(world, row);
       const changes: EditInput["changes"] = {
         ...(title && title !== before.title ? { title } : {}), ...(input.when ? { when: input.when as When } : {}),
         ...(input.location !== undefined ? { location: input.location.trim() } : {}), ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}),
@@ -226,7 +220,8 @@ export const calendarOps = [
       // Nothing changed is no refusal: there is nothing to write.
       if (!Object.keys(changes).length) return { id: row.id, changed: false };
       if (changes.when) refuseBadTime(changes.when);
-      for (const key of Object.keys(before) as (keyof EditFields)[]) if (!(key in changes)) delete before[key];
+      for (const key of Object.keys(before) as (keyof CalendarFields)[]) if (!(key in changes)) delete before[key];
+      refuseOverwriting(before, changes, input.were);
       const payload: EditInput = {
         etag: row.etag, before,
         account: row.account, calendarId: row.calendar_id, eventId: eventIdOf(row), title: row.title, changes,
@@ -288,6 +283,28 @@ function refuseChanged(world: World, row: MirrorRow, expected?: string): void {
   if (expected === undefined || expected === row.etag || (row.account === OWN && changedInProposal(world, eventIdOf(row)))) return;
   throw new Refused("changed", "The event changed since this was proposed");
 }
+/** What an event says now: as last read, with the user's own changes still on their way to it. */
+function fieldsOf(world: World, row: MirrorRow): CalendarFields {
+  const fields: CalendarFields = {
+    title: row.title, location: row.location ?? "", notes: row.notes ?? "",
+    when: row.start_at === null || row.end_at === null ? { date: row.start_date, endDate: row.end_date }
+      : { start: new Date(row.start_at).toISOString(), end: new Date(row.end_at).toISOString() },
+  };
+  for (const entry of pendingFor(world, row.account, row.id)) {
+    if (entry.action === "edit") Object.assign(fields, (entry.payload as EditInput).changes);
+    if (entry.action === "move") fields.when = (entry.payload as MoveInput).when;
+  }
+  return fields;
+}
+/** `before`: the fields an edit changes, as they are now. One that is by now as the edit would have it is no clash. */
+function refuseOverwriting(before: CalendarFields, changes: CalendarFields, were: CalendarFields = {}): void {
+  const now: CalendarFields = {}, { when, ...words } = before;
+  if (when && were.when && ![were.when, changes.when!].some((one) => sameWhen(when, one))) now.when = when;
+  for (const key of Object.keys(words) as (keyof typeof words)[]) {
+    if (were[key] !== undefined && ![were[key], changes[key]!].some((one) => one.trim() === words[key]!.trim())) now[key] = words[key];
+  }
+  if (Object.keys(now).length) throw new Refused("changed", "Someone else changed this meanwhile", { now });
+}
 function refuseBadTime(when: When): void {
   const problem = checkWhen(when);
   if (problem) throw new Refused("invalid", problem, { field: "when" });
@@ -317,7 +334,7 @@ export const calendarQueries = [
     run(world, input) {
       const row = eventIn(world, input.account, input.id);
       if (!row) throw eventGone();
-      return { notes: row.notes ?? "" };
+      return { notes: fieldsOf(world, row).notes! };
     },
   }),
 ];
@@ -646,12 +663,10 @@ const sameTime = (event: Record<string, unknown>, when: When) => {
 };
 /** Only compare fields this edit would overwrite. Older queued edits have no baseline. */
 function checkEdit(current: Record<string, unknown>, { changes, before }: EditInput): "done" | "conflict" | "retry" {
-  const matches = (key: keyof EditFields, fields: EditFields) => {
-    if (key === "when") return !!fields.when && sameTime(current, fields.when);
-    const value = current[key === "title" ? "summary" : key === "notes" ? "description" : "location"] ?? "";
-    return value === fields[key];
-  };
-  const remaining = (Object.keys(changes) as (keyof EditFields)[]).filter((key) => !matches(key, changes));
+  // As the mirror keeps them: `before` was read from it, and Google may have a space too many or no title.
+  const words = wordsOf(current as GoogleEvent);
+  const matches = (key: keyof CalendarFields, fields: CalendarFields) => (key === "when" ? !!fields.when && sameTime(current, fields.when) : (words[key] ?? "") === fields[key]);
+  const remaining = (Object.keys(changes) as (keyof CalendarFields)[]).filter((key) => !matches(key, changes));
   if (!remaining.length) return "done";
   return before && remaining.every((key) => matches(key, before)) ? "retry" : "conflict";
 }
