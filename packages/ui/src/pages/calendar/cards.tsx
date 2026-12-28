@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import type { Proposal } from "@zirma/protocol";
 import { WEEKDAYS } from "@zirma/module-calendar/repeat";
-import type { CalendarEvent, CalendarFields, CalendarOp, CalendarPending, CalendarWritten } from "@zirma/module-calendar/types";
+import { GOOGLE_NOTES_MAX, NOTES_MAX, type CalendarEvent, type CalendarFields, type CalendarOp, type CalendarPending, type CalendarWritten } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { Explained } from "../../failure.ts";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
@@ -245,7 +245,7 @@ export function EventEditor({ draft, targets, k, range, zone, connected, did, on
           options={targets.map((target) => ({ value: `${target.account}|${target.id}`, label: `${calendarName(target.name, target.account)}${!isOwn(target) && targets.some((other) => other.account !== target.account && !isOwn(other)) ? ` · ${target.account}` : ""}` }))} />
       )}
       <input className="ev-field" value={draft.location} onChange={(change) => set({ location: change.target.value })} placeholder={t("cal.location")} aria-label={t("cal.location")} maxLength={300} />
-      <textarea className="ev-field" rows={2} value={draft.notes ?? ""} disabled={draft.notes === null} onChange={(change) => set({ notes: change.target.value })} placeholder={t("cal.notes")} aria-label={t("cal.notes")} maxLength={4000} />
+      <textarea className="ev-field" rows={2} value={draft.notes ?? ""} disabled={draft.notes === null} onChange={(change) => set({ notes: change.target.value })} placeholder={t("cal.notes")} aria-label={t("cal.notes")} maxLength={event && !isOwn(event) ? GOOGLE_NOTES_MAX : NOTES_MAX} />
       {event && goesOn(event) && <FromSwitch value={from} onChange={setFrom} />}
       <div className="ev-foot">
         {onDelete && <button type="button" className="ghost ev-delete" onClick={onDelete}>{t("cal.delete")}</button>}

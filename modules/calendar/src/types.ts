@@ -38,6 +38,10 @@ export interface CalendarEvent {
  * none is called this. */
 export const OWN = "zirma";
 
+/** The most characters the notes of an event are typed with: one of Zirma's own or a new one anywhere, and one Google
+ * has already, which holds about this many (it does not say so itself). */
+export const NOTES_MAX = 4000, GOOGLE_NOTES_MAX = 8192;
+
 /** Where events are kept: a connected account's calendars and how its last read went, or Zirma's own calendar. */
 export interface CalendarSource {
   account: string;

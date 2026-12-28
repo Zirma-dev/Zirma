@@ -17,8 +17,9 @@ const local = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}
 const event = (w: World, title: string) => listEvents(w, "0000-01-01", "9999-12-31").find((candidate) => candidate.title === title)!;
 
 interface Sent { method: string; url: string; body: unknown; headers?: Record<string, string> }
-/** A Google Calendar with one meeting the user organizes and one invitation; `answers` scripts the replies to changes. */
-function fakeGoogle(options: { capabilities?: string[]; answers?: Array<{ status: number; body?: Record<string, unknown> } | Error>; current?: Record<string, unknown> } = {}) {
+/** A Google Calendar with one meeting the user organizes (`notes`: its description) and one invitation; `answers`
+ * scripts the replies to changes. */
+function fakeGoogle(options: { capabilities?: string[]; answers?: Array<{ status: number; body?: Record<string, unknown> } | Error>; current?: Record<string, unknown>; notes?: string } = {}) {
   const sent: Sent[] = [];
   const answers = [...(options.answers ?? [])];
   const google: GoogleService = {
@@ -31,7 +32,7 @@ function fakeGoogle(options: { capabilities?: string[]; answers?: Array<{ status
           if (url.endsWith("/events/demo")) return { etag: "\"e9\"", attendees: [{ email: "vendor@x.com", organizer: true }, { email: "me@example.com", self: true, responseStatus: "needsAction" }] };
           if (url.includes("/calendars/team/")) return { items: [] };
           return { items: [
-            { id: "standup", etag: "\"e1\"", summary: "Standup", start: { dateTime: at(1, 9, 30).toISOString() }, end: { dateTime: at(1, 9, 45).toISOString() },
+            { id: "standup", etag: "\"e1\"", summary: "Standup", ...(options.notes ? { description: options.notes } : {}), start: { dateTime: at(1, 9, 30).toISOString() }, end: { dateTime: at(1, 9, 45).toISOString() },
               organizer: { self: true, email: "me@example.com" }, attendees: [{ self: true, responseStatus: "accepted" }, { email: "a@x.com" }, { email: "b@x.com" }] },
             { id: "demo", etag: "\"e9\"", summary: "Vendor demo", start: { dateTime: at(1, 14, 30).toISOString() }, end: { dateTime: at(1, 15).toISOString() },
               organizer: { email: "vendor@x.com" }, attendees: [{ email: "vendor@x.com" }, { self: true, responseStatus: "needsAction" }] },
@@ -361,6 +362,72 @@ test("by hand: changing an event sets only what was changed, tells its guests, a
   assert.equal(listOutbound(w)[0].state, "done");
 });
 
+/** Notes well past 4,000 characters, whose last line is what a cut would lose. */
+const LONG = `${"A line of the agenda.\n".repeat(300)}The last line.`;
+const notesOf = (w: World, { account, id }: { account: string; id: string }) => (runQuery([calendarModule], w, "calendar.event", { account, id }) as { notes: string }).notes;
+
+test("by hand: long notes are read whole, and a change to them loses nothing after the 4,000th character", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ notes: LONG });
+  await syncCalendar(w, { google });
+  const standup = event(w, "Standup");
+  // What the page sends when the user corrects a word of what it was given.
+  byHand(w, "calendar.edit", { account: standup.account, id: standup.id, notes: notesOf(w, standup).replace("A line", "1 line") });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  const { description } = sent[0].body as { description: string };
+  assert.deepEqual([description.length, description.slice(-14)], [LONG.length, "The last line."]);
+
+  // And one that makes them longer still.
+  byHand(w, "calendar.edit", { account: standup.account, id: standup.id, notes: `Read this first.\n${LONG}` });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.equal((sent[1].body as { description: string }).description, `Read this first.\n${LONG}`);
+  w.close();
+});
+
+test("by hand: another title for an event with long notes says nothing of its notes to Google", async () => {
+  const w = world();
+  // Longer than the notes may be typed, too.
+  const { google, sent } = fakeGoogle({ notes: LONG.repeat(2) });
+  await syncCalendar(w, { google });
+  const { account, id, title } = event(w, "Standup");
+  byHand(w, "calendar.edit", { account, id, title: "Daily sync", were: { title, location: "", notes: notesOf(w, { account, id }) } });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual(sent.map((one) => one.body), [{ summary: "Daily sync" }]);
+  w.close();
+});
+
+test("notes someone else changed after the 4,000th character are not written over", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ notes: LONG, answers: [{ status: 412 }], current: { summary: "Standup", description: `${LONG} And one more.`, etag: '"e2"' } });
+  await syncCalendar(w, { google });
+  const { account, id } = event(w, "Standup");
+  byHand(w, "calendar.edit", { account, id, notes: LONG.replace("A line", "1 line") });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual([sent.length, listOutbound(w)[0].state], [1, "failed"]);
+  w.close();
+});
+
+test("notes an earlier version kept cut are never written back; the rest of the event can be changed, and the next read has them whole", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ notes: LONG, current: { summary: "Standup", description: LONG, etag: '"e1"' } });
+  await syncCalendar(w, { google });
+  const { account, id } = event(w, "Standup");
+  w.db.prepare("UPDATE calendar_events SET notes = ? WHERE id = ?").run(LONG.slice(0, 4000), id);
+  w.db.exec(calendarModule.migrations.find((migration) => migration.id === "calendar:8")!.sql);
+
+  byHand(w, "calendar.edit", { account, id, notes: notesOf(w, { account, id }).replace("A line", "1 line") });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual([sent, listOutbound(w).map((entry) => entry.state)], [[], ["failed"]]);
+  byHand(w, "calendar.edit", { account, id, title: "Daily sync" });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual(sent.map((one) => [one.body, one.headers]), [[{ summary: "Daily sync" }, { "If-Match": '"e1"' }]]);
+
+  await syncCalendar(w, { google });
+  assert.equal(notesOf(w, { account, id }), LONG);
+  assert.equal(event(w, "Standup").etag, '"e1"');
+  w.close();
+});
+
 test("by hand: only what the user may change, and a refusal by Google is told", async () => {
   const w = world();
   const { google } = fakeGoogle({ answers: [{ status: 403, body: { error: { message: "Forbidden" } } }] });
@@ -615,7 +682,7 @@ test("an edit Google was too busy for goes out on the next try, whatever its wor
     await syncCalendar(w, { google });
     const { account, id } = event(w, "Standup");
     const { summary = null, description = null, location = null } = current as { summary?: string; description?: string; location?: string };
-    w.db.prepare("UPDATE calendar_events SET title = ?, notes = ?, location = ? WHERE id = ?").run(summary === null ? "(no title)" : summary.trim(), description?.slice(0, 4000) ?? null, location?.trim() ?? null, id);
+    w.db.prepare("UPDATE calendar_events SET title = ?, notes = ?, location = ? WHERE id = ?").run(summary === null ? "(no title)" : summary.trim(), description, location?.trim() ?? null, id);
     assert.equal(snapshotOf(w).events.find((one) => one.id === id)!.title, mirrored);
     byHand(w, "calendar.edit", { account, id, title: "New", notes: "Mine", location: "Room 9" });
     await deliverQueued(w, calendarModule, { google }, signal);

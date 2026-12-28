@@ -21,7 +21,7 @@ import { recurrence } from "./ics.ts";
 import { colourOf, colourSeries, everySource, mirrorWindow, putEvent, type MirrorRow } from "./mirror.ts";
 import { changedInProposal, dayRefusal, here, ownOnwards, ownRow, ownWriter, undoOwn } from "./own.ts";
 import { beginning, carried, dayOf, daysFrom, isOn, plusDays, ruleOf, sameWhen, timesOf, wallsIn, WEEKDAYS, type Repeat } from "./repeat.ts";
-import { OWN, type CalendarFields, type CalendarPending, type CalendarWhen, type CalendarWritten } from "./types.ts";
+import { GOOGLE_NOTES_MAX, NOTES_MAX, OWN, type CalendarFields, type CalendarPending, type CalendarWhen, type CalendarWritten } from "./types.ts";
 import { format, SAY } from "./words.ts";
 
 const API = "https://www.googleapis.com/calendar/v3";
@@ -54,7 +54,7 @@ const RepeatSchema = Type.Object({ every: Every, until: Type.Optional(Day),
 /** What the fields an edit changes were, as whoever changed them saw them: one that someone else changed since is not
  * written over. The rest of the event may have changed (a guest answered, an earlier edit went out). */
 const Were = Type.Optional(Type.Object({ title: Type.Optional(Type.String({ maxLength: 300 })), when: Type.Optional(WhenSchema),
-  location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }));
+  location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String()) }));
 /** Which times of a repeating event a change is for: that one, or that one and all after it (Zirma's own only). */
 export type From = "this" | "onwards";
 /** The event's version as whoever proposed the change read it: changed since, it is refused. */
@@ -125,7 +125,7 @@ export const calendarOps = [
   defineOp({
     name: "calendar.add",
     input: Type.Object({ ...Ids, calendar: Type.String({ maxLength: 120 }), title: Type.String({ minLength: 1, maxLength: 300 }), when: WhenSchema,
-      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), repeat: Type.Optional(RepeatSchema),
+      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: NOTES_MAX })), repeat: Type.Optional(RepeatSchema),
       eventId: Type.Optional(Type.String({ pattern: "^[0-9a-v]{5,64}$" })) }),
     run(world, input) {
       refuseBadTime(input.when as When);
@@ -183,7 +183,7 @@ export const calendarOps = [
   defineOp({
     name: "calendar.create",
     input: Type.Object({ ...Ids, title: Type.String({ minLength: 1, maxLength: 300 }), when: WhenSchema,
-      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), repeat: Type.Optional(RepeatSchema) }),
+      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: NOTES_MAX })), repeat: Type.Optional(RepeatSchema) }),
     run(world, input): CalendarWritten {
       const calendar = writableCalendar(world, input.account, input.calendarId);
       if (!calendar) throw notWritable();
@@ -203,7 +203,7 @@ export const calendarOps = [
   defineOp({
     name: "calendar.edit",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), expectedEtag: ExpectedEtag, were: Were, title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
-      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), from: FromSchema }),
+      location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: GOOGLE_NOTES_MAX })), from: FromSchema }),
     run(world, input): CalendarWritten {
       refuseOnwards(input);
       const row = eventIn(world, input.account, input.id);
@@ -220,6 +220,7 @@ export const calendarOps = [
       // Nothing changed is no refusal: there is nothing to write.
       if (!Object.keys(changes).length) return { id: row.id, changed: false };
       if (changes.when) refuseBadTime(changes.when);
+      if (row.account === OWN && (changes.notes?.length ?? 0) > NOTES_MAX) throw new Refused("invalid", `Notes in Zirma's own calendar are ${NOTES_MAX} characters at most`, { field: "notes" });
       for (const key of Object.keys(before) as (keyof CalendarFields)[]) if (!(key in changes)) delete before[key];
       refuseOverwriting(before, changes, input.were);
       const payload: EditInput = {
@@ -508,7 +509,7 @@ export const calendarWriteTools = [
       title: Type.String({ maxLength: 300 }), ...Times,
       end: Type.Optional(Type.String({ description: "End, YYYY-MM-DDTHH:MM. Unknown: leave it out (one hour is assumed) and say so in the proposal's summary; do not ask." })),
       location: Type.Optional(Type.String({ maxLength: 300 })),
-      notes: Type.Optional(Type.String({ maxLength: 4000, description: "Description" })),
+      notes: Type.Optional(Type.String({ maxLength: NOTES_MAX, description: "Description" })),
       calendar: Type.Optional(Type.String({ description: "Calendar name, if not their main one" })),
       repeat: Type.Optional(Type.Union([Type.Literal("day"), Type.Literal("weekday"), Type.Literal("week"), Type.Literal("month"), Type.Literal("year")], {
         description: "For something that repeats (\"每周二组会\", \"every weekday standup\"): every day, every weekday (Mon–Fri), every week, every month or every year, starting at start. One event that repeats, never one event per time. A timetable is one call per class; a class at two different hours is two calls.",
@@ -574,7 +575,7 @@ export const calendarWriteTools = [
       start: Type.Optional(Type.String({ description: "New start, YYYY-MM-DDTHH:MM. With onwards, another day than it is on now moves every later time on that day of the week." })),
       end: Type.Optional(Type.String({ description: "New end, YYYY-MM-DDTHH:MM; left out, it lasts as long as before" })),
       location: Type.Optional(Type.String({ maxLength: 300, description: "\"\" takes it away" })),
-      notes: Type.Optional(Type.String({ maxLength: 4000, description: "The whole new description; \"\" takes it away" })),
+      notes: Type.Optional(Type.String({ maxLength: NOTES_MAX, description: "The whole new description; \"\" takes it away" })),
     }),
     describe: (world, params) => eventRow(world, params.event)?.title ?? params.event,
     execute: () => PROPOSE_ONLY,

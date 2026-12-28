@@ -70,11 +70,12 @@ export function addDays(date: string, days: number): string {
 const https = (value: string | undefined) => (value && /^https:\/\//.test(value) ? value : null);
 const RESPONSES = new Set(["accepted", "declined", "tentative", "needsAction"]);
 
-/** An event's words as the mirror keeps them. */
+/** An event's words as the mirror keeps them. The notes are whole, however long: what the user makes of them on the
+ * calendar page is written back over all of them. */
 export const wordsOf = (item: GoogleEvent): Pick<EventRow, "title" | "location" | "notes"> => ({
   title: item.summary?.trim().slice(0, 300) || "(no title)",
   location: item.location?.trim().slice(0, 300) || null,
-  notes: item.description?.slice(0, 4000) || null,
+  notes: item.description || null,
 });
 
 /** Null for what is not an event the user has: cancelled, or without a usable start. */
