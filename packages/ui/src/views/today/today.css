@@ -2,9 +2,11 @@
    under small names, every row the same shape. One column, in this order: the sentence, what waits, today by the hour,
    todos, links, Zirma's own, the mail, tomorrow. On a wide page what waits, Zirma's own and the mail stand beside
    the day (.today-side), so the day never moves down when something comes in.
-   Everything here is laid out by the page's own width (@container page), never the window's. */
+   Everything here is laid out by the page's own width (@container page), never the window's.
+   Spacing (style.md §7.2), words to words: a group's name is 21 over its first row and 40 under the last words of the
+   group before it; rows are 22 to 23 apart (a finger's rows 30 to 31, their names 44 under the group before). */
 .today { flex: 1; min-height: 0; overflow-y: auto; }
-.today-col { max-width: 680px; margin: 0 auto; padding: clamp(6px, 1.2vh, 14px) 28px 64px; display: flex; flex-direction: column; }
+.today-col { max-width: 680px; margin: 0 auto; padding: var(--s-12) var(--s-24) var(--s-64); display: flex; flex-direction: column; }
 /* In one column the two halves are not boxes: their groups take their places in the one order. */
 .today-main, .today-side { display: contents; }
 .today-group[data-g="wait"] { order: 1; }
@@ -17,8 +19,8 @@
 .today-group[data-last] { order: 8; }
 
 /* A group: a small name, a few words beside it, and one thing at the end of that line. */
-.today-group { min-width: 0; margin-top: clamp(14px, 2.6vh, 22px); }
-.today-name { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; color: var(--ink); font-size: .8125rem; font-weight: 600; }
+.today-group { min-width: 0; margin-top: var(--s-24); }
+.today-name { display: flex; align-items: baseline; gap: var(--s-8); margin: 0 0 var(--s-4); color: var(--ink); font-size: .8125rem; font-weight: 600; }
 .today-name > span { flex: none; }
 /* Zirma's own group is named by its mark, in its colour. */
 .today-sign { display: grid; place-items: center; align-self: center; width: 16px; height: 16px; color: var(--alf); }
@@ -28,38 +30,39 @@
 .today-group[data-g="zirma"] .today-name small { color: var(--ink); font-size: .8125rem; font-weight: 600; }
 .today-group[data-g="zirma"] .today-text b { font-weight: 400; }
 /* A counted group says its counts on the name's line; one opens in place, under it. */
-.today-name .today-rest { min-width: 0; padding: 0; gap: 0 4px; font-weight: 400; }
-.today-name .today-count { margin-left: 0; padding: 1px 7px; }
-.today-name > span + .today-rest { margin-left: -5px; }
+.today-name .today-rest { min-width: 0; padding: 0; gap: 0 var(--s-4); font-weight: 400; }
+/* The count's own room at its sides is taken back, so its words stand the line's 8 from the name. */
+.today-name .today-count { margin-left: 0; padding: 0 var(--s-6); }
+.today-name > span + .today-rest { margin-left: calc(-1 * var(--s-6)); }
 .today-name small { min-width: 0; color: var(--muted); font-size: .75rem; font-weight: 400; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* A very light line runs from the name to the end of its row: the page's only divisions, with the one between its two
    columns. What is folded away sits past the line. */
 .today-name::after { content: ""; order: 1; flex: 1; align-self: center; min-width: 12px; height: 1px; background: var(--line-soft); }
 .today-name .today-fold { order: 2; flex: none; padding: 0; font-size: .75rem; font-weight: 400; }
 .today-group[data-k] .today-name > span { color: var(--k-text); }
-.workspace[data-phone] .page:not([data-bare]) .today-col { padding-bottom: calc(var(--dock-clear) + 24px); }
+.workspace[data-phone] .page:not([data-bare]) .today-col { padding-bottom: calc(var(--dock-clear) + var(--s-24)); }
 
 /* The first block stands on a light sheet, one step lighter than the page with a hairline round it: the page's one
    sheet, no shadow. Its words keep the page's left line (the sheet reaches as far out as it is padded in). On a wide
    page it lies across both columns. The sentence has its whole width; the day is a strip under the sheet, on the page
    itself, and a phone has the sentence alone. */
-.today-head { margin: 0 -18px; padding: 14px 18px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.today-head { margin: 0 calc(-1 * var(--s-16)); padding: var(--s-12) var(--s-16); border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
 
 /* One sentence: a greeting, the one thing that is next, and the way in. */
 .today-lede { min-width: 0; max-width: 48rem; }
 .today-hi { margin: 0; color: var(--muted); font-size: .875rem; }
 /* The greeting, and the page's door at the sheet's far end (one-line.md 7.3); beside a solid way in it is drawn light. */
-.today-lede-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; min-height: 28px; }
+.today-lede-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-8) var(--s-12); min-width: 0; min-height: 28px; }
 .today-lede-top .today-hi { min-width: 0; }
 .today-lede-top[data-light] .door { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
 @media (hover: hover) { .today-lede-top[data-light] .door:hover { background: var(--wash); color: var(--ink); filter: none; } }
 .today-lede-top[data-light] .door[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--line), 0 0 0 3px var(--alf-soft); }
-.today-next { margin: 2px 0 0; color: var(--muted); font-size: 1.375rem; line-height: 1.45; font-weight: 400; letter-spacing: -.01em; text-wrap: pretty; overflow-wrap: anywhere; }
+.today-next { margin: var(--s-2) 0 0; color: var(--muted); font-size: 1.375rem; line-height: 1.45; font-weight: 400; letter-spacing: -.01em; text-wrap: pretty; overflow-wrap: anywhere; }
 /* A full-width 「 has its ink in the right half of its box: at the start of the sentence it is drawn back onto the line. */
 .today-next[data-quote]:lang(zh) { text-indent: -.45em; }
 /* What waits can be a paragraph: some lines of it here, all of it in its card. */
 .today-lede[data-k] .today-next { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.today-reason { margin: 6px 0 0; color: var(--copy); font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.today-reason { margin: var(--s-6) 0 0; color: var(--copy); font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 /* A command or an address, as it stands. */
 .today-reason[data-code] { -webkit-line-clamp: 3; font-family: var(--mono); font-size: .8125rem; white-space: pre-wrap; }
 /* Answered from here, so it is all here. */
@@ -68,23 +71,23 @@
 /* A question a line long is a headline; one of two or three lines is said a little smaller. */
 .today-next[data-long] { font-size: 1.125rem; line-height: 1.5; letter-spacing: 0; text-wrap: balance; }
 .today-clause { display: inline-block; max-width: 100%; }
-.today-way { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-top: 10px; }
+.today-way { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-8) var(--s-12); padding-top: var(--s-8); }
 .today-where { min-width: 0; color: var(--copy); font-size: .875rem; overflow-wrap: anywhere; }
 .today-way .today-problem { flex: 1 0 100%; margin: 0; }
-.today-problem { margin: 10px 0 0; color: var(--now); font-size: .8125rem; }
-.today-btn { flex: none; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; color: var(--copy); font-size: .8125rem; white-space: nowrap; text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); transition: background .15s var(--ease), color .15s var(--ease); }
+.today-problem { margin: var(--s-8) 0 0; color: var(--now); font-size: .8125rem; }
+.today-btn { flex: none; height: 30px; display: inline-flex; align-items: center; gap: var(--s-6); padding: 0 var(--s-12); border-radius: 999px; color: var(--copy); font-size: .8125rem; white-space: nowrap; text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); transition: background .15s var(--ease), color .15s var(--ease); }
 @media (hover: hover) { .today-btn:hover { color: var(--ink); background: var(--wash); } }
-.today-btn[data-solid] { height: 34px; padding: 0 16px; background: var(--alf-solid); color: var(--on-alf); font-weight: 500; box-shadow: none; }
+.today-btn[data-solid] { height: 34px; padding: 0 var(--s-16); background: var(--alf-solid); color: var(--on-alf); font-weight: 500; box-shadow: none; }
 @media (hover: hover) { .today-btn[data-solid]:hover { background: var(--alf-solid); color: var(--on-alf); filter: brightness(1.06); } }
 
 /* The day as a strip, one line on the page between the sheet and the groups: a bar of the hours from the page's left line
    to its right one, after a few words when there are any, what is on it in its colour, now as a line. */
-.today-strip { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); align-items: center; gap: 5px 16px; width: 100%; min-width: 0; margin-top: 20px; color: var(--muted); font-size: .75rem; text-align: left; }
+.today-strip { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); align-items: center; gap: var(--s-4) var(--s-16); width: 100%; min-width: 0; margin-top: var(--s-16); color: var(--muted); font-size: .75rem; text-align: left; }
 .today-strip-said { min-width: 0; color: var(--copy); font-size: .8125rem; line-height: 1.5; font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .today-strip-bar { grid-column: 2; position: relative; height: 8px; border-radius: 4px; background: var(--wash); }
 .today-strip-block { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 4px; background: var(--k-solid, var(--muted)); box-shadow: 0 0 0 1px var(--bg); }
 .today-strip-block[data-past], .today-strip-mark[data-past] { opacity: .35; }
-.today-strip-mark { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.6px var(--k-solid, var(--alf)); }
+.today-strip-mark { position: absolute; top: 50%; width: 8px; height: 8px; margin: calc(-1 * var(--s-4)) 0 0 calc(-1 * var(--s-4)); border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.6px var(--k-solid, var(--alf)); }
 .today-strip-now { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--now); }
 .today-strip-hours { grid-column: 2; position: relative; height: 12px; font-size: .6875rem; font-variant-numeric: tabular-nums; }
 .today-strip-hours i { position: absolute; top: 0; font-style: normal; transform: translateX(-50%); }
@@ -95,10 +98,10 @@
 @media (hover: hover) { .today-strip:hover .today-strip-said { color: var(--ink); } }
 
 /* A question's choices, all of one weight: none is pressed on the user. */
-.today-btn[data-answer] { height: auto; min-height: 34px; padding: 6px 16px; border-radius: 17px; background: var(--alf-soft); color: var(--alf); font-weight: 500; white-space: normal; text-align: left; overflow-wrap: anywhere; box-shadow: none; }
+.today-btn[data-answer] { height: auto; min-height: 34px; padding: var(--s-6) var(--s-16); border-radius: 17px; background: var(--alf-soft); color: var(--alf); font-weight: 500; white-space: normal; text-align: left; overflow-wrap: anywhere; box-shadow: none; }
 @media (hover: hover) { .today-btn[data-answer]:hover { background: var(--alf-solid); color: var(--on-alf); } }
 .today-btn[data-chosen], .today-btn[data-chosen]:hover { background: var(--alf-solid); color: var(--on-alf); cursor: default; }
-.today-way .today-btn:not([data-solid], [data-answer]) { height: 34px; padding: 0 16px; }
+.today-way .today-btn:not([data-solid], [data-answer]) { height: 34px; padding: 0 var(--s-16); }
 .today-btn[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--alf-soft), inset 0 0 0 1px var(--line); }
 /* A Chinese sentence that opens with a bracket brings its own space. */
 .today-hi:lang(zh) { word-spacing: -.25em; }
@@ -107,16 +110,16 @@
 
 /* One line: the day in order. One shape of row: when · what kind · what, and why · the way in. */
 .today-line, .today-more { margin: 0; padding: 0; list-style: none; }
-.today-more { margin-top: 8px; }
-.today-row { position: relative; display: grid; grid-template-columns: 56px 16px minmax(0, 1fr) auto; align-items: baseline; column-gap: 12px; margin: 0 -10px; padding: 5px 10px; border-radius: 10px; }
+.today-more { margin-top: var(--s-8); }
+.today-row { position: relative; display: grid; grid-template-columns: 56px 16px minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--s-12); margin: 0 calc(-1 * var(--s-8)); padding: var(--s-4) var(--s-8); border-radius: 10px; }
 /* A finger needs more room than a pointer. */
-@media (pointer: coarse) { .today-row { padding-block: 8px; } }
+@media (pointer: coarse) { .today-row { padding-block: var(--s-8); } }
 @media (hover: hover) { .today-row:hover { background: var(--wash); } }
 .today-when { min-width: 0; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Only what is about to start is in the colour of now. A day gone by is said as quietly as an hour is. */
 .today-row[data-tone="now"] .today-when { color: var(--now); font-weight: 600; }
 /* An hour Zirma only suggests: dashed, as a suggested todo is on its own page. */
-.today-kind { align-self: start; width: 16px; height: 16px; margin-top: 4px; display: grid; place-items: center; color: var(--k-solid, var(--muted)); }
+.today-kind { align-self: start; width: 16px; height: 16px; margin-top: var(--s-4); display: grid; place-items: center; color: var(--k-solid, var(--muted)); }
 .today-kind svg { width: 16px; height: 16px; }
 /* The whole row opens the thing; the ring and the link out are above that. */
 .today-what { min-width: 0; text-align: left; }
@@ -152,14 +155,19 @@
 
 /* A waiting thing, or a result to read, opens over the page (status-and-speech.md §6): its card (Detail.tsx), with its
    heading, in the pop-up card every page uses (styles.css .ev-edit). */
-.today-pop { width: min(560px, 100%); gap: 2px; padding-bottom: 18px; }
-.today-pop .ev-card-head { margin-bottom: -28px; }
-.today-pop .inbox-detail { width: 100%; margin: 0; gap: 14px; }
-.today-pop .inbox-detail-head { padding: 0 36px 12px 0; }
+/* The close button's row (30) is given back but for the card's 2, so the heading starts on the button's line, and
+   keeps clear of it at the right: the button and 6.
+   `.ev-edit` too, to win over the shared card (styles.css, loaded after this file): without it the width and the 2
+   never applied, and the heading stood 8 under the button's line. The foot's room is the shared card's own, which a
+   phone's sheet adds the safe area to (keyboard.css). */
+.ev-edit.today-pop { width: min(560px, 100%); gap: var(--s-2); }
+.today-pop .ev-card-head { margin-bottom: calc(var(--s-2) - 30px); }
+.today-pop .inbox-detail { width: 100%; margin: 0; gap: var(--s-12); }
+.today-pop .inbox-detail-head { padding: 0 calc(30px + var(--s-6)) var(--s-12) 0; }
 .today-pop .inbox-detail h2 { font-size: 1.125rem; }
 .today-pop .inbox-summary { font-size: .875rem; }
 /* What a thing done here answered with. */
-.today-said { padding: 2px 0 6px; color: var(--copy); font-size: .8125rem; }
+.today-said { padding: var(--s-2) 0 var(--s-6); color: var(--copy); font-size: .8125rem; }
 .today-said[data-problem] { color: var(--now); }
 /* What today's result in sections says to start with: a sentence, not a thing's name, so it is in plain weight. */
 .today-group[data-g="advice"] .today-text { -webkit-line-clamp: 4; }
@@ -180,21 +188,21 @@
 @media (hover: hover) { .today-row[data-quiet]:hover .today-text b { color: var(--ink); } }
 
 /* What is over today, folded into the name line of the day. */
-.today-fold { display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 0; color: var(--muted); font-size: .8125rem; }
+.today-fold { display: inline-flex; align-items: baseline; gap: var(--s-4); padding: var(--s-4) 0; color: var(--muted); font-size: .8125rem; }
 @media (hover: hover) { .today-fold:hover { color: var(--ink); } }
 .today-fold svg { align-self: center; width: 14px; height: 14px; transform: rotate(-90deg); transition: transform .2s var(--ease); }
 .today-fold[aria-expanded="true"] svg { transform: none; }
 
 /* Counts; one opens in place, under them. */
-.today-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 4px 0; font-size: .8125rem; }
+.today-rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-16); padding: var(--s-4) 0; font-size: .8125rem; }
 .today-rest:empty { display: none; }
 /* Tomorrow in a line: each thing's hour and name; the line leads to the calendar. */
-.today-brief { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 -10px; padding: 5px 10px; border-radius: 10px; color: var(--copy); font-size: .875rem; text-align: left; }
+.today-brief { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-16); margin: 0 calc(-1 * var(--s-8)); padding: var(--s-4) var(--s-8); border-radius: 10px; color: var(--copy); font-size: .875rem; text-align: left; }
 @media (hover: hover) { .today-brief:hover { background: var(--wash); color: var(--ink); } }
 .today-brief span { min-width: 0; overflow-wrap: anywhere; }
-.today-brief time { margin-right: 6px; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.today-brief time { margin-right: var(--s-6); color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .today-brief-more { color: var(--muted); font-size: .8125rem; }
-.today-count { margin-left: -8px; padding: 3px 8px; border-radius: 8px; color: var(--muted); }
+.today-count { margin-left: calc(-1 * var(--s-8)); padding: var(--s-2) var(--s-8); border-radius: 8px; color: var(--muted); }
 .today-count[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
 @media (hover: hover) { .today-count:hover { background: var(--wash); color: var(--ink); } }
 .today-count b { color: var(--ink); font-weight: 600; }
@@ -206,33 +214,34 @@
 /* A wide page: the day on the left, and beside it what waits, Zirma's own and the mail. Rows there have no hour, so
    they are the kind's mark and the words, the reason on its own line. */
 @container page (min-width: 820px) {
-  .today-col[data-two] { max-width: 1040px; display: grid; grid-template-columns: minmax(0, 1fr) 325px; column-gap: 24px; align-items: start; }
+  .today-col[data-two] { max-width: 1040px; display: grid; grid-template-columns: minmax(0, 1fr) 325px; column-gap: var(--s-24); align-items: start; }
   .today-col[data-two] > :is(.today-head, .today-strip) { grid-column: 1 / -1; }
-  .today-col[data-two] > .today-strip { margin: 2px 0 4px; }
+  .today-col[data-two] > .today-strip { margin: 0; }
   .today-col[data-two] > .today-main, .today-col[data-two] > .today-side { display: block; min-width: 0; }
   /* The same light line between the day and what stands beside it, as tall as the taller of the two. */
-  .today-col[data-two] > .today-side { align-self: stretch; padding-left: 24px; border-left: 1px solid var(--line-soft); }
-  /* The two columns start a little under the sheet, on one line. */
-  .today-col[data-two] { row-gap: 18px; }
-  .today-col[data-two] > .today-main > .today-group:first-child, .today-col[data-two] > .today-side > .today-group:first-child { margin-top: 2px; }
+  .today-col[data-two] > .today-side { align-self: stretch; padding-left: var(--s-24); border-left: 1px solid var(--line-soft); }
+  /* The strip is 16 under the sheet; the two columns start 24 under the strip, on one line. */
+  .today-col[data-two] { row-gap: var(--s-16); }
+  .today-col[data-two] > .today-main > .today-group:first-child, .today-col[data-two] > .today-side > .today-group:first-child { margin-top: var(--s-8); }
   .today-side .today-row { grid-template-columns: 16px minmax(0, 1fr); }
   .today-side .today-when { display: none; }
   .today-side .today-text { -webkit-line-clamp: 3; }
   /* The reason follows the words on their line when it fits there whole; else it takes the next line, not half of each. */
-  .today-side .today-text b { margin-right: 8px; }
+  .today-side .today-text b { margin-right: var(--s-8); }
   .today-side .today-text span { display: inline-block; }
   .today-side .today-text b + span::before { content: none; }
   .today-side .today-go { grid-column: 2; justify-self: start; }
   .today-side .today-below { grid-column: 2; }
 }
 @container page (max-width: 560px) {
-  .today-col { padding: 16px 16px 96px; }
+  /* The foot keeps the room it had under the last group (96), for the line under the page. */
+  .today-col { padding: var(--s-16) var(--s-16) calc(var(--s-64) + var(--s-32)); }
   /* A narrow page: the sheet keeps the page's own room at its sides (its edges on the rows' left and right lines), and
      its words stand in from them. */
-  .today-head { margin: 0; padding: 14px; }
+  .today-head { margin: 0; padding: var(--s-12); }
   .today-next { font-size: 1.1875rem; }
   .today-strip { display: none; }
-  .today-row { grid-template-columns: 56px 16px minmax(0, 1fr); column-gap: 10px; }
+  .today-row { grid-template-columns: 56px 16px minmax(0, 1fr); column-gap: var(--s-8); }
   .today-text { -webkit-line-clamp: 3; }
   .today-text span { display: block; }
   .today-text b + span::before { content: none; }

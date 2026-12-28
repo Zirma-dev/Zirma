@@ -5,7 +5,10 @@
  * first; overdue todos are rows under the todos, the latest gone by first, the rest counted. In Chinese and English;
  * no words overlap or leave the page. And what waits and is on the page is not also said over it
  * (status-and-speech.md §8): Zirma's card stays away while the thing is in view, a new one is lit where it lands, and
- * on a page that does not list it the card still says it once. A real home node on a throwaway world. */
+ * on a page that does not list it the card still says it once. Spacing (docs/design/style.md §7.2), words to words: a
+ * group's name has at least 1.5 times the room over it that it has under it, and on a wide page a group stands at least
+ * 1.5 times further from the next than its rows stand from each other; the card that opens over the page has its
+ * heading on its close button's line. A real home node on a throwaway world. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -34,6 +37,35 @@ const untidy = (page) => page.evaluate(() => {
   }
   return bad;
 });
+
+/** The room around each group's name after the first, and between rows, from words to words: a line of words is taken
+ * as its ink, from a quarter to 0.95 of its size down its box. */
+function spacing() {
+  const ink = (element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), tops = [], bottoms = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const size = parseFloat(getComputedStyle(node.parentElement).fontSize), range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) if (rect.width > 0) { const start = rect.top + (rect.height - size * 1.2) / 2; tops.push(start + size * 0.25); bottoms.push(start + size * 0.95); }
+    }
+    return { top: Math.min(...tops), bottom: Math.max(...bottoms) };
+  };
+  const column = (group) => { const side = group.closest(".today-side"); return side && getComputedStyle(side).display !== "contents" ? "side" : "main"; };
+  const groups = [...document.querySelectorAll(".today-group")].filter((group) => group.offsetHeight > 0).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+  const names = [], rows = [];
+  for (const where of ["main", "side"]) {
+    let last = null;
+    for (const group of groups.filter((one) => column(one) === where)) {
+      const name = ink(group.querySelector(".today-name > span")), texts = [...group.querySelectorAll(".today-row .today-text, .today-brief")].filter((text) => text.offsetHeight > 0).map(ink);
+      if (!texts.length) { last = null; continue; }
+      if (last !== null) names.push([name.top - last, texts[0].top - name.bottom]);
+      texts.slice(1).forEach((text, index) => rows.push(text.top - texts[index].bottom));
+      last = texts.at(-1).bottom;
+    }
+  }
+  return { names, rows: Math.max(...rows) };
+}
 
 for (const locale of ["zh", "en"]) {
   test(`Today in groups (${locale}): what waits beside the day on a wide page, first in one column on a narrow one`, async (t) => {
@@ -75,10 +107,23 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(said.slice(2), [`${w.ago[0]}|${w.late[0]}`, `${w.ago[1]}|${w.late[1]}`, `${w.ago[2]}|${w.late[2]}`, `|${w.more}`]);
     assert.deepEqual(said.slice(0, 2).map((row) => row.split("|")[1]), [w.loose, w.long], "today's todos with no hour come first, and take no hour's place");
     assert.deepEqual(await untidy(wide), []);
+    const room = await wide.evaluate(spacing);
+    assert.ok(room.names.length > 0 && room.names.every(([over, under]) => over >= 1.5 * under), `a group's name has 1.5 times the room over it that it has under it: ${JSON.stringify(room)}`);
+    assert.ok(room.rows > 0 && room.names.every(([over]) => over >= 1.5 * room.rows), `groups stand 1.5 times further apart than their rows: ${JSON.stringify(room)}`);
     // Something more comes in: the day stays where it is.
     openProposal(home.world, { title: "Add “Book the train”?", summary: "One todo: Book the train.", now: Date.now(), steps: [{ op: "todo.add", input: { title: "Book the train" }, preview: "Add the todo “Book the train”" }] });
     await wide.getByText("Add “Book the train”?", { exact: true }).first().waitFor();
     assert.equal((await boxOf(wide, "todos")).y, todos.y, "the day did not move down");
+    // The card that opens over the page: its heading is on its close button's line, and it is its own width.
+    await wide.locator(".today-head .today-btn[data-solid]").click();
+    await wide.locator(".today-pop .inbox-detail h2").waitFor();
+    await wide.waitForTimeout(300);
+    const card = await wide.locator(".today-pop").evaluate((pop) => {
+      const middle = (element) => { const box = element.getBoundingClientRect(); return box.top + box.height / 2; };
+      return { width: pop.getBoundingClientRect().width, heading: middle(pop.querySelector(".inbox-detail h2")), close: middle(pop.querySelector(".ev-card-head button")) };
+    });
+    assert.ok(Math.abs(card.heading - card.close) <= 2, `the card's heading is on its close button's line: ${JSON.stringify(card)}`);
+    assert.equal(card.width, 560, "the card is as wide as its own rule says");
     await wide.close();
 
     // A window too narrow for two columns, and a phone: one column, what waits first, then the todos.
@@ -87,6 +132,8 @@ for (const locale of ["zh", "en"]) {
       const [below, above] = [await boxOf(page, "todos"), await boxOf(page, "wait")];
       assert.ok(above.y + above.height <= below.y + 0.5 && Math.abs(above.x - below.x) < 1, `${width}px: one column, what waits first: ${JSON.stringify({ above, below })}`);
       assert.deepEqual(await untidy(page), [], `${width}px`);
+      const narrow = await page.evaluate(spacing);
+      assert.ok(narrow.names.length > 0 && narrow.names.every(([over, under]) => over >= 1.5 * under), `${width}px: a group's name has 1.5 times the room over it that it has under it: ${JSON.stringify(narrow)}`);
       await page.locator(".today").evaluate((el) => { el.scrollTop = el.scrollHeight; });
       assert.deepEqual(await untidy(page), [], `${width}px, at the foot`);
       await page.close();
