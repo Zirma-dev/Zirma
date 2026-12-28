@@ -1,6 +1,7 @@
 /** What a goal's list of to-dos needs (NextUp.tsx): they are the todo list's own, put on the goal. Ticking one, adding
  * one, and how its day is said. */
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { readValue, writeValue } from "./deviceStore.ts";
 import { newRequestId } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
@@ -34,16 +35,26 @@ export function useTick(again: () => Promise<unknown>): { ticked: ReadonlySet<st
   return { ticked, tick: (todo) => void tick(todo) };
 }
 
-/** Adding a to-do to a goal: two steps, on the list and then on the goal. Said again after one of them failed, it is asked
- * for under the same name, so the list has it once. */
-export function useAddTodo(goal: string): (title: string) => Promise<void> {
+/** A to-do sent whose answer has not come, and the request it went as. */
+interface Sent { title: string; requestId: string }
+const sentOf = (key: string): Sent[] => { const kept = readValue(key); return Array.isArray(kept) ? kept as Sent[] : []; };
+/** The requests this window is still waiting on. The same words said meanwhile are another to-do, not a second try. */
+const out = new Set<string>();
+
+/** Adding a to-do to a goal. Its request is stored before it goes, so the same words said again after its answer was
+ * lost, also after a reload, go as the same request and the list has them once. Other words let go of what was lost. */
+export function useAddTodo(goal: string, library?: string): (title: string) => Promise<void> {
   const api = useClient();
-  const halfway = useRef(new Map<string, string>());
   return async (title) => {
-    const name = halfway.current.get(title) ?? newRequestId();
-    halfway.current.set(title, name);
-    const { id } = (await api.op("todo.add", { title }, name)).result as { id: string };
-    await api.op("goal.attach", { id: goal, part: `todo:${id}` });
-    halfway.current.delete(title);
+    const key = `zirma.goalTodo.v1.${library ?? ""}.${goal}`, sent = sentOf(key);
+    const lost = sent.find((one) => one.title === title && !out.has(one.requestId));
+    const requestId = lost?.requestId ?? newRequestId();
+    if (!lost) writeValue(key, [...sent.filter((one) => out.has(one.requestId)), { title, requestId }]);
+    out.add(requestId);
+    try {
+      await api.op("goal.todo_add", { id: goal, library, title }, requestId);
+      const left = sentOf(key).filter((one) => one.requestId !== requestId);
+      writeValue(key, left.length ? left : null);
+    } finally { out.delete(requestId); }
   };
 }

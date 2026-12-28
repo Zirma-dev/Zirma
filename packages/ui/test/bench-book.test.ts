@@ -100,7 +100,9 @@ test("one thing that does not go through holds back only what was done to the sa
   let no: unknown = new ApiError(500, "broken");
   const but = (bench: string) => async (op: string, input: unknown) => { if ((input as { bench?: string }).bench === bench) throw no; return node.send(op, input); };
   assert.equal(await sendOwed("s", but("a"), failed), true);
-  assert.deepEqual([node.calls, told, nextOwed("s")], [["goal.bench_make", "goal.list_add", "goal.bench_change"], [false], { op: "goal.bench_change", bench: "a", name: "1" }]);
+  const { requestId, ...waiting } = nextOwed("s")!;
+  assert.ok(requestId);
+  assert.deepEqual([node.calls, told, waiting], [["goal.bench_make", "goal.list_add", "goal.bench_change"], [false], { op: "goal.bench_change", bench: "a", name: "1" }]);
   assert.deepEqual(benchesNow(node.goal()), shown, "what waits is shown all the same");
   // It will never be done: let go of and said, and what was done after it goes on.
   no = new ApiError(400, "Not a name", "invalid");
@@ -154,7 +156,8 @@ test("an answer lost each time, and asked again as after the window was closed: 
     assert.equal(await sendOwed("i", node.send, never), true);
     assert.deepEqual([benchesNow(node.goal()), held()], [shown, lists]);
     const owed = nextOwed("i")!;
-    await node.send(owed.op, { id: "i", ...owed, op: undefined });
+    const { requestId: _key, ...action } = owed;
+    await node.send(owed.op, { id: "i", ...action, op: undefined });
     settle("i", owed, true);
   }
   assert.deepEqual([node.goal().benches.length, benchesNow(node.goal()), held()], [1, shown, lists]);
@@ -188,4 +191,45 @@ test("an item dragged beside another in a list goes before or after it; beside i
   assert.deepEqual(movedBeside(list, "A", "B", "after"), ["B", "A", "C"]);
   assert.deepEqual(movedBeside(list, "A", "B", "before"), list);
   for (const beside of ["B", "D"]) assert.deepEqual(movedBeside(list, "B", beside, "after"), list, beside);
+});
+
+test("lost replies keep one request id across drains, including an upgraded offline action", async (t) => {
+  const store = storage(t);
+  const name = "reconnect", add = { op: "goal.list_add", list: "kept", items: entriesOf([WEB]) } as const;
+  store.put("zirma.benches.v1.reconnect", { owed: [add] });
+  const seen = new Set<string>();
+  let present = false, lost = true;
+  const send = async (_op: string, input: unknown, requestId: string) => {
+    assert.ok(requestId);
+    assert.equal("requestId" in (input as object), false);
+    const replayed = seen.has(requestId);
+    if (!replayed) { seen.add(requestId); present = true; }
+    if (lost) throw new ApiError(0, "lost reply");
+    return { replayed };
+  };
+  assert.equal(await sendOwed(name, send, never), true);
+  assert.ok(present);
+  present = false; // Removed on a second device.
+  lost = false;
+  await sendOwed(name, send, never);
+  assert.equal(present, false);
+  assert.deepEqual(listsNow({ id: name, folder: "g", benches: [] }, NO_LISTS), NO_LISTS);
+  doHere(name, add, add);
+  await sendOwed(name, send, never);
+  assert.equal(seen.size, 3, "two intentional adds are separate commands");
+});
+
+test("only the matching library and a read that covers the write release a local preview", async (t) => {
+  storage(t);
+  const goal = { id: "positions", library: "here", folder: "g", benches: [] };
+  doHere(goal, { op: "goal.list_add", list: "kept", items: entriesOf([WEB]) });
+  assert.deepEqual(listsNow({ ...goal, library: "elsewhere" }, NO_LISTS), NO_LISTS);
+  await sendOwed(goal.id, async () => assert.fail("wrong library"), never, "elsewhere");
+  await sendOwed(goal.id, async () => ({ cursor: 42 }), never, goal.library);
+  listed(goal, 45);
+  listsRead({ ...goal, library: "elsewhere" }, NO_LISTS, 45);
+  listsRead(goal, NO_LISTS, 41);
+  assert.deepEqual(said(listsNow(goal, NO_LISTS)!), [[WEB], []]);
+  listsRead(goal, NO_LISTS, 43);
+  assert.deepEqual(listsNow(goal, NO_LISTS), NO_LISTS, "another device removed it before the next read");
 });

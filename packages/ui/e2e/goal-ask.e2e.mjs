@@ -99,7 +99,7 @@ async function open(t, locale, width, height = 800) {
   const bar = page.locator("main.page > .ask");
   const field = bar.locator(".ask-form [role=combobox]");
   return {
-    page, base, w, broke, goal, folder, bar, field, letGo,
+    page, base, op, w, broke, goal, folder, bar, field, letGo,
     /** The question that reached the stand-in, once `count` have. */
     async got(count) {
       const until = Date.now() + 5000;
@@ -156,7 +156,7 @@ for (const locale of ["zh", "en"]) {
       await field.press("Enter");
       const first = await got(1);
       assert.equal(first.goal, w.ask);
-      assert.deepEqual(first.context, { view: "goal.home", title: w.goals, summary: `${w.name}${locale === "zh" ? "：" : ": "}${w.sentence}`, open: { id: `${folder}/${w.overviewPage}`, title: w.overviewPage }, things: "note" });
+      assert.deepEqual(first.context, { view: "goal.home", title: w.goals, summary: `${w.name}${locale === "zh" ? "：" : ": "}${w.sentence}`, open: { id: `${folder}/${w.overviewPage}`, title: w.overviewPage, containerId: goal }, things: "note" });
       assert.match(first.read, new RegExp(`^${w.name} \\(${goal}\\)\\n`), "goal_read needs no goal named");
       assert.match(first.read, /\nThe user is on its overview or in its main thread\.\n/);
       assert.ok(first.told.includes(w.todo), "the main thread is told what the goal has");
@@ -202,7 +202,7 @@ for (const locale of ["zh", "en"]) {
       await pageField.fill(w.askPage);
       await pageField.press("Enter");
       const third = await got(3);
-      assert.deepEqual(third.context.open, { id: `${folder}/${w.plan}`, title: w.plan });
+      assert.deepEqual(third.context.open, { id: `${folder}/${w.plan}`, title: w.plan, containerId: goal });
       assert.equal(third.context.things, "note");
       assert.ok(third.read.includes(`Open now: ${w.plan} [page:${folder}/${w.plan}]`), third.read);
       assert.notEqual(third.thread, first.thread, "a new conversation");
@@ -230,7 +230,7 @@ for (const locale of ["zh", "en"]) {
       await footField(page, ".dk-sheet.dk-talk").press("Enter");
       const fourth = await got(4);
       assert.equal(fourth.thread, third.thread);
-      assert.deepEqual(fourth.context.open, { id: `${folder}/${w.plan}`, title: w.plan });
+      assert.deepEqual(fourth.context.open, { id: `${folder}/${w.plan}`, title: w.plan, containerId: goal });
       await chatSheet.locator(".conversation").getByText(w.askMore).waitFor();
       assert.equal(await chatSheet.count(), 1);
 
@@ -308,3 +308,22 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(broke, []);
   });
 }
+
+for (const locale of ["en", "zh"]) test(`A borrowed page keeps the enclosing goal for questions and follow-ups (${locale})`, async (t) => {
+  const { page, base, op, goal, w, got, broke } = await open(t, locale, 1280);
+  await op("goal.create", { name: "Other" });
+  const note = await op("note.create", { parent: "Goals/Other", title: "Chapter", body: "Example" });
+  await op("goal.list_add", { id: goal, list: "kept", items: [{ kind: "page", page: note.id }] });
+  await page.goto(`${base}/#p=goal.home&item=${encodeURIComponent(goal + "/n/" + note.id)}`);
+  const field = footField(page, ".dk-sheet[data-use]");
+  for (const [i, question] of [w.askPage, w.askMore].entries()) {
+    await field.fill(question);
+    await field.press("Enter");
+    const turn = await got(i + 1);
+    assert.deepEqual([turn.context.open.id, turn.context.open.containerId], [note.id, goal]);
+    assert.ok(turn.read.startsWith(`${w.name} (${goal})`), turn.read);
+    assert.ok(turn.read.includes(`[page:${note.id}]`));
+    await page.getByText(w.reply, { exact: true }).first().waitFor();
+  }
+  assert.deepEqual(broke, []);
+});

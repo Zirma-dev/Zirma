@@ -1,9 +1,10 @@
 /** The goals module's rules (docs/design/goals.md 4.1): a goal is a folder in the notes; its files are the truth.
  * `goal_goals` is an index of them that can be dropped and built again. */
 import { existsSync, readdirSync } from "node:fs";
-import { carryTicket, conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, Refused, TICKET_KEY, type Migration, type World } from "@zirma/module-kit";
+import { carryTicket, conversationsAbout, eventsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, Refused, TICKET_KEY, type Migration, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { parsePage, setProperty } from "@zirma/module-notes/markdown";
+import { stopForArchive } from "./archive.ts";
 import { BENCHES_MIGRATIONS, readBenches } from "./bench-page.ts";
 import { isDate, readGoal, writeGoal } from "./format.ts";
 import { NAMES, OLD_ROOT, pageIds, ROOT, WHY, type Kind } from "./names.ts";
@@ -121,6 +122,10 @@ CREATE TABLE goal_tidy_given (
 ALTER TABLE goal_goals ADD COLUMN overview_page TEXT;
 CREATE TABLE goal_old_names (goal TEXT PRIMARY KEY NOT NULL) STRICT;
 INSERT INTO goal_old_names (goal) SELECT id FROM goal_goals;`,
+}, {
+  // A path is meaningful only in the library that was scanned. Older indexes are bound on the first scan.
+  id: "goal:8",
+  sql: "ALTER TABLE goal_goals ADD COLUMN library TEXT;",
 }];
 
 /** The language the user reads Zirma in: what a model writes for them, and what a list or a run is called. */
@@ -185,7 +190,12 @@ function draftsIn(world: World, thread: string | null): Pick<GoalDetail, "settle
     return [{ id: proposal.id, page, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt }];
   });
   const listed = made.filter((proposal) => proposal.steps[0]?.op === NEXT_OP && proposal.state === "executed")
-    .map((proposal): GoalListed => ({ id: proposal.id, n: proposal.steps.filter((step) => !step.dropped).length, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt }));
+    .flatMap((proposal): GoalListed[] => {
+      const { mark } = proposal.steps[0].input as { mark: string };
+      const undo = eventsAbout(world, { after: 0, subjects: [`goal-next:${mark}`] }).find((event) => event.kind === "goal.next_taken");
+      const n = undo ? Number(undo.payload.kept) : proposal.steps.filter((step) => !step.dropped).length;
+      return n ? [{ id: proposal.id, n, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt }] : [];
+    });
   return { settled, revised: drafts.flatMap((proposal) => (proposal.revisedBy ? [proposal.revisedBy] : [])), listed };
 }
 
@@ -196,13 +206,17 @@ function goalFolders(library: Library): string[] {
     let names: string[];
     try {
       names = readdirSync(library.folder(root), { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name);
-    } catch { continue; }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
     for (const name of names.sort((a, b) => a.localeCompare(b))) out.push(`${root}/${name}`);
   }
   return out;
 }
 
 interface Indexed {
+  library: string;
   id: string; folder: string; name: string; sentence: string; deadline: string | null; pace: number | null;
   goal_page: string; picture_page: string | null; route_page: string | null; overview_page: string | null; created: string | null;
   /** As the goal's file says them; null for a file that says nothing, or a colour the shelf does not know. */
@@ -210,60 +224,94 @@ interface Indexed {
   benches: string;
 }
 
-/** `was`: the folder's pages as the index has them. `known`: the goal's benches as it has them, told by its id. */
-function readFolder(world: World, notes: NotesPages, library: Library, was: { folder: string } | GoalPages, owns: (id: string) => boolean, known: (id: string) => readonly GoalBench[]): Indexed | null {
-  const { folder } = was, goal = findPage(library, was, "goal");
-  if (!goal) return null;
-  const file = readGoal(goal.text);
+interface ScannedGoal {
+  was: { folder: string } | GoalPages;
+  page: { id: string; text: string; fp: string; file: ReturnType<typeof readGoal> };
+}
+
+/** A goal moved as a folder keeps its page names, including where the user has also used an older name. */
+function under(pages: GoalPages, folder: string): GoalPages {
+  const move = (page: string | null) => page && folder + page.slice(pages.folder.length);
+  return { folder, goal: move(pages.goal)!, picture: move(pages.picture), route: move(pages.route), overview: move(pages.overview) };
+}
+
+function readFolder(world: World, notes: NotesPages, source: ReturnType<NotesPages["library"]>, { was, page }: ScannedGoal, owner: ReadonlyMap<string, string>, benches: ReadonlyMap<string, GoalBench[]>): Indexed {
+  const { library } = source, { folder } = was, { file } = page;
   let id = file.id;
   // A folder made by hand, or a copy of another goal's folder: it gets an id of its own, written in its file.
-  if (!id || !owns(id)) {
+  if (!id || owner.get(id) !== folder) {
     id = `g${newId().replace(/[^A-Za-z0-9]/g, "")}`;
-    if (!notes.save(world, { id: goal.id, base: goal.fp, text: setProperty(goal.text, "zirma-goal", id) }).ok) return null;
+    if (!notes.save(world, { id: page.id, base: page.fp, text: setProperty(page.text, "zirma-goal", id) }).ok) throw new Refused("changed", "The goal changed while being indexed");
   }
   const picture = findPage(library, was, "picture"), route = findPage(library, was, "route"), overview = findPage(library, was, "overview");
   return {
-    id, folder, name: folder.slice(folder.indexOf("/") + 1), sentence: file.sentence, deadline: file.deadline, pace: file.pace,
-    goal_page: goal.id, picture_page: picture?.id ?? null, route_page: route?.id ?? null, overview_page: overview?.id ?? null,
+    library: source.id, id, folder, name: folder.slice(folder.indexOf("/") + 1), sentence: file.sentence, deadline: file.deadline, pace: file.pace,
+    goal_page: page.id, picture_page: picture?.id ?? null, route_page: route?.id ?? null, overview_page: overview?.id ?? null,
     created: file.created,
     state: file.state, hue: isHue(file.color) ? file.color : null, in_group: file.group,
     benches: JSON.stringify(readBenches(world, notes, {
       id: folder, overviews: [...new Set([...(overview ? [overview.id] : []), ...pageIds(folder, "overview")])], overview: overview?.text ?? null,
-      known: new Map(known(id).map((bench) => [bench.id, bench.page])),
+      known: new Map((benches.get(id) ?? []).map((bench) => [bench.id, bench.page])),
     })),
   };
 }
 
 const benchesIn = (row: Record<string, unknown>) => JSON.parse(row.benches as string) as GoalBench[];
 
-const COLUMNS = ["id", "folder", "name", "sentence", "deadline", "pace", "goal_page", "picture_page", "route_page", "overview_page", "created", "state", "hue", "in_group", "benches"] as const;
+const COLUMNS = ["library", "id", "folder", "name", "sentence", "deadline", "pace", "goal_page", "picture_page", "route_page", "overview_page", "created", "state", "hue", "in_group", "benches"] as const;
 
-/** Reads the goals' folders into the index. Says whether anything changed; when it did, devices are told. */
+/** The goal page of a folder, of those it could be: the one the index has or another that says whose it is, else any. */
+function goalPageIn(library: Library, folder: string, known: string | undefined): ScannedGoal["page"] | null {
+  const candidates = pageIds(folder, "goal").flatMap((id) => {
+    const read = library.read(id);
+    return read ? [{ id, ...read, file: readGoal(read.text) }] : [];
+  });
+  return candidates.find((page) => page.id === known && page.file.id)
+    ?? candidates.find((page) => page.file.id) ?? candidates.find((page) => page.id === known) ?? candidates[0] ?? null;
+}
+
+/** Reads the goals' folders into the index. Says whether anything changed; when it did, devices are told. A folder that
+ * cannot be read now stays as the index has it, and the others are read all the same. */
 export function indexGoals(world: World, notes: NotesPages): boolean {
-  const { library } = notes.library(world);
-  const folders = goalFolders(library);
-  // A folder copied in the Finder carries the original's id. The folder the index already knows by that id keeps it;
-  // with none known, the first does. The other gets an id of its own.
-  const rows = world.db.prepare("SELECT * FROM goal_goals").all();
-  const known = new Map(rows.map((row) => [row.id as string, row.folder as string]));
+  const source = notes.library(world), { library } = source;
+  // A disconnected drive is not an empty library.
+  if (!library.exists()) return false;
+  const rows = world.db.prepare("SELECT * FROM goal_goals WHERE library = ? OR library IS NULL").all(source.id);
+  const priorStates = new Map(rows.map((row) => [row.id as string, row.state]));
+  const known = new Map(rows.map((row) => [row.id as string, pagesOf(row)]));
   const benches = new Map(rows.map((row) => [row.id as string, benchesIn(row)]));
   const pages = new Map(rows.map((row) => [row.folder as string, pagesOf(row)]));
-  const was = (folder: string) => pages.get(folder) ?? { folder };
+  const asItWas = (row: Record<string, unknown> | undefined) => (row ? { ...row, library: source.id } as unknown as Indexed : null);
+  // Finish identifying every original before making any repairs. A failed read must never look like a copy.
   const owner = new Map<string, string>();
-  for (const folder of folders) {
-    const id = orElse(`goals: read the goal in ${folder}`, () => { const goal = findPage(library, was(folder), "goal"); return goal ? readGoal(goal.text).id : null; }, null);
-    if (id && (!owner.has(id) || known.get(id) === folder)) owner.set(id, folder);
-  }
-  const found = new Map<string, Indexed>();
-  for (const folder of folders) {
-    const one = orElse<Indexed | null>(`goals: read the folder ${folder}`, () => readFolder(world, notes, library, was(folder), (id) => owner.get(id) === folder, (id) => benches.get(id) ?? []), null);
-    if (one) found.set(one.id, one);
+  const scanned: ScannedGoal[] = [], unread = new Map<string, Indexed>();
+  for (const folder of goalFolders(library)) {
+    const goal = orElse(`goals: read the goal in ${folder}`, () => goalPageIn(library, folder, pages.get(folder)?.goal), undefined);
+    if (goal === undefined) {
+      const was = asItWas(rows.find((row) => row.folder === folder));
+      if (was) unread.set(was.id, was);
+    }
+    if (!goal) continue;
+    const id = goal.file.id, original = id ? known.get(id) : undefined;
+    if (id && (!owner.has(id) || original?.folder === folder)) owner.set(id, folder);
+    scanned.push({ page: goal, was: original ? under(original, folder) : { folder } });
   }
   return world.tx((db) => {
+    const found = new Map(unread);
+    for (const one of scanned) {
+      const { id } = one.page.file;
+      // The folder this id was in cannot be read, so which of the two is the copy is told once it can.
+      if (id && unread.has(id)) continue;
+      const read = orElse(`goals: read the folder ${one.was.folder}`, () => world.tx(() => readFolder(world, notes, source, one, owner, benches)), null)
+        ?? asItWas(id && owner.get(id) === one.was.folder ? rows.find((row) => row.id === id) : undefined);
+      if (read) found.set(read.id, read);
+    }
     const before = new Map(db.prepare("SELECT * FROM goal_goals").all().map((row) => [row.id as string, JSON.stringify(COLUMNS.map((column) => row[column] ?? null))]));
     let changed = false;
     for (const one of found.values()) {
       if (before.get(one.id) === JSON.stringify(COLUMNS.map((column) => one[column] ?? null))) continue;
+      // Only a new explicit archive stops work. Legacy paused/done folders and later manual overrides stay as they are.
+      if (one.state === "archived" && priorStates.get(one.id) !== "archived") stopForArchive(world, one.id);
       db.prepare(`INSERT OR REPLACE INTO goal_goals (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map(() => "?").join(", ")})`).run(...COLUMNS.map((column) => one[column] ?? null));
       changed = true;
     }
@@ -279,7 +327,7 @@ export function indexGoals(world: World, notes: NotesPages): boolean {
 
 function summary(row: Record<string, unknown>): GoalSummary {
   return {
-    id: row.id as string, name: row.name as string, folder: row.folder as string, page: row.goal_page as string, overview: row.overview_page as string | null, sentence: row.sentence as string, deadline: row.deadline as string | null, pace: row.pace as number | null,
+    library: row.library as string, id: row.id as string, name: row.name as string, folder: row.folder as string, page: row.goal_page as string, overview: row.overview_page as string | null, sentence: row.sentence as string, deadline: row.deadline as string | null, pace: row.pace as number | null,
     state: stateOf(row.state as string | null), hue: isHue(row.hue) ? row.hue : hueOf(row.id as string), group: row.in_group as string | null,
     benches: benchesIn(row),
   };
@@ -309,16 +357,35 @@ export function goalPages(world: World, id: string): GoalPages {
   return pagesOf(rowOf(world, id));
 }
 
+/** A stale path is never authority to write. Check the library as well as the file's own identity. */
+export function checkedPages(world: World, notes: NotesPages, id: string, expectedLibrary?: string): GoalPages {
+  const row = rowOf(world, id), { library, id: current } = notes.library(world);
+  if (row.library !== current || (expectedLibrary !== undefined && expectedLibrary !== current)) throw new Refused("changed", "The notes library changed");
+  const pages = pagesOf(row);
+  readOwn(library, pages.goal, id);
+  return pages;
+}
+
+function ownFile(text: string, id: string) {
+  const file = readGoal(text);
+  if (file.id !== id) throw new Refused("changed", "Another goal is at this path");
+  return file;
+}
+
+function readOwn(library: Library, page: string, id: string) {
+  const goal = library.read(page);
+  if (!goal) throw new Refused("missing", "The goal's file is gone");
+  return ownFile(goal.text, id);
+}
+
 /** One goal as its files say it now (not as the index last read them): a page that was just edited shows at once. */
 export function goalDetail(world: World, library: Library, id: string): GoalDetail {
   const row = rowOf(world, id);
   const known = pagesOf(row), pages: GoalPages = { ...known, overview: findPage(library, known, "overview")?.id ?? null };
-  const goal = library.read(pages.goal);
-  if (!goal) throw new Refused("missing", "The goal's file is gone");
-  const file = readGoal(goal.text);
+  const file = readOwn(library, pages.goal, id);
   const thread = threadOf(world, library, id);
   return {
-    id, name: row.name as string, folder: pages.folder, page: pages.goal, overview: pages.overview, sentence: file.sentence, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
+    library: row.library as string, id, name: row.name as string, folder: pages.folder, page: pages.goal, overview: pages.overview, sentence: file.sentence, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
     state: stateOf(file.state), hue: isHue(file.color) ? file.color : hueOf(id), group: file.group,
     benches: benchesIn(row),
     pages,
@@ -380,26 +447,32 @@ export function rewrite(world: World, notes: NotesPages, page: string, change: (
   throw new Refused("changed", `${page} changed elsewhere; try again`);
 }
 /** The same for a goal's own file, by its id. */
-export const saveOwn = (world: World, notes: NotesPages, id: string, change: (text: string) => string): void => rewrite(world, notes, goalPages(world, id).goal, change);
+export const saveOwn = (world: World, notes: NotesPages, id: string, change: (text: string) => string, library?: string): void => rewrite(world, notes, checkedPages(world, notes, id, library).goal, (text) => {
+  ownFile(text, id);
+  return change(text);
+});
 
 /** The user changes their goal: its sentence, why they want it, its deadline, its pace, its folder's name, its colour, or
  * the sites Zirma may read for it. */
-export function updateGoal(world: World, notes: NotesPages, id: string, patch: GoalPatch): { ok: true } {
-  const { library } = notes.library(world);
+export function updateGoal(world: World, notes: NotesPages, id: string, patch: GoalPatch, base?: GoalPatch, expectedLibrary?: string): { ok: true } {
   const row = rowOf(world, id);
-  let pages = pagesOf(row);
+  let pages = checkedPages(world, notes, id, expectedLibrary);
   if (patch.deadline != null && !isDate(patch.deadline)) throw new Refused("invalid", "A deadline is a date");
-  const fields = Object.keys(patch).filter((field) => field !== "name" && patch[field as keyof GoalPatch] !== undefined);
-  // Looked for before the folder is renamed: a no leaves nothing written (docs/design/refusals.md §3.4).
-  if (fields.length && !library.read(pages.goal)) throw new Refused("missing", "The goal's file is gone");
+  const fields = (Object.keys(patch) as (keyof GoalPatch)[]).filter((key): key is Exclude<keyof GoalPatch, "name"> => key !== "name" && patch[key] !== undefined);
+  if (patch.name !== undefined && base?.name !== undefined && base.name !== row.name) throw new Refused("changed", "The folder was renamed elsewhere");
   if (patch.name !== undefined && safeName(patch.name) !== row.name) {
     const title = safeName(patch.name);
     if (!title) throw new Refused("invalid", "A goal needs a name");
     const moved = notes.move(world, { id: pages.folder, title });
-    const under = (page: string | null) => (page ? moved.id + page.slice(pages.folder.length) : null);
-    pages = { folder: moved.id, goal: under(pages.goal)!, picture: under(pages.picture), route: under(pages.route), overview: under(pages.overview) };
+    pages = under(pages, moved.id);
   }
   if (fields.length) rewrite(world, notes, pages.goal, (was) => {
+    const file = ownFile(was, id);
+    // Check every retry against what the user actually edited. An unrelated field may have changed.
+    if (base) for (const key of fields) {
+      const current = key === "hue" ? (isHue(file.color) ? file.color : hueOf(id)) : file[key];
+      if (base[key] !== undefined && JSON.stringify(base[key]) !== JSON.stringify(current)) throw new Refused("changed", "This field changed elsewhere");
+    }
     let text = was;
     if (patch.sentence !== undefined || patch.why !== undefined) text = writeGoal(text, { sentence: patch.sentence, why: patch.why }, WHY);
     if (patch.deadline !== undefined) text = setProperty(text, "deadline", patch.deadline);
@@ -417,7 +490,7 @@ export function updateGoal(world: World, notes: NotesPages, id: string, patch: G
  * hand, or before goals had overviews). */
 export function ensurePage(world: World, notes: NotesPages, id: string, which: "picture" | "route" | "overview"): { page: string } {
   const { library } = notes.library(world);
-  const pages = goalPages(world, id), { folder } = pages;
+  const pages = checkedPages(world, notes, id), { folder } = pages;
   const found = findPage(library, pages, which);
   if (found) return { page: found.id };
   // The page alone was deleted, and those under it are still there: the page of that folder, not a second of the name.
@@ -430,8 +503,8 @@ export function ensurePage(world: World, notes: NotesPages, id: string, which: "
 }
 
 /** The goal's folder goes to the notes' trash. Returns the entry in the notes' history that puts it back. */
-export function removeGoal(world: World, notes: NotesPages, id: string): { entry: string | null } {
-  const folder = rowOf(world, id).folder as string;
+export function removeGoal(world: World, notes: NotesPages, id: string, expectedLibrary?: string): { entry: string | null } {
+  const { folder } = checkedPages(world, notes, id, expectedLibrary);
   const { entry } = notes.trash(world, folder);
   world.tx(() => recordDomainEvent(world, { kind: "goal.removed", subject: `goal:${id}`, payload: { id } }));
   indexGoals(world, notes);

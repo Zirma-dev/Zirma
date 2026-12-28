@@ -6,22 +6,22 @@ import { t } from "../../i18n/index.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import { useGoalOp } from "./goalOp.ts";
 
-type Named = Pick<GoalSummary, "id" | "name">;
+type Named = Pick<GoalSummary, "id" | "name" | "library">;
 
 export function useArchiving(): { archive(goal: Named): Promise<boolean>; putBack(goal: Named): Promise<boolean> } {
   const op = useGoalOp(), tell = useTell();
   return useMemo(() => {
-    const archive = async ({ id, name }: Named) => {
+    const archive = async ({ id, name, library }: Named) => {
       try {
-        const { stopped: n = 0 } = await op("goal.archive", { id });
-        tell.say({ text: t(n ? "shelf.archived.stopped" : "shelf.archived.said", { name, n }), undo: () => void putBack({ id, name }) });
+        const { stopped: n = 0 } = await op("goal.archive", { id, library });
+        tell.say({ text: t(n ? "shelf.archived.stopped" : "shelf.archived.said", { name, n }), undo: () => void putBack({ id, name, library }) });
         return true;
       } catch (error) { tell.failed(error); return false; }
     };
-    const putBack = async ({ id, name }: Named) => {
+    const putBack = async ({ id, name, library }: Named) => {
       try {
-        const { started: n = 0 } = await op("goal.unarchive", { id });
-        tell.say({ text: t(n ? "shelf.back.started" : "shelf.back.said", { name, n }), undo: () => void archive({ id, name }) });
+        const { started: n = 0 } = await op("goal.unarchive", { id, library });
+        tell.say({ text: t(n ? "shelf.back.started" : "shelf.back.said", { name, n }), undo: () => void archive({ id, name, library }) });
         return true;
       } catch (error) { tell.failed(error); return false; }
     };

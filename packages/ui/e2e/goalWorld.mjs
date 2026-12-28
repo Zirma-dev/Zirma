@@ -10,7 +10,7 @@ import { updateSettings } from "@zirma/core";
 import { createGoalsModule } from "@zirma/module-goals";
 import { createLinksModule, listClips } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
-import { listTodos, todoModule } from "@zirma/module-todo";
+import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 export const WORDS = {
@@ -79,7 +79,8 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
   const { dataDir, serve } = throwawayWorld(t, shots);
   const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
   const links = createLinksModule({ fetcher: async (url) => ({ url }), icons: async () => null, covers: async () => null });
-  const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }), links: (world) => listClips(world) });
+  const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }),
+    todoList: { add: (world, todo) => addTodo(world, todo).todo, remove: (world, id) => deleteTodo(world, { id }) }, links: (world) => listClips(world) });
   const w = WORDS[locale], asked = [];
   const { home, base, op } = await serve({ modules: [todoModule, links, notes, goals], engine: { submit: async (request) => { asked.push({ goal: request.goal, context: request.context, thread: request.thread }); return { reply: w.reply }; } } });
   updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });

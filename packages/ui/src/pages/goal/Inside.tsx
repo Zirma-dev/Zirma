@@ -168,11 +168,11 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   const onReplaced = (before: MiddleState, after: MiddleState) => {
     const bench = benchOut(before, rows), next = pairOf(after);
     if (!bench || !next || entriesOf(next).length < 2) return;
-    doHere(goal.id, { op: "goal.bench_hold", bench: bench.id, items: next.map((item) => bench.items.find((entry) => isItem(entry, item)) ?? entryOf(item)!) });
+    doHere(goal, { op: "goal.bench_hold", bench: bench.id, items: next.map((item) => bench.items.find((entry) => isItem(entry, item)) ?? entryOf(item)!) });
     tell.say({
       text: t("bench.changed", { name: bench.name || t("thing.desk") }),
       undo: () => {
-        doHere(goal.id, { op: "goal.bench_hold", bench: bench.id, items: [...bench.items] });
+        doHere(goal, { op: "goal.bench_hold", bench: bench.id, items: [...bench.items] });
         apply((was) => (pairOf(was)?.join() === next.join() ? { ...laid(was, bench.items.map(itemFrom), there), use: before.use } : was));
       },
     });
@@ -190,7 +190,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   const overview = main?.pages.overview ?? null;
   // The main thread is the conversation about the goal's overview: opened in a folder without one, it is given one.
   const noOverview = !!main && !overview && (used === THREAD_ITEM || other === THREAD_ITEM);
-  useEffect(() => { if (noOverview) op("goal.page", { id: goal.id, which: "overview" }).then(reread, (error: unknown) => tell.failed(error)); }, [noOverview, op, goal.id, reread, tell]);
+  useEffect(() => { if (noOverview) op("goal.page", { id: goal.id, library: goal.library, which: "overview" }).then(reread, (error: unknown) => tell.failed(error)); }, [noOverview, op, goal.id, goal.library, reread, tell]);
   const idOf = (item: string) => (item === THREAD_ITEM ? thread : chatOf(item));
   const begunIn = useChatsIn(goal.id);
   /** The goal's conversations, its main thread first, then the latest: begun in it, or put in it before. */

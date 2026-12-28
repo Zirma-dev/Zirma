@@ -20,7 +20,7 @@ export function NextUp({ goal }: { goal: GoalSummary }) {
   const act = useAct();
   const today = snapshotOf(useGoalWorld(), "todo")?.today ?? null;
   const { data: hands, failed, again } = useHands(goal.id);
-  const { ticked, tick } = useTick(again), putOn = useAddTodo(goal.id);
+  const { ticked, tick } = useTick(again), putOn = useAddTodo(goal.id, goal.library);
   const [all, setAll] = useState(false);
   const [said, setSaid] = useState("");
   /** Said here, until the list has them. */

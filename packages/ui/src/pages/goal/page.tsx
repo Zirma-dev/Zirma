@@ -69,11 +69,14 @@ export const goalPages = [
       const n = snapshot?.goals.length ?? 0;
       return n ? t("goals.sum", { n }) : t("goals.sum.none");
     },
-    open: (_snapshot, address, state) => askedAt(state, address).at?.page ?? undefined,
+    open: (_snapshot, address, state) => {
+      const { at } = askedAt(state, address);
+      return at?.page ? { ...at.page, containerId: at.goal.id } : undefined;
+    },
     panes: panesAt,
     // An open folder shows the notes' own page inside it, so it is handed what that page is.
     render: ({ snapshot, refresh, item, go, side, bar, head, state, line, chat }) => (
-      <Goals snapshot={snapshot} refresh={refresh} notes={snapshotOf(state, "note")} goalPages={pagesOfGoals(state)} modules={state.modules} address={item} go={go} side={side} bar={bar} head={head} chat={chat}
+      <Goals snapshot={snapshot} cursor={state.cursor} refresh={refresh} notes={snapshotOf(state, "note")} goalPages={pagesOfGoals(state)} modules={state.modules} address={item} go={go} side={side} bar={bar} head={head} chat={chat}
         todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} conversations={state.conversations} receipts={state.receipts} proposals={state.proposals} line={line} />
     ),
   }),

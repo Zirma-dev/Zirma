@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { defineModule, defineOp, recordDomainEvent, Refused, Type, type ZirmaModule } from "@zirma/module-kit";
+import { latestEventSeq, defineModule, defineOp, recordDomainEvent, Refused, Type, type ZirmaModule } from "@zirma/module-kit";
 import { createHttpServer, openHome } from "../src/index.ts";
 
 test("an operation or a query that says no: a 4xx with its reason, nothing kept, and asked again it is decided again", async (t) => {
@@ -23,7 +23,7 @@ test("an operation or a query that says no: a 4xx with its reason, nothing kept,
         return { took: input.id };
       },
     })],
-    queries: [{ name: "demo.look", input: Type.Object({}), run: () => { throw new Refused("missing", "Nothing there"); } }],
+    queries: [{ name: "demo.shelf", input: Type.Object({}), run: () => shelf.open }, { name: "demo.look", input: Type.Object({}), run: () => { throw new Refused("missing", "Nothing there"); } }],
   });
   const dataDir = mkdtempSync(join(tmpdir(), "zirma-refused-"));
   const home = openHome({ dataDir, engine: { submit: async () => ({ reply: "" }) }, modules: [demo], verifySnapshots: false });
@@ -42,7 +42,8 @@ test("an operation or a query that says no: a 4xx with its reason, nothing kept,
   assert.equal(kept("SELECT COUNT(*) AS n FROM core_events WHERE kind = 'demo.tried'"), 0, "what it wrote went back with it");
 
   shelf.open = true;
-  assert.deepEqual(await post("/api/ops/demo.take", { requestId: "take-1", input: { id: "a" } }), [200, { result: { took: "a" }, replayed: false }]);
+  assert.deepEqual(await post("/api/ops/demo.take", { requestId: "take-1", input: { id: "a" } }), [200, { result: { took: "a" }, replayed: false, cursor: latestEventSeq(home.world) }]);
+  assert.deepEqual(await post("/api/queries/demo.shelf", { input: {} }), [200, { result: true, cursor: latestEventSeq(home.world) }]);
 
   assert.deepEqual(await post("/api/queries/demo.look", { input: {} }), [404, { error: "Nothing there", code: "missing" }]);
 });

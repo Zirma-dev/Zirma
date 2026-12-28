@@ -456,3 +456,17 @@ test("a long sitting is read to its end: the goal is left alone from its last sa
   const lines = job.goal.split("\n").filter((line) => /^\[n\d+\] /.test(line));
   assert.match(lines.at(-1)!, /the user wrote in the page “Chapter 4” \[page:/, "and what came after them all");
 });
+
+for (const existed of [true, false]) test("a tidy preserves a note " + (existed ? "edited" : "created") + " while it was running", () => {
+  const { goal, op, write, due, start, call, file, stop } = setup();
+  const id = goal("Study"), page = "Goals/Study/Now";
+  if (existed) write(page, "Earlier\n");
+  op("goal.tidy", { id });
+  const run = start(due(Date.now())!);
+  write(page, "Keep this paragraph\n");
+  const answer = call(run, "goal_note", { last: { text: "Earlier", sources: ["goal"] } });
+  assert.equal(file(page), "Keep this paragraph\n");
+  assert.match(answer, /changed/);
+  stop(run, "completed");
+  assert.match(due(Date.now() + MINUTE)!.goal, /Keep this paragraph/);
+});

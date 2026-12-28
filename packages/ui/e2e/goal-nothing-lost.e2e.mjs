@@ -66,13 +66,13 @@ test("What cannot be kept (en, 1180px): the sentence is there to be tried again;
   await world.becomes(() => page.locator(".ov-head h1").textContent(), "A sentence I thought about for a while");
 
   const named = async () => (await (await fetch(`${world.base}/api/state`)).json()).modules.todo.todos.filter((one) => one.title === "Hand it in").length;
-  await page.route("**/api/ops/goal.attach", (route) => route.fulfill({ status: 500, json: { error: "broken" } }));
+  await page.route("**/api/ops/goal.todo_add", (route) => route.fulfill({ status: 500, json: { error: "broken" } }));
   const field = page.locator(".ov-todo-add input");
   await field.fill("Hand it in");
   await field.press("Enter");
-  await world.becomes(named, 1);
   await world.becomes(() => field.inputValue(), "Hand it in", "it is not on the goal yet: the words stay");
-  await page.unroute("**/api/ops/goal.attach");
+  assert.equal(await named(), 0, "no unattached todo remains");
+  await page.unroute("**/api/ops/goal.todo_add");
   await field.press("Enter");
   await world.becomes(async () => { const { mine } = (await (await fetch(`${world.base}/api/queries/goal.hands`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: world.goal } }) })).json()).result; return mine.filter((one) => one.title === "Hand it in").length; }, 1);
   assert.equal(await named(), 1, "one to-do, not two");
@@ -187,5 +187,139 @@ test("By the keyboard (en, 1280px): once a row's menu, a name's field or the sea
   await page.keyboard.press("Escape");
   await search.waitFor({ state: "detached" });
   await world.becomes(() => cursor(page), w.loss, "after the search");
+  assert.deepEqual(world.broke, []);
+});
+
+for (const locale of ["zh", "en"]) {
+  test(`The open overview follows another device's list and merges independent edits (${locale})`, async (t) => {
+    const world = await goalWorld(t, { locale, width: 1180, shots: "goal-consistency" });
+    const { page, op, goal, w, hand, inFolder, becomes } = world;
+    await world.go();
+    await becomes(async () => (await hand()).length, 3);
+    const items = [{ kind: "page", page: inFolder(w.loss) }];
+    await op("goal.list_add", { id: goal, list: "hand", items });
+    await becomes(async () => (await hand()).includes(w.loss), true);
+    await op("goal.list_take", { id: goal, list: "hand", items });
+    await becomes(async () => (await hand()).includes(w.loss), false);
+
+    await page.locator(".gl-settings").click();
+    const card = page.locator(".gl-card");
+    await card.locator("textarea").nth(1).fill("My new reason");
+    await op("goal.update", { id: goal, sentence: "Changed elsewhere" });
+    await becomes(() => page.locator(".ov-head h1").textContent(), "Changed elsewhere");
+    const sent = page.waitForRequest((r) => r.url().endsWith("/api/ops/goal.update"));
+    await card.locator("button[type=submit]").click();
+    const patch = (await sent).postDataJSON().input;
+    assert.equal(patch.sentence, undefined);
+    assert.equal(patch.why, "My new reason");
+    await card.waitFor({ state: "detached" });
+    const snapshot = await (await fetch(`${world.base}/api/state`)).json();
+    assert.equal(snapshot.modules.goal.goals.find((entry) => entry.id === goal).sentence, "Changed elsewhere");
+    assert.deepEqual(world.broke, []);
+  });
+
+  test(`A lost todo reply survives reloading and retrying without a second todo (${locale})`, async (t) => {
+    const world = await goalWorld(t, { locale, width: 1180 });
+    const { page, goal, becomes } = world;
+    await world.go();
+    const field = page.locator(".ov-todo-add input"), title = "Review chapter nine";
+    const submit = async () => { await field.fill(title); await field.press("Enter"); };
+    const path = "**/api/ops/goal.todo_add";
+    await page.route(path, async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      await route.fulfill({ status: 500, json: { error: "lost response" } });
+    });
+    await submit();
+    await page.locator(".tell").first().waitFor();
+    await becomes(() => field.inputValue(), title);
+    await page.unroute(path);
+    await page.reload();
+    const reply = page.waitForResponse((r) => r.url().endsWith("/api/ops/goal.todo_add"));
+    await submit();
+    assert.equal((await (await reply).json()).replayed, true);
+    await becomes(() => field.inputValue(), "");
+    const snapshot = await (await fetch(`${world.base}/api/state`)).json();
+    const hands = await (await fetch(`${world.base}/api/queries/goal.hands`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: goal } }),
+    })).json();
+    for (const rows of [snapshot.modules.todo.todos, hands.result.mine]) assert.equal(rows.filter((one) => one.title === title).length, 1);
+    assert.deepEqual(world.broke, []);
+  });
+}
+
+test("A to-do said while another is not answered yet (en, 1180px): the same words are a second to-do, and other words do not make the first a new one when it is tried again", async (t) => {
+  const world = await goalWorld(t, { locale: "en", width: 1180 });
+  const { page, becomes } = world;
+  await world.go();
+  const field = page.locator(".ov-todo-add input");
+  const say = async (title) => { await field.fill(title); await field.press("Enter"); };
+  const named = async (title) => (await (await fetch(`${world.base}/api/state`)).json()).modules.todo.todos.filter((one) => one.title === title).length;
+  // Each is carried out at once; its answer waits here until it is let through, or is lost.
+  const answers = [];
+  await page.route("**/api/ops/goal.todo_add", async (route) => {
+    const response = await route.fetch(), { promise, resolve } = Promise.withResolvers();
+    answers.push(resolve);
+    await (await promise ? route.fulfill({ response }) : route.fulfill({ status: 500, json: { error: "lost response" } }));
+  });
+  const answered = async (count) => becomes(async () => answers.length, count);
+
+  await say("Read a page");
+  await answered(1);
+  await say("Read a page");
+  await answered(2);
+  assert.equal(await named("Read a page"), 2);
+  for (const letThrough of answers.splice(0)) letThrough(true);
+  await becomes(() => field.inputValue(), "");
+
+  await say("Copy the notes");
+  await answered(1);
+  await say("Draw the figure");
+  await answered(2);
+  const [first, second] = answers.splice(0);
+  first(false);
+  await becomes(() => field.inputValue(), "Copy the notes", "its words are back, to be tried again");
+  second(false);
+  await page.locator(".tell").first().waitFor();
+  for (const title of ["Copy the notes", "Draw the figure"]) {
+    await say(title);
+    await answered(1);
+    answers.pop()(true);
+    await becomes(() => field.inputValue(), "");
+    assert.equal(await named(title), 1, title);
+  }
+  assert.deepEqual(world.broke, []);
+});
+
+test("an acknowledged add with a lost reply cannot reverse a later removal after reload", async (t) => {
+  const world = await goalWorld(t, { locale: "en", width: 1180 });
+  const { page, goal, op, w, hand, inFolder, becomes } = world;
+  await world.go();
+  await becomes(async () => (await hand()).length, 3);
+  const path = "**/api/ops/goal.list_add";
+  const ids = [];
+  let lost = true;
+  await page.route(path, async (route) => {
+    ids.push(route.request().postDataJSON().requestId);
+    if (!lost) return route.continue();
+    if (ids.length === 1) await route.fetch();
+    await route.abort();
+  });
+  await page.locator(".ov-h .nt-ib").click();
+  await page.locator(".gl-pick-row", { hasText: w.papers }).first().click();
+  await page.keyboard.press("Escape");
+  await becomes(async () => ids.length >= 3, true);
+  const items = [{ kind: "page", page: inFolder(w.papers) }];
+  const hasPage = async () => (await world.items()).hand.some((one) => one.page === items[0].page);
+  assert.equal(await hasPage(), true);
+  await op("goal.list_take", { id: goal, list: "hand", items });
+  assert.equal(await hasPage(), false);
+  lost = false;
+  const replay = page.waitForResponse((r) => r.url().endsWith("/api/ops/goal.list_add"));
+  await page.reload();
+  assert.equal((await (await replay).json()).replayed, true);
+  assert.equal(new Set(ids).size, 1);
+  await becomes(hand, [w.derive, w.outside, w.links[0]]);
+  assert.equal(await hasPage(), false);
   assert.deepEqual(world.broke, []);
 });

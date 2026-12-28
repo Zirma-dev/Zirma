@@ -87,25 +87,25 @@ function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: str
     };
     return {
       keep(items, before) {
-        doHere(id, { op: "goal.list_add", list: "kept", items: entriesOf(items).filter((one) => !isOwn(one, now.current.goal.folder)), ...at(before) });
+        doHere(now.current.goal, { op: "goal.list_add", list: "kept", items: entriesOf(items).filter((one) => !isOwn(one, now.current.goal.folder)), ...at(before) });
         seen(items);
       },
       hand(items, before) {
         const come = items.filter((one) => !isTheirs(now.current, one));
-        doHere(id, { op: "goal.list_add", list: "hand", items: entriesOf(items.filter((one) => !isChat(one))), ...at(before) });
+        doHere(now.current.goal, { op: "goal.list_add", list: "hand", items: entriesOf(items.filter((one) => !isChat(one))), ...at(before) });
         seen(come);
       },
       take(item, list, quiet = false) {
         const entry = entryOf(item);
         if (!entry) return;
         const kept = list === "kept" ? place("kept", item) : null, hand = place("hand", item);
-        doHere(id, { op: "goal.list_take", list, items: [entry] });
+        doHere(now.current.goal, { op: "goal.list_take", list, items: [entry] });
         if (!quiet) tell.say({
           text: t(list === "kept" ? "theme.taken" : "atHand.taken", { name: now.current.nameOf(item) }),
-          undo: () => doHere(id, ...[["kept", kept] as const, ["hand", hand] as const].flatMap(([name, was]) => (was ? [{ op: "goal.list_add" as const, list: name, items: [was.entry], ...(was.before ? { before: was.before } : {}) }] : []))),
+          undo: () => doHere(now.current.goal, ...[["kept", kept] as const, ["hand", hand] as const].flatMap(([name, was]) => (was ? [{ op: "goal.list_add" as const, list: name, items: [was.entry], ...(was.before ? { before: was.before } : {}) }] : []))),
         });
       },
-      sort: (list, items) => doHere(id, { op: "goal.list_sort", list, items: entriesOf(items) }),
+      sort: (list, items) => doHere(now.current.goal, { op: "goal.list_sort", list, items: entriesOf(items) }),
     };
   }, [id, tell]);
 }

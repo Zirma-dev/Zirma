@@ -216,3 +216,24 @@ test("The folders stand in the order the user put them in: placed ones first, th
   index();
   assert.deepEqual(order(), ["Tennis", "Piano", "Chess", "Garden"]);
 });
+
+test("archiving in a file stops its running automations once, restoring only those", async () => {
+  const { world, op, write, file, module } = setup();
+  const id = op("goal.create", { name: "Piano" }).id;
+  const [on, off] = ["Study", "Read"].map((name) => createAutomation(world, { name, goal: name, schedule: { at: "09:00", days: [1] } }).id);
+  updateAutomation(world, off, { enabled: false });
+  for (const rule of [on, off]) op("goal.attach", { id, part: "automation:" + rule });
+  const page = "Goals/Piano/Goal", before = file(page);
+  const sync = () => module.sync!.run(world, {}, AbortSignal.timeout(1000));
+  const running = () => listAutomations(world).filter((one) => one.enabled).map((one) => one.id);
+  write(page, before.replace("---\n", "---\nstate: archived\n"));
+  await sync();
+  assert.deepEqual(running(), []);
+  await sync();
+  write(page, before);
+  await sync();
+  assert.deepEqual(running(), [on]);
+  write(page, before.replace("---\n", "---\nstate: paused\n"));
+  await sync();
+  assert.deepEqual(running(), [on]);
+});

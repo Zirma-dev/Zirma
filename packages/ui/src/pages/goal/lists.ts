@@ -4,11 +4,14 @@
 import { useEffect, useMemo } from "react";
 import type { GoalHands, GoalSummary, GoalItems } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
-import type { StateResponse, ThingConversation } from "@zirma/protocol";
+import type { QueryResponse, StateResponse, ThingConversation } from "@zirma/protocol";
 import { query } from "../../reads.ts";
 import { useRead } from "../../useRead.ts";
 import { listsNow, listsRead, type GoalBenches } from "./benchBook.ts";
 import { useBooksVersion } from "./useBenches.ts";
+
+/** Both the folder summary and the note containing the lists can change independently. */
+export const goalNotes = (state: StateResponse) => `${state.revisions?.goal} ${state.revisions?.note}`;
 
 interface ListsOf {
   /** Undefined until they are read. */
@@ -19,8 +22,17 @@ interface ListsOf {
 }
 export function useLists(goal: GoalBenches): ListsOf {
   const version = useBooksVersion();
-  const { data, failed, again } = useRead<GoalItems>(query("goal.items", { id: goal.id }));
-  useEffect(() => { if (data) listsRead(goal, data); }, [goal, data]);
+  const input = { id: goal.id };
+  const { data: answer, failed, again } = useRead<QueryResponse<GoalItems>>({
+    // A copied goal may have the same id. Keep the cached answer with the library that requested it.
+    ...query<QueryResponse<GoalItems>>("goal.items", { ...input, library: goal.library }, {
+      follows: goalNotes, looked: true,
+      after: (event) => event.kind === "goal.benches" && event.subject === `goal:${goal.id}`,
+    }),
+    run: (api) => api.queryAt<GoalItems>("goal.items", input),
+  });
+  const data = answer?.result;
+  useEffect(() => { if (answer) listsRead(goal, answer.result, answer.cursor); }, [goal, answer, version]);
   const lists = useMemo(() => listsNow(goal, data), [goal, data, version]);
   return { lists, failed: lists ? null : failed, again: () => void again() };
 }
@@ -33,7 +45,9 @@ export const ownPage = (page: NotePage, goal: Pick<GoalSummary, "folder" | "page
 const handsChange = (state: StateResponse) => `${state.revisions?.goal} ${state.revisions?.todo} ${(state.automations ?? []).map((one) => `${one.id} ${one.enabled} ${one.nextAt}`).join()}`;
 /** A goal's work by whose hands it is in (modules/goals hands.ts): its to-dos and its automations, read again when
  * either list changes, here, on their own pages or by Zirma. */
-export const useHands = (goal: string) => useRead<GoalHands>(query("goal.hands", { id: goal }, { follows: handsChange }));
+export const useHands = (goal: string) => useRead<GoalHands>(query("goal.hands", { id: goal }, {
+  follows: handsChange, looked: true, after: (event) => event.kind === "part.put" || event.kind === "part.taken",
+}));
 
 /** When a conversation starts, ends or says something. */
 const chatsChange = (state: StateResponse) => `${state.conversations.length} ${state.conversations.reduce((latest, one) => (one.updatedAt > latest ? one.updatedAt : latest), "")}`;
