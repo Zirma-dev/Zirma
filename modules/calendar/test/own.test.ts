@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { acceptProposal, CORE_MIGRATIONS, listEvents as coreEvents, listOutbound, openProposal, openWorld, splitAnswer, type World } from "@zirma/core";
 import { applyStep, assistantTools, invokeOp, runQuery, ServiceError, type GoogleService } from "@zirma/module-kit";
-import { calendarForTodos, calendarModule, listEvents, syncCalendar, type CalendarEvent, type CalendarSnapshot } from "../src/index.ts";
+import { calendarForTodos, calendarModule, describeEvents, listEvents, syncCalendar, type CalendarEvent, type CalendarSnapshot } from "../src/index.ts";
 import type { AddInput } from "../src/write.ts";
 import type { CalendarWritten } from "../src/types.ts";
 
@@ -277,9 +277,9 @@ test("an event with long notes for each time is deleted and brought back whole",
 });
 
 /** Google with one account, `me@example.com`; `down`: it cannot be reached. */
-function google(options: { connected?: boolean; down?: boolean } = {}): GoogleService {
+function google(options: { connected?: boolean; down?: boolean; readOnly?: boolean } = {}): GoogleService {
   return {
-    accounts: () => (options.connected === false ? [] : [{ email: "zoe@example.com", capabilities: ["calRead", "calWrite"] }]),
+    accounts: () => (options.connected === false ? [] : [{ email: "zoe@example.com", capabilities: options.readOnly ? ["calRead"] : ["calRead", "calWrite"] }]),
     async session() {
       if (options.down) throw new ServiceError("unavailable", "no network");
       return {
@@ -296,18 +296,62 @@ function google(options: { connected?: boolean; down?: boolean } = {}): GoogleSe
 
 test("whoever has only Google's calendar is shown just what they were: events, colours, accounts", async (t) => {
   const w = world(t);
-  assert.deepEqual([snapshotOf(w).sources, snapshotOf(w).events], [[], []], "and with none connected, none is");
+  assert.deepEqual([snapshotOf(w).sources.map((source) => [source.provider, source.used]), snapshotOf(w).events], [[["zirma", false]], []], "with none connected, only Zirma's own is there, and says it is not in use");
   await syncCalendar(w, { google: google() }, undefined, NOW);
   const before = snapshotOf(w);
-  assert.deepEqual(before.sources.map((source) => [source.account, source.calendars.map((calendar) => calendar.k)]), [["zoe@example.com", ["blue", "green"]]]);
+  assert.deepEqual(before.sources.map((source) => [source.account, source.calendars.map((calendar) => calendar.k)]), [["zoe@example.com", ["blue", "green"]], ["zirma", ["orange"]]]);
   algebra(w);
   const after = snapshotOf(w);
-  assert.deepEqual(after.sources, before.sources);
+  assert.deepEqual(after.sources.slice(0, -1), before.sources.slice(0, -1));
+  assert.deepEqual([before, after].map((snapshot) => snapshot.sources.at(-1)!.used), [false, true]);
   assert.deepEqual(after.events.filter((event) => event.account !== "zirma"), before.events);
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
   splitAnswer(await propose.execute({ title: "Add?", summary: "", calls: [{ tool: "calendar_add", params: { title: "Tea", start: "2027-01-21T15:00" } }] }, new AbortController().signal));
   const { steps } = w.db.prepare("SELECT steps FROM core_proposals").get()!;
   assert.deepEqual(JSON.parse(steps as string).map((step: { input: AddInput }) => [step.input.account, step.input.calendarId]), [["zoe@example.com", "zoe@example.com"]], "a new event still goes to Google");
+});
+
+test("a month the mirror does not hold is worked out when it is turned to, and its events can be changed there", async (t) => {
+  const w = world(t);
+  await syncCalendar(w, { google: google() }, undefined, NOW);
+  add(w, "Swim", at("2027-01-20", "07:00", "08:00"), { repeat: { every: "week" }, notes: "Lane 2" });
+  add(w, "Exam", at("2027-05-12", "09:00", "12:00"));
+  const days = (from: string, to: string) => (runQuery([calendarModule], w, "calendar.days", { from, to }) as { events: CalendarEvent[] }).events;
+  const may = () => days("2027-04-26", "2027-06-06").filter((event) => event.startDate.startsWith("2027-05"));
+  assert.deepEqual(may().map(line), ["05-05 07:00–08:00 Swim", "05-12 07:00–08:00 Swim", "05-12 09:00–12:00 Exam", "05-19 07:00–08:00 Swim", "05-26 07:00–08:00 Swim"]);
+  const [swim, , exam] = may();
+  assert.equal(swim.k, on(w, "2027-01-20", "Swim").k);
+  assert.notEqual(exam.k, swim.k, "one that is only there has its colour too");
+  assert.deepEqual(days("2027-02-22", "2027-03-14").map(line), ["02-24 07:00–08:00 Swim", "03-03 07:00–08:00 Swim", "03-10 07:00–08:00 Swim"], "once each across the mirror's end");
+  assert.deepEqual(days("2027-01-18", "2027-01-24").map((event) => event.account), ["zirma"], "Google's are the snapshot's to tell");
+  assert.throws(() => days("2027-01-01", "2028-01-01"), { code: "invalid" });
+
+  assert.deepEqual(runQuery([calendarModule], w, "calendar.event", { account: "zirma", id: swim.id }), { notes: "Lane 2" });
+  change(w, exam, { when: at("2027-05-13", "09:00", "12:00") });
+  const off = remove(w, swim, "onwards");
+  assert.deepEqual(may().map(line), ["05-13 09:00–12:00 Exam"]);
+  undo(w, off);
+  assert.equal(may().length, 5);
+  assert.throws(() => ask(w, "calendar.delete", { account: "zirma", id: "zirma:gone0000_2027-05-05" }), { code: "missing" });
+  const said = describeEvents(w, "2027-05-12", "2027-05-13");
+  assert.match(said, /07:00–08:00 Swim/);
+  assert.match(said, /Google is read only from 2026-12-25 to 2027-03-07/);
+});
+
+test("with no Google calendar that may be changed, what Zirma proposes goes to its own", async (t) => {
+  const w = world(t);
+  const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
+  const target = async (title: string, more: object = {}) => {
+    splitAnswer(await propose.execute({ title: "Add?", summary: "", calls: [{ tool: "calendar_add", params: { title, start: "2027-01-21T15:00", again: true, ...more } }] }, new AbortController().signal));
+    const { steps } = w.db.prepare("SELECT steps FROM core_proposals ORDER BY rowid DESC LIMIT 1").get()!;
+    return (JSON.parse(steps as string) as Array<{ input: AddInput }>)[0].input.account;
+  };
+  assert.equal(await target("Tea"), "zirma", "none connected");
+  await syncCalendar(w, { google: google({ readOnly: true }) }, undefined, NOW);
+  assert.equal(await target("Coffee"), "zirma", "one that is only read");
+  await syncCalendar(w, { google: google() }, undefined, NOW);
+  assert.equal(await target("Juice"), "zoe@example.com");
+  assert.equal(await target("Water", { calendar: "Zirma" }), "zirma", "named by the user");
 });
 
 test("Google out of reach, or disconnected, leaves Zirma's own calendar as it is", async (t) => {

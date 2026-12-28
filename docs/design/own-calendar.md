@@ -1,6 +1,6 @@
 # Zirma 自己的日历：说一遍课表，就记下来
 
-> 状态：v0.1，**2026-12-26 已批准**，第 8 节五条都按建议定。按第 6 节一步步做，O1 开始了。先做这份，[apple-calendar.md](apple-calendar.md)（读系统日历）排在它后面。
+> 状态：v0.1，**2026-12-26 已批准**，第 8 节五条都按建议定。按第 6 节一步步做：O1 已并，O2a、O2b 写好了。先做这份，[apple-calendar.md](apple-calendar.md)（读系统日历）排在它后面。
 > 起因：你 2026-12-26 的原话「我们的zirma能自己maintain日历吗，这个其实就是一个导入的过程，你可以和zirma直接说我的schedule长什么样然后是可以做的，就直接在zirma里建日历？」
 > 依据：本仓库的 `modules/calendar`、`modules/todo`、`packages/module-kit`、`packages/server/src/passes.ts`、`packages/ui/src/pages/calendar/`、`packages/ui/src/shell/said.ts`、`useSaid.ts`、`packages/ui/src/views/today/Today.tsx`；[one-line.md](one-line.md) 2.4；iCalendar 标准 RFC 5545；Google Calendar API 的文档（2026-12-26 读，链接在文末）。
 > 标记：**【事实】** 读代码或原文核实过；**【建议】** 本草案的提案；**【没核实】** 凭已有了解写的，动手前要查；**【待定】** 见第 8 节。
@@ -182,7 +182,7 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; undo?
 
 【建议】
 
-- **改或删重复的某一次时，问一句**，两个选择：「只这一次」「这次和以后」。没有「全部」：过去的课已经上过，不该跟着变。点的是第一次，「这次和以后」就是整个。
+- **改或删重复的某一次时，卡片里两个选择**：「只这一次」「这次和以后」，默认只这一次。就在编辑卡和删除确认里，不另弹一个问题。没有「全部」：过去的课已经上过，不该跟着变。点的是第一次，「这次和以后」就是整个。
 - **拖动只改这一次**，和现在一样。
 - **「接着改」怎么存**：旧的那段结束日改成前一次，新开一段，`root` 不变。这一天之后单独改过或取消的，跟到新的一段；星期几换了、对不上的就去掉。后面已经另有几段的，改到的那几项一起改；删就一起删。
 - **一周上几天的课，把其中一天挪走**，只能挪到那天前后六天以内、本来没课的一天。隔周上的，要在同一周里。
@@ -197,7 +197,7 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; undo?
 
 | 情形 | 日历页 |
 |---|---|
-| 没连 Google，也没有日程 | 照样画周视图，点空白处能新建。上面一句例子：「说说你每周的安排」，旁边小字「连接 Google 日历」 |
+| 没连 Google，也没有日程 | 照样画周视图，点空白处能新建。上面一句例子：「说说你每周的安排」，旁边小字「连接 Google 日历」。不再说「这周没有日程」 |
 | 没连 Google，有日程 | 和现在连着时一样，不再催连接 |
 | 连着 Google，Zirma 里没东西 | 和现在一样，只有新建卡的「日历」里多一个「Zirma」 |
 | 两边都有 | 日历选择器里多一组「Zirma」，能单独隐藏 |
@@ -205,7 +205,8 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; undo?
 - 快照里 `sources` 总有 `zirma` 这一条，**排在最后**：颜色按来源的顺序发，放前面会让 Google 的日历换颜色；新日程也默认进第一个能写的。它不过 `mailboxNames`。
 - `CalendarSource` 加 `provider: "google" | "zirma"` 和 `used`（里面有没有东西）。现在用「有没有来源」判断「连没连」的地方，改成看这两个：日历页、`page.tsx` 的几句话、「今天」页、`calendar_list`。
 - 「今天」页的「还没接上日历」改成「日历还是空的」，只在没连 Google、Zirma 里也没东西时出现。
-- **翻到别的月**：Zirma 的日程当场算出来（一个新的查询 `calendar.days`）。连着 Google 时那几天仍画斜线，因为 Google 的没读。
+- **翻到别的月**：Zirma 的日程当场算出来（一个新的查询 `calendar.days`）。连着 Google 时那几天仍画斜线，因为 Google 的没读；周视图在上面说一句。那里的日程照样能改、能删、能拖，新建还是只在读过的日子。镜像外的改动不在快照里，这个查询跟着 `calendar.*` 事件重读。
+- **说话加的日程**：没有能写的 Google 日历时，`calendar_add` 进 Zirma；说了「放 Zirma」也进。电脑上「新建日程」走的是那句话，所以这一点从 O3 提前到这一步。
 - 每门课自己一个颜色，现成的（同名的日程同色）。
 - **新建卡加一行「重复」**，Google 和 Zirma 都有。不用说话、没接模型也能排课表。
 - 连着只读的 Google 时，新建卡写明「记在 Zirma 里」，免得以为进了 Google。

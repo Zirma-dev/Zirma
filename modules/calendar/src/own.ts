@@ -12,9 +12,9 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { acceptingProposal, eventsAbout, localDate, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
 import { newEventId, type EventRow } from "./google.ts";
-import { colourSeries, mirrorWindow, OWN, OWN_NAME, putEvent } from "./mirror.ts";
+import { colourSeries, mirrorRow, mirrorWindow, OWN_NAME, putEvent, type MirrorRow } from "./mirror.ts";
 import { dayOf, daysBetween, daysFrom, isAllDay, isOn, nextDay, plusDays, ruleOf, shifted, spanOf, wallAt, weekdayOf, WEEKDAYS, weekOf, type Rule, type Walls } from "./repeat.ts";
-import type { CalendarWhen } from "./types.ts";
+import { OWN, type CalendarWhen } from "./types.ts";
 import type { CalendarWriter, EditInput, From, Taken } from "./write.ts";
 
 /** An event, or one piece of a repeating one, as it is kept. `starts` and `ends` are its first time's. */
@@ -96,10 +96,27 @@ function timesOf(db: DatabaseSync, event: OwnEvent, from: string, to: string): E
   return [...days].filter((day) => !changes.get(day)?.cancelled).map((day) => timeOf(event, day, changes.get(day))).filter(touches);
 }
 
+/** The events that touch the days from `from` to `to`, worked out: for days the mirror does not hold. */
+export function ownBetween(db: DatabaseSync, from: string, to: string): MirrorRow[] {
+  const pieces = db.prepare(`SELECT ${EVENT.join(", ")} FROM calendar_own`).all() as unknown as OwnEvent[];
+  return pieces.flatMap((piece) => timesOf(db, piece, from, to)).map((time) => mirrorRow(OWN, time));
+}
+/** One event by the id it has in the mirror, whether or not its day is there. */
+export function ownRow(db: DatabaseSync, id: string): MirrorRow | null {
+  const found = id.startsWith(`${OWN}:`) ? lookUp(db, id.slice(OWN.length + 1)) : null;
+  return found && mirrorRow(OWN, timeOf(found.event, found.day, found.change));
+}
+
 function mirrorOwn(db: DatabaseSync, root: string, now: number): void {
   const { from, to } = mirrorWindow(localDate(now));
   db.prepare("DELETE FROM calendar_events WHERE account = ? AND (recurring = ? OR id = ?)").run(OWN, `${OWN}:${root}`, `${OWN}:${root}`);
   for (const piece of piecesOf(db, root)) for (const time of timesOf(db, piece, from, to)) putEvent(db, OWN, time);
+}
+
+/** Gives each name a colour, those of events far ahead too: they are seen in their month. */
+function colourOwn(world: World): void {
+  const titles = world.db.prepare("SELECT title FROM calendar_own UNION SELECT title FROM calendar_own_changes WHERE title IS NOT NULL").all();
+  colourSeries(world, OWN, titles.map((row) => row.title as string));
 }
 
 /** What each world's mirror of this calendar was last made for: the month it begins in, and this Mac's zone. */
@@ -114,7 +131,7 @@ export function refreshOwn(world: World, now: number = world.now()): void {
     const before = mirrored();
     db.prepare("DELETE FROM calendar_events WHERE account = ?").run(OWN);
     for (const { root } of db.prepare("SELECT DISTINCT root FROM calendar_own").all()) mirrorOwn(db, root as string, now);
-    colourSeries(world, OWN);
+    colourOwn(world);
     if (mirrored() !== before) recordDomainEvent(world, { kind: "calendar.synced", subject: `calendar:${OWN}`, payload: { events: Number(db.prepare("SELECT count(*) AS n FROM calendar_events WHERE account = ?").get(OWN)!.n) } });
   }));
   madeFor.set(world, basis);
@@ -152,7 +169,7 @@ function carryOut(world: World, { root, what, title }: { root: string; what: "ad
     const names = made.filter((row) => !known.has(nameOf(row)) && !("day" in row && pieces.has(row.event_id))).map(nameOf);
     record({ what, root, title, was: last, made: names, after: digest(after) } satisfies Recorded & { what: string });
     mirrorOwn(db, root, now);
-    colourSeries(world, OWN);
+    colourOwn(world);
     return { changed: true, undo: id };
   });
 }
@@ -196,13 +213,16 @@ type Repeating = Found & { day: string; rule: Rule };
 const repeats = (found: Found): found is Repeating => !!found.rule;
 const nameIn = ({ event, day }: Found) => (day ? `${event.id}_${day}` : event.id);
 function find(db: DatabaseSync, name: string): Found {
+  const found = lookUp(db, name);
+  if (!found) throw new Refused("missing", "That event is gone");
+  return found;
+}
+function lookUp(db: DatabaseSync, name: string): Found | null {
   const [id, day = null] = name.split("_");
   const event = db.prepare(`SELECT ${EVENT.join(", ")} FROM calendar_own WHERE id = ?`).get(id) as unknown as OwnEvent | undefined;
   const rule = event ? ruleIn(event) : null;
   const change = day ? changesOf(db, id).find((candidate) => candidate.day === day) : undefined;
-  if (!event || !!rule !== !!day || (rule && day && (day < dayOf(event.starts) || !isOn(rule, dayOf(event.starts), day))) || change?.cancelled) {
-    throw new Refused("missing", "That event is gone");
-  }
+  if (!event || !!rule !== !!day || (rule && day && (day < dayOf(event.starts) || !isOn(rule, dayOf(event.starts), day))) || change?.cancelled) return null;
   return { event, day, rule, change };
 }
 
@@ -260,8 +280,8 @@ function onAnotherDay(rule: Rule, from: string, to: string): Rule | null {
 /** Of a week on several days, one can move to a day it is not on yet, in the week around it. */
 function refuseDay(rule: Rule, from: string, to: string): void {
   if (rule.every !== "week" || rule.on!.length === 1) return;
-  if (Math.abs(daysFrom(from, to)) > 6 || (rule.interval && weekOf(from) !== weekOf(to))) throw new Refused("invalid", "A time of an event on several days of the week moves within that week", { field: "when" });
-  if (rule.on!.includes(weekdayOf(to))) throw new Refused("exists", "The event is on that day of the week already", { field: "when" });
+  if (Math.abs(daysFrom(from, to)) > 6 || (rule.interval && weekOf(from) !== weekOf(to))) throw new Refused("invalid", "A time of an event on several days of the week moves within that week", { field: "day" });
+  if (rule.on!.includes(weekdayOf(to))) throw new Refused("exists", "The event is on that day of the week already", { field: "day" });
 }
 
 /** Changes one time of an event, or the event when it does not repeat. */

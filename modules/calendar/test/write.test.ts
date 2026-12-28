@@ -4,7 +4,7 @@ import { acceptProposal, CORE_MIGRATIONS, listNotices, listOpenProposals, listOu
 import { applyStep, assistantTools, deliverQueued, invokeOp, runQuery, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
 import { calendarModule, listEvents, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
 import type { CalendarWritten } from "../src/types.ts";
-import { sameTitle } from "../src/write.ts";
+import { sameTitle, type AddInput } from "../src/write.ts";
 
 const snapshotOf = (w: World) => calendarModule.snapshot!(w) as CalendarSnapshot;
 
@@ -283,12 +283,13 @@ test("a proposed event is the user's to move before they say yes: the step takes
   assert.throws(() => byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when }), { name: "Refused", code: "missing" }, "decided: nothing left to move");
 });
 
-test("without the user's permission to change the calendar: nothing is proposed, and nothing is sent", async () => {
+test("without the user's permission to change the calendar: nothing is proposed for it, and nothing is sent", async () => {
   const w = world();
   const readOnly = fakeGoogle({ capabilities: ["calRead"] });
   await syncCalendar(w, { google: readOnly.google });
   const add = calendarModule.tools.find((tool) => tool.name === "calendar_add")!;
-  assert.throws(() => add.pin!(w, { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } as never), { name: "Refused", message: /Settings/ });
+  const pinned = add.pin!(w, { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { input: AddInput };
+  assert.equal(pinned.input.account, "zirma", "it goes to Zirma's own calendar instead");
 
   // Allowed when proposed, taken away before delivery: refused, nothing sent.
   await syncCalendar(w, { google: fakeGoogle().google });

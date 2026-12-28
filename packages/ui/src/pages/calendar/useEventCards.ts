@@ -12,8 +12,6 @@ export interface EventCards {
   setDraft(draft: Draft | null): void;
   /** The event the user is being asked about deleting. */
   removing: CalendarEvent | null;
-  /** A new event was asked for and no calendar here can take one. */
-  noWrite: boolean;
   open(event: Shown): void;
   edit(event: CalendarEvent): void;
   askDelete(event: CalendarEvent): void;
@@ -28,17 +26,14 @@ export interface EventCards {
   place(day: string, at: number, until: number): void;
 }
 
-export function useEventCards({ events, targets, connected, inRange }: {
+export function useEventCards({ events, targets, known }: {
   events: Shown[]; targets: Target[];
-  /** Some calendar is connected (if none can be written to, the user is told why nothing happened). */
-  connected: boolean;
-  /** The days the mirror holds: an event outside them would not be seen again here. */
-  inRange(day: string): boolean;
+  /** The days every calendar here is known on: a new event outside them might not be seen again. */
+  known(day: string): boolean;
 }): EventCards {
   const [picked, setPicked] = useState<Pick<CalendarEvent, "account" | "id"> | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState<CalendarEvent | null>(null);
-  const [noWrite, setNoWrite] = useState(false);
 
   // An event's notes are read when it is opened to be changed, and put into the draft once; until then (or if they
   // cannot be) they are left alone. A read again while it is open changes nothing in what is being typed.
@@ -54,17 +49,15 @@ export function useEventCards({ events, targets, connected, inRange }: {
   return {
     picked: picked ? events.find((event) => same(event, picked)) ?? null : null,
     draft, setDraft, removing,
-    noWrite: noWrite && !targets.length,
-    open(event) { if (event.draft) return; setDraft(null); setNoWrite(false); setPicked({ account: event.account, id: event.id }); },
+    open(event) { if (event.draft) return; setDraft(null); setPicked({ account: event.account, id: event.id }); },
     edit(event) { setPicked(null); setDraft(draftOf(event)); },
     askDelete(event) { setDraft(null); setRemoving(event); },
     close: () => (removing ? setRemoving(null) : draft ? setDraft(null) : setPicked(null)),
     closePicked: () => setPicked(null),
     closeRemoving: () => setRemoving(null),
-    canPlace: (day) => targets.length > 0 && inRange(day) && !draft?.event,
+    canPlace: (day) => targets.length > 0 && known(day) && !draft?.event,
     place(day, at, until) {
-      if (!targets.length) return setNoWrite(connected);
-      if (!inRange(day) || draft?.event) return;
+      if (!targets.length || !known(day) || draft?.event) return;
       const time = { allDay: false, date: day, endDate: day, start: clock(at), end: clock(until), span: 0 };
       setPicked(null);
       setDraft(draft ? { ...draft, ...time } : { account: targets[0].account, calendarId: targets[0].id, title: "", location: "", notes: "", notesWere: "", ...time });

@@ -393,7 +393,7 @@ test("a line with a day and an hour is said to Zirma like any other: the bar rea
   const browser = await chrome(t);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const state = await serveBuild(page);
-  state.modules.calendar = { events: [], sources: [{ account: "fixture", canWrite: true, calendars: [{ id: "one", writable: true }] }] };
+  state.modules.calendar = { events: [], sources: [{ account: "fixture", provider: "google", used: true, canWrite: true, calendars: [{ id: "one", writable: true }] }] };
   const asked = Promise.withResolvers();
   await page.route("**/api/runs", (route) => {
     asked.resolve(route.request().postDataJSON());

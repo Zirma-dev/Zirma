@@ -17,10 +17,10 @@
  */
 import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { addDays, mapEvent, newEventId, type GoogleEvent } from "./google.ts";
-import { colourOf, colourSeries, everySource, OWN, putEvent } from "./mirror.ts";
-import { ownWriter, undoOwn } from "./own.ts";
+import { colourOf, colourSeries, everySource, putEvent, type MirrorRow } from "./mirror.ts";
+import { ownRow, ownWriter, undoOwn } from "./own.ts";
 import { WEEKDAYS, type Repeat } from "./repeat.ts";
-import type { CalendarPending, CalendarWhen, CalendarWritten } from "./types.ts";
+import { OWN, type CalendarPending, type CalendarWhen, type CalendarWritten } from "./types.ts";
 
 const API = "https://www.googleapis.com/calendar/v3";
 const RESPONSES = ["accepted", "declined", "tentative"] as const;
@@ -246,7 +246,7 @@ export const calendarOps = [
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })), from: FromSchema }),
     run(world, input): CalendarWritten {
       refuseOnwards(input);
-      const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
+      const row = eventIn(world, input.account, input.id);
       if (!row) throw eventGone();
       if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
       if (row.organizer_self !== 1) throw notOrganizer();
@@ -287,7 +287,7 @@ export const calendarOps = [
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), from: FromSchema }),
     run(world, input): CalendarWritten {
       refuseOnwards(input);
-      const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
+      const row = eventIn(world, input.account, input.id);
       const locale = userLocale(world);
       const remove = (payload: DeleteInput) => ({ id: input.id, changed: true, ...writerFor(input.account).remove(world, payload, input.from) });
       if (!row) {
@@ -338,9 +338,9 @@ export const calendarQueries = [
     name: "calendar.event",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }) }),
     run(world, input) {
-      const row = world.db.prepare("SELECT notes FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id);
+      const row = eventIn(world, input.account, input.id);
       if (!row) throw eventGone();
-      return { notes: (row.notes as string | null) ?? "" };
+      return { notes: row.notes ?? "" };
     },
   }),
 ];
@@ -393,12 +393,13 @@ function whenFrom(params: { start?: string; end?: string; date?: string; end_dat
   return { start, end };
 }
 
-interface Row { account: string; id: string; calendar_id: string; calendar: string; title: string; etag: string | null; organizer_self: number; response: string | null; attendees: number; start_at: number | null; start_date: string; end_at: number | null; end_date: string; location: string | null; notes: string | null }
-function eventRow(world: World, ref: string): Row | null {
-  return (world.db.prepare("SELECT * FROM calendar_events WHERE id = ? ORDER BY account LIMIT 1").get(ref) as Row | undefined) ?? null;
-}
-/** When an event of the mirror is, in a few words. */
-function whenWas(row: Row, locale: Locale): string {
+/** An event of an account; one of Zirma's own is there on days the mirror does not hold too. */
+const eventIn = (world: World, account: string, id: string): MirrorRow | null =>
+  world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(account, id) as MirrorRow | undefined ?? (account === OWN ? ownRow(world.db, id) : null);
+const eventRow = (world: World, ref: string): MirrorRow | null =>
+  world.db.prepare("SELECT * FROM calendar_events WHERE id = ? ORDER BY account LIMIT 1").get(ref) as MirrorRow | undefined ?? ownRow(world.db, ref);
+/** When an event is, in a few words. */
+function whenWas(row: MirrorRow, locale: Locale): string {
   return row.start_at
     ? new Date(row.start_at).toLocaleString(localeTag(locale), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
     : row.start_date;
@@ -461,7 +462,7 @@ export const calendarWriteTools = [
   defineTool({
     name: "calendar_add",
     label: "Add to calendar",
-    description: "Add an event to the user's Google Calendar, or hold time for something (a todo, focus work); with repeat, one event that repeats. Only through `propose`: it happens when the user accepts. Goes to their main calendar unless you name another they can change. The step says which of their events it overlaps.",
+    description: "Add an event to the user's calendar, or hold time for something (a todo, focus work); with repeat, one event that repeats. Only through `propose`: it happens when the user accepts. Goes to their main Google calendar, or, when none may be changed, to the calendar Zirma keeps itself (called Zirma), unless you name another they can change. The step says which of their events it overlaps.",
     level: "external",
     parameters: Type.Object({
       title: Type.String({ maxLength: 300 }), ...Times,
@@ -482,9 +483,7 @@ export const calendarWriteTools = [
       // A model that did not read the calendar first would add what is there already ("meet Sam on Friday at 2 pm").
       const twin = params.again ? null : sameEvent(world, params.title, when);
       if (twin) throw new Refused("exists", `Not proposed: the calendar already has “${twin.title}” ${twin.at}. If that is the event the user means, propose nothing and tell them it is there. Only if it is another event, call calendar_add again with again: true.`);
-      const accounts = world.db.prepare("SELECT account FROM calendar_sources WHERE can_write = 1 ORDER BY account").all().map((row) => row.account as string);
-      if (!accounts.length) throw new Refused("no_permission", NO_WRITE);
-      const options = accounts.flatMap((account) => (source(world, account)?.calendars ?? []).filter((calendar) => calendar.writable).map((calendar) => ({ account, ...calendar })));
+      const options = everySource(world).filter((one) => one.canWrite).flatMap(({ account, calendars }) => calendars.filter((calendar) => calendar.writable).map((calendar) => ({ account, ...calendar })));
       const target = params.calendar
         ? options.find((calendar) => calendar.name.toLowerCase() === params.calendar!.toLowerCase()) ?? options.find((calendar) => calendar.name.toLowerCase().includes(params.calendar!.toLowerCase()))
         : options[0];

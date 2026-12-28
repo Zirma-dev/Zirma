@@ -34,12 +34,21 @@ export interface CalendarEvent {
   recurring?: string;
 }
 
-/** One connected account's calendars, and how its last read went. */
+/** The calendar Zirma keeps itself (own.ts): its account, and its id there. An account elsewhere is an address, so
+ * none is called this. */
+export const OWN = "zirma";
+
+/** Where events are kept: a connected account's calendars and how its last read went, or Zirma's own calendar. */
 export interface CalendarSource {
   account: string;
+  provider: "google" | "zirma";
+  /** Whether it has a part in the user's days yet: an account does once it is connected, Zirma's own calendar once an
+   * event is in it. */
+  used: boolean;
   /** What the account is called: the name the user gave its mailbox in Settings, else one worked out from the
    * address (docs/design/mail-accounts.md §4.1). Absent from an older home node. */
   name?: string;
+  /** Null until it was read; always for Zirma's own, which is not read from anywhere. */
   syncedAt: string | null;
   error: string | null;
   /** The account must be connected again in Settings. */
@@ -98,7 +107,7 @@ export interface CalendarSnapshot {
   events: CalendarEvent[];
   /** Changes on their way to Google, oldest first. */
   pending: CalendarPending[];
-  /** Empty until a Google account with calendar access is connected. */
+  /** The connected accounts, then Zirma's own calendar, which is always there. */
   sources: CalendarSource[];
 }
 

@@ -5,11 +5,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { getSettings, localDate, mailboxNames, type World } from "@zirma/module-kit";
 import { addDays, type EventRow } from "./google.ts";
-import type { CalendarSource } from "./types.ts";
+import { OWN, type CalendarSource } from "./types.ts";
 
-/** The calendar Zirma keeps itself (own.ts): its account and its id in the mirror. An account elsewhere is an address,
- * so none is called this. */
-export const OWN = "zirma";
+/** What Zirma's own calendar is called. */
 export const OWN_NAME = "Zirma";
 
 /** The days the mirror holds: this month and the next, whole, with a week before and after (the days a month's page
@@ -26,21 +24,31 @@ export const KS = ["blue", "green", "orange", "violet", "teal", "pink", "yellow"
 /** What makes events the same series: their title, however it is spaced or cased. */
 export const seriesOf = (title: string) => title.trim().toLowerCase().replace(/\s+/g, " ") || "-";
 
+/** An event as a row of the mirror. */
+export interface MirrorRow {
+  account: string; id: string; calendar_id: string; calendar: string; title: string; all_day: number; start_date: string; end_date: string;
+  start_at: number | null; end_at: number | null; location: string | null; link: string | null; meeting: string | null; organizer: string | null;
+  response: string | null; attendees: number; etag: string | null; organizer_self: number; recurring: string | null; notes: string | null;
+}
+export const mirrorRow = (account: string, event: EventRow): MirrorRow => ({
+  account, id: event.id, calendar_id: event.calendarId, calendar: event.calendar, title: event.title, all_day: event.allDay ? 1 : 0, start_date: event.startDate, end_date: event.endDate,
+  start_at: event.startAt, end_at: event.endAt, location: event.location, link: event.link, meeting: event.meeting, organizer: event.organizer,
+  response: event.response, attendees: event.attendees, etag: event.etag, organizer_self: event.organizerSelf ? 1 : 0, recurring: event.recurring, notes: event.notes,
+});
+
 /** Writes one event of `account` into the mirror, over what was there under its id. */
 export function putEvent(db: DatabaseSync, account: string, event: EventRow): void {
-  db.prepare(`INSERT OR REPLACE INTO calendar_events (account, id, calendar_id, calendar, title, all_day, start_date, end_date, start_at, end_at,
-    location, link, meeting, organizer, response, attendees, etag, organizer_self, recurring, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(account, event.id, event.calendarId, event.calendar, event.title, event.allDay ? 1 : 0, event.startDate, event.endDate,
-      event.startAt, event.endAt, event.location, event.link, event.meeting, event.organizer, event.response, event.attendees, event.etag, event.organizerSelf ? 1 : 0, event.recurring, event.notes);
+  const row = mirrorRow(account, event);
+  db.prepare(`INSERT OR REPLACE INTO calendar_events (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).run(...Object.values(row));
 }
 
-/** The accounts whose calendars are read here, as a device is told of them. */
+/** The accounts whose calendars are read here. */
 export function calendarSources(world: World): CalendarSource[] {
   let next = 0;
   const rows = world.db.prepare("SELECT * FROM calendar_sources ORDER BY account").all();
   const names = mailboxNames(rows.map((row) => row.account as string), getSettings(world).mailboxes.names);
   return rows.map((row) => ({
-    account: row.account as string,
+    account: row.account as string, provider: "google", used: true,
     name: names.get(row.account as string)!,
     syncedAt: row.synced_at as string | null,
     error: row.error as string | null,
@@ -51,12 +59,16 @@ export function calendarSources(world: World): CalendarSource[] {
   }));
 }
 
-/** Every calendar events are in: the accounts', then Zirma's own. It comes last whatever they are called, so their
- * colours are the same with it as without. The page is told of it with its way in (own-calendar.md O2b). */
-export function everySource(world: World): Array<Pick<CalendarSource, "account" | "canWrite" | "calendars">> {
+/** Every calendar events are in, as a device is told of them: the accounts', then Zirma's own. It comes last whatever
+ * they are called: their colours are the same with it as without, and a new event goes to one of theirs first. */
+export function everySource(world: World): CalendarSource[] {
   const accounts = calendarSources(world);
   const taken = accounts.reduce((sum, source) => sum + source.calendars.length, 0);
-  return [...accounts, { account: OWN, canWrite: true, calendars: [{ id: OWN, name: OWN_NAME, writable: true, varied: true, k: KS[taken % KS.length] }] }];
+  return [...accounts, {
+    account: OWN, provider: "zirma", used: !!world.db.prepare("SELECT 1 FROM calendar_own LIMIT 1").get(),
+    name: OWN_NAME, syncedAt: null, error: null, reconnect: false, canWrite: true,
+    calendars: [{ id: OWN, name: OWN_NAME, writable: true, varied: true, k: KS[taken % KS.length] }],
+  }];
 }
 
 /** The colour an event called `title` has in this calendar: its series' own in one of the user's calendars (once it

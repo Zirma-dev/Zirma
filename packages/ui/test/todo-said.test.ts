@@ -21,7 +21,7 @@ const proposal = (id: string, runId: string, steps: Proposal["steps"], extra: Pa
 });
 const add = (title: string, when: unknown, extra: object = {}) => ({ op: "calendar.add", input: { account: "me@example.com", calendarId: "c", eventId: `ev${title.length}`, title, when, ...extra }, preview: title });
 /** One account, as its last read went (one that went through, unless said otherwise). */
-const source = (extra: Partial<CalendarSource> = {}): CalendarSource => ({ account: "me@example.com", syncedAt: "2026-12-18T08:00:00", error: null, reconnect: false, canWrite: true, calendars: [], ...extra } as CalendarSource);
+const source = (extra: Partial<CalendarSource> = {}): CalendarSource => ({ account: "me@example.com", provider: "google", used: true, syncedAt: "2026-12-18T08:00:00", error: null, reconnect: false, canWrite: true, calendars: [], ...extra } as CalendarSource);
 /** The calendar as read from the 1st to the end of January. */
 const seen = (events: CalendarEvent[] = [], pending: object[] = [], sources: CalendarSource[] = [source()]) => ({ events, pending: pending as never, sources, from: "2026-11-24", to: "2027-02-07" });
 const busy = (title: string, start: string, end: string): CalendarEvent => ({

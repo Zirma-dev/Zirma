@@ -1,10 +1,11 @@
 /** On the grid, with a mouse: an event made in Zirma is carried to another hour or day and put down there. It keeps
- * its length, moves by quarter hours, and goes to Google as a change saved in the editor would. One Zirma only
+ * its length, moves by quarter hours, and is saved as a change made in the editor would be. One Zirma only
  * proposes is moved the same way and stays a proposal, at its new time (calendar.retime). */
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import type { CalendarPending } from "@zirma/module-calendar/types";
+import type { CalendarPending, CalendarWritten } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
-import { HOUR, clock, instant, minutesOf, movable, snap, type Shown } from "./model.ts";
+import { HOUR, clock, instant, isOwn, minutesOf, movable, snap, type Shown } from "./model.ts";
+import type { Did } from "./useDid.ts";
 import type { Events } from "./useEvents.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { calendarRefusal } from "../../shell/calendarRefusal.ts";
@@ -26,10 +27,13 @@ export interface Carry {
 }
 
 
-export function useCarry({ visible, inRange, events }: {
+export function useCarry({ visible, known, events, did }: {
   /** The days of the grid's columns, in order. */
   visible: string[];
-  inRange(day: string): boolean;
+  /** The days every calendar is known on: one of Google's is put down only there. */
+  known(day: string): boolean;
+  /** Says that it is done, where it can be undone. */
+  did: Did;
   events: Pick<Events, "sent" | "unsend" | "retime" | "forgetRetime">;
 }): Carry {
   const api = useClient();
@@ -63,7 +67,7 @@ export function useCarry({ visible, inRange, events }: {
         // The day whose column the pointer is over; outside the grid, the day it was last over.
         const columns = [...(move.currentTarget.closest(".wk-body")?.querySelectorAll<HTMLElement>(".wk-col") ?? [])];
         const over = columns.findIndex((column) => { const box = column.getBoundingClientRect(); return move.clientX >= box.left && move.clientX < box.right; });
-        const day = over >= 0 && inRange(visible[over]) ? visible[over] : carry?.day ?? event.startDate;
+        const day = over >= 0 && (isOwn(event) || known(visible[over])) ? visible[over] : carry?.day ?? event.startDate;
         setError(null);
         setCarry({ event, day, start });
       },
@@ -87,7 +91,7 @@ export function useCarry({ visible, inRange, events }: {
         // Drawn there at once, as one on its way; taken back if it is refused.
         const change: CalendarPending = { id: event.id, account: event.account, calendarId: event.calendarId, added: false, when };
         events.sent(change);
-        api.op("calendar.edit", { account: event.account, id: event.id, expectedEtag: event.etag, when }).catch((reason: unknown) => { events.unsend(change); setError(calendarRefusal(reason)); });
+        api.op("calendar.edit", { account: event.account, id: event.id, expectedEtag: event.etag, when }).then(({ result }) => did("changed", event.title, result as CalendarWritten), (reason: unknown) => { events.unsend(change); setError(calendarRefusal(reason)); });
       },
       onPointerCancel() { grip.current = null; setCarry(null); },
     },

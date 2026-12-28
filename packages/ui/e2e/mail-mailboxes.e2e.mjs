@@ -14,7 +14,7 @@ const message = (id, account, from, subject, minutes, extra = {}) => ({
   receivedAt: at(minutes), unread: false, important: false, starred: false, inInbox: true, category: "primary", link: "https://mail.example.com/", ...extra,
 });
 const source = (account, name, extra = {}) => ({ account, name, syncedAt: at(1), error: null, reconnect: false, canRead: true, canSend: true, canModify: true, ...extra });
-const calendars = (account, name, title) => ({ account, name, syncedAt: at(1), error: null, reconnect: false, canWrite: true, calendars: [{ id: account, name: account, k: "blue", writable: true, varied: true }, { id: `${account}-2`, name: title, k: "green", writable: false, varied: false }] });
+const calendars = (account, name, title) => ({ account, name, provider: "google", used: true, syncedAt: at(1), error: null, reconnect: false, canWrite: true, calendars: [{ id: account, name: account, k: "blue", writable: true, varied: true }, { id: `${account}-2`, name: title, k: "green", writable: false, varied: false }] });
 
 /** The home node's state with these mail sources; `mailboxes` is the setting. */
 const stateWith = (locale, sources, mailboxes = { names: {}, defaultFrom: null }) => ({

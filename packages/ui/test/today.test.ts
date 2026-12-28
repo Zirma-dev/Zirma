@@ -32,7 +32,7 @@ const run = (id: string, conversationId: string, more: Partial<Run> = {}): Run =
 
 function state(more: { events?: CalendarEvent[]; todos?: TodoSnapshot["todos"]; mail?: MailMessage[] } & Partial<StateResponse> = {}): StateResponse {
   const { events, todos, mail, ...rest } = more;
-  const source = { account: "me@example.com", syncedAt: iso(8), error: null, reconnect: false };
+  const source = { account: "me@example.com", provider: "google", used: true, syncedAt: iso(8), error: null, reconnect: false };
   const calendar: CalendarSnapshot | undefined = events && ({ today: DAY, from: "2026-10-25", to: "2026-12-31", events, pending: [],
     sources: [{ ...source, canWrite: false, calendars: [] }] } as CalendarSnapshot);
   const mailbox: MailSnapshot | undefined = mail && { messages: mail, sent: [], sources: [{ ...source, canRead: true, canSend: false }] };

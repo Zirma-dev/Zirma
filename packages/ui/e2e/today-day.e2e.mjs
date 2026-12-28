@@ -33,7 +33,7 @@ const WORDS = {
  * else two events are still to come. */
 function stateFor(locale, asks) {
   const w = WORDS[locale];
-  const source = { account: "me@example.com", syncedAt: at(8), error: null, reconnect: false };
+  const source = { account: "me@example.com", provider: "google", used: true, syncedAt: at(8), error: null, reconnect: false };
   const event = (id, title, start, end, more = {}) => ({ id, account: "me@example.com", calendarId: "primary", calendar: "Me", title, allDay: false, startDate: TODAY, endDate: TODAY, start, end, attendees: 0, k: "blue", editable: true, invited: false, ...more });
   const next = { startDate: TOMORROW, endDate: TOMORROW };
   const talk = (id, title, updatedAt, more = {}) => ({ id, title, createdAt: at(7), updatedAt, archivedAt: null, model: null, thinking: null, busy: 0, attention: 0, lastGoal: null, projectId: null, mode: null, base: null, unreadReplyId: "x", ...more });
