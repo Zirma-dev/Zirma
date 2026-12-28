@@ -9,12 +9,11 @@
 import "./boot.ts";
 import { app, globalShortcut, Tray } from "electron";
 import { watchPresence } from "./machine.ts";
-import { ensureHomeNode } from "./home-node.ts";
 import { appIcon, trayIcon } from "./icon.ts";
 import { wireIpc } from "./ipc.ts";
-import { offerToMove, showStartError, takeOver } from "./node.ts";
+import { nodeConnection, offerToMove, showStartError, startHomeNode } from "./node.ts";
 import { refresh } from "./notices.ts";
-import { client, config, deviceId, HOTKEY, state } from "./state.ts";
+import { client, deviceId, HOTKEY, state } from "./state.ts";
 import { appMenu, updateTray } from "./tray.ts";
 import { serveDesk, showMain, toggleMain } from "./windows.ts";
 
@@ -34,22 +33,12 @@ app.whenReady().then(async () => {
   state.tray.on("click", () => state.tray?.popUpContextMenu());
   updateTray();
 
-  try {
-    state.mode = await ensureHomeNode(config);
-  } catch (error) {
-    state.mode = "stopped";
-    updateTray();
-    showStartError(error);
-    return;
-  }
-  updateTray();
-  client.follow(() => void refresh(), (connected) => {
-    updateTray();
-    if (!connected && state.mode === "external") setTimeout(() => void takeOver(), 3000);
-  });
+  await startHomeNode();
+  // Also when it did not start: everything below keeps trying, so a node that comes up late finds the whole app.
+  client.follow(() => void refresh(), nodeConnection);
 
   void serveDesk();
-  if (!app.getLoginItemSettings().wasOpenedAtLogin) showMain();
+  if (state.mode !== "stopped" && !app.getLoginItemSettings().wasOpenedAtLogin) showMain();
   if (!globalShortcut.register(HOTKEY, toggleMain)) console.warn(`[zirma] could not register ${HOTKEY}`);
   watchPresence();
 }).catch((error: unknown) => {

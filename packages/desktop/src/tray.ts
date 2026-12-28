@@ -27,7 +27,7 @@ export function updateTray(): void {
     {
       label: say("mac.node"), submenu: [
         { label: say("mac.node.restart"), enabled: state.mode === "launchd", click: () => void restartHomeNode(config).then(() => { state.mode = "launchd"; updateTray(); }) },
-        { label: say(state.mode === "stopped" ? "mac.node.start" : "mac.node.stop"), enabled: state.mode !== "external", click: () => toggleHomeNode() },
+        { label: say(state.mode === "stopped" ? "mac.node.start" : "mac.node.stop"), enabled: state.mode === "launchd" || state.mode === "stopped", click: () => toggleHomeNode() },
         { label: say("mac.log"), enabled: existsSync(config.logFile), click: () => void shell.openPath(config.logFile) },
       ],
     },

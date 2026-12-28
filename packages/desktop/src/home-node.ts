@@ -125,15 +125,65 @@ function launchctl(...args: string[]): { ok: boolean; output: string } {
   }
 }
 
-export const isLoaded = (config: HomeNodeConfig) => launchctl("print", `${domain()}/${config.label}`).ok;
+/** What starting the node needs of this Mac: launchd, the agent's file, the node's answer and the clock. A test puts
+ * its own here. */
+export interface Host {
+  launchctl(...args: string[]): { ok: boolean; output: string };
+  readAgent(label: string): string | null;
+  writeAgent(label: string, plist: string): void;
+  healthy(port: number): Promise<boolean>;
+  now(): number;
+  pause(ms: number): Promise<void>;
+}
 
-async function waitUntil(check: () => Promise<boolean>, ms: number): Promise<boolean> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
+const thisMac: Host = {
+  launchctl,
+  readAgent: (label) => existsSync(plistPath(label)) ? readFileSync(plistPath(label), "utf8") : null,
+  writeAgent: (label, plist) => {
+    mkdirSync(join(homedir(), "Library", "LaunchAgents"), { recursive: true });
+    mkdirSync(join(homedir(), "Library", "Logs", "Zirma"), { recursive: true });
+    writeFileSync(plistPath(label), plist, { mode: 0o644 });
+  },
+  healthy,
+  now: () => Date.now(),
+  pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+export const isLoaded = (config: HomeNodeConfig, host: Host = thisMac) => host.launchctl("print", `${domain()}/${config.label}`).ok;
+
+async function waitUntil(check: () => Promise<boolean>, ms: number, host: Host): Promise<boolean> {
+  const until = host.now() + ms;
+  while (host.now() < until) {
     if (await check()) return true;
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await host.pause(300);
   }
   return check();
+}
+
+/** How long a node that is starting is waited for. Right after a login launchd holds every agent back for some
+ * seconds, and the disk is cold and busy: 21 seconds were seen (2026-12-28), and a world's migrations come on top. */
+const START_LIMIT_MS = 120_000;
+/** launchd starts a node that exited again, ten seconds after its last start. The third start in one wait means it
+ * does not stay up, and waiting longer changes nothing. */
+const STARTS_TO_GIVE_UP = 3;
+
+/** How often launchd has started the agent since it was loaded; 0 when launchd does not say. */
+function startsOf(config: HomeNodeConfig, host: Host): number {
+  const printed = host.launchctl("print", `${domain()}/${config.label}`);
+  return Number(printed.ok && /^\truns = (\d+)$/m.exec(printed.output)?.[1]) || 0;
+}
+
+/** Waits for a node launchd is starting: `up` once it answers, `exits` when it keeps exiting, `silent` when it has
+ * said nothing for the whole of START_LIMIT_MS. `before`: how often launchd had started it when the wait began. */
+async function waitForStart(config: HomeNodeConfig, before: number, host: Host): Promise<"up" | "exits" | "silent"> {
+  const until = host.now() + START_LIMIT_MS;
+  for (let look = 1; ; look++) {
+    if (await host.healthy(config.port)) return "up";
+    // Asked every tenth time, about every three seconds: each question is a process of its own.
+    if (look % 10 === 0 && startsOf(config, host) - before >= STARTS_TO_GIVE_UP) return "exits";
+    if (host.now() >= until) return "silent";
+    await host.pause(300);
+  }
 }
 
 export type HomeNodeMode = "launchd" | "external";
@@ -141,30 +191,38 @@ export type HomeNodeMode = "launchd" | "external";
 /** Makes sure a home node answers. Uses one that is already running (for
  * example `npm start`) rather than starting a second on the same world.
  */
-export async function ensureHomeNode(config: HomeNodeConfig): Promise<HomeNodeMode> {
+export async function ensureHomeNode(config: HomeNodeConfig, host: Host = thisMac): Promise<HomeNodeMode> {
+  const agent = `${domain()}/${config.label}`;
+  const failed = () => new Error(`The home node did not start. See its log: ${config.logFile}`);
   const plist = plistFor(config);
-  const path = plistPath(config.label);
-  const current = existsSync(path) ? readFileSync(path, "utf8") : null;
-  if (await healthy(config.port)) {
-    if (!isLoaded(config)) return "external";
-    if (current === plist) return "launchd";
+  const unchanged = host.readAgent(config.label) === plist;
+  const loaded = isLoaded(config, host);
+  if (await host.healthy(config.port)) {
+    if (!loaded) return "external";
+    if (unchanged) return "launchd";
     // A changed agent (the app moved or was updated, or the node used to run from a source tree) is loaded again
     // now: launchd keeps the definition it loaded, so the node would otherwise go on running the old code. Runs
     // survive a restart (leases), so nothing is lost.
+  } else if (loaded && unchanged) {
+    // At a login launchd starts the node by itself, at the same time as this app: loading the agent again would stop
+    // it halfway and begin anew. kickstart starts one that is not running and leaves a running one alone.
+    const before = startsOf(config, host);
+    host.launchctl("kickstart", agent);
+    const outcome = await waitForStart(config, before, host);
+    if (outcome === "up") return "launchd";
+    if (outcome === "exits") throw failed();
+    // Running all this time without a word: it hangs, and a new one takes its place.
   }
-  mkdirSync(join(homedir(), "Library", "LaunchAgents"), { recursive: true });
-  mkdirSync(join(homedir(), "Library", "Logs", "Zirma"), { recursive: true });
-  writeFileSync(path, plist, { mode: 0o644 });
-  if (isLoaded(config)) {
-    launchctl("bootout", `${domain()}/${config.label}`);
+  host.writeAgent(config.label, plist);
+  if (loaded) {
+    host.launchctl("bootout", agent);
     // bootout returns before launchd has let go of the agent; loading it again before then fails (error 5).
-    await waitUntil(async () => !isLoaded(config), 10_000);
+    await waitUntil(async () => !isLoaded(config, host), 10_000, host);
   }
-  const loaded = launchctl("bootstrap", domain(), path);
-  if (!loaded.ok) throw new Error(`launchctl could not start the home node: ${loaded.output.trim()}`);
-  if (!(await waitUntil(() => healthy(config.port), 20_000))) {
-    throw new Error(`The home node did not start. See its log: ${config.logFile}`);
-  }
+  const bootstrapped = host.launchctl("bootstrap", domain(), plistPath(config.label));
+  if (!bootstrapped.ok) throw new Error(`launchctl could not start the home node: ${bootstrapped.output.trim()}`);
+  // Loaded just now, launchd counts its starts from nothing.
+  if (await waitForStart(config, 0, host) !== "up") throw failed();
   return "launchd";
 }
 
@@ -176,7 +234,7 @@ export function stopHomeNode(config: HomeNodeConfig): void {
 export async function restartHomeNode(config: HomeNodeConfig): Promise<void> {
   if (isLoaded(config)) {
     launchctl("kickstart", "-k", `${domain()}/${config.label}`);
-    await waitUntil(() => healthy(config.port), 20_000);
+    await waitUntil(() => healthy(config.port), 20_000, thisMac);
   } else {
     await ensureHomeNode(config);
   }
