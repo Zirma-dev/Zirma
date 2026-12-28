@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { get as httpGet, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,16 +10,17 @@ import { addProject, CORE_MIGRATIONS, deviceForToken, fileStore, listDevices, li
 import { createCredentialStore, ModelAccounts } from "@zirma/engine-pi";
 import { todoModule } from "@zirma/module-todo";
 import type { ArchivedConversation, FoundConversation, ModelUsageResponse, OutletsResponse, PairingCode, RemoteResponse, StateResponse, SubmitRunResponse } from "@zirma/protocol";
-import { createHttpServer, createIngressServer, openHome, PushService, RemoteAccess, Tailscale, type Home, type Runner } from "../src/index.ts";
+import { cliRunner, createHttpServer, createIngressServer, openHome, PushService, RemoteAccess, Tailscale, type Home, type Runner } from "../src/index.ts";
 
 const DNS = "mini.tail1234.ts.net";
 const OWNER = "owner@example.com";
 const engine: EnginePort = { submit: () => Promise.reject(new Error("no engine")) };
 
-/** A machine's Tailscale: logged in, with something else already served on :443. `machine.up = false`: not ready yet. */
+/** A machine's Tailscale: logged in, with something else already served on :443. `machine.up = false`: not ready yet;
+ * `machine.https = false`: its tailnet has never served HTTPS. */
 function fakeTailscale(served: Record<string, string> = { [`${DNS}:443`]: "http://127.0.0.1:30141" }) {
   const calls: string[] = [];
-  const machine = { up: true };
+  const machine = { up: true, https: true };
   const run: Runner = async (args) => {
     calls.push(args.join(" "));
     if (args[0] === "status" && !machine.up) return JSON.stringify({ BackendState: "Starting", Self: { DNSName: "" } });
@@ -27,6 +28,7 @@ function fakeTailscale(served: Record<string, string> = { [`${DNS}:443`]: "http:
     if (args.join(" ") === "serve status --json") {
       return JSON.stringify({ Web: Object.fromEntries(Object.entries(served).map(([key, proxy]) => [key, { Handlers: { "/": { Proxy: proxy } } }])) });
     }
+    if (args[0] === "serve" && args[1] === "--bg" && !machine.https) return "\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=n7\n\n";
     if (args[0] === "serve" && args[1] === "--bg") { served[`${DNS}:${args[2].split("=")[1]}`] = args[3]; return ""; }
     if (args[0] === "serve" && args[2] === "off") { delete served[`${DNS}:${args[1].split("=")[1]}`]; return ""; }
     throw new Error(`unexpected: ${args.join(" ")}`);
@@ -131,6 +133,49 @@ test("a port already served by something else is left alone and reported", async
     assert.match(on.error ?? "", /used by something else/);
     assert.equal(tailscale.served[`${DNS}:4443`], "http://127.0.0.1:9999");
     assert.ok(!tailscale.calls.some((call) => call.startsWith("serve --bg")));
+  } finally { close(); }
+});
+
+test("the owner's other devices are told apart, named by the tailnet, and nobody else's are listed", async () => {
+  const status = {
+    BackendState: "Running", Self: { DNSName: `${DNS}.`, UserID: 7 }, User: { 7: { LoginName: OWNER } },
+    Peer: {
+      a: { HostName: "localhost", DNSName: "iphone-15.tail1234.ts.net.", OS: "iOS", UserID: 7, Online: true },
+      b: { HostName: "Pixel", DNSName: "pixel.tail1234.ts.net.", OS: "android", UserID: 7, Online: false },
+      c: { HostName: "work", DNSName: "work.tail1234.ts.net.", OS: "windows", UserID: 7, Online: true },
+      d: { HostName: "tv", DNSName: "tv.tail1234.ts.net.", OS: "tvOS", UserID: 7, Online: true },
+      e: { HostName: "friend", DNSName: "friend.tail1234.ts.net.", OS: "iOS", UserID: 8, Online: true },
+    },
+  };
+  assert.deepEqual((await new Tailscale(async () => JSON.stringify(status)).status()).devices, [
+    { name: "iphone-15", kind: "ios", online: true }, { name: "pixel", kind: "android", online: false }, { name: "work", kind: "computer", online: true },
+  ]);
+  assert.deepEqual((await new Tailscale(async () => JSON.stringify({ ...status, BackendState: "Stopped" })).status()).devices, []);
+});
+
+test("a tailnet that never served HTTPS: the page that allows it is handed on at once, and gone once it is served", async () => {
+  const page = "https://login.tailscale.com/f/serve?node=nAbc123";
+  const said = `\nServe is not enabled on your tailnet.\nTo enable, visit:\n\n         ${page}\n\n`;
+  // The real command names the page and then waits for the owner to have been there.
+  const cli = join(mkdtempSync(join(tmpdir(), "zirma-cli-")), "tailscale");
+  writeFileSync(cli, `#!/bin/sh\nprintf '%s' '${said}'\nexec sleep 30\n`);
+  chmodSync(cli, 0o755);
+  const started = Date.now();
+  await assert.rejects(new Tailscale(cliRunner(cli)).serve(4443, "http://127.0.0.1:1"), { name: "ServeNotEnabled", url: page });
+  assert.ok(Date.now() - started < 10_000, "waited for the command to end");
+
+  const { local, remote, tailscale, close } = await setUp();
+  try {
+    // An older one names the page and leaves as if all were well.
+    tailscale.machine.https = false;
+    const refused = (await ask(local, "/api/remote", { body: { enabled: true } })).body as Extract<RemoteResponse, { local: true }>;
+    assert.equal(refused.serving, false);
+    assert.equal(refused.enableUrl, "https://login.tailscale.com/f/serve?node=n7");
+    tailscale.machine.https = true;
+    const on = (await ask(local, "/api/remote", { body: { enabled: true } })).body as Extract<RemoteResponse, { local: true }>;
+    assert.equal(on.serving, true);
+    assert.equal(on.enableUrl, undefined);
+    assert.ok(remote.url);
   } finally { close(); }
 });
 
@@ -598,4 +643,29 @@ test("the host controls the web lock and paired clients need their own unlock se
     await ask(local, `/api/devices/${device.id}/revoke`, { body: {} });
     assert.equal((await status()).body.code, "unpaired");
   } finally { close(); }
+});
+
+test("a pairing link's page gets a manifest without a start address, so the icon added from it keeps the code", async () => {
+  const uiDir = mkdtempSync(join(tmpdir(), "zirma-ui-"));
+  const ui = join(import.meta.dirname, "..", "..", "ui");
+  copyFileSync(join(ui, "index.html"), join(uiDir, "index.html"));
+  copyFileSync(join(ui, "public", "manifest.webmanifest"), join(uiDir, "manifest.webmanifest"));
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine, modules: [] });
+  const server = createHttpServer(home, { port: 0, uiDir });
+  const base = `http://127.0.0.1:${await listen(server)}`;
+  const manifestOf = async (page: string) => {
+    const html = await (await fetch(`${base}${page}`)).text();
+    const href = /<link rel="manifest" href="([^"]+)"/.exec(html)![1];
+    const reply = await fetch(`${base}${href}`);
+    assert.equal(reply.headers.get("content-type"), "application/manifest+json");
+    return (await reply.json()) as Record<string, unknown>;
+  };
+  try {
+    const usual = await manifestOf("/");
+    assert.equal(usual.start_url, "/", "added at any other time, it opens at the front page");
+    const { start_url: _, ...rest } = usual;
+    assert.deepEqual(await manifestOf("/?pair=ABCDEFGH"), rest);
+  } finally {
+    server.close(); server.closeAllConnections(); home.close();
+  }
 });

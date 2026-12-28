@@ -204,19 +204,20 @@ function resolverOf(pages: readonly NamedPage[], resolve = resolveTarget): PageR
 }
 
 /** The page a name names, as a tool or the model gives it (docs/design/notes-seams.md §3.1): the name taken apart
- * (`pageRef`: `[[path#heading|alias]]`, `![[path]]`, `path.md`, `/path`), then the page with that path, case aside, or
- * the page it was renamed or moved to since, else the one page a link by that name names (`resolveTarget`). Among
- * `pages` when given (the user's own, say), else among all. Null when there is none, or the name does not say which. */
+ * (`pageRef`: `[[path#heading|alias]]`, `![[path]]`, `path.md`, `/path`; and `path/`, as a folder is often written), then
+ * the page with that path, case aside, or the page it was renamed or moved to since, else the one page a link by that
+ * name names (`resolveTarget`). Among `pages` when given (the user's own, say), else among all, a folder with no page of
+ * its own included. Null when there is none, or the name does not say which. */
 export function pageIn(world: World, name: string, pages?: readonly NamedPage[]): string | null {
-  const ref = pageRef(name);
-  if (!ref) return null;
+  const path = pageRef(name)?.path.replace(/\/+$/, "");
+  if (!path) return null;
   const among = pages ?? indexedPages(world);
-  const lower = ref.path.toLowerCase();
+  const lower = path.toLowerCase();
   const exact = among.find((page) => page.id.toLowerCase() === lower);
   if (exact) return exact.id;
-  const moved = currentPage(world, ref.path);
+  const moved = currentPage(world, path);
   if (moved && among.some((page) => page.id === moved)) return moved;
-  return resolverOf(among)(ref.path);
+  return resolverOf(among)(path);
 }
 
 /** Where a page is now, when it was renamed or moved since (it, or a page it is under): followed through the notes'
@@ -417,16 +418,22 @@ export function indexFiles(world: World, library: Library, ids: readonly string[
   return tryIndexFiles(world, library, ids) ?? indexLibrary(world, library, true);
 }
 
-/** Replaces the index of one page. An existing file keeps its name, so only its own outbound links may change. */
+/** Replaces the index of one page. An existing file keeps its name, so only its own outbound links may change. A new
+ * page brings the folders it is in: one not there before is a page with nothing written in it (library.ts `list`), and
+ * must not wait for the next read of the whole library to be found by its name. */
 export function indexOne(world: World, library: Library, id: string): void {
   const current = currentFile(library, id);
   if (current && indexStamp(world, id)?.file === 1) {
     if (writeIndexed(world, current, library.read(id)?.text ?? null)) resolveLinks(world, [id]);
     return;
   }
-  const file = library.list().find((page) => page.id === id);
+  const files = library.list();
+  const file = files.find((page) => page.id === id);
   if (!file) dropIndexed(world, id);
-  else writeIndexed(world, file, file.file ? library.read(id)?.text ?? null : null);
+  else {
+    for (const folder of files) if (!folder.file && id.startsWith(`${folder.id}/`) && !indexStamp(world, folder.id)) writeIndexed(world, folder, null);
+    writeIndexed(world, file, file.file ? library.read(id)?.text ?? null : null);
+  }
   resolveLinks(world);
 }
 

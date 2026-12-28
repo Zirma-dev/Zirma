@@ -166,9 +166,10 @@ export function createClient(transport: Transport = browser) {
       return state;
     },
     /** Without a conversation id, the run starts a new conversation, made with `tuning` when one was picked.
-     * `context`: the page it was asked from. */
-    submit: (goal: string, conversationId?: string, context?: ViewContext, attachments?: string[], tuning?: Pick<SubmitRunRequest, "model" | "thinking" | "speed">) =>
-      post<SubmitRunResponse>("/api/runs", { requestId: newRequestId(), goal, ...(conversationId ? { conversationId } : {}), ...(context ? { context } : {}), ...(attachments?.length ? { attachments } : {}), ...(tuning ?? {}) }).then(submitted),
+     * `context`: the page it was asked from. `requestId`: given when these words were on another way first
+     * (conversation/deliver.ts), so that the whole send has one id. */
+    submit: (goal: string, conversationId?: string, context?: ViewContext, attachments?: string[], tuning?: Pick<SubmitRunRequest, "model" | "thinking" | "speed">, requestId = newRequestId()) =>
+      post<SubmitRunResponse>("/api/runs", { requestId, goal, ...(conversationId ? { conversationId } : {}), ...(context ? { context } : {}), ...(attachments?.length ? { attachments } : {}), ...(tuning ?? {}) }).then(submitted),
     /** A file for the next message: kept on the home node, which says what it is (an image, a PDF, text) or refuses it. */
     upload: (file: Blob, name: string) => call<FileInfo>(`/api/files?name=${encodeURIComponent(name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file }),
     /** The conversations in which these words were said (a development session only with development access). */
@@ -185,8 +186,8 @@ export function createClient(transport: Transport = browser) {
     updateConversation: (id: string, change: { title?: string; archived?: boolean; model?: string | null; thinking?: ThinkingLevel | null; speed?: "fast" | null; mode?: SessionMode; forgetCommand?: string; worktree?: "keep" | "discard"; archiveRuns?: "finish" | "stop" }) =>
       post<Conversation>(`/api/conversations/${id}`, { requestId: newRequestId(), ...change }),
     /** Words into the run now working; rejects with 409 when it is not. */
-    steer: async (runId: string, text: string) => {
-      const receipt = await post<{ delivered: boolean }>(`/api/runs/${runId}/steer`, { requestId: newRequestId(), text });
+    steer: async (runId: string, text: string, requestId = newRequestId()) => {
+      const receipt = await post<{ delivered: boolean }>(`/api/runs/${runId}/steer`, { requestId, text });
       if (receipt.delivered !== true) throw incomplete();
       return receipt;
     },
@@ -217,7 +218,9 @@ export function createClient(transport: Transport = browser) {
     /** `seen`: the `printed` of the last reading; with nothing printed since, the answer is `unchanged` and has no text. */
     processLogs: (id: string, processId: string, seen?: number) => call<{ process: SessionProcess; text: string; printed?: number; unchanged?: true }>(
       `/api/conversations/${id}/processes/${processId}/logs${seen === undefined ? "" : `?seen=${seen}`}`),
-    respond: (runId: string, requestId: string, answer: string) => post<Run>(`/api/runs/${runId}/respond`, { requestId, answer }),
+    /** `requestId` is the question's. `commandId` is this answer's own: when the answer was taken and its reply was
+     * lost, the retry is answered from the record, not refused because the run no longer waits. */
+    respond: (runId: string, requestId: string, answer: string, commandId = newRequestId()) => post<Run>(`/api/runs/${runId}/respond`, { requestId, answer, commandId }),
     run: (runId: string) => call<{ run: Run }>(`/api/runs/${runId}`),
     /** What an automation's run actually read (its calendar, todos and opened mail), for a result shown in sections. */
     runSources: (runId: string) => call<{ evidence: RunSources | null }>(`/api/runs/${encodeURIComponent(runId)}/sources`),

@@ -12,7 +12,7 @@ export const PALETTES: Record<"light" | "dark", Record<"ind" | "light" | "amber"
 
 export interface FigureOptions {
   state?: FigureState;
-  /** Stroke width in the 120 × 120 box: about 4 at 100 px and up, 5.5 at 36 px, 7 at 18 px. */
+  /** Stroke width in the 120 × 120 box. Leave it out for the logo's weight (6); only 18 px and under wants more (7). */
   width?: number;
   /** Menu-bar style: currentColor except notice / done / error, no depth shading. */
   mono?: boolean;

@@ -44,7 +44,7 @@ export class SettingsError extends Error {
   override readonly name = "SettingsError";
 }
 
-const DEFAULTS: UserSettings = { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE_DEFAULTS, assistantName: null, reminders: REMINDER_DEFAULTS, mailboxes: MAILBOX_DEFAULTS };
+const DEFAULTS: UserSettings = { locale: null, preferredName: null, model: null, thinking: null, devModel: null, devThinking: null, firstRunAt: null, pages: null, voice: VOICE_DEFAULTS, assistantName: null, reminders: REMINDER_DEFAULTS, mailboxes: MAILBOX_DEFAULTS };
 /** The Mac's voice, the local model's, or a speech service's (its own voice id). */
 const VOICE_ID = /^(system|model|elevenlabs|inworld|boson):[^\n\r]{1,120}$/;
 const PAGE_KEY = /^[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9_-]{0,31}$/;
@@ -54,6 +54,20 @@ export function getSettings(world: World): UserSettings {
   const rows = world.db.prepare("SELECT key, value FROM core_settings").all();
   const stored = Object.fromEntries(rows.map((row) => [row.key as string, JSON.parse(row.value as string)]));
   return { ...DEFAULTS, ...pick(stored) };
+}
+
+/** The model and thinking level a conversation runs with: its own choice; else, in a development session (a
+ * conversation in a project), the user's defaults for those; else the user's defaults for any conversation. Null: the
+ * engine's own. */
+export function tuningFor(
+  settings: Pick<UserSettings, "model" | "thinking" | "devModel" | "devThinking">,
+  conversation: { model?: string | null; thinking?: ThinkingLevel | null; projectId?: string | null },
+): { model: string | null; thinking: ThinkingLevel | null } {
+  const session = Boolean(conversation.projectId);
+  return {
+    model: conversation.model ?? (session ? settings.devModel : null) ?? settings.model,
+    thinking: conversation.thinking ?? (session ? settings.devThinking : null) ?? settings.thinking,
+  };
 }
 
 /** The language for text the node writes itself; English until the user's devices have said otherwise. */
@@ -110,6 +124,14 @@ function pick(value: Record<string, unknown>): Partial<UserSettings> {
   if ("thinking" in value) {
     if (value.thinking !== null && !THINKING_LEVELS.includes(value.thinking as ThinkingLevel)) throw new SettingsError(`thinking must be one of: ${THINKING_LEVELS.join(", ")}`);
     out.thinking = value.thinking as ThinkingLevel | null;
+  }
+  if ("devModel" in value) {
+    if (value.devModel !== null && (typeof value.devModel !== "string" || !MODEL.test(value.devModel))) throw new SettingsError("devModel is provider/model, or null");
+    out.devModel = value.devModel as string | null;
+  }
+  if ("devThinking" in value) {
+    if (value.devThinking !== null && !THINKING_LEVELS.includes(value.devThinking as ThinkingLevel)) throw new SettingsError(`devThinking must be one of: ${THINKING_LEVELS.join(", ")}`);
+    out.devThinking = value.devThinking as ThinkingLevel | null;
   }
   if ("firstRunAt" in value) {
     const at = value.firstRunAt;

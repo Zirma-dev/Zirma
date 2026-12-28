@@ -24,7 +24,7 @@ for (const locale of ["en", "zh"]) {
       // This node has no Tailscale: remote access is played as on and serving, with the devices the world has.
       await page.route("**/api/remote", (route) => route.request().method() !== "GET" ? route.fallback() : route.fulfill({ json: {
         local: true, enabled: true, webLockEnabled: false, serving: true, url: "https://mac.example.ts.net", port: 443,
-        tailscale: { installed: true, running: true, dnsName: "mac.example.ts.net", owner: null },
+        tailscale: { installed: true, running: true, dnsName: "mac.example.ts.net", owner: null, devices: [{ name: "phone", kind: "ios", online: true }] },
         devices: listDevices(home.world),
       } }));
       await page.route("**/api/remote/pairing", (route) => route.fulfill({ json: { code: "424242", url: "https://mac.example.ts.net/pair", expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() } }));

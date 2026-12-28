@@ -3,8 +3,7 @@
  * different command is refused. The record commits with the change itself.
  */
 import { createHash } from "node:crypto";
-import { iso } from "./ids.ts";
-import { REQUEST_ID } from "./runs.ts";
+import { iso, REQUEST_ID } from "./ids.ts";
 import type { World } from "./world.ts";
 
 export class CommandConflictError extends Error {

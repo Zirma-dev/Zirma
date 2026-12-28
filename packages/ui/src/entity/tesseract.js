@@ -45,6 +45,10 @@ const TURN2_SPEED = 0.3, FLOW_SPEED = 0.42;
 /* After grow or unfold: held square-on and still for SETTLE_HOLD s, then the breath, sway and blinks ease back in. */
 const SETTLE_HOLD = 1.6, SETTLE_EASE = 2.4;
 
+/* The logo's line weight, in the 120 box, and so the figure's at every size: it scales with the drawing, and the mark
+ * beside the wordmark and the figure filling a page are one drawing. The body stays open down to 28 px. */
+const WEIGHT = 6;
+
 const S = Math.sin, Cs = Math.cos, PI = Math.PI, abs = Math.abs, max = Math.max;
 const NSEG = 96;
 const voice = (t) => max(0, 0.5 + 0.3 * S(t * 7.3) + 0.25 * S(t * 12.1 + 1) + 0.2 * S(t * 2.3));
@@ -335,7 +339,7 @@ const resolveBg = (svg, background) => (background === "auto" ? findBackground(s
  * Draws the static mark into an <svg viewBox="0 0 120 120">. Far edges are mixed toward the background.
  * mono: no depth, W edges dropped, drawn in currentColor.
  */
-export function drawMark(svg, { width = 5, dark = false, background = "auto", mono = false } = {}) {
+export function drawMark(svg, { width = WEIGHT, dark = false, background = "auto", mono = false } = {}) {
   const bg = mono ? null : resolveBg(svg, background), ink = hexRgb(PALETTES[dark ? "dark" : "light"].ind);
   const lines = markSegments({ mono }).sort((a, b) => a[2] - b[2]).map(([a, b, f]) => {
     const stroke = mono ? "currentColor" : rgbHex(bg ? mix(ink, bg, (1 - f) * 0.62) : ink);
@@ -488,7 +492,7 @@ function paint(I, layer, state, frame, span, fade) {
 }
 
 /** A settled frame for recorded states. It uses the live pose and depth shading without joining the animation loop. */
-export function drawFigurePose(svg, state, { width = 4, dark = false } = {}) {
+export function drawFigurePose(svg, state, { width = WEIGHT, dark = false } = {}) {
   const layer = makeLayer();
   layer.g.setAttribute("stroke-linecap", "round");
   svg.replaceChildren(layer.g);
@@ -635,13 +639,13 @@ const clockNow = () => (reduced() ? 0.6 : (typeof performance === "object" ? per
 
 /**
  * Animates the figure in an <svg viewBox="0 0 120 120">.
- * width: stroke width in the 120 box (≈ 4 at 100 px+, 5.5 at 36 px, 7 at 18 px).
+ * width: stroke width in the 120 box. Leave it out for the logo's weight; only 18 px and under wants more (7).
  * mono: menu-bar style, currentColor except notice/done/error, no depth; small: drop the W edges at small sizes.
  * background: "auto" (nearest ancestor's background), a CSS colour, or null (no depth shading).
  * enter: a move to come in with ("grow": from a point), when the figure starts as the body; or a list of moves,
  * played one after another (["grow", "tiptoe"]: grows, then spins up on a corner before it settles).
  */
-export function createFigure(svg, { state = "rest", width = 4, mono = false, small = false, centered = false, dark = false, background = "auto", enter = null, ambient = false } = {}) {
+export function createFigure(svg, { state = "rest", width = WEIGHT, mono = false, small = false, centered = false, dark = false, background = "auto", enter = null, ambient = false } = {}) {
   const first = STATES.includes(state) ? state : "rest";
   const root = document.createElementNS(SVGNS, "g");
   root.setAttribute("stroke-width", String(width));
