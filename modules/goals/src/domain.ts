@@ -6,7 +6,7 @@ import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { stopForArchive } from "./archive.ts";
 import { BENCHES_MIGRATIONS, readBenches } from "./bench-page.ts";
-import { isDate, readGoal, writeGoal } from "./format.ts";
+import { isDate, readGoal, tidiedAt, writeGoal } from "./format.ts";
 import { NAMES, OLD_ROOT, pageIds, ROOT, WHY, type Kind } from "./names.ts";
 import { GOAL_HUES, readsOf, stateOf, type GoalBench, type GoalDetail, type GoalListed, type GoalSettled, type GoalHue, type GoalPages, type GoalSummary } from "./types.ts";
 
@@ -143,14 +143,31 @@ function hueOf(id: string): GoalHue {
   return GOAL_HUES[sum % GOAL_HUES.length];
 }
 
-/** One of a goal's pages: the one the index knows as that while it is there, else the one with a name of its kind. */
-export function findPage(library: Library, pages: { folder: string } & Partial<Record<Kind, string | null>>, kind: Kind): { id: string; text: string; fp: string } | null {
+/** One of a goal's pages: the one the index knows as that while it is there, else the one with a name of its kind. (Zirma's
+ * note is told by what it says: `noteIn`.) */
+export function findPage(library: Library, pages: { folder: string } & Partial<Record<Kind, string | null>>, kind: Exclude<Kind, "now">): { id: string; text: string; fp: string } | null {
   const known = pages[kind];
   for (const id of [...(known ? [known] : []), ...pageIds(pages.folder, kind)]) {
     const read = library.read(id);
     if (read) return { id, text: read.text, fp: read.fp };
   }
   return null;
+}
+
+/** The note Zirma keeps of a goal (tidy.ts): of the pages with a name of its kind, the one that says when it was tidied.
+ * Another is a page of the user's own, whatever it is called. */
+export function noteIn(library: Library, folder: string): { id: string; text: string; fp: string } | null {
+  for (const id of pageIds(folder, "now")) {
+    const read = library.read(id);
+    if (read && tidiedAt(read.text)) return { id, text: read.text, fp: read.fp };
+  }
+  return null;
+}
+
+/** Where that note is, or would be made. Null while a page of the user's own has its name: that is never written over. */
+export function notePlace(library: Library, folder: string): string | null {
+  const place = `${folder}/${NAMES.now}`;
+  return noteIn(library, folder)?.id ?? (existsSync(library.file(place)) ? null : place);
 }
 
 /** The two pages a goal's main thread may settle (docs/design/desk.md v0.7 §4.1), each only if the user wants it: the
@@ -241,7 +258,10 @@ function readFolder(world: World, notes: NotesPages, source: ReturnType<NotesPag
   // A folder made by hand, or a copy of another goal's folder: it gets an id of its own, written in its file.
   if (!id || owner.get(id) !== folder) {
     id = `g${newId().replace(/[^A-Za-z0-9]/g, "")}`;
-    if (!notes.save(world, { id: page.id, base: page.fp, text: setProperty(page.text, "zirma-goal", id) }).ok) throw new Refused("changed", "The goal changed while being indexed");
+    const text = setProperty(page.text, "zirma-goal", id);
+    // Properties written so that the id is not read back: written, it would get another at every look.
+    if (readGoal(text).id !== id) throw new Refused("invalid", "The goal's properties cannot be read");
+    if (!notes.save(world, { id: page.id, base: page.fp, text }).ok) throw new Refused("changed", "The goal changed while being indexed");
   }
   const picture = findPage(library, was, "picture"), route = findPage(library, was, "route"), overview = findPage(library, was, "overview");
   return {

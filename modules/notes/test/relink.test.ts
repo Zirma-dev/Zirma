@@ -68,6 +68,15 @@ test("rows that name pages under the page that moved follow it", () => {
   assert.equal(read("Study/Workbench"), links("Course/Lecture 4.md", "Course/Lecture 5.md"));
 });
 
+test("a page that gets the name of another: links to that one by its name alone say its whole path, and no others change", () => {
+  const { read, move, flip } = setup({ "Start": "See [[Plan#June|the plan]] and [[Route]].\n", "Trips/Kyoto": "[[Plan]] and [[Trips/Plan]]\n", "Trips/Plan": "x\n", "Study/Route": "x\n" });
+  assert.deepEqual(move("Study/Route", { title: "Plan" }).changed, ["Start"]);
+  assert.equal(read("Start"), "See [[Trips/Plan#June|the plan]] and [[Study/Plan]].\n");
+  assert.equal(read("Trips/Kyoto"), "[[Plan]] and [[Trips/Plan]]\n", "from its own folder the name still says which");
+  flip();
+  assert.equal(read("Start"), "See [[Trips/Plan#June|the plan]] and [[Study/Route]].\n", "taken back, both still lead where they led");
+});
+
 test("the whole folder renamed: rows beside the page still hold, rows by a whole path follow", () => {
   const { read, move } = setup({ "Study": "x\n", "Study/Workbench": links("Mistakes.md | pin"), "Study/Workbench/Derivation": links("Study/Mistakes.md"), "Study/Mistakes": "x\n", "Old/Mistakes": "x\n" });
   assert.deepEqual(move("Study", { title: "Machine learning" }).changed, ["Machine learning/Workbench/Derivation"]);

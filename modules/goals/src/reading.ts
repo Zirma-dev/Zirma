@@ -11,8 +11,7 @@ import { actingTurn, Refused, type World } from "@zirma/module-kit";
 import type { Library } from "@zirma/module-notes";
 import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markdown";
 import { overviewItems, titleOf } from "./bench-page.ts";
-import { findPage, listGoals } from "./domain.ts";
-import { pageIds } from "./names.ts";
+import { findPage, listGoals, noteIn } from "./domain.ts";
 import { findGoal, handsOf, saidDay, type GoalTodos } from "./hands.ts";
 import { MAIN_THREAD, type BenchItem, type GoalHands, type GoalSummary } from "./types.ts";
 
@@ -126,7 +125,8 @@ export function readingOf(world: World, deps: { library: Library; todos?: GoalTo
   const line = (item: BenchItem) => lineOf(item, saved);
   // Not listed as pages: the goal's own file, its overview, and the note Zirma keeps there; and
   // its workbenches, which say what is on them and hold no words.
-  const own = new Set([goal.page, ...(overview ? [overview.id] : []), ...pageIds(goal.folder, "now"), ...goal.benches.map((bench) => bench.page)]);
+  const note = noteIn(deps.library, goal.folder);
+  const own = new Set([goal.page, ...(overview ? [overview.id] : []), ...(note ? [note.id] : []), ...goal.benches.map((bench) => bench.page)]);
   const all = pagesUnder(deps.library, goal.folder).filter((id) => !own.has(id));
   return {
     goal, overview: overview?.id ?? null,

@@ -26,7 +26,7 @@ import {
 } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
-import { checkedPages, findPage, goalDetail, goalPages, listGoals, pageWords, type Lang } from "./domain.ts";
+import { checkedPages, findPage, goalDetail, goalPages, listGoals, noteIn, notePlace, pageWords, type Lang } from "./domain.ts";
 import { readGoal, wordsOf } from "./format.ts";
 import { NAMES, pageIds } from "./names.ts";
 import { findGoal, handsOf, WEEKDAYS, type GoalTodos } from "./hands.ts";
@@ -231,7 +231,7 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
   const source = deps.notes.library(world);
   if (source.id !== goal.library) throw new Refused("missing", "The notes library changed");
   const detail = goalDetail(world, library, goal.id), folder = detail.pages.folder;
-  const note = findPage(library, detail.pages, "now");
+  const note = noteIn(library, folder);
   const today = localDate(new Date(now));
   const hands = handsOf(world, deps.todos, goal.id, today);
   const todoTitles = new Map((deps.todos?.(world) ?? []).map((todo) => [todo.id, todo.title]));
@@ -328,6 +328,11 @@ function dueOf(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary)
   if (goal.state === "archived" && !books.asked) return null;
   const why = dueWhy(world, clock, deps, goal, books);
   if (!why) return null;
+  // A page of the user's own has the note's name, so there is nowhere to write one.
+  if (!notePlace(deps.library, goal.folder)) {
+    if (books.asked) world.tx(() => writeBooks(world, { ...books, asked: null }));
+    return null;
+  }
   const given = material(world, deps, goal, books, clock.now, why);
   const today = localDate(new Date(clock.now));
   return {
@@ -424,7 +429,7 @@ function writeNote(world: World, notes: NotesPages, library: Library, lang: Lang
     askTidy(world, goal.id, now);
     return { error: "The note changed. A fresh tidy is scheduled. Stop without writing." };
   };
-  const found = findPage(library, { folder }, "now");
+  const found = noteIn(library, folder);
   if ((found?.id ?? `${folder}/${NAMES.now}`) !== base.page || (found?.fp ?? null) !== base.fp) return changed();
   const page = base.page;
   const saved = notes.save(world, { id: page, base: base.fp, text, by: ASSISTANT_ACTOR, why: lang === "zh" ? "收拾" : "Tidied" });

@@ -21,6 +21,12 @@ function linesOf(text: string): { lines: string[]; bodyAt: number } {
 }
 
 const tidy = (lines: readonly string[]) => lines.join("\n").replace(/^\s*\n/, "").trimEnd();
+const oneLine = (words: string) => words.trim().replace(/\s*\n\s*/g, " ");
+/** Lines without the empty ones before and after them. */
+function bare(lines: readonly string[]): string[] {
+  const from = lines.findIndex((line) => line.trim());
+  return from === -1 ? [] : lines.slice(from, lines.findLastIndex((line) => line.trim()) + 1);
+}
 
 export interface GoalFile {
   id: string | null;
@@ -57,9 +63,14 @@ function property(lines: readonly string[], bodyAt: number, key: string): string
   return null;
 }
 
-/** Where the goal's file keeps its three pieces, as lines: the sentence from `start` to the first heading, the words
- * under that heading up to `next`, and the rest. A first-level heading at the very top is the page's own title (a
- * file written by hand often has one): the sentence starts after it. */
+// What ends a paragraph without an empty line. A table, a fence or a heading is not a sentence at all; a list or a quote
+// is not part of the sentence above it, but its first line may be the sentence.
+const BLOCK = /^\s{0,3}(?:\||`{3}|~{3}|#{1,6}\s)/, ITEM = /^\s{0,3}(?:[-*+]\s|\d+[.)]\s|>)/;
+
+/** Where the goal's file keeps its pieces, as lines: from `start` to the first heading what the goal is, the first
+ * paragraph of it (`said` to `saidEnd`) being the sentence; the words under that heading up to `next`; and the rest. A
+ * first-level heading at the very top is the page's own title (a file written by hand often has one): the sentence
+ * starts after it. */
 function goalShape(text: string) {
   const { lines, bodyAt } = linesOf(text);
   let fence: string | null = null, heading = -1, next = lines.length, start = bodyAt, words = false;
@@ -73,7 +84,18 @@ function goalShape(text: string) {
     if (heading === -1) heading = index;
     else { next = index; break; }
   }
-  return { lines, start, heading, next, bodyAt };
+  const end = heading === -1 ? lines.length : heading;
+  let said = start;
+  while (said < end && !lines[said].trim()) said++;
+  let saidEnd = said;
+  while (saidEnd < end && lines[saidEnd].trim() && !BLOCK.test(lines[saidEnd]) && (saidEnd === said || !ITEM.test(lines[saidEnd]))) saidEnd++;
+  return { lines, start, end, said, saidEnd, heading, next, bodyAt };
+}
+
+/** When Zirma last wrote a page as its note of a goal (tidy.ts `composeNote`); null for a page that does not say so. */
+export function tidiedAt(text: string): string | null {
+  const { lines, bodyAt } = linesOf(text);
+  return property(lines, bodyAt, "zirma-tidied") || null;
 }
 
 /** A page's words without its properties, line by line as they were. */
@@ -83,13 +105,13 @@ export function wordsOf(text: string): string {
 }
 
 export function readGoal(text: string): GoalFile {
-  const { lines, bodyAt, start, heading, next } = goalShape(text);
+  const { lines, bodyAt, said, saidEnd, heading, next } = goalShape(text);
   const pace = Number(property(lines, bodyAt, "pace"));
   const deadline = property(lines, bodyAt, "deadline");
   const created = property(lines, bodyAt, "created")?.slice(0, 10);
   return {
     id: property(lines, bodyAt, "zirma-goal") || null,
-    sentence: lines.slice(start, heading === -1 ? lines.length : heading).join("\n").trim().replace(/\s*\n\s*/g, " "),
+    sentence: oneLine(lines.slice(said, saidEnd).join("\n")),
     why: heading === -1 ? "" : tidy(lines.slice(heading + 1, next)),
     deadline: isDate(deadline) ? deadline : null,
     pace: Number.isInteger(pace) && pace >= 1 && pace <= 7 ? pace : null,
@@ -102,19 +124,19 @@ export function readGoal(text: string): GoalFile {
   };
 }
 
-/** The goal's file with its sentence or its "why" rewritten. Its properties, its title if it has one, the heading's
- * own words and anything the user wrote after the "why" stay as they are. `whyHeading` is used only when the file has no
- * heading yet and there is a why to put under it: a file with no why gets no empty heading. */
+/** The goal's file with its sentence or its "why" rewritten. Whichever is not given stays as written, line by line, and
+ * so do its properties, its title if it has one, what the user wrote about the goal below the sentence, the heading's own
+ * words and anything after the "why". `whyHeading` is used only when the file has no heading yet and there is a why to
+ * put under it: a file with no why gets no empty heading. */
 export function writeGoal(text: string, patch: { sentence?: string; why?: string }, whyHeading: string): string {
-  const { lines, bodyAt, start, heading, next } = goalShape(text);
-  const now = readGoal(text);
-  const sentence = (patch.sentence ?? now.sentence).trim().replace(/\s*\n\s*/g, " ");
-  const why = (patch.why ?? now.why).trim();
+  const { lines, bodyAt, start, end, saidEnd, heading, next } = goalShape(text);
+  const goal = bare(patch.sentence === undefined ? lines.slice(start, end) : [oneLine(patch.sentence), ...lines.slice(saidEnd, end)]);
+  const why = bare(patch.why === undefined ? (heading === -1 ? [] : lines.slice(heading + 1, next)) : patch.why.trim().split(/\r?\n/));
   const bom = text.startsWith("﻿") ? "﻿" : "";
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const rest = heading === -1 ? [] : lines.slice(next);
-  const head = heading === -1 ? (why ? [`## ${whyHeading}`, ""] : []) : [lines[heading], ""];
-  const body = [sentence, "", ...head, ...(why ? [...why.split(/\r?\n/), ""] : []), ...rest];
+  const head = heading === -1 ? (why.length ? [`## ${whyHeading}`, ""] : []) : [lines[heading], ""];
+  const body = [...goal, "", ...head, ...(why.length ? [...why, ""] : []), ...rest];
   while (body.length && !body.at(-1)!.trim()) body.pop();
   return bom + [...lines.slice(0, start), ...(start > bodyAt ? [""] : []), ...body, ""].join(eol);
 }

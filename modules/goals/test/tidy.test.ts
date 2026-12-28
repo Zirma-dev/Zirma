@@ -457,16 +457,47 @@ test("a long sitting is read to its end: the goal is left alone from its last sa
   assert.match(lines.at(-1)!, /the user wrote in the page “Chapter 4” \[page:/, "and what came after them all");
 });
 
-for (const existed of [true, false]) test("a tidy preserves a note " + (existed ? "edited" : "created") + " while it was running", () => {
+const NOTED = "---\nzirma-tidied: 2026-12-10T10:00:00.000Z\n---\n";
+
+test("a tidy preserves a note edited while it was running, and the next one starts from the user's version", () => {
   const { goal, op, write, due, start, call, file, stop } = setup();
   const id = goal("Study"), page = "Goals/Study/Now";
-  if (existed) write(page, "Earlier\n");
+  write(page, `${NOTED}Earlier\n`);
   op("goal.tidy", { id });
   const run = start(due(Date.now())!);
-  write(page, "Keep this paragraph\n");
-  const answer = call(run, "goal_note", { last: { text: "Earlier", sources: ["goal"] } });
-  assert.equal(file(page), "Keep this paragraph\n");
-  assert.match(answer, /changed/);
+  write(page, `${NOTED}Keep this paragraph\n`);
+  assert.match(call(run, "goal_note", { last: { text: "Earlier", sources: ["goal"] } }), /changed/);
+  assert.equal(file(page), `${NOTED}Keep this paragraph\n`);
   stop(run, "completed");
   assert.match(due(Date.now() + MINUTE)!.goal, /Keep this paragraph/);
+});
+
+test("a page of the user's own called as the note is never written over: with nowhere for a note, none is written", () => {
+  const { world, goal, op, write, due, start, call, file, stop } = setup();
+  const mine = "# Now\n\nHand in the outline by Wednesday.\n";
+  const id = goal("Study"), page = "Goals/Study/Now";
+  // Made while a first note was being written.
+  op("goal.tidy", { id });
+  const run = start(due(Date.now())!);
+  write(page, mine);
+  assert.match(call(run, "goal_note", { last: { text: "Began", sources: ["goal"] } }), /changed/);
+  assert.equal(file(page), mine);
+  stop(run, "completed");
+  assert.equal(due(Date.now() + MINUTE), null);
+  assert.equal(tidyBooks(world, id).asked, null, "nor is it asked for every half minute");
+  // There before anything was asked: the page is no news to tidy for, and asking says why there is no note.
+  assert.equal(due(Date.now() + HOUR), null);
+  assert.throws(() => op("goal.tidy", { id }), /page of their own called “Now”/);
+  assert.equal(file(page), mine);
+});
+
+test("the user's own page by the note's old name is theirs too: the note gets its own page beside it", () => {
+  const { goal, op, write, due, start, call, file } = setup("zh");
+  const id = goal("Study");
+  write("Goals/Study/近况", "我自己的近况\n");
+  op("goal.tidy", { id });
+  const job = due(Date.now())!;
+  assert.match(job.goal, /You have left no note for this goal yet/);
+  assert.match(call(start(job), "goal_note", { last: { text: "你开始了", sources: ["goal"] }, next: { text: "先做什么？", sources: [] } }), /Written: Goals\/Study\/Now/);
+  assert.equal(file("Goals/Study/近况"), "我自己的近况\n");
 });

@@ -220,7 +220,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         // was renamed again since: another page may have the name in the entry by now, and must not be the one moved.
         if (page !== now) throw changedSince();
         world.tx(() => {
-          const names = namesOf(world, now);
+          const names = namesOf(world, now, back);
           pageWrites(world, library).move(now, back);
           followPage(world, { from: now, to: back, under: true });
           indexLibrary(world, library);

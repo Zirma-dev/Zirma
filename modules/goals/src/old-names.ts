@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { ASSISTANT_ACTOR, orElse, type World } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { titleOf } from "./bench-page.ts";
-import { findPage, goalPages, indexGoals } from "./domain.ts";
+import { findPage, goalPages, indexGoals, noteIn } from "./domain.ts";
 import { KINDS, NAMES, OLD_NAMES } from "./names.ts";
 
 const taken = (library: Library, page: string) => existsSync(library.file(page)) || existsSync(library.folder(page));
@@ -16,7 +16,8 @@ const taken = (library: Library, page: string) => existsSync(library.file(page))
  * start. */
 export function renameOld(world: World, notes: NotesPages): void {
   const due = world.db.prepare("SELECT goal FROM goal_old_names").all().map((row) => row.goal as string);
-  if (!due.length) return;
+  // A notes folder that is away (a drive not connected) keeps its turn.
+  if (!due.length || !notes.library(world).library.exists()) return;
   // As the folders are now: which page is which was not all in the index before.
   indexGoals(world, notes);
   for (const goal of due) {
@@ -28,10 +29,17 @@ export function renameOld(world: World, notes: NotesPages): void {
   indexGoals(world, notes);
 }
 
+/** Where the index keeps which page is which. Zirma's note is in none: it says itself that it is one. */
+const COLUMN = { goal: "goal_page", picture: "picture_page", route: "route_page", overview: "overview_page" } as const;
+
 function rename(world: World, notes: NotesPages, goal: string): void {
   const { library } = notes.library(world), pages = goalPages(world, goal), { folder } = pages;
   for (const kind of KINDS) {
-    const page = findPage(library, pages, kind)?.id;
-    if (page && OLD_NAMES[kind].includes(titleOf(page)) && !taken(library, `${folder}/${NAMES[kind]}`)) notes.move(world, { id: page, title: NAMES[kind], by: ASSISTANT_ACTOR });
+    const page = (kind === "now" ? noteIn(library, folder) : findPage(library, pages, kind))?.id;
+    if (!page || !OLD_NAMES[kind].includes(titleOf(page)) || taken(library, `${folder}/${NAMES[kind]}`)) continue;
+    const { id } = notes.move(world, { id: page, title: NAMES[kind], by: ASSISTANT_ACTOR });
+    // The index goes with it. Read by name alone, a page of the user's by another of the old names would be taken for
+    // the goal's.
+    if (kind !== "now") world.db.prepare(`UPDATE goal_goals SET ${COLUMN[kind]} = ? WHERE id = ?`).run(id, goal);
   }
 }

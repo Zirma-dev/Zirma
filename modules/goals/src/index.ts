@@ -12,8 +12,8 @@
 import { actingTurn, defineModule, defineOp, defineQuery, defineTool, orElse, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { asRefused, type NotesPages } from "@zirma/module-notes";
 import { addItems, changeBench, goalItems, holdOnBench, makeBench, orderBenches, removeBench, restoreBench, sortItems, takeItems } from "./benches.ts";
-import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, NEXT_OP, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
-import { CALLED } from "./names.ts";
+import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, NEXT_OP, notePlace, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
+import { CALLED, NAMES } from "./names.ts";
 import { renameOld } from "./old-names.ts";
 import { ASK_THERE, askedFrom, readingOf, EYE, formatOpen, formatReading, READ_NOW, type MiddleWeb, type MiddleWebs, type GoalBrowser, type GoalLinks, type WebLike } from "./reading.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
@@ -100,6 +100,11 @@ const GoalFields = {
 export function createGoalsModule(options: GoalsOptions): ZirmaModule {
   const lang = (world: World): Lang => userLocale(world);
   const notes = (world: World) => options.notes.library(world);
+  const tidyNow = (world: World, ref: string) => {
+    const goal = findGoal(world, ref);
+    if (!notePlace(notes(world).library, goal.folder)) throw new Refused("exists", `The user has a page of their own called “${NAMES.now}” in that folder, the name of your note. It stays theirs, so no note is written; tell them.`);
+    return askTidy(world, goal.id);
+  };
   const snapshot = (world: World): GoalsSnapshot => {
     const goals = listGoals(world);
     if (goals.length && goals[0].library !== options.notes.libraryId(world)) return { goals: [], groups: [] };
@@ -214,7 +219,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         input: Type.Object(Target),
         run: (world, input) => refusing(() => {
           checkedPages(world, options.notes, input.id, input.library);
-          return askTidy(world, input.id);
+          return tidyNow(world, input.id);
         }),
       }),
       defineOp({
@@ -403,13 +408,12 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           page: Type.Union([Type.Literal("picture"), Type.Literal("route")], { description: "picture: the big picture; route: the method" }),
           text: Type.String({ description: "The whole page, in Markdown, without its title" }),
           why: Type.Optional(Type.String({ description: "One short line for the user: what this draft settles or changes" })),
-          goal: Type.Optional(Type.String({ description: "The goal's id or name; this conversation's goal when left out" })),
         }),
         describe: (_world, params) => params.page,
         execute: (world, params) => said(() => {
-          const here = actingTurn(world);
-          const goal = params.goal ? findGoal(world, params.goal) : here ? threadGoal(world, notes(world).library, here.conversationId) : null;
-          if (!goal) return "This is not a goal's main thread; name the goal.";
+          // Only there: a draft made in another conversation would be shown nowhere, and take the place of the one waiting.
+          const here = actingTurn(world), goal = here ? threadGoal(world, notes(world).library, here.conversationId) : null;
+          if (!goal) return "This is not a goal's main thread: a draft is made there.";
           return draftPage(world, notes(world).library, lang(world), { goal, page: params.page, text: params.text, why: params.why });
         }),
       }),
@@ -516,7 +520,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         description: "Have the goal's note (where the user left off, what happened since, what is next) written again now. It is done in the background within a minute; do not write the note yourself.",
         parameters: Type.Object({ goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }) }),
         describe: (world, params) => said(() => findGoal(world, params.goal).name),
-        execute: (world, params) => said(() => { const asked = askTidy(world, params.goal); return `Asked: the note of ${findGoal(world, asked.goal).name} is being written again.`; }),
+        execute: (world, params) => said(() => { const asked = tidyNow(world, params.goal); return `Asked: the note of ${findGoal(world, asked.goal).name} is being written again.`; }),
       }),
       defineTool({
         name: "goal_detach", label: "Take off a goal", level: "local",

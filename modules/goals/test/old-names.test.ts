@@ -110,6 +110,39 @@ test("where the user has a page of their own by the new name, the old one keeps 
   assert.deepEqual(items("g1").kept, [CHAT]);
 });
 
+test("a page of the user's own by another of the old names stays theirs, and is not taken for the goal's once that one is renamed", (t) => {
+  const mine = "我自己这一周的安排。\n";
+  const { "目标/日语/计划": plan, ...rest } = OLD;
+  const { world, notes, start, has, file, detail } = upgraded(t, { ...rest, "目标/日语/路线": plan, "目标/日语/计划": mine, "目标/日语/近况": mine }, {
+    before: ({ db }) => { db.prepare("UPDATE goal_goals SET route_page = '目标/日语/路线' WHERE id = 'g1'").run(); },
+  });
+  start();
+  assert.equal(detail("g1").pages.route, "目标/日语/Plan");
+  assert.deepEqual([file("目标/日语/Plan"), file("目标/日语/计划")], [plan, mine]);
+  assert.ok(has("目标/日语/近况") && !has("目标/日语/Now"), "nor is their page called as Zirma's note");
+  indexGoals(world, notes);
+  assert.equal(detail("g1").pages.route, "目标/日语/Plan", "and at every look after");
+});
+
+test("links by a name alone still lead where they led, though several folders have a page of that name now", (t) => {
+  const { start, file } = upgraded(t, { ...OLD, "目标/跑步/目标": "---\nzirma-goal: g2\n---\n跑完十公里\n", "目标/跑步/路线": "先慢跑。\n",
+    "Work/Plan": "Mine\n", "Work/Overview": "Mine\n", "Start": "[[Plan]] and [[Overview|the overview]], then [[计划#第一步]].\n" });
+  start();
+  assert.equal(file("Start"), "[[Work/Plan]] and [[Work/Overview|the overview]], then [[目标/日语/Plan#第一步]].\n");
+});
+
+test("a notes folder that is away at the first start (a drive not connected) keeps its turn", (t) => {
+  const { root, start, detail, due } = upgraded(t, OLD, {
+    before: ({ db }) => { db.exec("UPDATE note_library SET root = root || '-drive'"); },
+    meanwhile: (root) => renameSync(root, `${root}-away`),
+  });
+  start();
+  assert.deepEqual(due(), ["g1"]);
+  renameSync(`${root}-away`, `${root}-drive`);
+  start();
+  assert.deepEqual([due(), detail("g1").pages.route], [[], "目标/日语/Plan"]);
+});
+
 test("one that fails is left whole, and has its turn at the next start; the others are renamed", (t) => {
   const { world, start, has, detail, due } = upgraded(t, { ...OLD, "Goals/Running/Goal": "---\nzirma-goal: g3\n---\nThree times a week\n", "Goals/Running/Workbench": "---\ncreated: 2026-12-01\n---\n" });
   world.db.exec("CREATE TRIGGER stop BEFORE INSERT ON note_history WHEN NEW.kind = 'rename' AND NEW.page = '目标/日语/Overview' BEGIN SELECT RAISE(ABORT, 'disk full'); END;");

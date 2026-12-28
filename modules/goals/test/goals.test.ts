@@ -37,7 +37,7 @@ test("the goal's file: the sentence, then why; rewriting one leaves the rest as 
   assert.deepEqual([readGoal("---\nstate: Paused\ncolor: teal\n---\nx\n").state, readGoal("---\nstate: Paused\ncolor: teal\n---\nx\n").color], ["paused", "teal"]);
   const next = writeGoal(text, { why: "For a new job.\nAnd out of curiosity." }, "Why");
   assert.equal(readGoal(next).why, "For a new job.\nAnd out of curiosity.");
-  assert.match(next, /tags: \[a\]\n---\nLearn linear algebra, well enough to read papers\n\n## What I want it for\n\nFor a new job.\nAnd out of curiosity.\n\n## Other\nMy own note.\n$/);
+  assert.match(next, /tags: \[a\]\n---\nLearn linear algebra,\nwell enough to read papers\n\n## What I want it for\n\nFor a new job.\nAnd out of curiosity.\n\n## Other\nMy own note.\n$/);
   // A file with no heading gets the one named; a deadline that is not a date is none.
   assert.equal(writeGoal("One line\n", { why: "Because" }, "Why I want it"), "One line\n\n## Why I want it\n\nBecause\n");
   // …but no empty heading when there is no why: changing the sentence of a file without one adds none.
@@ -48,6 +48,18 @@ test("the goal's file: the sentence, then why; rewriting one leaves the rest as 
   const titled = "# Japanese\n\nRead work mail within a year\n\n## Why it matters\nNeeded at work.\n";
   assert.deepEqual([readGoal(titled).sentence, readGoal(titled).why], ["Read work mail within a year", "Needed at work."]);
   assert.equal(writeGoal(titled, { sentence: "Read work mail within six months" }, "Why"), "# Japanese\n\nRead work mail within six months\n\n## Why it matters\n\nNeeded at work.\n");
+});
+
+test("what the user wrote about the goal below its sentence stays as they wrote it, whichever part is changed", () => {
+  const plan = "In three steps:\n\n- N5 by June\n- N3 by the end of the year\n\n| Month | Book |\n| --- | --- |\n| January | Genki |\n";
+  const text = `---\nzirma-goal: g1\n---\nRead work mail.\n\n${plan}\n## Why I want it\n\nNeeded at work.\n\n1. And for trips.\n`;
+  assert.deepEqual([readGoal(text).sentence, readGoal(text).why], ["Read work mail.", "Needed at work.\n\n1. And for trips."]);
+  assert.equal(writeGoal(text, { why: "For books." }, "Why"), text.replace("Needed at work.\n\n1. And for trips.", "For books."));
+  assert.equal(writeGoal(text, { sentence: "Read novels." }, "Why"), text.replace("Read work mail.", "Read novels."));
+  // A list right under the sentence is not part of it; what cannot be a sentence gets one above it.
+  assert.equal(writeGoal("Read work mail:\n- N5\n- N3\n", { sentence: "Read novels:" }, "Why"), "Read novels:\n- N5\n- N3\n");
+  assert.equal(readGoal("| a |\n| --- |\n").sentence, "");
+  assert.equal(writeGoal("```\ncode\n\n## not a heading\n```\n", { sentence: "Learn C" }, "Why"), "Learn C\n```\ncode\n\n## not a heading\n```\n");
 });
 
 test("reading the state makes nothing in the notes: the page about the user waits until the notes are opened", () => {
