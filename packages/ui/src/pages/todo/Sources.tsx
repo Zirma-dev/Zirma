@@ -41,26 +41,29 @@ export function Sources({ mode, words, skip, calendars, picking }: { mode: Calen
       </button>
       {open && (
         <div className="todo-sources-pop" role="group" aria-label={t("todo.sources")}>
-          <span className="todo-pick">
-            <span>{t("todo.src.calendar")}</span>
-            <Select className="tag area-pick" value={mode} disabled={busy} label={t("todo.src.calendarWhich")}
-              onChange={(next) => sources({ fromCalendar: next as CalendarMode })}
-              options={MODES.map((candidate) => ({ value: candidate, label: t(`todo.src.cal.${candidate}` as Key) }))} />
-          </span>
-          {mode !== "off" && books.length > 1 && (
-            <ul className="todo-books" aria-label={t("todo.src.calendars")}>
-              {books.map((book) => {
-                const on = !skip.includes(book.key);
-                return (
-                  <li key={book.key} className="todo-pick" title={book.account}>
-                    <span className="todo-book">{book.name}</span>
-                    <button type="button" className="switch" role="switch" aria-checked={on} disabled={busy} aria-label={t("todo.src.fromBook", { name: book.name })}
-                      onClick={() => sources({ skipCalendars: on ? [...skip, book.key] : skip.filter((key) => key !== book.key) })} />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          {/* Three groups, each its own block so its parts stand closer to each other than to the next group. */}
+          <div className="todo-source">
+            <span className="todo-pick">
+              <span>{t("todo.src.calendar")}</span>
+              <Select className="tag area-pick" value={mode} disabled={busy} label={t("todo.src.calendarWhich")}
+                onChange={(next) => sources({ fromCalendar: next as CalendarMode })}
+                options={MODES.map((candidate) => ({ value: candidate, label: t(`todo.src.cal.${candidate}` as Key) }))} />
+            </span>
+            {mode !== "off" && books.length > 1 && (
+              <ul className="todo-books" aria-label={t("todo.src.calendars")}>
+                {books.map((book) => {
+                  const on = !skip.includes(book.key);
+                  return (
+                    <li key={book.key} className="todo-pick" title={book.account}>
+                      <span className="todo-book">{book.name}</span>
+                      <button type="button" className="switch" role="switch" aria-checked={on} disabled={busy} aria-label={t("todo.src.fromBook", { name: book.name })}
+                        onClick={() => sources({ skipCalendars: on ? [...skip, book.key] : skip.filter((key) => key !== book.key) })} />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
           {picking && (
             <span className="todo-pick">
               <span>{t("todo.src.mail")}</span>
@@ -71,29 +74,31 @@ export function Sources({ mode, words, skip, calendars, picking }: { mode: Calen
               <button type="button" className="pick-now" disabled={busy} onClick={() => act(() => api.runAutomation(picking.id))}>{t("todo.src.pickNow")}</button>
             </span>
           )}
-          <button type="button" className="todo-pick todo-words-toggle" aria-expanded={wordsOpen} onClick={() => setWordsOpen(!wordsOpen)}>
-            <span>{t("todo.offWords")}</span>
-            <span className="grow" />
-            <span className="quiet">{words.length}</span>
-            <Icon name="down" />
-          </button>
-          {wordsOpen && <p className="quiet">{t("todo.daysOffHint")}</p>}
-          {/* The words a day off is named by: the user's own list (samples until they change it). */}
-          {wordsOpen && <div className="off-words" role="group" aria-label={t("todo.offWords")}>
-            {words.map((one) => (
-              <span key={one} className="off-word">{one}
-                <button type="button" aria-label={t("todo.offWords.remove", { word: one })} disabled={busy}
-                  onClick={() => sources({ offWords: words.filter((other) => other !== one) })}>×</button>
-              </span>
-            ))}
-            <form onSubmit={(event) => {
-              event.preventDefault();
-              const next = word.trim();
-              if (next) sources({ offWords: [...words, next] }, () => setWord(""));
-            }}>
-              <input value={word} maxLength={40} placeholder={t("todo.offWords.add")} aria-label={t("todo.offWords.add")} disabled={busy} onChange={(event) => setWord(event.target.value)} />
-            </form>
-          </div>}
+          <div className="todo-source">
+            <button type="button" className="todo-pick todo-words-toggle" aria-expanded={wordsOpen} onClick={() => setWordsOpen(!wordsOpen)}>
+              <span>{t("todo.offWords")}</span>
+              <span className="grow" />
+              <span className="quiet">{words.length}</span>
+              <Icon name="down" />
+            </button>
+            {wordsOpen && <p className="quiet">{t("todo.daysOffHint")}</p>}
+            {/* The words a day off is named by: the user's own list (samples until they change it). */}
+            {wordsOpen && <div className="off-words" role="group" aria-label={t("todo.offWords")}>
+              {words.map((one) => (
+                <span key={one} className="off-word">{one}
+                  <button type="button" aria-label={t("todo.offWords.remove", { word: one })} disabled={busy}
+                    onClick={() => sources({ offWords: words.filter((other) => other !== one) })}>×</button>
+                </span>
+              ))}
+              <form onSubmit={(event) => {
+                event.preventDefault();
+                const next = word.trim();
+                if (next) sources({ offWords: [...words, next] }, () => setWord(""));
+              }}>
+                <input value={word} maxLength={40} placeholder={t("todo.offWords.add")} aria-label={t("todo.offWords.add")} disabled={busy} onChange={(event) => setWord(event.target.value)} />
+              </form>
+            </div>}
+          </div>
           {problem && <p className="problem small" role="alert">{problem}</p>}
         </div>
       )}
