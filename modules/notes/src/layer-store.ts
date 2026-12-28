@@ -168,12 +168,15 @@ export function alike(a: string, b: string): number {
  * "not"). Which of the two, their words cannot tell. */
 export const MUCH_ALIKE = 0.6;
 
-/** Whether a line is one the user already said no to: the same words, or nearly the same from the same place. */
-export function isRejected(rejects: readonly Reject[], words: string, sources: readonly string[]): boolean {
+/** Whether a line is one the user already said no to: the same words, or nearly the same from the same place. Not when
+ * a line on the page (`standing`) is at least as like it: that one is what it says, and the user left it there. Three
+ * o'clock put back in place of four is not held back for being like four. */
+export function isRejected(rejects: readonly Reject[], words: string, sources: readonly string[], standing: readonly string[] = []): boolean {
+  const nearest = Math.max(0, ...standing.map((line) => alike(line, words)));
   return rejects.some((reject) => {
     const score = alike(reject.words, words);
+    if (score < MUCH_ALIKE || nearest >= score) return false;
     if (score === 1) return true;
-    if (score < MUCH_ALIKE) return false;
     return !reject.sources.length || reject.sources.some((source) => sources.includes(source));
   });
 }
