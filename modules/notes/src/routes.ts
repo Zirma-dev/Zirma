@@ -5,7 +5,7 @@
  */
 import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
-import { defineRoute, localDate, logFailure, recordDomainEvent, Refused, type RefusalCode, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
+import { defineRoute, latestEventSeq, localDate, logFailure, recordDomainEvent, Refused, type RefusalCode, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
 import { createPage, type SaveAnswer, savePage } from "./domain.ts";
 import { type JotAnswer, jotOnPage } from "./jot.ts";
 import type { Library } from "./library.ts";
@@ -294,7 +294,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
      * home page (notes-interaction.md §4.1), or put in a long-term thing's folder from its Home (desk.md v0.5 §3.1).
      * It becomes a page of its own at the top, or in that folder, named as the file is, with the file in it;
      * nothing is asked of a model. A Markdown file is a page already: its words are the new page's. Answers the new
-     * page's id and the name embedded (null for a page). */
+     * page's id, the name embedded (null for a page), and how far the log was (`cursor`, as an operation's answer). */
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/drop", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
       async handle({ world, query, body: bytes, log }) {
@@ -308,7 +308,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
           const title = given.replace(/\.(md|markdown)$/i, "").trim() || given;
           const { id } = refusing(() => createPage(world, library, { parent, title, text: Buffer.from(bytes).toString("utf8") }));
           announce(world, id);
-          return { status: 201, json: { id, name: null } };
+          return { status: 201, json: { id, name: null, cursor: latestEventSeq(world) } };
         }
         const saved = refusing(() => library.saveAttachment(null, given, Buffer.from(bytes)));
         const dot = saved.name.lastIndexOf(".");
@@ -318,7 +318,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         }));
         if (/\.(pdf|txt|csv)$/i.test(saved.path)) await notes.readFile(world, saved.path).catch(logFailure("notes: read a file made into a page", log));
         announce(world, id);
-        return { status: 201, json: { id, name: saved.name } };
+        return { status: 201, json: { id, name: saved.name, cursor: latestEventSeq(world) } };
       },
     }),
     /** GET /api/notes/file?name=<embed target>&from=<page>, or ?path=<a picture's path>&from=<page>: a file in the

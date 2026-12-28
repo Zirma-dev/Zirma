@@ -32,8 +32,13 @@ test("a state read again keeps the snapshots the home node left out, and is the 
   const first = state({ cursor: 5, modules: { todo: { todos: [{ id: "t1" }] }, mail: { messages: [{ id: "m1" }] } }, revisions: { todo: "r1", mail: "r1" } });
   assert.deepEqual(heldRevisions(first), { todo: "r1", mail: "r1" });
 
-  // Only an event was recorded: every snapshot is the one already held, and nothing else differs.
-  assert.equal(mergeState(first, state({ cursor: 6, modules: {}, revisions: { todo: "r1", mail: "r1" } })), first);
+  // Nothing was recorded since: it is the state already held.
+  assert.equal(mergeState(first, state({ cursor: 5, modules: {}, revisions: { todo: "r1", mail: "r1" } })), first);
+
+  // Only an event was: the state says how far it is now, and every part of it is the one already held.
+  const further = mergeState(first, state({ cursor: 6, modules: {}, revisions: { todo: "r1", mail: "r1" } }));
+  assert.equal(further.cursor, 6);
+  for (const part of Object.keys(first).filter((one) => one !== "cursor") as Array<keyof StateResponse>) assert.equal(further[part], first[part], part);
 
   // The todo list changed; mail did not and was not sent again.
   const next = mergeState(first, state({ cursor: 7, modules: { todo: { todos: [{ id: "t1" }, { id: "t2" }] } }, revisions: { todo: "r2", mail: "r1" } }));
