@@ -1,6 +1,6 @@
 # Zirma 自己的日历：说一遍课表，就记下来
 
-> 状态：v0.1，**2026-12-26 已批准**，第 8 节五条都按建议定。按第 6 节一步步做：O1 已并，O2a、O2b、O3、O4 写好了。先做这份，[apple-calendar.md](apple-calendar.md)（读系统日历）排在它后面。
+> 状态：v0.1，**2026-12-26 已批准**，第 8 节五条都按建议定。按第 6 节一步步做：O1 到 O4 都做完了。先做这份，[apple-calendar.md](apple-calendar.md)（读系统日历）排在它后面。
 > 起因：你 2026-12-26 的原话「我们的zirma能自己maintain日历吗，这个其实就是一个导入的过程，你可以和zirma直接说我的schedule长什么样然后是可以做的，就直接在zirma里建日历？」
 > 依据：本仓库的 `modules/calendar`、`modules/todo`、`packages/module-kit`、`packages/server/src/passes.ts`、`packages/ui/src/pages/calendar/`、`packages/ui/src/shell/said.ts`、`useSaid.ts`、`packages/ui/src/views/today/Today.tsx`；[one-line.md](one-line.md) 2.4；iCalendar 标准 RFC 5545；Google Calendar API 的文档（2026-12-26 读，链接在文末）。
 > 标记：**【事实】** 读代码或原文核实过；**【建议】** 本草案的提案；**【没核实】** 凭已有了解写的，动手前要查；**【待定】** 见第 8 节。
