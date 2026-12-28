@@ -49,7 +49,8 @@ const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
   { id: "devices", icon: "phone" },
 ];
 
-/** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in Notes. */
+/** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in
+ * Notes, the calendar's in Accounts. */
 /** Which sides of a row that scrolls sideways go on past its edge: `start`, `end`, `both`, or null while everything is
  * in sight. The row's styles fade that side, so a name the edge cuts reads as more to scroll to. Read again when the
  * row is scrolled, when it or one of its `items` changes size (the window, the language), and when there are more or
@@ -131,7 +132,7 @@ export function Settings({ name, saveName, dockOptions, state, parts }: GeneralP
       {pane("models", local ? <ModelSettings settings={state.settings} /> : remote === null
         ? <p className="quiet" role="status">{t("models.usage.checking")}</p>
         : <PairedModels settings={state.settings} />)}
-      {pane("accounts", <><Accounts mailboxes={state.settings.mailboxes} /><BrowserSites /></>)}
+      {pane("accounts", <><Accounts mailboxes={state.settings.mailboxes} />{parts.calendar?.({ state, local })}<BrowserSites /></>)}
       {pane("skills", <Skills />)}
       {pane("connectors", <Connectors />)}
       {pane("web", <WebSettings />)}

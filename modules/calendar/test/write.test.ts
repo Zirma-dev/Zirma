@@ -487,6 +487,21 @@ test("by hand, a refusal is a shared reason with what the page needs to say it i
   assert.equal(listOutbound(w).length, 0, "nothing queued");
 });
 
+test("by hand: a new event that repeats goes to Google with its rule, from the first time it has", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ answers: [{ status: 200 }] });
+  await syncCalendar(w, { google });
+  const { account, id: calendarId } = snapshotOf(w).sources.flatMap((source) => source.calendars.filter((calendar) => calendar.writable).map((calendar) => ({ account: source.account, id: calendar.id })))[0];
+  // 2027-01-19 is a Tuesday.
+  const when = (day: string) => ({ start: new Date(`${day}T10:00`).toISOString(), end: new Date(`${day}T11:00`).toISOString() });
+  byHand(w, "calendar.create", { account, calendarId, title: "Algebra", when: when("2027-01-19"), repeat: { every: "week", on: ["MO", "WE"], interval: 2 } });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  const body = sent[0].body as { recurrence: string[]; start: { dateTime: string } };
+  assert.deepEqual([body.recurrence, body.start.dateTime], [["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE"], when("2027-01-20").start]);
+  assert.throws(() => byHand(w, "calendar.create", { account, calendarId, title: "Never", when: when("2027-01-19"), repeat: { every: "week", on: ["MO"], until: "2027-01-20" } }), { code: "invalid" });
+  w.close();
+});
+
 test("a lost edit reply never overwrites a later rename or tells guests twice", async () => {
   for (const [summary, state] of [["Third", "failed"], ["Second", "done"]]) {
     const w = world();

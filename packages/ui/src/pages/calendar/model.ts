@@ -1,8 +1,8 @@
 /** The calendar page's words: days and hours as text, an event as the page draws it, the event being typed, and how
  * events sit side by side. No React here. */
 import type { Proposal, Run } from "@zirma/protocol";
-import { carried, timesOf, type Repeat } from "@zirma/module-calendar/repeat";
-import { OWN, type CalendarEvent, type CalendarSource, type CalendarWhen } from "@zirma/module-calendar/types";
+import { beginning, carried, timesOf, weekdayOf, WEEKDAYS, type Asked, type Repeat, type Weekday } from "@zirma/module-calendar/repeat";
+import { OWN, type CalendarEvent, type CalendarSnapshot, type CalendarSource, type CalendarWhen } from "@zirma/module-calendar/types";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { accountsOf, calendarUsed, same, whenFields, withPending, type Shown } from "../../shell/calendarShown.ts";
 import { landedTodo } from "../../shell/said.ts";
@@ -29,6 +29,9 @@ export const instant = (day: string, time: string) => { const date = parseDay(da
 
 /** A proposed event put down at another time by hand, as the home node is told of it (calendar.retime). */
 export interface Put { proposal: string; step: number; day?: string; when: CalendarWhen }
+
+/** The zone of the home node's clock, by which a repeating event's days go; this device's while it is not known. */
+export const zoneOf = (snapshot: CalendarSnapshot | undefined) => snapshot?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** What Zirma proposes to add or move, drawn where it would land: an open proposal's calendar steps as events of
  * their own, dashed until the user says yes (on the event itself, or in the inbox). One that would repeat is drawn at
@@ -69,6 +72,19 @@ export function readingLines(runs: readonly Run[], todos: readonly { id: string;
 /** What Zirma's notices look for on the page: a proposal drawn in view is not also said (workspace/useNotices.ts). */
 export const noticeItem = (event: Shown) => (event.proposed ? `p:${event.proposed.id}` : undefined);
 
+/** What the card's list says of how often: `weeks` is every other one. */
+export const HOW_OFTEN = ["none", "day", "weekday", "week", "weeks", "month", "year"] as const;
+/** How a new event repeats, as it is being typed. `on`: the days of a week pressed; none yet is the date's own. */
+export interface Often { every: (typeof HOW_OFTEN)[number]; on: Weekday[]; until: string }
+export const ONCE: Often = { every: "none", on: [], until: "" };
+export const byWeek = ({ every }: Often) => every === "week" || every === "weeks";
+export const daysOn = (draft: Draft): Weekday[] => (draft.often.on.length ? draft.often.on : [weekdayOf(draft.date)]);
+/** The days of the week with this one pressed: on if it was not, off if it was; the last one stays. */
+export function pressDay(draft: Draft, day: Weekday): Weekday[] {
+  const on = daysOn(draft), next = on.includes(day) ? on.filter((one) => one !== day) : [...on, day];
+  return next.length ? WEEKDAYS.filter((one) => next.includes(one)) : on;
+}
+
 /** An event being typed: a new one, or one of the user's being changed. Times are the fields' own text. */
 export interface Draft {
   event?: CalendarEvent;
@@ -83,6 +99,8 @@ export interface Draft {
   end: string;
   /** The days a timed event runs past its first, when that is more than an end after midnight (rare; kept as it is). */
   span: number;
+  /** Only a new one can be told to repeat here. */
+  often: Often;
   location: string;
   /** Null while an event's notes have not been read: then they are left alone. `notesWere`: as they were read. */
   notes: string | null;
@@ -95,7 +113,7 @@ export function draftOf(event: CalendarEvent): Draft {
   const days = timed ? dayDiff(event.startDate, localDate(new Date(event.end!))) : 0;
   return {
     event, account: event.account, calendarId: event.calendarId, title: event.title, allDay: !timed, date: event.startDate, endDate: event.endDate,
-    start, end, span: days === 1 && end <= start ? 0 : days, location: event.location ?? "", notes: null, notesWere: "",
+    start, end, span: days === 1 && end <= start ? 0 : days, often: ONCE, location: event.location ?? "", notes: null, notesWere: "",
   };
 }
 
@@ -107,6 +125,17 @@ export function draftWhen(draft: Draft): CalendarWhen | null {
   const start = instant(draft.date, draft.start), end = instant(addDays(draft.date, draft.span || (draft.end <= draft.start ? 1 : 0)), draft.end);
   return end > start ? { start: start.toISOString(), end: end.toISOString() } : null;
 }
+
+/** What the fields ask for, one that repeats from the first time it has: the date itself may not be one of its days.
+ * Null while they do not make an event, or it would have no time at all. `zone`: the home node's. */
+export function draftAsked(draft: Draft, zone: string): { when: CalendarWhen; repeat?: Repeat } | null {
+  const when = draftWhen(draft), { every, until } = draft.often;
+  if (!when || every === "none" || draft.event) return when && { when };
+  const repeat: Repeat = { every: every === "weeks" ? "week" : every, ...(byWeek(draft.often) ? { on: daysOn(draft) } : {}), ...(every === "weeks" ? { interval: 2 } : {}), ...(until ? { until } : {}) };
+  return beginning({ when, repeat }, zone);
+}
+/** The first day of what is asked for, on this device's calendar. */
+export const firstDay = (when: CalendarWhen) => ("date" in when ? when.date : localDate(new Date(when.start)));
 
 export const eventWhen = (event: CalendarEvent): CalendarWhen => event.allDay || !event.start ? { date: event.startDate, endDate: event.endDate } : { start: event.start, end: event.end! };
 export const sameWhen = (a: CalendarWhen, b: CalendarWhen) => "date" in a
@@ -154,19 +183,20 @@ export const dayLabel = (day: string, options: Intl.DateTimeFormatOptions) => pa
 export const targetsOf = (sources: CalendarSource[]): Target[] => sources.flatMap((source) => source.canWrite
   ? source.calendars.filter((calendar) => calendar.writable).map((calendar) => ({ account: source.account, id: calendar.id, name: calendar.name, k: calendar.k })) : []);
 
-/** The events to draw between two days: the event being typed in place of the one it changes (or as one more), and
- * none of a calendar the user has hidden. In the order the page reads them. */
-export function shownEvents(events: Shown[], { draft, targets, hidden, first, last }: {
-  draft: Draft | null; targets: Target[]; hidden: ReadonlySet<string>; first: string; last: string;
+/** The events to draw between two days: the event being typed in place of the one it changes (or as one more, at each
+ * of its times when it repeats), and none of a calendar the user has hidden. In the order the page reads them. */
+export function shownEvents(events: Shown[], { draft, targets, hidden, zone, first, last }: {
+  draft: Draft | null; targets: Target[]; hidden: ReadonlySet<string>; zone: string; first: string; last: string;
 }): { shown: Shown[]; draftK: string } {
-  const when = draft ? draftWhen(draft) : null;
+  const asked = draft && draftAsked(draft, zone);
+  const times = !asked ? [] : asked.repeat ? timesOf(asked as Asked, zone, addDays(first, -1), addDays(last, 1)) : [{ day: "", when: asked.when }];
   const target = draft && targets.find((one) => one.account === draft.account && one.id === draft.calendarId);
   const draftK = draft?.event?.k ?? target?.k ?? "gray";
-  const drawn: Shown[] = draft && when
-    ? [...events.filter((event) => !draft.event || !same(event, draft.event)), {
-        ...(draft.event ?? { id: "draft", account: draft.account, calendarId: draft.calendarId, calendar: target?.name ?? "", attendees: 0, k: draftK, editable: false, invited: false }),
+  const drawn: Shown[] = draft && asked
+    ? [...events.filter((event) => !draft.event || !same(event, draft.event)), ...times.map(({ day, when }) => ({
+        ...(draft.event ?? { id: day ? `draft:${day}` : "draft", account: draft.account, calendarId: draft.calendarId, calendar: target?.name ?? "", attendees: 0, k: draftK, editable: false, invited: false }),
         title: draft.title.trim() || t("cal.newEvent"), location: draft.location.trim() || undefined, ...whenFields(when), draft: true,
-      }]
+      }))]
     : events;
   const shown = drawn.filter((event) => (event.draft || event.proposed || !hidden.has(key(event))) && event.endDate >= first && event.startDate <= last)
     .sort((a, b) => a.startDate.localeCompare(b.startDate) || Number(inGrid(a)) - Number(inGrid(b)) || (a.start ?? "").localeCompare(b.start ?? ""));

@@ -114,6 +114,15 @@
 .mode-switch.ev-from { align-self: flex-start; max-width: 100%; }
 .mode-switch.ev-from button { width: auto; padding: 0 var(--s-12); font-size: .8125rem; white-space: nowrap; }
 @media (hover: none) { .mode-switch.ev-from button { height: 36px; } }
+/* In the card of a new event that repeats: the days of the week, and the last day it may be on. */
+.ev-when.ev-often { gap: var(--s-8) var(--s-12); }
+.ev-days { --day: 32px; display: grid; grid-template-columns: repeat(7, minmax(0, var(--day))); gap: var(--s-4); }
+.ev-days button { aspect-ratio: 1; border-radius: 50%; color: var(--copy); font-size: .8125rem; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.ev-days button[aria-pressed="true"] { background: var(--k-fill); color: var(--k-text); font-weight: 600; box-shadow: none; }
+@media (hover: hover) { .ev-days button:hover { color: var(--ink); } }
+/* A finger needs more; on the narrowest phones they share the width there is. */
+@media (hover: none) { .ev-days { --day: 38px; width: 100%; } }
+.ev-until { display: inline-flex; align-items: center; gap: var(--s-6); }
 /* The month: weeks of day boxes, as tall as the page lets them be. A day holds as many events as fit (Calendar.tsx
    counts them by these heights: 32px for the number, 22px an event) and says how many more there are. */
 .month-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 64px; }

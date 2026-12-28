@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { acceptingProposal, eventsAbout, localDate, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
 import { newEventId, type EventRow } from "./google.ts";
+import { fileOf } from "./ics.ts";
 import { colourSeries, mirrorRow, mirrorWindow, OWN_NAME, putEvent, type MirrorRow } from "./mirror.ts";
 import { dayOf, daysBetween, daysFrom, dayTrouble, isAllDay, isOn, nextDay, onAnotherDay, plusDays, ruleOf, shifted, spanOf, wallsIn, weekdayOf, whenOf, type Asked, type Rule, type Walls, type Weekday } from "./repeat.ts";
 import { OWN, type CalendarWhen } from "./types.ts";
@@ -102,6 +103,22 @@ export function ownBetween(db: DatabaseSync, from: string, to: string): MirrorRo
 export function ownRow(db: DatabaseSync, id: string): MirrorRow | null {
   const found = id.startsWith(`${OWN}:`) ? lookUp(db, id.slice(OWN.length + 1)) : null;
   return found && mirrorRow(OWN, timeOf(found.event, found.day, found.change));
+}
+
+/** The whole calendar as a file for another one to read in, times that are past and pieces that have ended too. */
+export function ownFile(world: World): string {
+  const events = world.db.prepare(`SELECT ${EVENT.join(", ")} FROM calendar_own ORDER BY starts, id`).all() as unknown as OwnEvent[];
+  return fileOf(OWN_NAME, events.map((event) => {
+    const first = dayOf(event.starts);
+    return {
+      id: event.id, title: event.title, walls: event, zone: event.zone, rule: ruleIn(event), location: event.location, notes: event.notes,
+      changes: changesOf(world.db, event.id).map((change) => {
+        const { starts, ends } = shifted(event, daysFrom(first, change.day));
+        return { day: change.day, now: change.cancelled ? null : { title: change.title ?? event.title, walls: { starts: change.starts ?? starts, ends: change.ends ?? ends },
+          location: change.location ?? event.location, notes: change.notes ?? event.notes } };
+      }),
+    };
+  }), world.now());
 }
 
 function mirrorOwn(db: DatabaseSync, root: string, now: number): void {

@@ -17,7 +17,7 @@ import { CalendarBar } from "./CalendarBar.tsx";
 import { CalendarPicker } from "./CalendarPicker.tsx";
 import { DeleteAsk, EventCard, EventEditor } from "./cards.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import { accountsOf, addDays, calendarUsed, readingLines, shownEvents, targetsOf, timelineOf } from "./model.ts";
+import { accountsOf, addDays, calendarUsed, readingLines, shownEvents, targetsOf, timelineOf, zoneOf } from "./model.ts";
 import { localDate } from "../../time.ts";
 import { MonthGrid } from "./MonthGrid.tsx";
 import { sayAbout } from "./say.ts";
@@ -70,7 +70,7 @@ export function Calendar({ snapshot, line, proposals = NONE, runs = NONE, receip
   const did = useDid(events.undone);
   const { draft, picked, removing } = cards;
 
-  const { shown: drawn, draftK } = shownEvents(events.all, { draft, targets, hidden, first, last });
+  const { shown: drawn, draftK } = shownEvents(events.all, { draft, targets, hidden, zone: zoneOf(snapshot), first, last });
   const todayShown = visible.includes(today);
   const shown = todayShown ? [...reading, ...drawn] : drawn;
   /** Today alone, as hours: a phone's day view. */
@@ -99,7 +99,7 @@ export function Calendar({ snapshot, line, proposals = NONE, runs = NONE, receip
       {(removing || draft || picked) && (
         <Pop onClose={cards.close}>
           {removing ? <DeleteAsk event={removing} did={did} onClose={cards.closeRemoving} onDeleted={(change) => { events.sent(change); cards.closePicked(); }} />
-            : draft ? <EventEditor draft={draft} targets={targets} k={draftK} range={range} connected={accounts.length > 0} did={did} onChange={cards.setDraft} onClose={() => cards.setDraft(null)} onSaved={events.sent}
+            : draft ? <EventEditor draft={draft} targets={targets} k={draftK} range={range} zone={zoneOf(snapshot)} connected={accounts.length > 0} did={did} onChange={cards.setDraft} onClose={() => cards.setDraft(null)} onSaved={events.sent}
                 onDelete={draft.event ? () => cards.askDelete(draft.event!) : undefined} />
             : picked && <EventCard event={picked} proposal={events.proposalFor(picked)} slip={slipFor(said, picked.proposed?.id)} onClose={cards.closePicked}
                 onSay={line && changeable ? () => { cards.closePicked(); sayAbout(api, line, picked, today, events.sent, did); } : undefined}

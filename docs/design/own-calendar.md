@@ -1,6 +1,6 @@
 # Zirma 自己的日历：说一遍课表，就记下来
 
-> 状态：v0.1，**2026-12-26 已批准**，第 8 节五条都按建议定。按第 6 节一步步做：O1 已并，O2a、O2b、O3 写好了。先做这份，[apple-calendar.md](apple-calendar.md)（读系统日历）排在它后面。
+> 状态：v0.1，**2026-12-26 已批准**，第 8 节五条都按建议定。按第 6 节一步步做：O1 到 O4 都做完了。先做这份，[apple-calendar.md](apple-calendar.md)（读系统日历）排在它后面。
 > 起因：你 2026-12-26 的原话「我们的zirma能自己maintain日历吗，这个其实就是一个导入的过程，你可以和zirma直接说我的schedule长什么样然后是可以做的，就直接在zirma里建日历？」
 > 依据：本仓库的 `modules/calendar`、`modules/todo`、`packages/module-kit`、`packages/server/src/passes.ts`、`packages/ui/src/pages/calendar/`、`packages/ui/src/shell/said.ts`、`useSaid.ts`、`packages/ui/src/views/today/Today.tsx`；[one-line.md](one-line.md) 2.4；iCalendar 标准 RFC 5545；Google Calendar API 的文档（2026-12-26 读，链接在文末）。
 > 标记：**【事实】** 读代码或原文核实过；**【建议】** 本草案的提案；**【没核实】** 凭已有了解写的，动手前要查；**【待定】** 见第 8 节。
@@ -210,7 +210,7 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; undo?
 - **翻到别的月**：Zirma 的日程当场算出来（一个新的查询 `calendar.days`）。连着 Google 时那几天仍画斜线，因为 Google 的没读；周视图在上面说一句。那里的日程照样能改、能删、能拖，新建还是只在读过的日子。镜像外的改动不在快照里，这个查询跟着 `calendar.*` 事件重读。
 - **说话加的日程**：没有能写的 Google 日历时，`calendar_add` 进 Zirma；说了「放 Zirma」也进。电脑上「新建日程」走的是那句话，所以这一点从 O3 提前到这一步。
 - 每门课自己一个颜色，现成的（同名的日程同色）。
-- **新建卡加一行「重复」**，Google 和 Zirma 都有。不用说话、没接模型也能排课表。
+- **新建卡加一行「重复」**，Google 和 Zirma 都有。不用说话、没接模型也能排课表。每周和隔周的，可以点周几；最后一天可以不填。填的日期不在那几天里，就写明从哪天开始。打字的时候，每一次都已经画在格子里。跳过的日子不在这里填：点那一次，删掉就行。
 - 连着只读的 Google 时，新建卡写明「记在 Zirma 里」，免得以为进了 Google。
 
 ### 4.8 导出
@@ -218,7 +218,9 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; undo?
 【建议】设置 → 账户里 Zirma 日历那一行有「导出」，下载一个 `.ics` 文件，别的日历都能导入。自己的日程只有这一份，得拿得走。
 
 - 写出重复规则、取消的和单独改过的那几次。
-- 标准要求文件里带上时区的定义。自己写还是找一个库，动手时先查许可和大小。【没核实】
+- 标准要求文件里带上时区的定义。【事实】没有用库：时钟哪天拨，问系统的时区表就知道，写出来不到一百行（`modules/calendar/src/ics.ts`）。一直重复的，写十年内拨钟的日子；多数日历认时区的名字，不看这一段。
+- 夏令时那天没有的钟点（4.3），标准说要略掉，所以导进别处的那一天可能少一次。
+- 只在 Mac 上有这一行：设置的「账户」本来就只在 Mac 上。日历是空的时候不出现。
 - 导出的是当时的一份，之后不会跟着变，按钮旁边写一句。
 
 ## 5. 隐私和安全

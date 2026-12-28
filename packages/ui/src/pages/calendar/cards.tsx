@@ -1,6 +1,7 @@
 /** What opens over the calendar, one at a time: an event's details, the event being typed, the question before a delete. */
 import { useState, type FormEvent } from "react";
 import type { Proposal } from "@zirma/protocol";
+import { WEEKDAYS } from "@zirma/module-calendar/repeat";
 import type { CalendarEvent, CalendarOp, CalendarPending, CalendarWritten } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
@@ -9,7 +10,7 @@ import { calendarName } from "../../calendarName.ts";
 import { alreadyGone, calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { slipReasons, type Slip } from "../../shell/said.ts";
 import { Select } from "../../shell/Select.tsx";
-import { addDays, key, clock, isOwn, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
+import { addDays, byWeek, dayLabel, daysOn, draftAsked, draftWhen, firstDay, HOW_OFTEN, key, clock, isOwn, minutesIn, dayDiff, eventWhen, pressDay, sameWhen, whenText, type Shown, type Draft, type Often, type Target } from "./model.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useDecisionProblem, useProblem } from "../../shell/Problem.tsx";
 import { useAccept } from "../../shell/useAccept.ts";
@@ -110,12 +111,42 @@ export function DeleteAsk({ event, did, onClose, onDeleted }: { event: CalendarE
   );
 }
 
+/** How often a new event is: once, or on which days and until when. A day the fields do not begin on is said. */
+function OftenFields({ draft, starts, onChange }: { draft: Draft; starts: string | null; onChange(often: Often): void }) {
+  const { often } = draft, set = (fields: Partial<Often>) => onChange({ ...often, ...fields });
+  return (
+    <>
+      <Select className="ev-field field-select" value={often.every} label={t("cal.often")} onChange={(every) => set({ every: every as Often["every"] })}
+        options={HOW_OFTEN.map((every) => ({ value: every, label: t(`cal.often.${every}`) }))} />
+      {often.every !== "none" && (
+        <div className="ev-when ev-often">
+          {byWeek(often) && (
+            <div className="ev-days" role="group" aria-label={t("cal.often.on")}>
+              {WEEKDAYS.map((day, n) => {
+                // 2024-01-01 was a Monday.
+                const name = (weekday: "narrow" | "long") => dayLabel(`2024-01-0${n + 1}`, { weekday });
+                return <button type="button" key={day} aria-pressed={daysOn(draft).includes(day)} aria-label={name("long")} onClick={() => set({ on: pressDay(draft, day) })}>{name("narrow")}</button>;
+              })}
+            </div>
+          )}
+          <label className="ev-until"><span>{t("cal.often.until")}</span><input type="date" aria-label={t("cal.often.untilDay")} value={often.until} min={draft.date} onChange={(change) => set({ until: change.target.value })} /></label>
+          {(starts !== draft.date || !often.until) && (
+            <span className="quiet">{[...(!starts ? [t("cal.often.never")] : starts !== draft.date ? [t("cal.often.starts", { day: dayLabel(starts, { weekday: "short", month: "short", day: "numeric" }) })] : []),
+              ...(often.until ? [] : [t("cal.often.forGood")])].join(" · ")}</span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** The event being typed: its title, when it is, where it goes, and Save. Saving is the user's yes: there is no
  * proposal in between, and `onSaved` gets what to draw until the home node tells of it.
+ * `zone`: the home node's, whose clock says which day a time of a repeating one is on.
  * `range`: the days Google is read on. `connected`: an account is (a new event in Zirma's own calendar then says so,
  * when there is no choice). */
-export function EventEditor({ draft, targets, k, range, connected, did, onChange, onClose, onSaved, onDelete }: {
-  draft: Draft; targets: Target[]; k: string; range: { from: string; to: string }; connected: boolean; did: Did;
+export function EventEditor({ draft, targets, k, range, zone, connected, did, onChange, onClose, onSaved, onDelete }: {
+  draft: Draft; targets: Target[]; k: string; range: { from: string; to: string }; zone: string; connected: boolean; did: Did;
   onChange(next: Draft): void; onClose(): void; onSaved(change: CalendarPending): void; onDelete?: () => void;
 }) {
   const api = useClient();
@@ -123,7 +154,7 @@ export function EventEditor({ draft, targets, k, range, connected, did, onChange
   const [error, setError] = useProblem();
   const [from, setFrom] = useState<From>("this");
   const event = draft.event;
-  const when = draftWhen(draft);
+  const typed = draftWhen(draft), asked = draftAsked(draft, zone), when = asked?.when;
   const bounds = event || isOwn(draft) ? undefined : range;
   const set = (fields: Partial<Draft>) => { setError(null); onChange({ ...draft, ...fields }); };
   /** Moving the start keeps the length. */
@@ -133,7 +164,7 @@ export function EventEditor({ draft, targets, k, range, connected, did, onChange
     set({ start, end: clock((minutesIn(start) + length) % 1440) });
   };
   const setDate = (date: string) => set({ date, endDate: date && draft.date && draft.endDate >= draft.date ? addDays(date, dayDiff(draft.date, draft.endDate)) : date });
-  const wraps = !draft.allDay && !draft.span && !!when && draft.end <= draft.start;
+  const wraps = !draft.allDay && !draft.span && !!typed && draft.end <= draft.start;
 
   const save = (submit?: FormEvent) => {
     submit?.preventDefault();
@@ -151,7 +182,7 @@ export function EventEditor({ draft, targets, k, range, connected, did, onChange
       change = { id: event.id, account: event.account, calendarId: event.calendarId, added: false, ...changes };
     } else {
       op = "calendar.create";
-      input = { account: draft.account, calendarId: draft.calendarId, title, when, ...(location ? { location } : {}), ...(notes ? { notes } : {}) };
+      input = { account: draft.account, calendarId: draft.calendarId, title, ...asked, ...(location ? { location } : {}), ...(notes ? { notes } : {}) };
       change = { id: "", account: draft.account, calendarId: draft.calendarId, added: true, title, when, ...(location ? { location } : {}) };
     }
     setSaving(true);
@@ -190,6 +221,7 @@ export function EventEditor({ draft, targets, k, range, connected, did, onChange
         )}
         <label className="ev-allday"><input type="checkbox" aria-label={t("cal.allDay")} checked={draft.allDay} onChange={(change) => set({ allDay: change.target.checked, span: 0, endDate: draft.endDate >= draft.date ? draft.endDate : draft.date })} />{t("cal.allDay")}</label>
       </div>
+      {!event && draft.date && <OftenFields draft={draft} starts={when ? firstDay(when) : null} onChange={(often) => set({ often })} />}
       {!event && targets.length > 1 && (
         <Select className="ev-field field-select" value={`${draft.account}|${draft.calendarId}`} label={t("cal.calendar")}
           onChange={(next) => { const target = targets.find((candidate) => key({ account: candidate.account, calendarId: candidate.id }) === next); if (target) set({ account: target.account, calendarId: target.id }); }}

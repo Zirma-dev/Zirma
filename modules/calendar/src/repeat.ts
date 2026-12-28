@@ -120,13 +120,14 @@ export function wallAt(instant: number, zone: string): string {
 }
 
 const asUtc = (wall: string) => Date.parse(`${wall}:00Z`);
+/** How far the clock in `zone` is ahead of UTC at an instant, to the minute. */
+export const aheadOf = (instant: number, zone: string) => asUtc(wallAt(instant, zone)) - Math.floor(instant / 60_000) * 60_000;
 /** The instant a clock in `zone` shows `wall`. One the clock skips in spring is an hour later (2:30 is 3:30); of the
  * two in autumn it is the first. */
 export function instantOf(wall: string, zone: string): number {
   const utc = asUtc(wall);
-  const ahead = (instant: number) => asUtc(wallAt(instant, zone)) - instant;
   // How far the clock is ahead of UTC on either side of a change that may fall on this day.
-  const before = ahead(utc - DAY_MS), after = ahead(utc + DAY_MS);
+  const before = aheadOf(utc - DAY_MS, zone), after = aheadOf(utc + DAY_MS, zone);
   const fits = [utc - before, utc - after].filter((instant) => wallAt(instant, zone) === wall);
   return fits.length ? Math.min(...fits) : utc - before;
 }

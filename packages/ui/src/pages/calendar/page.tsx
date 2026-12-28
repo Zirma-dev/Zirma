@@ -5,6 +5,7 @@ import { snapshotOf } from "../../modules.ts";
 import { calendarUsed } from "../../shell/calendarShown.ts";
 import { modulePage } from "../../shell/page.ts";
 import { Calendar } from "./Calendar.tsx";
+import { OwnCalendar } from "./OwnCalendar.tsx";
 
 /** Today's calendar as the page's lines need it: what is left today, tomorrow's count, and this week's. */
 function calendarCounts(snapshot: CalendarSnapshot | undefined, now: number = Date.now()) {
@@ -43,6 +44,7 @@ export const calendarPages = [
     // There is always a calendar to write in: Zirma's own.
     hint: () => ["line.cal.job", "line.cal.rest"],
     suggestions: () => ["sug.cal.dinner", "sug.cal.coffee", "sug.cal.freeDay"],
+    settings: ({ state }) => <OwnCalendar snapshot={snapshotOf(state, "calendar")} />,
     render: ({ snapshot, line, state }) => <Calendar snapshot={snapshot} line={line} proposals={state.proposals} runs={state.runs} receipts={state.receipts} todos={snapshotOf(state, "todo")} />,
   }),
 ];
