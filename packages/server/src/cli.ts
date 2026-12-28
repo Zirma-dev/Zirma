@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createPiEngine } from "@zirma/engine-pi";
 import { addTodo, calendarTodoBridge, deleteTodo, listTodos, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
-import { calendarModule, calendarSnapshot } from "@zirma/module-calendar";
+import { calendarForTodos, calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { fetchCard, linksModule, listClips, listTopics, topicPath, topicTree } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
@@ -83,7 +83,7 @@ const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesMo
   todoList: { add: (world, todo) => addTodo(world, todo).todo, remove: (world, id) => { deleteTodo(world, { id }); } } })];
 // What joins them: calendar events become todos by themselves (which ones is the user's choice, on the Todos page),
 // and a note's to-do and its todo are ticked together. Each is handed the module it reads from.
-const BRIDGES = [calendarTodoBridge(calendarSnapshot), noteTodoBridge(notesModule.tasks)];
+const BRIDGES = [calendarTodoBridge(calendarForTodos), noteTodoBridge(notesModule.tasks)];
 // A development run never opens production's world or its keychain (core stage.ts).
 const crossing = checkStage(dataDir);
 if (crossing) {

@@ -2,7 +2,8 @@
  * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). On a slow network a new chat's
  * first message shows the moment it is sent, with the box emptied and a working line: "Sending" until the home node
  * answers, "Thinking" until the turn has loaded, then the turn itself, once. A message the node refuses goes back in
- * the box. */
+ * the box. One the node could not be reached for goes back too, and sent again untouched it is the same request
+ * (docs/design/send-once.md §3.5). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chrome, withoutNode } from "./browser.mjs";
@@ -84,5 +85,70 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".chats .turn[data-sent]").count(), 0, "the stand-in is gone");
     assert.equal(await page.locator(".chats .said-text", { hasText: words }).count(), 1, "the message shows once");
     await shot("loaded");
+  });
+
+  test(`Chats: a message the home node could not be reached for is the same request when sent again untouched (${locale})`, async (t) => {
+    const zh = locale === "zh";
+    const words = zh ? "帮我看看黑五有什么值得一定要买的" : "What Black Friday deals are worth it?";
+    const browser = await chrome(t);
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+    page.setDefaultTimeout(8000);
+    const state = {
+      protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [], projects: [], proposals: [],
+      settings: { locale, pages: { order: [] } }, automations: [], runs: [], notices: [], views: {}, modules: {},
+    };
+    let offline = true;
+    const asked = [];
+    await withoutNode(page, state);
+    await page.route("**/api/**", async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      if (pathname === "/api/runs" && request.method() === "POST") {
+        asked.push(request.postDataJSON());
+        if (offline) return route.abort("connectionfailed");
+        return route.fulfill({ status: 202, json: { run: run(request.postDataJSON().goal) } });
+      }
+      if (pathname === "/api/conversations/c1" && request.method() === "GET") {
+        return route.fulfill({ json: { conversation, runs: [run(asked.at(-1).goal)], receipts: {}, activity: {}, nextCursor: null } });
+      }
+      return route.fallback();
+    });
+    await page.goto("https://zirma.test/#p=core.chat");
+    const box = page.locator(".chats .composer textarea");
+    await page.locator(".chats .composer textarea, .chats .ch-list .st-node").first().waitFor();
+    if (!(await box.isVisible())) await page.locator(".chats .ch-list .st-node").first().click();
+    /** The client has given up on a send after asking `count` times in all: it says so, and nothing stands in. */
+    const failed = async (count) => {
+      for (let waited = 0; asked.length < count && waited < 100; waited++) await new Promise((resolve) => setTimeout(resolve, 50));
+      await page.locator(".chats [role=alert]").waitFor();
+      await page.waitForFunction(() => !document.querySelector(".chats .turn[data-sent]"));
+    };
+
+    // Unreachable: the client asks three times with one id, then the words are back in the box.
+    await box.fill(words);
+    await box.press("Enter");
+    await failed(3);
+    assert.equal(await box.inputValue(), words);
+    assert.equal(asked.length, 3);
+    const first = asked[0].requestId;
+    assert.deepEqual(asked.map((body) => body.requestId), [first, first, first]);
+
+    // A word changed: another message, so another id.
+    const changed = `${words} ${zh ? "谢谢" : "Thanks"}`;
+    await box.fill(changed);
+    await box.press("Enter");
+    await failed(6);
+    assert.equal(asked.length, 6);
+    const second = asked[3].requestId;
+    assert.notEqual(second, first);
+    assert.equal(await box.inputValue(), changed);
+
+    // Back in reach, sent again untouched: the request that failed, word for word, and it goes through.
+    offline = false;
+    await box.press("Enter");
+    await page.locator(".chats .turn#run-r1").waitFor();
+    assert.equal(asked.length, 7);
+    assert.deepEqual(asked[6], asked[3]);
+    assert.equal(await page.locator(".chats .said-text", { hasText: changed }).count(), 1, "the message shows once");
   });
 }

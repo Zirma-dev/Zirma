@@ -939,6 +939,14 @@ export interface DeviceInfo {
 export interface PushInfo { publicKey: string; subscribed: boolean }
 /** Accepted by the push service, not proof it was seen. */
 export interface PushResult { accepted: number; failed: number; expired: number }
+/** Another of the owner's devices on Tailscale, whether or not it is paired with Zirma. */
+export interface TailnetDevice {
+  /** Its name in the tailnet, e.g. iphone-15. */
+  name: string;
+  kind: "ios" | "android" | "computer";
+  /** Its Tailscale is on. */
+  online: boolean;
+}
 /** What Tailscale on the home node's machine says. */
 export interface TailscaleStatus {
   /** The `tailscale` command was found. */
@@ -949,6 +957,8 @@ export interface TailscaleStatus {
   dnsName: string | null;
   /** The tailnet login that owns this machine; devices of other logins are refused. */
   owner: string | null;
+  /** The owner's other devices, so adding one can say which step it is at. An older home node leaves them out. */
+  devices?: TailnetDevice[];
   error?: string;
 }
 export interface WebLockStatus {
@@ -971,6 +981,8 @@ export type RemoteResponse =
     tailscale: TailscaleStatus;
     devices: DeviceInfo[];
     error?: string;
+    /** Tailscale has to allow HTTPS addresses once before Zirma can be served: the page where its owner does that. */
+    enableUrl?: string;
   }
   | { local: false; device: DeviceInfo };
 export interface PairingCode { code: string; url: string | null; expiresAt: string }

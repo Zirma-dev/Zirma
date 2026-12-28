@@ -2,11 +2,12 @@
   "name": "@zirma/module-calendar",
   "version": "0.0.0",
   "private": true,
-  "description": "Calendar module: the user's Google Calendar, mirrored for reading.",
+  "description": "Calendar module: the user's Google Calendar, mirrored for reading, and one Zirma keeps itself.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./repeat": "./src/repeat.ts",
     "./types": "./src/types.ts"
   },
   "dependencies": {

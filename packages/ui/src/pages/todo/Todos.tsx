@@ -131,7 +131,7 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
             <button type="button" key={id} aria-pressed={current === id} onClick={() => pickView(id)} title={id === "week" ? t("todo.view.weekHint") : undefined}>{t(key)}</button>
           ))}
         </div>
-        <Sources mode={snapshot.settings?.fromCalendar ?? "allday"} words={snapshot.settings?.offWords ?? [...SAMPLE_OFF_WORDS]} skip={snapshot.settings?.skipCalendars ?? []} calendars={calendar?.sources ?? []} picking={automations?.find((automation) => automation.template === "mail_todos")} />
+        <Sources mode={snapshot.settings?.fromCalendar ?? "allday"} words={snapshot.settings?.offWords ?? [...SAMPLE_OFF_WORDS]} skip={snapshot.settings?.skipCalendars ?? []} calendars={(calendar?.sources ?? []).filter((source) => source.used)} picking={automations?.find((automation) => automation.template === "mail_todos")} />
         {/* The page's door, at the end of its row: a todo is said in the line under the page (one-line.md 7.3). */}
         <DoorButton line={line} label={t("door.todo")} hint={t("door.todo.hint")} />
       </div>

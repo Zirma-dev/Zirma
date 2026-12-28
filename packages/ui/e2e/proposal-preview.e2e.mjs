@@ -28,7 +28,7 @@ for (const [locale, width] of [["en", 390], ["zh", 390], ["en", 1280]]) {
       views: { calendar: [{ id: "week", title: "Calendar" }], todo: [{ id: "list", title: "Todos" }] },
       modules: {
         calendar: { today, from: "2026-11-01", to: "2026-12-31", events: [], pending: [], sources: [
-          { account, syncedAt: when.start, error: null, reconnect: false, canWrite: true,
+          { account, provider: "google", used: true, syncedAt: when.start, error: null, reconnect: false, canWrite: true,
             calendars: [{ id: "c", name: "Work", k: "gray", writable: true, varied: false }] },
         ] },
         todo: { today, todos: [] },

@@ -1,6 +1,6 @@
 # Zirma 自己的日历：说一遍课表，就记下来
 
-> 状态：v0.1，**2026-12-26 已批准**，第 8 节五条都按建议定。按第 6 节一步步做，O1 开始了。先做这份，[apple-calendar.md](apple-calendar.md)（读系统日历）排在它后面。
+> 状态：v0.1，**2026-12-26 已批准**，第 8 节五条都按建议定。按第 6 节一步步做：O1 到 O4 都做完了。先做这份，[apple-calendar.md](apple-calendar.md)（读系统日历）排在它后面。
 > 起因：你 2026-12-26 的原话「我们的zirma能自己maintain日历吗，这个其实就是一个导入的过程，你可以和zirma直接说我的schedule长什么样然后是可以做的，就直接在zirma里建日历？」
 > 依据：本仓库的 `modules/calendar`、`modules/todo`、`packages/module-kit`、`packages/server/src/passes.ts`、`packages/ui/src/pages/calendar/`、`packages/ui/src/shell/said.ts`、`useSaid.ts`、`packages/ui/src/views/today/Today.tsx`；[one-line.md](one-line.md) 2.4；iCalendar 标准 RFC 5545；Google Calendar API 的文档（2026-12-26 读，链接在文末）。
 > 标记：**【事实】** 读代码或原文核实过；**【建议】** 本草案的提案；**【没核实】** 凭已有了解写的，动手前要查；**【待定】** 见第 8 节。
@@ -92,8 +92,9 @@ CREATE TABLE calendar_own (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 ) STRICT;
+CREATE INDEX calendar_own_root ON calendar_own(root, starts);
 CREATE TABLE calendar_own_changes (
-  event_id TEXT NOT NULL,     -- calendar_own.id
+  event_id TEXT NOT NULL REFERENCES calendar_own(id) ON DELETE CASCADE,
   day TEXT NOT NULL,          -- 按规则本来是哪一天，挪走了也不变
   cancelled INTEGER NOT NULL,
   title TEXT, starts TEXT, ends TEXT, location TEXT, notes TEXT,  -- 空着就是没改
@@ -139,15 +140,15 @@ CREATE TABLE calendar_own_changes (
 interface CalendarWriter {
   add(world: World, input: NewEvent, quiet: boolean): Taken;
   move(world: World, input: MoveInput): Taken;
-  edit(world: World, input: EditInput): Taken;
-  remove(world: World, input: DeleteInput): Taken;
+  edit(world: World, input: EditInput, from?: From): Taken;
+  remove(world: World, input: DeleteInput, from?: From): Taken;
 }
+type From = "this" | "onwards";
 /** What a change the user made by hand answers. */
-interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: string }
+interface CalendarWritten { id: string; changed: boolean; queued?: string; undo?: string; k?: string }
 ```
 
-- 上面是 O1 做成的样子。能不能写、是不是你组织的、时间对不对，两边都一样，留在操作里查；`Taken` 是写的那边补上的，现在只有 `queued`。
-- 「接着改」和撤销要的两样（从哪次起、改之前的样子）到 O2a 有人用了再加。
+- 能不能写、是不是你组织的、时间对不对，两边都一样，留在操作里查；`Taken` 是写的那边更清楚的几项，写在回答里：Google 的是 `queued`，Zirma 的是 `undo`，还有「接着改」以后那一次的新 id。
 - 回复邀请不走这一层：只有外面的日历才有邀请。
 - Google 那个就是现在的代码搬过去，行为不变。
 - Zirma 那个不排队。「对外动作」说的是主节点以外的改动，自己的日程不是。
@@ -172,6 +173,8 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: s
 - **两个新工具**，只对 Zirma 里的日程：`calendar_change`（标题、地点、说明、时间，可以「从这次起」）和 `calendar_remove`（可以「从这次起」）。照旧只能提议，你点了才改。现有的 `calendar_move` 两边都能用，只挪这一次。Google 的日程仍然没有删除的工具。
 - **没说清的照猜，写在提议里**，不来回问：没说几点下课就算一小时；没说到哪天，就一直重复，并写明「没说到哪天为止」。
 - **重叠查到每一次**，不再只查第一次。范围还是镜像里有的那些天，提议里写最早撞上的那次和一共几次。
+- **跳过的日子按天记**，一段假期写成「3月1日–3月7日」。落在规则外的日子不用管，说了也不出错。
+- **接受以后能撤销**：在哪一页点的「接受」，哪一页底下就出现「加上了 2 个日程 · 撤销」，一份课表一次撤完。只有 Zirma 日历里的有；发给 Google 的没有。
 - **直接写还是等你点**：照 [one-line.md](one-line.md) 2.4，不加新规矩。一件说清楚的直接写；重复的、一次好几件的，等你点一下。
 - 截图和 PDF 用聊天现有的附件。读出来的课表一定走提议，因为可能认错字。
 
@@ -181,10 +184,13 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: s
 
 【建议】
 
-- **改或删重复的某一次时，问一句**，两个选择：「只这一次」「这次和以后」。没有「全部」：过去的课已经上过，不该跟着变。点的是第一次，「这次和以后」就是整个。
+- **改或删重复的某一次时，卡片里两个选择**：「只这一次」「这次和以后」，默认只这一次。就在编辑卡和删除确认里，不另弹一个问题。没有「全部」：过去的课已经上过，不该跟着变。点的是第一次，「这次和以后」就是整个。
 - **拖动只改这一次**，和现在一样。
 - **「接着改」怎么存**：旧的那段结束日改成前一次，新开一段，`root` 不变。这一天之后单独改过或取消的，跟到新的一段；星期几换了、对不上的就去掉。后面已经另有几段的，改到的那几项一起改；删就一起删。
-- **都能撤销。** 每次改动的事件里记着改之前的样子，底下那一行出现「撤销」。加了一整份课表，撤销就是整份拿掉。之后又改过的，不能撤，说一句。
+- **一周上几天的课，把其中一天挪走**，只能挪到那天前后六天以内、本来没课的一天。隔周上的，要在同一周里。
+- **挪到了上一次的前面**：手里这一次自己挪过去，从下一次起按新的星期几。
+- **都能撤销**（`calendar.undo`）。每次改动的事件里记着改之前的样子，底下那一行出现「撤销」。加了一整份课表，撤销就是整份拿掉：同一个提议里的改动共用提议的 id。之后又改过的，不能撤，说一句。
+- **撤销删除，待办也回来**，还是原来那一条。Google 的日程没了又出现的，待办照旧不自动回来。
 - 删除前的确认留着，和 Google 的日程一个样。
 
 ### 4.7 界面
@@ -193,7 +199,7 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: s
 
 | 情形 | 日历页 |
 |---|---|
-| 没连 Google，也没有日程 | 照样画周视图，点空白处能新建。上面一句例子：「说说你每周的安排」，旁边小字「连接 Google 日历」 |
+| 没连 Google，也没有日程 | 照样画周视图，点空白处能新建。上面一句例子：「说说你每周的安排」，旁边小字「连接 Google 日历」。不再说「这周没有日程」 |
 | 没连 Google，有日程 | 和现在连着时一样，不再催连接 |
 | 连着 Google，Zirma 里没东西 | 和现在一样，只有新建卡的「日历」里多一个「Zirma」 |
 | 两边都有 | 日历选择器里多一组「Zirma」，能单独隐藏 |
@@ -201,9 +207,10 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: s
 - 快照里 `sources` 总有 `zirma` 这一条，**排在最后**：颜色按来源的顺序发，放前面会让 Google 的日历换颜色；新日程也默认进第一个能写的。它不过 `mailboxNames`。
 - `CalendarSource` 加 `provider: "google" | "zirma"` 和 `used`（里面有没有东西）。现在用「有没有来源」判断「连没连」的地方，改成看这两个：日历页、`page.tsx` 的几句话、「今天」页、`calendar_list`。
 - 「今天」页的「还没接上日历」改成「日历还是空的」，只在没连 Google、Zirma 里也没东西时出现。
-- **翻到别的月**：Zirma 的日程当场算出来（一个新的查询 `calendar.days`）。连着 Google 时那几天仍画斜线，因为 Google 的没读。
+- **翻到别的月**：Zirma 的日程当场算出来（一个新的查询 `calendar.days`）。连着 Google 时那几天仍画斜线，因为 Google 的没读；周视图在上面说一句。那里的日程照样能改、能删、能拖，新建还是只在读过的日子。镜像外的改动不在快照里，这个查询跟着 `calendar.*` 事件重读。
+- **说话加的日程**：没有能写的 Google 日历时，`calendar_add` 进 Zirma；说了「放 Zirma」也进。电脑上「新建日程」走的是那句话，所以这一点从 O3 提前到这一步。
 - 每门课自己一个颜色，现成的（同名的日程同色）。
-- **新建卡加一行「重复」**，Google 和 Zirma 都有。不用说话、没接模型也能排课表。
+- **新建卡加一行「重复」**，Google 和 Zirma 都有。不用说话、没接模型也能排课表。每周和隔周的，可以点周几；最后一天可以不填。填的日期不在那几天里，就写明从哪天开始。打字的时候，每一次都已经画在格子里。跳过的日子不在这里填：点那一次，删掉就行。
 - 连着只读的 Google 时，新建卡写明「记在 Zirma 里」，免得以为进了 Google。
 
 ### 4.8 导出
@@ -211,7 +218,9 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: s
 【建议】设置 → 账户里 Zirma 日历那一行有「导出」，下载一个 `.ics` 文件，别的日历都能导入。自己的日程只有这一份，得拿得走。
 
 - 写出重复规则、取消的和单独改过的那几次。
-- 标准要求文件里带上时区的定义。自己写还是找一个库，动手时先查许可和大小。【没核实】
+- 标准要求文件里带上时区的定义。【事实】没有用库：时钟哪天拨，问系统的时区表就知道，写出来不到一百行（`modules/calendar/src/ics.ts`）。一直重复的，写十年内拨钟的日子；多数日历认时区的名字，不看这一段。
+- 夏令时那天没有的钟点（4.3），标准说要略掉，所以导进别处的那一天可能少一次。
+- 只在 Mac 上有这一行：设置的「账户」本来就只在 Mac 上。日历是空的时候不出现。
 - 导出的是当时的一份，之后不会跟着变，按钮旁边写一句。
 
 ## 5. 隐私和安全
@@ -240,7 +249,7 @@ interface CalendarWritten { id: string; changed: boolean; queued?: string; k?: s
 - **重复**（纯函数，例子写死）：周一三五；隔周跨年；每月 31 号；开始日不在规则上；结束日当天；跨夏令时钟点不变；凌晨 2:30 那天；跨半夜的一次算两天。
 - **改**：只取消一次；只挪一次，id 不变；从中间某次起换到周四，前面的不动，待办还是同一条；从第一次起删等于整个删；已经分成几段的，从前一段改，后面的也跟着；每种都撤得回来；改过以后再撤会被拒绝。
 - **不打扰 Google**：连着 Google、没用 Zirma 日历的，快照里的日程、颜色、默认日历都不变；断开 Google，Zirma 的日程还在；Google 读不到时，Zirma 的照常。
-- **说出来**（`scripts/eval`，真模型，每句跑 3 次）：中英文各一段课表；带假期；一门课两个不同钟点；没说到哪天为止；一张课表截图；「下周三的课取消」；「以后改到周四」。看步数、星期几、钟点、结束日对不对。
+- **说出来**（`scripts/eval`，真模型，每句跑 3 次）：中英文各一段课表；带假期；一门课两个不同钟点；没说到哪天为止；一张课表截图；「下周三的课取消」；「以后改到周四」。看步数、星期几、钟点、结束日对不对。句子在 `scripts/eval/timetable.ts`，用 `--set timetable` 跑；十二遍里最多错一遍，记错日子或钟点一遍都不行。
 - **界面**：4.7 的四种情形，中文和英文，窄屏，字不重叠；手机上新建和两个选择都点得到。
 - **导出**：导进 Google 日历和系统日历各一次，和页面上一次一次对。这一步要你的账号。
 

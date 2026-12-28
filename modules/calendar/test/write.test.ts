@@ -4,7 +4,7 @@ import { acceptProposal, CORE_MIGRATIONS, listNotices, listOpenProposals, listOu
 import { applyStep, assistantTools, deliverQueued, invokeOp, runQuery, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
 import { calendarModule, listEvents, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
 import type { CalendarWritten } from "../src/types.ts";
-import { sameTitle } from "../src/write.ts";
+import { sameTitle, type AddInput } from "../src/write.ts";
 
 const snapshotOf = (w: World) => calendarModule.snapshot!(w) as CalendarSnapshot;
 
@@ -62,7 +62,7 @@ test("a run can only propose calendar changes: the tools are not offered to call
   const w = world();
   assert.deepEqual(runTools(w, [calendarModule]).map((tool) => tool.name), ["calendar_list"]);
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  assert.match(propose.description, /calendar_add, calendar_move, calendar_respond/);
+  assert.match(propose.description, /calendar_add, calendar_move, calendar_change, calendar_remove, calendar_respond/);
 });
 
 test("Google asking to wait (429) puts a change off to the next pass; it is not told as refused", async () => {
@@ -137,6 +137,9 @@ test("a repeating event is one event with Google's rule and the time zone; a ste
 
   const last = at(30, 0);
   const until = `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`;
+  const words = (params: object) => (add.pin!(w, { title: "Class", start: "2027-03-01T10:00", end: "2027-03-01T11:30", ...params } as never) as { preview: string }).preview;
+  assert.equal(words({ on: ["MO", "WE", "FR"], until: "2027-05-08", skip: ["2027-03-15/2027-03-21", "2027-04-05"] }), "在「Me」加「Class」：3月1日周一 10:00–11:30，每周一、三、五重复到 2027-05-08，跳过 3月15日–3月21日、4月5日");
+  assert.equal(words({ every_weeks: 2, on: ["TH"] }), "在「Me」加「Class」：3月4日周四 10:00–11:30，每 2 周的周四重复，没说到哪天为止");
   await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Team meeting", start: local(at(2, 15)), end: local(at(2, 16)), repeat: "week", until } }]);
   assert.match(listOutbound(w)[0].preview, new RegExp(`15:00–16:00，每周重复到 ${until}$`));
   await deliverQueued(w, calendarModule, { google }, signal);
@@ -283,12 +286,13 @@ test("a proposed event is the user's to move before they say yes: the step takes
   assert.throws(() => byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when }), { name: "Refused", code: "missing" }, "decided: nothing left to move");
 });
 
-test("without the user's permission to change the calendar: nothing is proposed, and nothing is sent", async () => {
+test("without the user's permission to change the calendar: nothing is proposed for it, and nothing is sent", async () => {
   const w = world();
   const readOnly = fakeGoogle({ capabilities: ["calRead"] });
   await syncCalendar(w, { google: readOnly.google });
   const add = calendarModule.tools.find((tool) => tool.name === "calendar_add")!;
-  assert.throws(() => add.pin!(w, { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } as never), { name: "Refused", message: /Settings/ });
+  const pinned = add.pin!(w, { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { input: AddInput };
+  assert.equal(pinned.input.account, "zirma", "it goes to Zirma's own calendar instead");
 
   // Allowed when proposed, taken away before delivery: refused, nothing sent.
   await syncCalendar(w, { google: fakeGoogle().google });
@@ -481,6 +485,21 @@ test("by hand, a refusal is a shared reason with what the page needs to say it i
   assert.throws(() => runQuery([calendarModule], w, "calendar.event", { account: demo.account, id: "me@example.com:never" }), { name: "Refused", code: "missing" });
   assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM core_commands").get()!.n, 0, "none recorded");
   assert.equal(listOutbound(w).length, 0, "nothing queued");
+});
+
+test("by hand: a new event that repeats goes to Google with its rule, from the first time it has", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ answers: [{ status: 200 }] });
+  await syncCalendar(w, { google });
+  const { account, id: calendarId } = snapshotOf(w).sources.flatMap((source) => source.calendars.filter((calendar) => calendar.writable).map((calendar) => ({ account: source.account, id: calendar.id })))[0];
+  // 2027-01-19 is a Tuesday.
+  const when = (day: string) => ({ start: new Date(`${day}T10:00`).toISOString(), end: new Date(`${day}T11:00`).toISOString() });
+  byHand(w, "calendar.create", { account, calendarId, title: "Algebra", when: when("2027-01-19"), repeat: { every: "week", on: ["MO", "WE"], interval: 2 } });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  const body = sent[0].body as { recurrence: string[]; start: { dateTime: string } };
+  assert.deepEqual([body.recurrence, body.start.dateTime], [["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE"], when("2027-01-20").start]);
+  assert.throws(() => byHand(w, "calendar.create", { account, calendarId, title: "Never", when: when("2027-01-19"), repeat: { every: "week", on: ["MO"], until: "2027-01-20" } }), { code: "invalid" });
+  w.close();
 });
 
 test("a lost edit reply never overwrites a later rename or tells guests twice", async () => {

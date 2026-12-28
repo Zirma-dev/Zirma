@@ -38,7 +38,7 @@ for (const locale of ["en", "zh"]) {
     const zh = locale === "zh";
     // The todo page's snapshot is broken: its list is not a list. The calendar is connected, so it follows the todos
     // typed under it (one-line.md 2.8), and still draws.
-    await serve(page, stateFor(locale, { today: "2026-11-27", todos: { broken: true } }, [{ account: "me@example.com", syncedAt: "2026-11-27T08:00:00Z", error: null, reconnect: false, canWrite: true, calendars: [] }]));
+    await serve(page, stateFor(locale, { today: "2026-11-27", todos: { broken: true } }, [{ account: "me@example.com", provider: "google", used: true, syncedAt: "2026-11-27T08:00:00Z", error: null, reconnect: false, canWrite: true, calendars: [] }]));
 
     await page.goto("https://zirma.test/#p=todo.list");
     const crash = page.locator(".page-body .crash");

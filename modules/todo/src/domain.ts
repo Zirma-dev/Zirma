@@ -3,7 +3,7 @@
  * not edit yet (colour, estimate, work plan…) survive an import untouched.
  */
 import { createHash } from "node:crypto";
-import { changedFields, dropParts, isArea, lastChangesOf, localDate, localTime, unknownArea, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
+import { actingRun, changedFields, dropParts, eventsAbout, isArea, localDate, localTime, unknownArea, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
 import { CALENDAR_MODES, calendarKey, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, MAX_SKIP_CALENDARS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
 
 export { CALENDAR_MODES, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus };
@@ -212,15 +212,22 @@ export const asTyped = (todo: Todo) => !!todo.said && todo.title === todo.said;
 /** How long after it was put down a todo as typed can be taken back without asking. */
 const TAKE_BACK_MS = 10 * 60_000;
 
-/** Nothing has happened to it since it was put down: the log's last word about it is that it was added. A change
- * that leaves the title alone (another day, an hour, an area) is a change all the same. */
-const untouched = (world: World, todo: Todo) => lastChangesOf(world, [`todo:${todo.id}`]).get(`todo:${todo.id}`)?.kind === "todo.added";
+/** Nobody but the acting run has changed it since it was put down. What the run reading the words set itself (its
+ * area, as it is told to) is its own work; anything else in the log keeps the todo as it is: the user's change, another
+ * device's, another run's (Zirma's too, so the actor does not tell them apart), also when this run changed it again
+ * afterwards. A change that leaves the title alone (another day, an hour, an area) is a change all the same. Outside a
+ * run, any change is. */
+function untouched(world: World, todo: Todo): boolean {
+  const run = actingRun();
+  const [first, ...since] = eventsAbout(world, { after: 0, subjects: [`todo:${todo.id}`] });
+  return first?.kind === "todo.added" && since.every((event) => run !== null && event.runId === run);
+}
 
 /** Takes back a todo that was put down as the user typed it, when the words turn out not to be something to do
- * (a question, a change to another todo): only one still as typed, that nobody has changed in any way and that was
- * put down a moment ago, so this never removes a todo the user has had or has changed. Looked at and removed in one
- * step: a change made meanwhile keeps it. Anything else is a deletion, and is asked about. Whose todo it is (the one
- * the acting run's message was put down as) is the caller's to check. */
+ * (a question, a change to another todo): only one still as typed, that nobody but the acting run has changed in any
+ * way and that was put down a moment ago, so this never removes a todo the user has had or has changed. Looked at and
+ * removed in one step: a change made meanwhile keeps it. Anything else is a deletion, and is asked about. Whose todo it
+ * is (the one the acting run's message was put down as) is the caller's to check. */
 export function takeBackTodo(world: World, id: string, now = Date.now()): Todo {
   return world.tx(() => {
     const found = resolveTodo(world, { id });
@@ -532,9 +539,9 @@ function corrections(before: Meeting[], after: Meeting[]) {
  * calendar would turn into a todo by itself once accepted (the `fromCalendar` setting), which would be there twice.
  * A proposal that corrects an earlier one moves that one's todo, while the user has not changed it. `landed`: the
  * todo the run's message was put down as (docs/design/one-line.md 2.2): while it is still as typed, the first event
- * proposed is what those words were about, and that todo becomes the event's. One the user changed meanwhile (even
- * only its day, hour or area) stays as they made it, and no other is added (4.3). Returns what was done, a line each,
- * for the run. */
+ * proposed is what those words were about, and that todo becomes the event's, keeping what the run itself set on it
+ * besides (its area). One the user or other work changed meanwhile (even only its day, hour or area) stays as it is,
+ * and no other is added (4.3). Returns what was done, a line each, for the run. */
 export function todosForProposedEvents(world: World, steps: readonly EventStep[], replaced: readonly EventStep[] = [], landed?: string, proposalId?: string): string[] {
   const mode = getTodoSettings(world).fromCalendar;
   const wanted = (event: Meeting) => mode !== "all" && !(mode === "allday" && event.allDay);
@@ -591,7 +598,7 @@ export function todosForProposedEvents(world: World, steps: readonly EventStep[]
       }
       const typed = landed && event === events[0] ? original.find((todo) => todo.id === landed && asTyped(todo)) : undefined;
       if (typed && !untouched(world, typed)) {
-        lines.push(`The todo put down from the user's words was changed by the user while you read them, so it stays as they made it: ${formatTodo(typed)}. Do not change it or add another.`);
+        lines.push(`The todo put down from the user's words was changed by the user or by other work while you read them, so it stays as it is: ${formatTodo(typed)}. Do not change it or add another.`);
         continue;
       }
       if (typed) {
@@ -686,6 +693,8 @@ type Seen = { title: string; due: string | null; startDate: string | null; at?: 
  * have changed it, finished it or removed it, it is theirs and is left alone. `healthy`: the accounts whose calendar
  * was read without trouble; an account that could not be read removes nothing. A calendar the user keeps off the list
  * (`skipCalendars`) gives none: its untouched todos are put away, and come back if they take that calendar back.
+ * `returning`: the accounts where an event that is there again was put back by the user (they undid its removal), so
+ * its todo comes back too; elsewhere it stays put away, for them to restore.
  *
  * An event that repeats every week or more often is one todo, not one for each time: it stands for the next time.
  * Untouched, it moves on by itself when that day has passed (a missed class is not an overdue todo); finished, the
@@ -694,7 +703,7 @@ type Seen = { title: string; due: string | null; startDate: string | null; at?: 
 export function mirrorCalendar(
   world: World,
   events: readonly SourceEvent[],
-  options: { today: string; healthy: ReadonlySet<string>; mode: CalendarMode },
+  options: { today: string; healthy: ReadonlySet<string>; mode: CalendarMode; returning?: ReadonlySet<string> },
 ): { added: number; updated: number; removed: number } {
   const done = { added: 0, updated: 0, removed: 0 };
   if (options.mode === "off") return done;
@@ -755,6 +764,21 @@ export function mirrorCalendar(
     for (const event of events) {
       if (!covered(event) || !coming(event) || folded.has(refOf(event))) continue;
       wanted.set(refOf(event), event);
+    }
+
+    for (const [ref, row] of rows) {
+      const seen = seenOfRow(row);
+      if (row.state !== "gone" || !seen?.account || seen.skipped || !options.returning?.has(seen.account) || !(wanted.has(ref) || weekly.has(ref))) continue;
+      const todo = todos.get(row.todo_id as string);
+      if (!todo?.archivedAt || todo.done) continue;
+      const before = structuredClone(todo);
+      delete todo.archivedAt;
+      write(world, todo);
+      db.prepare("UPDATE todo_sources SET state = 'linked', updated_at = ? WHERE ref = ?").run(now, ref);
+      recordTodoEvent(world, "updated", before, todo);
+      // From here on it follows its event like any other.
+      row.state = "linked";
+      done.added++;
     }
 
     for (const [ref, event] of wanted) {

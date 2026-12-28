@@ -19,8 +19,9 @@ function detailOf(step: ProposalStep): string | undefined {
     if (edit?.find && typeof edit.replace === "string") return `- ${edit.find}\n+ ${edit.replace}`;
   }
   if (step.op === "calendar.add") {
+    // Where it is, unless the preview says so (an older one does not).
     const event = step.input as { location?: string; notes?: string };
-    return [event?.location, event?.notes, step.detail].filter(Boolean).join("\n");
+    return [event?.location && !step.preview.includes(event.location) ? event.location : undefined, event?.notes, step.detail].filter(Boolean).join("\n");
   }
   return step.detail;
 }

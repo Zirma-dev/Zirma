@@ -14,6 +14,7 @@
  * today by the hour, todos with no hour, letters, links, tomorrow.
  */
 import type { CalendarEvent } from "@zirma/module-calendar/types";
+import { calendarUsed } from "./calendarShown.ts";
 import type { Clip } from "@zirma/module-links/types";
 import type { MailMessage } from "@zirma/module-mail/types";
 import type { Todo } from "@zirma/module-todo/types";
@@ -224,7 +225,7 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
       const topic = clip.state !== "seen" && clip.topicId ? links?.topics.find((each) => each.id === clip.topicId) : undefined;
       return topic ? [{ clip, topic: topic.name, k: areaK(topic.area) }] : [];
     }).slice(0, STUDY_ROWS),
-    calendar: !calendar?.sources?.length ? "none" : calendar.sources.some((source) => source.error) ? "error" : "ok",
+    calendar: !calendar?.sources || !calendarUsed(calendar.sources) ? "none" : calendar.sources.some((source) => source.error) ? "error" : "ok",
     current, next, tomorrow,
     allDay: today.day.allDay,
     rows,

@@ -6,7 +6,7 @@ import type { CalendarEvent, CalendarPending, CalendarSource } from "@zirma/modu
 import type { TodoSnapshot } from "@zirma/module-todo/types";
 import { t } from "../i18n/index.ts";
 import { standing } from "./ask.ts";
-import { withPending } from "./calendarShown.ts";
+import { accountsOf, withPending } from "./calendarShown.ts";
 import { startSaid } from "./read.ts";
 import { localDate, localTime } from "../time.ts";
 import { dayWord, md, weekdayName } from "./days.ts";
@@ -54,7 +54,7 @@ const shownEvents = (calendar: CalendarSeen): readonly CalendarEvent[] => withPe
  * through. After a read that failed, what is here is an older calendar, and says nothing of now. */
 function readFor(calendar: CalendarSeen, day: string): boolean {
   if (!calendar.from || !calendar.to || day < calendar.from || day > calendar.to) return false;
-  return !!calendar.sources?.length && calendar.sources.every((source) => !!source.syncedAt && !source.error && !source.reconnect);
+  return !!calendar.sources?.length && accountsOf(calendar.sources).every((source) => !!source.syncedAt && !source.error && !source.reconnect);
 }
 
 /** The names of what is already in the calendar during an event with hours (not what the user declined). */

@@ -22,7 +22,7 @@ const WORDS = {
 
 function stateFor(locale) {
   const w = WORDS[locale];
-  const source = { account: "me@example.com", syncedAt: at(8), error: null, reconnect: false };
+  const source = { account: "me@example.com", provider: "google", used: true, syncedAt: at(8), error: null, reconnect: false };
   const event = (id, title, from, to, more = {}) => ({ id, account: "me@example.com", calendarId: "primary", calendar: "Me", title, allDay: false, startDate: DAY, endDate: DAY, start: from, end: to, attendees: 0, k: "blue", editable: true, invited: false, ...more });
   const notice = (id, kind, payload) => ({ id, eventSeq: 1, kind, state: "claimed", createdAt: at(10, 29), updatedAt: at(10, 29), claimedBy: DEVICE, claimUntil: null, expiresAt: null, payload });
   return {

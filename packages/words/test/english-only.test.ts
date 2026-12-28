@@ -14,11 +14,11 @@ const files = (text: string) => text.trim().split(/\s+/);
 
 /** Words the Chinese interface shows, and what a run says or writes when the user's language is Chinese. */
 const WORDS = files(`
-  modules/goals/src/next.ts modules/goals/src/thread.ts modules/goals/src/tidy.ts modules/links/src/filing.ts
-  modules/links/src/index.ts modules/mail/src/archive.ts modules/mail/src/favorites.ts modules/mail/src/labels.ts
-  modules/mail/src/write.ts modules/notes/src/batch.ts modules/notes/src/guide.ts modules/notes/src/layer.ts
-  modules/notes/src/material.ts modules/notes/src/merge.ts modules/notes/src/ops.ts modules/notes/src/routes.ts
-  modules/notes/src/starters.ts modules/notes/src/types.ts packages/core/src/areas.ts
+  modules/calendar/src/words.ts modules/goals/src/next.ts modules/goals/src/thread.ts modules/goals/src/tidy.ts
+  modules/links/src/filing.ts modules/links/src/index.ts modules/mail/src/archive.ts modules/mail/src/favorites.ts
+  modules/mail/src/labels.ts modules/mail/src/write.ts modules/notes/src/batch.ts modules/notes/src/guide.ts
+  modules/notes/src/layer.ts modules/notes/src/material.ts modules/notes/src/merge.ts modules/notes/src/ops.ts
+  modules/notes/src/routes.ts modules/notes/src/starters.ts modules/notes/src/types.ts packages/core/src/areas.ts
   packages/core/src/automation-templates.ts packages/desktop/src/update-app.ts packages/engine-pi/src/mcp-catalog.ts
   packages/server/src/commands.ts packages/server/src/google.ts packages/server/src/routes/devices.ts
   packages/server/src/routes/web.ts packages/server/src/web/connectors.ts packages/server/src/web/providers/bocha.ts

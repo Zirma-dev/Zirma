@@ -1,6 +1,7 @@
 /** A successful request can still describe a proposal that ran nothing. Keep this check
  * at the client boundary so even callers that ignore the response cannot act on a false yes. */
-import type { Proposal, ProposalResponse } from "@zirma/protocol";
+import { OWN } from "@zirma/module-calendar/types";
+import type { Proposal, ProposalResponse, ProposalStep } from "@zirma/protocol";
 import { t } from "@zirma/words/dict";
 
 export type ExecutedProposal = Proposal & { state: "executed" };
@@ -34,4 +35,12 @@ export function requireExecution(response: ProposalResponse): ProposalResponse &
 export function outcomeText({ outcome }: ExecutedProposal): string {
   if (outcome?.deliveryQueued === undefined) return t("inbox.approved");
   return t(outcome.deliveryQueued ? "inbox.out.queued" : "inbox.done");
+}
+
+/** What a proposal did in Zirma's own calendar, or null when it did nothing there. */
+export function doneInCalendar(steps: readonly ProposalStep[]): string | null {
+  const own = steps.filter((step) => step.op.startsWith("calendar.") && (step.input as { account?: string }).account === OWN);
+  if (!own.length) return null;
+  if (own.some((step) => step.op !== "calendar.add")) return t("cal.did.calendar");
+  return own.length > 1 ? t("cal.did.added.n", { n: own.length }) : t("cal.did.added", { title: (own[0].input as { title: string }).title });
 }

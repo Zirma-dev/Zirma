@@ -18,6 +18,7 @@ import { intlLocale, t } from "../../i18n/index.ts";
 import { quietly } from "../../failure.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useDecisionProblem } from "../../shell/Problem.tsx";
+import { useAccept } from "../../shell/useAccept.ts";
 import { useAction } from "../../shell/useAction.ts";
 
 /** Older mail notices can still be matched to their sending account by the outbound record's id. */
@@ -38,7 +39,7 @@ function reviewLink(payload: Record<string, unknown>, mail?: MailSnapshot) {
 export function Detail({ item, onDone, onOpenConversation, conversationTitle, line, mail }: {
   item: InboxItem; mail?: MailSnapshot; onDone(message?: string): void; onOpenConversation(conversationId: string, runId?: string): void; conversationTitle?: string; line: PageLine;
 }) {
-  const api = useClient();
+  const api = useClient(), accept = useAccept();
   const [error, setError] = useDecisionProblem();
   const { busy, act: perform } = useAction(setError);
   if (useChanged(item.id)) setError(null);
@@ -94,7 +95,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
             </>
           ) : (
             <div className="inbox-actions">
-              <button type="button" disabled={busy} onClick={() => act(() => api.accept(proposal).then(({ proposal: done }) => outcomeText(done)))}>
+              <button type="button" disabled={busy} onClick={() => act(() => accept(proposal).then(({ proposal: done, told }) => (told ? undefined : outcomeText(done))))}>
                 {proposal.steps.length > 1 ? t("inbox.acceptN", { n: proposal.steps.length }) : t("inbox.accept")}
               </button>
               {/* What to change is said in the bar under the page; the new version then lands in this list. */}

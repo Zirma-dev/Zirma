@@ -121,6 +121,12 @@
 | 样式 `.nt-desk-of`（三行） | 「在某件事里」那一行在用 | **没有检查会点出来。** 跟那一行一起加回去 |
 | 样式 `.nt-by`，`shell/pagePick.ts` 的 `DRAG_SHEET` | 那边已经没有了 | 照主线删 |
 
+### 4.3 发送只走一处以后的同步
+
+主线的对话页（`Conversation.tsx`）、问话栏（`useTalk.ts`）和语音入口（`useQuickTalk.ts`）不再各自决定「回答或追加被拒绝以后改成新一轮」，都调 `packages/ui/src/conversation/deliver.ts`（[send-once.md](send-once.md) 3.2）。`feat/goals` 没有改过这三处的发送代码，合并不会冲突。
+
+要记住的只有一条：目标模式以后要是自己送一句话（不经对话页和问话栏），调 `deliver`，不要再写一份「409 以后重投」。
+
 ## 5. 什么时候合回（建议，待你定）
 
 - desk.md 第 12 节的第 0–2 步，在 trial 的 Mac 应用里验收过：你用一件真事走一遍，离开，回来还能接上。

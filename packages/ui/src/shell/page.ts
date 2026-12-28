@@ -77,7 +77,7 @@ export interface PageProps<S = unknown> extends NamePreference {
   side: HTMLElement | null;
   /** On a phone, where a page puts buttons of its own in its head (the page's name and the arrows back and forward),
    * so they are not a second row under it; null where there is no such head (a wider screen has the top bar). The end
-   * is the head's right edge, after the arrows, where a page's ··· menu goes. */
+   * is the head's right edge, after the back arrow, where a page's ··· menu goes. */
   head: PageHeadSlots | null;
   /** On a wider screen, the part of the top bar that is the page's (its name and facts stand there otherwise), for a
    * page that has more to show there; null on a phone, which has no top bar. */

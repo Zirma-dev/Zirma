@@ -9,11 +9,12 @@ import { localTime } from "../time.ts";
 export interface Source { account: string; name?: string; syncedAt: string | null; error: string | null; reconnect: boolean }
 
 
-/** Where a mirrored page's data comes from, under that service's mark: not connected (go to Settings), can't be
+/** Where a mirrored page's data comes from, under that service's mark: not connected (go to Settings; nothing, on a page
+ * that does without), can't be
  * read (why), or when it was read, with a button to read it again now. With more than one account, each that can't be
  * read is named, and the time is the oldest read: every account is at least that fresh. `children`: what the page chooses from that
  * source (the calendar's calendars), at the row's far end. */
-export function SourceBar({ module, mark, sources, notConnected, children }: { module: string; mark: string; sources: Source[]; notConnected: string; children?: ReactNode }) {
+export function SourceBar({ module, mark, sources, notConnected, children }: { module: string; mark: string; sources: Source[]; notConnected?: string; children?: ReactNode }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
   const tell = useTell();
@@ -22,7 +23,7 @@ export function SourceBar({ module, mark, sources, notConnected, children }: { m
     api.syncModule(module).catch((error: unknown) => tell.failed(error, { retry: refresh })).finally(() => setBusy(false));
   };
   if (!sources.length) {
-    return <p className="source-bar"><Logo name={mark} /><span>{notConnected}</span><a href="#p=core.settings">{t("src.connect")}</a></p>;
+    return notConnected ? <p className="source-bar"><Logo name={mark} /><span>{notConnected}</span><a href="#p=core.settings">{t("src.connect")}</a></p> : null;
   }
   const several = sources.length > 1;
   const called = (source: Source) => source.name ?? source.account;

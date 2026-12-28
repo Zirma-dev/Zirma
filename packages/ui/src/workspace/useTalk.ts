@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { BroughtLink, Conversation, StateResponse } from "@zirma/protocol";
-import { ApiError } from "../api.ts";
+import { newRequestId } from "../api.ts";
 import { useClient } from "../client.tsx";
+import { resending } from "../conversation/deliver.ts";
 import { dropSent, handSent } from "../conversation/sentTurn.ts";
 import { desktop } from "../desktop.ts";
 import type { About, AskPlace, Door, PageLine, Picked, Scope, TalkHold } from "../shell/about.ts";
@@ -67,6 +68,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   openTurn(conversationId: string, runId?: string): void;
 }): Talk {
   const api = useClient();
+  const [unsent] = useState(resending);
   const tell = useTell();
   const { conversations, runs } = state;
   const { selected, go } = route;
@@ -130,42 +132,40 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     // On a page that shows the conversation itself the words show there at once, as words typed in a conversation do
     // (talk-views.md V1): handed to it while on their way when it is already going, else once the node names it.
     const show = (conversation: string, runId: string | null) => { if (held) handSent(conversation, { goal: text, files: [], ...(links?.length ? { links: [...links] } : {}), runId }); };
-    const submit = () => {
-      if (target) show(target, null);
-      // Asked with one of the user's pages open: where their cursor is in it, for what Zirma puts in.
-      const page = putInNow.current;
-      const at = page && asked?.open?.id === page.page ? page.at() : null;
-      const placed = at && asked?.open ? { ...asked, open: { ...asked.open, at } } : asked;
-      // Saved links brought to it ("From Links"): this message's only.
-      const context = links?.length ? { ...(placed ?? { view: "core.chat" }), links: [...links] } : placed;
-      return api.submit(text, target ?? undefined, context, attachments).then(({ run }) => {
-        askedIn.current = run.conversationId;
-        // The node put it in another conversation than the one it was shown in (that one is gone): it goes from there.
-        if (held && target && run.conversationId !== target) dropSent(target);
-        show(run.conversationId, run.id);
-        if (run.conversationId !== selected) go({ selected: run.conversationId });
-        if (held) held.take(run.conversationId);
-        else if (asked?.scope) showZirma();
-      }, (reason: unknown) => {
-        if (held && target) dropSent(target);
-        throw reason;
-      });
-    };
     const working = target ? runs.find((run) => run.conversationId === target && run.state === "running") : undefined;
     // A turn that asked a question takes these words as its answer: as a new message they would queue behind it.
     const asking = target ? runs.find((run) => run.conversationId === target && run.request?.kind === "input") : undefined;
-    // Words can join the turn that is working; files and links cannot, so with them it is the next message.
-    if ((!working && !asking) || attachments?.length || links?.length) return submit();
-    // It may have just finished: then it goes as a new message.
-    const orSubmit = (reason: unknown) => {
-      if (reason instanceof ApiError && reason.status === 409 && (asking || reason.code === "not_running")) return submit();
+    // Words can join the turn that is working; files and links cannot, so with them it is the next message. A turn
+    // that may have just finished: deliver.ts says when the words go as a new message after all.
+    const into = attachments?.length || links?.length ? undefined : asking ? { answer: asking } : working ? { working } : undefined;
+    // Asked again as they were after the home node could not be reached, the words are the same send: the request
+    // that was on its way then goes out again (deliver.ts `resending`).
+    const box = [target ?? null, text, attachments ?? [], links ?? []];
+    const again = unsent.pending(box);
+    // A message of its own shows at once in the conversation it is meant for.
+    const shown = (again ? again.step === "turn" || again.step === "new" : !into) && target ? target : null;
+    if (shown) show(shown, null);
+    // Asked with one of the user's pages open: where their cursor is in it, for what Zirma puts in.
+    const page = putInNow.current;
+    const at = page && asked?.open?.id === page.page ? page.at() : null;
+    const placed = at && asked?.open ? { ...asked, open: { ...asked.open, at } } : asked;
+    // Saved links brought to it ("From Links"): this message's only.
+    const context = links?.length ? { ...(placed ?? { view: "core.chat" }), links: [...links] } : placed;
+    const done = await unsent.deliver(api, box, () => ({ id: newRequestId(), text, conversation: target ?? undefined, context, files: attachments, into })).catch((reason: unknown) => {
+      if (held && shown) dropSent(shown);
       throw reason;
-    };
-    // Words joining a turn still going: the page shows that conversation, wherever it was put.
-    const joined = () => { if (held && target) held.take(target); };
-    if (asking) await api.respond(asking.id, asking.request!.id, text).then(joined, orSubmit);
-    else await api.steer(working!.id, text).then(joined, orSubmit);
-  }, [conversations, runs, selected, go, asked, goesOn, pick.picked.length, pick.started, showZirma, held]);
+    });
+    // Words that joined a turn still going: the page shows that conversation, wherever it was put.
+    if (done.as !== "turn") { if (held && target) held.take(target); return; }
+    const { run } = done;
+    askedIn.current = run.conversationId;
+    // The node put it in another conversation than the one it was shown in (that one is gone): it goes from there.
+    if (held && shown && run.conversationId !== shown) dropSent(shown);
+    show(run.conversationId, run.id);
+    if (run.conversationId !== selected) go({ selected: run.conversationId });
+    if (held) held.take(run.conversationId);
+    else if (asked?.scope) showZirma();
+  }, [conversations, runs, selected, go, asked, goesOn, pick.picked.length, pick.started, showZirma, held, unsent]);
 
   const askAnywhere = useCallback((text: string) => {
     if (phone && !solo) setAsking(true);
