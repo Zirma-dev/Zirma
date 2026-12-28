@@ -42,8 +42,10 @@ import "./notes.css";
 
 const RECENT_BATCH = 80;
 
-export function Notes({ snapshot, item: asked, go, side, head, todos, runs, receipts, proposals, line, savedLinks, conversations }: {
+export function Notes({ snapshot, cursor, item: asked, go, side, head, todos, runs, receipts, proposals, line, savedLinks, conversations }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
+  /** How far the home node's log was when `snapshot` was read (StateResponse.cursor). */
+  cursor: number;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
   /** The bar under the page: selected words are asked about there (notes-zirma.md 2.4). */
@@ -81,7 +83,7 @@ export function Notes({ snapshot, item: asked, go, side, head, todos, runs, rece
     return drawer && nav && getComputedStyle(nav).position !== "static" ? holdCard(nav) : undefined;
   }, [drawer]);
 
-  const moves = usePageMoves({ go });
+  const moves = usePageMoves({ go, cursor });
   const open = useOpenPage({ item, snapshot, pages, moves, go, tuck: () => setDrawer(false) });
   const { at, detail, editor, openPage, reload } = open;
   const recentPages = useMemo(() => at ? [] : pages.filter((page) => page.file).sort(byTime), [at, pages]);

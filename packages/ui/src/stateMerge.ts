@@ -4,8 +4,9 @@ import type { StateResponse } from "@zirma/protocol";
 import { shared } from "./share.ts";
 
 /** The state just read, made of the last one's objects wherever they say the same (share.ts), and with the module
- * snapshots the home node left out because this device already holds them. When nothing but the place in the event
- * log moved, it is the last state itself, so nothing is drawn again. */
+ * snapshots the home node left out because this device already holds them. Read again with nothing recorded since, it is
+ * the last state itself, so nothing is drawn again. When only its place in the event log moved (`cursor`), its parts are
+ * the ones held and it is another state: what waits for the lists to be that far (position.ts) has to hear that they are. */
 export function mergeState(before: StateResponse | null, next: StateResponse): StateResponse {
   const { modulePatches, ...received } = next;
   if (!before) return received;
@@ -16,8 +17,7 @@ export function mergeState(before: StateResponse | null, next: StateResponse): S
   if (note && !Object.hasOwn(received.modules ?? {}, "note") && held.note && before.revisions?.note === note.from) {
     modules.note = applyNotesPatch(held.note as NotesSnapshot, note.changes as NotesSnapshotPatch);
   }
-  // `cursor` is only where to start following events from, once, when the app opens.
-  return shared(before, { ...received, modules, cursor: before.cursor });
+  return shared(before, { ...received, modules });
 }
 
 /** The revisions of the snapshots a state holds, to ask for the next one with. */

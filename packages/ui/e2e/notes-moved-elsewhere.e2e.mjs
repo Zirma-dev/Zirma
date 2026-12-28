@@ -5,7 +5,8 @@
  * saved when their page closed are saved where the page is now, or are there when it is opened; and those of a deleted
  * page open again from the bottom line, to be kept as a new page. A new page made under a name another page had is
  * not taken for that one: also not when both happened while this window was away, whichever it hears of first, the
- * rename or what is there now. In Chinese and English, wide and at a phone's width. */
+ * rename or what is there now; and one named before the page list has it is given that name. In Chinese and English,
+ * wide and at a phone's width. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,8 +16,8 @@ import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { plan: "Plan", renamed: "Plan B", look: "Look", shelf: "Shelf", first: "First line.", more: " Words typed while the page above is renamed", held: "Not saved, will retry: Look", stuck: "Not saved: Look", saved: "Saved: Look", see: "Look", keep: "Save mine as a new page", gone: "This page was deleted elsewhere; your changes are not saved yet.", copy: "Look (mine)", untitled: "Untitled", thought: "A thought for a page of its own.", second: "Another page says this.", meeting: "Meeting", draft: "Draft", trip: "Trip" },
-  zh: { plan: "计划", renamed: "新计划", look: "看法", shelf: "书架", first: "第一行。", more: "上面那一页改名的时候接着写的这些字一个也不能少", held: "还没存上，稍后自动存：看法", stuck: "没存上：看法", saved: "存上了：看法", see: "看看", keep: "把我的另存一页", gone: "这一页在别处被删了，你的改动还没存。", copy: "看法（我的）", untitled: "无标题", thought: "一个想法，单独放一页。", second: "这一句是另一页的。", meeting: "会议", draft: "草稿", trip: "旅行" },
+  en: { plan: "Plan", renamed: "Plan B", look: "Look", shelf: "Shelf", first: "First line.", more: " Words typed while the page above is renamed", held: "Not saved, will retry: Look", stuck: "Not saved: Look", saved: "Saved: Look", see: "Look", keep: "Save mine as a new page", gone: "This page was deleted elsewhere; your changes are not saved yet.", copy: "Look (mine)", untitled: "Untitled", thought: "A thought for a page of its own.", second: "Another page says this.", meeting: "Meeting", draft: "Draft", trip: "Trip", named: "Shopping" },
+  zh: { plan: "计划", renamed: "新计划", look: "看法", shelf: "书架", first: "第一行。", more: "上面那一页改名的时候接着写的这些字一个也不能少", held: "还没存上，稍后自动存：看法", stuck: "没存上：看法", saved: "存上了：看法", see: "看看", keep: "把我的另存一页", gone: "这一页在别处被删了，你的改动还没存。", copy: "看法（我的）", untitled: "无标题", thought: "一个想法，单独放一页。", second: "这一句是另一页的。", meeting: "会议", draft: "草稿", trip: "旅行", named: "买东西" },
 };
 
 /** The window written in, open at the page under the plan. `other`: a second window, open at the plan. */
@@ -113,6 +114,7 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
 
   test(`Notes (${locale}, ${width}px): a new page given the name another had before it was renamed elsewhere is not taken for it`, async (t) => {
     const { w, op, page, doc, read, at } = await twoWindows(t, "notes-moved-name", locale, width);
+    const gone = page.locator(".nt-banner[role=alert]");
     const go = (item) => page.evaluate((hash) => { location.hash = hash; }, `p=note.list${item ? `&item=${encodeURIComponent(item)}` : ""}`);
     await op("note.create", { title: w.untitled });
     await go(w.untitled);
@@ -132,13 +134,63 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
       document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
     }, w.thought);
     await until("a new page is open", () => at() !== null);
-    await page.waitForTimeout(300);
+    await doc.getByText(w.thought).waitFor();
+    // However late: a minute on, by this window's clock, the page drawn again is still there, and not said to be gone.
+    await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 60_000; });
+    await doc.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" And more.");
+    await until("the words are saved in the new page", () => read(w.untitled)?.includes("And more."));
     assert.equal(at(), w.untitled, "the window stays at the new page");
+    assert.ok(await doc.getByText(w.thought).isVisible());
+    assert.equal(await gone.count(), 0);
     late();
     await doc.getByText(w.thought).waitFor();
-    await until("the words are saved in the new page", () => read(w.untitled)?.includes(w.thought));
     assert.equal(at(), w.untitled);
     assert.doesNotMatch(read(w.renamed), new RegExp(w.thought));
+
+    // Made a moment ago, it is said to be gone as soon as the list says so.
+    await page.unroute("**/api/state**");
+    await op("note.create", { title: w.shelf });
+    await op("note.delete", { id: w.untitled });
+    await gone.waitFor();
+    // Named after that, it is said not to have worked, and the title is as it was.
+    await page.locator(".nt-title").fill(w.named);
+    await page.locator(".nt-title").press("Enter");
+    await page.locator(".tell").waitFor();
+    assert.equal(await page.locator(".nt-title").inputValue(), w.untitled);
+  });
+
+  test(`Notes (${locale}, ${width}px): a new page named before the list has it is given the name, and stays open under it`, async (t) => {
+    const { w, page, doc, read, at, shot } = await twoWindows(t, "notes-moved-title", locale, width);
+    const title = page.locator(".nt-title");
+    await page.evaluate(() => { location.hash = "p=note.list"; });
+    await page.locator(".nt-recent").waitFor();
+    // The list of pages comes late: the page is made, open and named before it is in it.
+    let late = () => {};
+    const held = new Promise((resolve) => { late = resolve; });
+    await page.route("**/api/state**", async (route) => { await held; await route.fallback().catch(() => {}); });
+    await page.evaluate((words) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", words);
+      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, w.thought);
+    await until("a new page is open", async () => at() === w.untitled && (await title.inputValue().catch(() => "")) === w.untitled);
+    await doc.getByText(w.thought).waitFor();
+    await title.fill(w.named);
+    await title.press("Enter");
+    await until("the page's file has the name", () => read(w.named)?.includes(w.thought));
+    assert.equal(read(w.untitled), null, "nothing is left under the name it was made with");
+    await until("the window is at the page's new address", () => at() === w.named);
+    await shot("named");
+
+    // The list comes: the page is still there, under its name.
+    late();
+    await page.locator(".nt-side, .nt-doc").getByText(w.named).first().waitFor({ state: "attached" });
+    await doc.getByText(w.thought).waitFor();
+    assert.equal(await title.inputValue(), w.named);
+    assert.equal(at(), w.named);
+    assert.equal(await page.locator(".nt-banner[role=alert]").count(), 0);
   });
 
   test(`Notes (${locale}, ${width}px): a page renamed while the window was away, its name given to a new one: what is typed is saved in the page it is typed on`, async (t) => {

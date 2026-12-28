@@ -710,7 +710,8 @@ export interface ProposalRequest {
 }
 /** `context`: the page the change was asked from and what was picked there, as with a run. */
 export interface ReviseRequest { requestId: string; text: string; context?: ViewContext }
-export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?: Run }
+/** `cursor`: as an operation's answer has it (`OpResponse`). */
+export interface ProposalResponse { proposal: Proposal; replayed: boolean; run?: Run; cursor?: number }
 
 /** Colour slots in tokens.css (`data-k`), in the order checked for colour-blind separation; gray last. */
 export const AREA_COLOURS = ["blue", "green", "violet", "orange", "teal", "yellow", "pink", "gray"] as const;
