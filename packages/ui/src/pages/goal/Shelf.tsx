@@ -5,7 +5,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { GROUP_MAX, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
+import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
+import { has, type Position } from "../../position.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { PageBar, PageHeadSlots } from "../../shell/page.ts";
 import { useTell } from "../../shell/Tell.tsx";
@@ -17,6 +19,7 @@ import { useShelfDrag, type ShelfDrag } from "./shelfDrag.ts";
 import { groupOf, orderOf, sameRows, withMoved, type Row } from "./shelfRows.ts";
 import { ShelfSide } from "./ShelfSide.tsx";
 import { Naming } from "./GoalBar.tsx";
+import { useGoalWorld } from "./world.ts";
 
 /** The folders have been in view since the app was opened: their papers settle in the first time only. */
 let seen = false;
@@ -147,8 +150,6 @@ function Away({ goals, open }: { goals: readonly GoalSummary[]; open(goal: GoalS
 }
 
 type Menu = { by: HTMLElement } & ({ goal: GoalSummary } | { group: string });
-/** By this long after the home node put a folder in its place, its list has it (useZirma.ts reads a change at once). */
-const LISTED_MS = 2000;
 
 /** A group's row brought into view, and its name lit for a moment: the page may not have had to move for it. */
 function comeTo(row: HTMLElement): void {
@@ -171,18 +172,19 @@ function Rows({ snapshot, shelved, arriving, come, onCome, open, onNew, more }: 
   /** At the foot, after "New group". */
   more: ReactNode;
 }) {
-  const op = useGoalOp(), tell = useTell();
+  const op = useGoalOp(), tell = useTell(), { position } = useClient(), { cursor } = useGoalWorld();
   const { archive } = useArchiving();
   const { goals, rows: listed } = shelved, groups = snapshot?.groups ?? NO_GROUPS;
-  /** The rows as the user just put them, until the home node's list says the same, or has been read since and says
-   * something else: another window changed the shelf too. */
-  const [placed, setPlaced] = useState<readonly Row[] | null>(null);
-  useEffect(() => { if (placed && sameRows(placed, listed)) setPlaced(null); }, [placed, listed]);
-  const drag = useShelfDrag(placed ?? listed, (rows, id) => put(rows, id));
-  const put = (rows: readonly Row[], id: string) => {
-    setPlaced(rows);
+  /** The rows as the user just put them, until the home node's list says the same, or was read since the home node put
+   * them so (`done`) and says something else: another window changed the shelf too. */
+  const [put, setPut] = useState<{ rows: readonly Row[]; done: Position | null } | null>(null);
+  const placed = put && !(put.done && has(cursor, put.done)) ? put.rows : null;
+  useEffect(() => { if (put && (!placed || sameRows(placed, listed))) setPut(null); }, [put, placed, listed]);
+  const drag = useShelfDrag(placed ?? listed, (rows, id) => place(rows, id));
+  const place = (rows: readonly Row[], id: string) => {
+    setPut({ rows, done: null });
     op("goal.place", { ids: orderOf(rows), into: { id, group: groupOf(rows, id) } })
-      .then(() => setTimeout(() => setPlaced((now) => (now === rows ? null : now)), LISTED_MS), (error: unknown) => { setPlaced(null); tell.failed(error); });
+      .then(() => setPut((now) => (now?.rows === rows ? { rows, done: position.now() } : now)), (error: unknown) => { setPut(null); tell.failed(error); });
   };
   useEffect(() => {
     if (come === null) return;
@@ -197,7 +199,7 @@ function Rows({ snapshot, shelved, arriving, come, onCome, open, onNew, more }: 
 
   /** A change to the groups. Rows put in place a moment ago are let go of: they would not have it. */
   const change = async (name: Parameters<typeof op>[0], input: unknown) => {
-    try { const answer = await op(name, input); setPlaced(null); return answer; } catch (error) { tell.failed(error); return null; }
+    try { const answer = await op(name, input); setPut(null); return answer; } catch (error) { tell.failed(error); return null; }
   };
   const named = (group: string | null, said: string | null) => {
     setNaming(null);
@@ -226,7 +228,7 @@ function Rows({ snapshot, shelved, arriving, come, onCome, open, onNew, more }: 
       acts: [{ icon: "archive", name: t("shelf.archive"), run: () => void archive(goal) }],
       // Another way to change its group than dragging it there: the only one on a touch screen.
       to: [...groups, ...(groups.length ? [null] : [])].filter((group) => group !== now)
-        .map((group) => ({ name: group ?? t("shelf.group.none"), run: () => flushSync(() => put(withMoved(rows, goal.id, group), goal.id)) })),
+        .map((group) => ({ name: group ?? t("shelf.group.none"), run: () => flushSync(() => place(withMoved(rows, goal.id, group), goal.id)) })),
     };
   };
   const press = (one: Menu) => setMenu((was) => (was?.by === one.by ? null : one));
