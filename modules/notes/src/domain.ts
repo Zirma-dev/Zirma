@@ -186,7 +186,7 @@ export function movePage(world: World, library: Library, input: { id: string; ti
   const to = parent ? `${parent}/${title}` : title;
   if (to === input.id) return { id: to, changed: [], skipped: [] };
   return world.tx(() => {
-    const names = namesOf(world, input.id);
+    const names = namesOf(world, input.id, to);
     pageWrites(world, library).move(input.id, to);
     // The page, and every page under it, keep what is kept by their paths under the new ones.
     followPage(world, { from: input.id, to, under: true });

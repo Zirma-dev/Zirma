@@ -49,7 +49,7 @@ export { askConnect, connectStarted, connectStates, type ConnectAsk } from "./co
 
 export { tidyStates } from "./tidy.ts";
 export { oldRules } from "./guide.ts";
-export type { NotesOptions } from "./context.ts";
+export { asRefused, type NotesOptions } from "./context.ts";
 export { ABOUT_MAX, aboutForRun } from "./tools.ts";
 
 /** The to-dos in the notes' pages, as the notes offer them to whoever keeps a list of them (the todo list's bridge):
@@ -136,7 +136,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     snapshotReadsClock: true,
   });
   return Object.assign(module, {
-    ...notesPages(libraryOf),
+    ...notesPages(libraryOf, (world) => open(world).id),
     saved,
     tasks: {
       onTicked(listener) { ticked.add(listener); return () => { ticked.delete(listener); }; },

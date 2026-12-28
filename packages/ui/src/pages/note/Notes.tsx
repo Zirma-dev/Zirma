@@ -16,12 +16,12 @@ import type { PageLine } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { holdCard } from "../../shell/inUse.ts";
 import type { PageHeadSlots } from "../../shell/page.ts";
-import { pastedWords } from "../../shell/pasted.ts";
 import { BatchLineOf } from "./Batch.tsx";
 import { useConnect } from "./Connect.tsx";
 import { DeletedCard } from "./Deleted.tsx";
 import { useKeptNews } from "./keptNews.ts";
 import { LinkPick } from "./LinkPick.tsx";
+import { useListed, type NotesGoals } from "./listed.ts";
 import { SheetCards, SheetDoc, SheetHelp, SheetHistory, SheetTop, sheetWidth } from "./NoteSheet.tsx";
 import { byTime, pagesAbove, proposedPages, undoWhy } from "./notesModel.ts";
 import { NotesSide } from "./NoteTree.tsx";
@@ -30,24 +30,25 @@ import { PageOrdersContext } from "./order.ts";
 import type { PickLink } from "./pickLinks.ts";
 import { usePickOffer } from "./pickOffer.ts";
 import { Recent } from "./Recent.tsx";
-import { useMadeFromNotes } from "./tidying.ts";
 import { useLevelOrders } from "./useLevelOrders.ts";
 import { useNewPages } from "./useNewPages.ts";
 import { useNoteSheet } from "./useNoteSheet.ts";
 import { useOpenPage } from "./useOpenPage.ts";
 import { usePageMoves } from "./usePageMoves.ts";
-import { useTreeDrag } from "./useTreeDrag.ts";
+import { openHere, useTreeDrag } from "./useTreeDrag.ts";
 import "../../shell/side-tree.css";
 import "./notes.css";
 
 const RECENT_BATCH = 80;
 
-export function Notes({ snapshot, cursor, item: asked, go, side, head, todos, runs, receipts, proposals, line, savedLinks, conversations }: {
+export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, todos, runs, receipts, proposals, line, savedLinks, conversations }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
   /** How far the home node's log was when `snapshot` was read (StateResponse.cursor). */
   cursor: number;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
+  /** What the notes know of goals: a goal's pages have their place there and are not listed here (listed.ts). */
+  goals?: NotesGoals;
   /** The bar under the page: selected words are asked about there (notes-zirma.md 2.4). */
   line?: PageLine;
   /** Changes Zirma proposed from a conversation (`note_edit`): one to this page is shown where its words are. */
@@ -64,7 +65,9 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, todos, ru
   receipts?: Readonly<Record<string, readonly CoreEvent[]>>;
 }) {
   const { notes, tell, act, op } = useNoteOps();
+  // `pages` stays all of them, for what is opened or linked.
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
+  const listed = useListed(pages, { hidden: goals?.hidden, covers: goals?.covers }), { shown } = listed;
   const [recent, setRecent] = useState<{ library: string | undefined; count: number }>({ library: undefined, count: RECENT_BATCH });
   const libraryId = snapshot?.library.id;
   const recentLimit = recent.library === libraryId ? recent.count : RECENT_BATCH;
@@ -85,8 +88,8 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, todos, ru
 
   const moves = usePageMoves({ go, cursor });
   const open = useOpenPage({ item, snapshot, pages, moves, go, tuck: () => setDrawer(false) });
-  const { at, detail, editor, openPage, reload } = open;
-  const recentPages = useMemo(() => at ? [] : pages.filter((page) => page.file).sort(byTime), [at, pages]);
+  const { at, detail, openPage, reload } = open;
+  const recentPages = useMemo(() => at ? [] : shown.filter((page) => page.file).sort(byTime), [at, shown]);
 
   /** The rows of the tree that are open. The way to the open page is. */
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
@@ -102,7 +105,7 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, todos, ru
   const marked = useMemo(() => new Set([...suggestions.map((one) => one.page), ...proposedPages(proposals ?? [])]), [suggestions, proposals]);
   // This device's order for each level of pages, kept in the notes (order.ts): handed down to the tree below.
   const ordersHere = useLevelOrders(snapshot?.orders, (row) => op("note.sort", row), (error) => tell.failed(error));
-  const { drag, yours } = useTreeDrag({ pages, open, moves, orders: ordersHere, expand });
+  const { drag, yours } = useTreeDrag({ pages, shown, open: openHere(open, moves), orders: ordersHere, expand });
   const kept = pages.filter((one) => one.zirma);
 
   // Zirma changed one of its pages: told once in a corner (keptNews.ts), with Look and Undo.
@@ -116,15 +119,8 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, todos, ru
 
   const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   const makes = useNewPages({ open, moves, runs, expand });
-  const sheet = useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, focus, line, runs, receipts, proposals, todos, savedLinks, conversations, orders: ordersHere, connect, expand });
+  const sheet = useNoteSheet({ snapshot, pages, listed, yours, goals, open, moves, makes, go, focus, line, runs, receipts, proposals, todos, savedLinks, conversations, orders: ordersHere, connect, expand });
 
-  // A page the assistant made from what was said in the bar under this page: opened, unless words are being written
-  // in another page right now (then it is only told).
-  useMadeFromNotes(runs, receipts, (id) => {
-    sheet.tidying.setMadeFor({ page: id, pasted: pastedWords.waiting() });
-    if (editor.current?.dirty() || document.activeElement?.closest(".nt-doc")) tell.say({ text: t("notes.tidy.madeToast", { title: id.split("/").pop()! }), look: () => void openPage(id) });
-    else moves.openNew(id);
-  });
   usePickOffer({ line, pages: yours, at, detail, begin: sheet.starters, blank: sheet.blank, orders: ordersHere.orders });
 
   /** "Recently deleted" is open: the pages in the trash, to put back. */
@@ -133,7 +129,7 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, todos, ru
   const [importing, setImporting] = useState(false);
 
   const sideParts = (
-    <NotesSide pages={pages} yours={yours} kept={kept} at={at} open={unfolded} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
+    <NotesSide pages={shown} yours={yours} kept={kept} at={at} open={unfolded} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // "Look at it with Zirma" on a right-clicked page: the pages being chosen with it, or it alone.

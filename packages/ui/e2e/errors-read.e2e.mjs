@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
+import { createGoalsModule } from "@zirma/module-goals";
 import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
@@ -17,12 +18,13 @@ for (const locale of ["en", "zh"]) {
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "read");
     const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
-    const { home, base, op } = await serve({ modules: [notes] });
+    const { home, base, op } = await serve({ modules: [notes, createGoalsModule({ notes })] });
     // The language first: the notes' own page about the user is made with the first page once there is one. Saved after
     // them, that page came two seconds later, a change that made the open page read itself again, Retry or not.
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     await op("note.create", { title: "Trip" });
     await op("note.create", { title: "Recipes" });
+    await op("goal.create", { sentence: "Learn to sail", name: "Learn to sail" });
     const shots = process.env.SHOTS;
 
     const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: locale === "en" ? "en-US" : "zh-CN" });
@@ -100,6 +102,23 @@ for (const locale of ["en", "zh"]) {
     assert.ok(box.x >= 0 && box.x + box.width <= 390, "inside the screen");
     await shot("phone");
     await letGo("note.page");
+    await page.setViewportSize({ width: 1180, height: 790 });
+
+    // A goal that could not be read: said on its overview, right under its name (desk.md §17.2); Retry reads it again.
+    await failing("goal.detail", 500);
+    await page.goto(base + "/#p=goal.home");
+    await page.getByText("Learn to sail").first().click();
+    const goal = page.locator(".ov .read-failed");
+    await goal.waitFor();
+    assert.match(await goal.locator("span").innerText(), SAID.read);
+    assert.equal(await page.locator(".ov-head + .read-failed").count(), 1, "under the name");
+    assert.equal(await page.locator(".nt-side .read-failed").count(), 0);
+    // (Once the folder has finished opening: the picture is of the Home, not of the way into it.)
+    await page.waitForFunction(() => !document.documentElement.dataset.folder);
+    await shot("goal");
+    await letGo("goal.detail");
+    await goal.locator("button").click();
+    await goal.waitFor({ state: "detached" });
 
     assert.deepEqual(broke, [], "no error in the page");
   });

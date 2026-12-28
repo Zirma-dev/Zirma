@@ -3,7 +3,7 @@
  * shell collects them into one table (pages.tsx). */
 import type { Told } from "../workspace/useNotices.ts";
 import type { ReactNode } from "react";
-import type { Area, CoreEvent, StateResponse } from "@zirma/protocol";
+import type { Area, CoreEvent, StateResponse, ViewContext } from "@zirma/protocol";
 import type { ArchiveConversation } from "./useArchive.tsx";
 import type { Key } from "../i18n/index.ts";
 import type { ModuleId, ModuleSnapshots } from "../modules.ts";
@@ -105,9 +105,9 @@ export interface PageDef<S = unknown> {
   icon: IconName;
   /** Category colour slot (tokens.css `data-k`). */
   k: string;
-  /** Sidebar group. Today ("today") has its own row at the top of daily navigation. "dev" is a workspace of its own,
-   * switched to from the top bar. */
-  group: "today" | "work" | "modules" | "dev" | "system";
+  /** Sidebar group. Today ("today") has its own row at the top of daily navigation. "dev" and "goals" are
+   * workspaces of their own, switched to from the top bar. */
+  group: "today" | "work" | "modules" | "dev" | "goals" | "system";
   /** The page draws its own top (no title and summary above it), and Zirma's panel steps aside for it. */
   bare?: boolean;
   /** A bare page that is not itself a conversation keeps Zirma where the other pages have it (Notes): the ask bar
@@ -145,6 +145,8 @@ export interface PageDef<S = unknown> {
    * notes). A question asked here says so (ViewContext.things): the thing keeps one list of conversations wherever it
    * is open, and its module's tools take "this page" as theirs. */
   things?: ModuleId;
+  /** The web pages in sight on it, by the names of their browser panes (ViewContext.panes). */
+  panes?(state: StateResponse, item: string | null): ViewContext["panes"];
   /** What the line under the page says while it is empty: the page's job, drawn in Zirma's colour, then the rest
    * ("**Add a todo**, or say…", docs/design/one-line.md 7.4). None: the line's own "Ask Zirma".
    * `item`: what the address names on the page (Notes: the page being read). */

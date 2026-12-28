@@ -191,7 +191,7 @@ export interface AskBarProps {
   dock?: boolean;
   /** In the dock: the bar came up to be written in, so the cursor goes straight in. */
   cursor?: boolean;
-  /** In the dock: where the words not sent yet are kept while the tabs are in the bar's place. */
+  /** Where the words not sent yet are kept while the bar is drawn anew somewhere else. */
   kept?: RefObject<string>;
   /** What the words can go to instead of being said: pages, commands, conversations. */
   find: FindSources;
@@ -204,6 +204,8 @@ export interface AskBarProps {
   onDoor?(door: null): void;
   /** Turns whose answers the page in view shows itself: no card comes up for them unless they wait or fail. */
   shown?: ReadonlySet<string>;
+  /** The conversation the page shows whole, its failures too. */
+  holding?: string | null;
   onAbout?(about: null): void;
   /** Sends the words: to the open conversation while it is recent, else as a new one. */
   /** `attachments`: ids of files uploaded for this message. */
@@ -223,7 +225,7 @@ export interface AskBarProps {
   take?(words: string): Promise<void> | null;
 }
 
-export function AskBar({ state, selected, figure, suggestions, dock, cursor, kept, find, page, about, onAbout, door: doorIn, onDoor, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
+export function AskBar({ state, selected, figure, suggestions, dock, cursor, kept, find, page, about, onAbout, door: doorIn, onDoor, shown, holding, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
   const [draft, setDraft] = useState(() => kept?.current ?? "");
   /** A thing picked on the page comes before the page's door. */
   const door = about ? null : doorIn ?? null;
@@ -278,7 +280,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
   // A turn about a thing on the page in view is followed there: its draft is written where the thing is. The card
   // is for what the page cannot show: a question back, an answer in words, a failure.
   const inPlace = (!!run?.context?.selection && run.context.view === page && (where === "busy" || !!proposal))
-    || (!!run && !!shown?.has(run.id) && where !== "waiting" && run.state !== "failed");
+    || (!!run && !!shown?.has(run.id) && where !== "waiting" && (run.state !== "failed" || run.conversationId === holding));
   const first = useRef(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the card moves; the first time it is set from where the run is
   useEffect(() => {

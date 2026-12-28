@@ -1,12 +1,23 @@
 /** Notes in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { snapshotOf } from "../../modules.ts";
+import { goalOf, pagesOfGoals, snapshotOf, type AppState } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
+import type { NotesGoals } from "./listed.ts";
 import type { PickLink } from "./pickLinks.ts";
 
 // The notes page brings its editor (ProseMirror); it loads when notes are first opened.
 const Notes = lazyPage(() => import("./Notes.tsx").then((module) => module.Notes));
+
+/** What the notes know of goals (listed.ts); undefined without Goals. A page can be put into the ones being worked on. */
+function goalsHere(state: AppState, go: (page: string, item?: string) => void): NotesGoals | undefined {
+  const goals = snapshotOf(state, "goal")?.goals;
+  return goals && {
+    ...pagesOfGoals(state), list: goals.filter((goal) => goal.state === "active"),
+    of: (page) => { const goal = goalOf(state, page); return goal && { name: goal.name, open: () => go("goal.home", goal.address) }; },
+  };
+}
+
 // Its part of Settings (the Notes tab), loaded when that tab is first opened.
 const NotesFolder = lazyPage(() => import("./NotesFolder.tsx").then((module) => module.NotesFolder));
 
@@ -38,8 +49,10 @@ export const notePages = [
       const left = (snapshot?.batches ?? []).flatMap((batch) => batch.items ?? []).filter((item) => item.status === "waiting" || item.status === "working" || item.status === "held").length;
       return left || undefined;
     },
-    summary: (snapshot) => {
-      const pages = snapshot?.pages.filter((page) => page.file) ?? [];
+    summary: (snapshot, state) => {
+      // A goal's pages are counted on that goal, not here.
+      const { hidden } = pagesOfGoals(state);
+      const pages = snapshot?.pages.filter((page) => page.file && !hidden.has(page.id)) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
     },
     open: (snapshot, item) => {
@@ -50,7 +63,8 @@ export const notePages = [
     // Tidying is first among the sayings until the page has a button of its own for it (7.6, D3).
     hint: (snapshot, _state, item) => pageAt(snapshot, item) ? ["line.notes.job", "line.notes.rest"] : undefined,
     suggestions: (snapshot, _state, item) => pageAt(snapshot, item) ? ["sug.notes.tidy", "sug.notes.points", "sug.notes.about"] : [],
-    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} cursor={state.cursor} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
+    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} cursor={state.cursor} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} goals={goalsHere(state, go)}
+      runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];

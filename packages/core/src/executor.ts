@@ -84,6 +84,9 @@ export interface RunProfile {
   /** For a workspace profile: what the session's mode lets the run do in its folder, added to the instructions.
    * The mode is the conversation's and can change between runs, so it is said when a run starts. */
   modes?: Readonly<Record<SessionMode, string>>;
+  /** What one conversation adds to the instructions, said as a run in it starts: a module's words for a
+   * conversation it knows as its own (docs/design/desk.md §4.1 2). Empty for most. */
+  talk?(conversationId: string): string;
 }
 /** The folder a development session works in, for the engine. */
 export interface Workspace {
@@ -497,7 +500,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const history = firing ? firing.history : conversationBefore(world, run);
   const assistant = assistantNameOf(getSettings(world));
   const words = options.prompt ?? bareTurn;
-  const instructions = workspace && profile.modes ? `${profile.instructions}\n\n${profile.modes[workspace.mode]}` : profile.instructions;
+  const instructions = [profile.instructions, workspace && profile.modes ? profile.modes[workspace.mode] : "", profile.talk?.(run.conversationId) ?? ""].filter(Boolean).join("\n\n");
   // Where a development session works, by the paths the gate compares (turn-prompt.md §3.2).
   const where = workspace && root ? words.place({
     name: workspace.name, root,

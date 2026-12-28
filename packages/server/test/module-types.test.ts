@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { CORE_MIGRATIONS, openWorld } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
 import { CALENDAR_OPS } from "@zirma/module-calendar/types";
-import { goalsModule } from "@zirma/module-goals";
 import { linksModule } from "@zirma/module-links";
 import { LINK_OPS } from "@zirma/module-links/types";
 import { mailModule } from "@zirma/module-mail";
@@ -14,6 +13,8 @@ import { MAIL_OPS } from "@zirma/module-mail/types";
 import { createNotesModule } from "@zirma/module-notes";
 import { NOTE_OPS } from "@zirma/module-notes/types";
 import { todoModule } from "@zirma/module-todo";
+import { createGoalsModule } from "@zirma/module-goals";
+import { GOAL_OPS } from "@zirma/module-goals/types";
 import { TODO_OPS } from "@zirma/module-todo/types";
 import { ASSISTANT_ACTOR, ACTORS } from "@zirma/protocol";
 
@@ -21,7 +22,7 @@ import { ASSISTANT_ACTOR, ACTORS } from "@zirma/protocol";
  * module's own: an operation renamed or added on one side only would fail at the click, not at the build. */
 test("each module's operation list for devices is the module's own", () => {
   const notes = createNotesModule({ defaultRoot: "/nonexistent" });
-  for (const [module, listed] of [[todoModule, TODO_OPS], [calendarModule, CALENDAR_OPS], [mailModule, MAIL_OPS], [linksModule, LINK_OPS], [notes, NOTE_OPS]] as const) {
+  for (const [module, listed] of [[todoModule, TODO_OPS], [calendarModule, CALENDAR_OPS], [mailModule, MAIL_OPS], [linksModule, LINK_OPS], [notes, NOTE_OPS], [createGoalsModule({ notes }), GOAL_OPS]] as const) {
     assert.deepEqual(module.ops.map((op) => op.name).sort(), [...listed].sort(), module.id);
     assert.ok(listed.every((name) => name.startsWith(`${module.id}.`)), module.id);
   }
@@ -70,9 +71,8 @@ test("modules never query the core's tables", () => {
 });
 
 /** Columns of a module's tables that name a run and are not about how a job stands: which run wrote a line, shown with
- * its conversation as where the line came from. And goal mode's tidying, which moves onto a job ticket on feat/goals
- * before goal mode is merged back (docs/design/goals-branch.md). */
-const NOT_A_JOB = new Set(["note_history.run_id", "note_marks.run_id", "goal_tidy.run"]);
+ * its conversation as where the line came from. */
+const NOT_A_JOB = new Set(["note_history.run_id", "note_marks.run_id"]);
 
 /** How a module's background job stands is its job ticket's to say (docs/design/job-runs.md): a module never asks how
  * a run stands, nor keeps a run's id to ask it later. */
@@ -86,7 +86,8 @@ test("modules leave how their jobs' runs stand to the job tickets", () => {
     }
   }
   assert.deepEqual(asking, []);
-  const all = [calendarModule, goalsModule, linksModule, mailModule, createNotesModule({ defaultRoot: "/nonexistent" }), todoModule];
+  const notes = createNotesModule({ defaultRoot: "/nonexistent" });
+  const all = [calendarModule, createGoalsModule({ notes }), linksModule, mailModule, notes, todoModule];
   const world = openWorld(":memory:", [...CORE_MIGRATIONS, ...all.flatMap((module) => module.migrations)]);
   const tables = world.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'core%' AND name NOT LIKE 'sqlite%'").all();
   const kept = tables.flatMap((table) => world.db.prepare(`PRAGMA table_info(${String(table.name)})`).all().map((column) => `${String(table.name)}.${String(column.name)}`))
@@ -95,10 +96,9 @@ test("modules leave how their jobs' runs stand to the job tickets", () => {
   assert.deepEqual(kept, []);
 });
 
-/** Which module may build on which (ARCHITECTURE §5.8): none now. Goals are folders of notes pages and build on the
- * notes, but on `zirma` the goals module is its migrations only (docs/design/goals-branch.md). Every other link between
+/** Which module may build on which (ARCHITECTURE §5.8): goals are folders of notes pages. Every other link between
  * two modules is a bridge the home node wires up (docs/design/module-host.md §3), not an import. */
-const BUILT_ON: Record<string, string[]> = {};
+const BUILT_ON: Record<string, string[]> = { "module-goals": ["module-notes"] };
 
 test("a module imports another module only where it is built on it, and says so in its package.json", () => {
   const modules = fileURLToPath(new URL("../../../modules/", import.meta.url));

@@ -4,6 +4,7 @@
 import type { HistoryEntry, PageDetail } from "@zirma/module-notes/types";
 import { refusedCode } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
+import type { GoalFolder } from "./listed.ts";
 import { undoWhy } from "./notesModel.ts";
 import { useNoteOps } from "./ops.ts";
 import type { OpenPage } from "./useOpenPage.ts";
@@ -21,7 +22,7 @@ export function usePageActs({ open, moves, go, root, closeMenu, showText, expand
   /** Opens a page's row in the tree, so what was put under it is seen. */
   expand(page: string): void;
 }) {
-  const { api, tell, act, op, nameTaken } = useNoteOps();
+  const { api, tell, act, op, nameTaken, toTrash } = useNoteOps();
   const { detail, title, setTitle, saved, reload, history } = open;
 
   const rename = act(async () => {
@@ -52,18 +53,8 @@ export function usePageActs({ open, moves, go, root, closeMenu, showText, expand
     if (!detail) return;
     closeMenu();
     if (!await saved()) return;
-    const id = detail.id, name = detail.title;
-    await op("note.delete", { id });
-    go("note.list");
-    tell.say({
-      text: t("notes.deleted", { title: name }),
-      undo: act(async () => {
-        const entries = await api.query<HistoryEntry[]>("note.history", { id });
-        const entry = entries.find((one) => one.kind === "delete" && !one.undone);
-        if (entry) await op("note.undo", { entry: entry.id });
-        moves.openNew(id);
-      }),
-    });
+    const { id, title } = detail;
+    await toTrash(id, title, () => go("note.list"), () => moves.openNew(id));
   });
 
   /** Takes a change in the page's history back, or puts it in again. */
@@ -92,6 +83,29 @@ export function usePageActs({ open, moves, go, root, closeMenu, showText, expand
     tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
     if (parent) expand(parent);
     moves.openMoved(detail.id, moved.id);
+  });
+
+  /** "Put in a goal" (workbench.md §3): the page, with the pages under it, goes into the goal's folder, and the window
+   * goes with it; taken back from the line at the foot. */
+  const intoGoal = act(async (to: GoalFolder) => {
+    if (!detail) return;
+    closeMenu();
+    if (!await saved()) return;
+    const from = detail.id;
+    const moved = await op("note.move", { id: from, parent: to.folder }).catch(nameTaken);
+    if (!moved?.id) return;
+    const now = moved.id;
+    tell.say({
+      text: t("notes.thing.put", { name: to.name }),
+      undo: act(async () => {
+        const entries = await api.query<HistoryEntry[]>("note.history", { id: now });
+        const entry = entries.find((one) => one.kind === "rename" && !one.undone);
+        const why = entry ? await op("note.undo", { entry: entry.id }).then(() => null, refusedCode) : "changed";
+        if (why !== null) { tell.say({ text: t(undoWhy(why)) }); return; }
+        go("note.list", from);
+      }),
+    });
+    moves.openMoved(from, now);
   });
 
   const showMarkdown = act(async () => {
@@ -129,5 +143,5 @@ export function usePageActs({ open, moves, go, root, closeMenu, showText, expand
     if (answer.id) await reload(detail.id); else go("note.list");
   });
 
-  return { rename, setIcon, remove, flip, move, showMarkdown, rejectLine, adopt, giveBack };
+  return { rename, setIcon, remove, flip, move, intoGoal, showMarkdown, rejectLine, adopt, giveBack };
 }

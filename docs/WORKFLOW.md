@@ -1,6 +1,6 @@
 # 开发流程
 
-v0.6，2026-12-19（v0.5 是 2026-11-28）。v0.6：§1 加了长期分支 `feat/goals`，目标模式在那里做。v0.5：加了 §2 第 8 步，合完检查本地的工作目录和分支删了没有。写给每一个改这个仓库的人和编码代理，不管用的是什么工具。这里只用到 git、npm，以及 GitHub 上的 pull request（网页或 `gh` 都可以）。`AGENTS.md` 里的规矩照旧（不碰生产、验证、隐私扫描、引用别人的代码），这里只管：分支、提交、合并、版本、发布。
+v0.7，2026-12-28（v0.6 是 2026-12-19）。v0.7：目标模式合回 `zirma`，长期分支 `feat/goals` 不再用，§1、§6 拿掉了它。v0.5：加了 §2 第 8 步，合完检查本地的工作目录和分支删了没有。写给每一个改这个仓库的人和编码代理，不管用的是什么工具。这里只用到 git、npm，以及 GitHub 上的 pull request（网页或 `gh` 都可以）。`AGENTS.md` 里的规矩照旧（不碰生产、验证、隐私扫描、引用别人的代码），这里只管：分支、提交、合并、版本、发布。
 
 ## 1. 分支
 
@@ -11,8 +11,8 @@ v0.6，2026-12-19（v0.5 是 2026-11-28）。v0.6：§1 加了长期分支 `feat
 | `fix/<主题>` | 修一个 bug | 同上 |
 | `docs/<主题>` | 只改文档（设计文档、说明） | 同上 |
 | `chore/<主题>` | 工具、脚本、依赖、整理 | 同上 |
-| `feat/goals` | 目标模式的长期分支（2026-12-19 起）。目标模式在这里做完，再整个合回 `zirma`，见 [goals-branch.md](design/goals-branch.md) | 目标模式的改动从它切 `feat/goals-<主题>`（`fix/goals-…`、`docs/goals-…`），PR 合回它；每周把 `zirma` 合进来一次 |
 | `main` | 最早的原型，受保护，不再更新 | — |
+| `feat/goals` | 目标模式做的时候的长期分支（2026-12-19 到 12-28），已经合回 `zirma`，留着当历史 | — |
 | `alfred-harness` | 以前的主线，2026-11-24 起由 `zirma` 接替，留着当历史 | — |
 
 - **一件事一条分支。** 做到一半发现是两件事，就拆成两条分支、两个 PR。
@@ -21,7 +21,7 @@ v0.6，2026-12-19（v0.5 是 2026-11-28）。v0.6：§1 加了长期分支 `feat
 - **开发版就是 `zirma` 的最新样子。** 合进 `zirma` 的东西，几分钟后就在开发版里；还在分支上的，在它自己的工作目录里用 `npm run trial` 看。所以做好一块就合一块，不要把做完的东西压在分支上或者工作目录里。
 - **产品叫 Zirma。** 主文件夹还叫 `~/Alfred` 只是历史原因（开发版主节点、各个工具的会话都指着这个路径，先不改）。新的工作目录、脚本、文档里一律用 Zirma：工作目录是 `~/Zirma-<主题>`，不是 `~/Alfred-<主题>`。
 - 主题用英文短词，连字符分隔，比如 `feat/notes-library`、`fix/google-retry`、`docs/workflow`。
-- 分支活得越短越好。超过一周还没合的，要么拆小先合一部分，要么先把最新的 `zirma` 合进来。`feat/goals` 是唯一的例外：它活到目标模式做完为止，每周合一次 `zirma`（goals-branch.md §4.1）。
+- 分支活得越短越好。超过一周还没合的，要么拆小先合一部分，要么先把最新的 `zirma` 合进来。唯一的例外是 `feat/goals`：目标模式 2026-12-19 到 12-28 在那里做，已经整个合回来了（[goals-branch.md](design/goals-branch.md)）。
 
 ## 2. 做一件事的步骤
 
@@ -117,7 +117,7 @@ v0.6，2026-12-19（v0.5 是 2026-11-28）。v0.6：§1 加了长期分支 `feat
 
 ## 6. 自动检查（CI）
 
-`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`、每天夜里一次（UTC 10:00），都在 macOS 上同时跑两样（推到 `zirma` 时跑哪些见下）：`test` 跑 `npm ci`、`npm run typecheck`、`npm test`；`browser` 分成四份，四台 runner 各跑四分之一的 `packages/ui/e2e/*.e2e.mjs`（`scripts/e2e-part.ts`），每台在无头 Chrome 里一个文件一个文件地跑（runner 只有三核，同时开几个 Chrome，看动画、等排版的测试会随机失败）。这样还是偶尔会有一个文件无故失败，所以失败的文件自动再跑一次：第二次过了算过，但在这次运行上留一条 warning「Unsteady browser test」，说明那条测试该修稳；两次都失败才算失败。最后一步 `check` 汇总：两样都过了它才过，分支保护只认它。拆成四份以前浏览器测试一次要约 16 分钟，拆开后约 4 分钟；测试变多以后，2026-12 中每份约 7–8 分钟，12 月底约 10 分钟，`feat/goals` 上最长近 15 分钟；一份跑满 25 分钟就停掉，算没过。浏览器测试每个都起自己的临时 home node 或假的 `/api` 回答，不要模型 key，不开 Electron；runner 自带 Google Chrome。本地照样跑：`npm run build:ui` 后 `npm run test:e2e`。
+`.github/workflows/ci.yml`：每个目标是 `zirma` 的 PR、每次推到 `zirma`、每天夜里一次（UTC 10:00），都在 macOS 上同时跑两样（推到 `zirma` 时跑哪些见下）：`test` 跑 `npm ci`、`npm run typecheck`、`npm test`；`browser` 分成四份，四台 runner 各跑四分之一的 `packages/ui/e2e/*.e2e.mjs`（`scripts/e2e-part.ts`），每台在无头 Chrome 里一个文件一个文件地跑（runner 只有三核，同时开几个 Chrome，看动画、等排版的测试会随机失败）。这样还是偶尔会有一个文件无故失败，所以失败的文件自动再跑一次：第二次过了算过，但在这次运行上留一条 warning「Unsteady browser test」，说明那条测试该修稳；两次都失败才算失败。最后一步 `check` 汇总：两样都过了它才过，分支保护只认它。拆成四份以前浏览器测试一次要约 16 分钟，拆开后约 4 分钟；测试变多以后，2026-12 中每份约 7–8 分钟，12 月底约 10 分钟，目标模式合回来以后最长近 15 分钟；一份跑满 25 分钟就停掉，算没过。浏览器测试每个都起自己的临时 home node 或假的 `/api` 回答，不要模型 key，不开 Electron；runner 自带 Google Chrome。本地照样跑：`npm run build:ui` 后 `npm run test:e2e`。
 
 PR 只有碰到界面的组成部分才跑 `browser`：`packages/ui/`（浏览器测试在它的 `e2e/` 里）、`packages/words/`、`package.json` / `package-lock.json`、`.github/workflows/ci.yml` 或 `scripts/e2e-part.ts`。只改后端（`packages/core`、`packages/server`、`modules/` 等）或 Mac App 外壳（`packages/desktop`，没有浏览器测试加载它）的 PR 只跑 `test`，`check` 把跳过的 `browser` 算作通过。浏览器测试也会起一个临时 home node，所以后端改动有可能弄坏它们；这种情况在合并后推到 `zirma` 的那次运行里才看得到（它补跑 PR 跳过的 `browser`），看到了就马上修。
 
@@ -126,8 +126,6 @@ PR 只有碰到界面的组成部分才跑 `browser`：`packages/ui/`（浏览�
 推到 `zirma`（PR 合并进来）时，只跑它的 PR 没跑过的：`changes` 看这次推送比上一个 tip 改了哪些文件，只有文档就什么都不跑；碰了界面的只跑 `test`（PR 上已经跑过 `browser`）；只改后端的再补跑 `browser`。macOS runner 同时最多 5 台，一次运行正好占满，以前每次合并后都全量再跑一遍，PR 就得排在它后面。两个 PR 前后脚合进来、合在一起才坏的情况，交给每天夜里在 `zirma` 上的全量运行，也可以在 Actions 里对 CI 点「Run workflow」手动全量跑一次。推到 `zirma` 的运行和夜里的运行每次都跑完，不会被下一次推送取消（不然补跑的 `browser` 可能被取消掉，再也没人跑）；PR 上的新推送照旧取消它自己的旧运行。
 
 改了 `migrations.lock.json`（加了迁移）的 PR，`test` 第一步就看有没有 `reviewed` 标签，没有就失败，`check` 也就不过（§2 第 6 步）。贴上或撕掉标签都会让 CI 重跑一次。
-
-目标模式的长期分支 `feat/goals`（[goals-branch.md](design/goals-branch.md)）也一样：合进它的 PR、推到它，都照上面跑。夜里那次只跑 `zirma`。
 
 GitHub 上 `zirma` 应该这样保护：
 - 必须经 PR 合并，必须 CI 通过，管理员也一样。

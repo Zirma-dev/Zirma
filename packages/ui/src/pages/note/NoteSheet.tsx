@@ -42,11 +42,9 @@ function Crumbs({ sheet }: { sheet: Sheet }) {
   const { crumbs, pages, open } = sheet;
   return (
     <div className="nt-crumbs">
-      {crumbs.map((part, i) => {
-        const id = crumbs.slice(0, i + 1).join("/");
-        const one = pages.find((p) => p.id === id);
-        return <span key={id} className="nt-crumb">{i > 0 && <span className="nt-sl">/</span>}<button type="button" onClick={() => void open.openPage(id)}><PageGlyph name={one?.icon} size={14} /><span>{part === "zirma_notes" ? t("notes.zirma") : part}</span></button></span>;
-      })}
+      {crumbs.map(({ id, name }, i) => (
+        <span key={id} className="nt-crumb">{i > 0 && <span className="nt-sl">/</span>}<button type="button" onClick={() => void open.openPage(id)}>{id === null ? <Icon name="desk" /> : <PageGlyph name={pages.find((one) => one.id === id)?.icon} size={14} />}<span>{name}</span></button></span>
+      ))}
     </div>
   );
 }
@@ -59,22 +57,23 @@ function TalksJump({ sheet }: { sheet: Sheet }) {
 
 /** The page's row of controls, up top: in a row of its own, or on a phone in the page's head (`head`: the drawer and
  * up before Notes, the menu after its arrows at the right edge; the path and the jump to the talks then go above the
- * title, in the page). `lead` stands before everything: the way to the tree where it is a drawer. */
-export function SheetTop({ sheet, head, lead }: { sheet: Sheet; head?: PageHeadSlots | null; lead?: ReactNode }) {
+ * title, in the page). `lead` stands before everything: the way to the tree where it is a drawer. `tools` stand before
+ * the menu: a goal's own buttons. */
+export function SheetTop({ sheet, head, lead, tools }: { sheet: Sheet; head?: PageHeadSlots | null; lead?: ReactNode; tools?: ReactNode }) {
   const { notes, tell } = useNoteOps();
   const { open, page, yours, line, connect, menu, setMenu, acts, ordering, above, backLabel } = sheet;
   const { at, detail, save, history } = open;
-  const backButton = at && <button type="button" className="nt-ib nt-back" onClick={() => void open.openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
+  const backButton = at && backLabel !== null && <button type="button" className="nt-ib nt-back" onClick={() => void open.openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
   const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
   const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open}
-    order={ordering} acts={{
+    goals={sheet.goals} order={ordering} acts={{
     newSub: () => { if (page) void sheet.makes.newPage(page.id); },
     history: history.toggle,
-    connect: line && page ? () => connect.startWith(page.id) : undefined,
+    connect: line && page && connect ? () => connect.startWith(page.id) : undefined,
     print: () => requestAnimationFrame(() => window.print()),
     reveal: () => { const reveal = () => notes.reveal(at ?? undefined).catch((error: unknown) => tell.failed(error, { retry: reveal })); void reveal(); },
     adopt: () => void acts.adopt(), help: () => sheet.setHelp(true), remove: () => void acts.remove(),
-    icon: (name) => void acts.setIcon(name), move: (parent) => void acts.move(parent),
+    icon: (name) => void acts.setIcon(name), move: (parent) => void acts.move(parent), intoGoal: (to) => void acts.intoGoal(to),
   }} />;
   if (head) return <>
     {createPortal(<>{lead}{backButton}</>, head.start)}
@@ -87,8 +86,20 @@ export function SheetTop({ sheet, head, lead }: { sheet: Sheet; head?: PageHeadS
       <Crumbs sheet={sheet} />
       {saving}
       <TalksJump sheet={sheet} />
+      {tools}
       {pageMenu}
     </div></div>
+  );
+}
+
+/** Under the title of a page in a goal's folder, opened here by its address: whose it is, and the way there. */
+function GoalLine({ sheet, goal }: { sheet: Sheet; goal: NonNullable<Sheet["goal"]> }) {
+  const go = () => void sheet.open.saved().then((ok) => { if (ok) goal.open(); });
+  return (
+    <p className="nt-meta nt-desk-of">
+      <Icon name={goal.cover ? "gauge" : "folder"} /><span>{t(goal.cover ? "notes.desk.of" : "notes.thing.of", { name: goal.name })}</span>
+      <button type="button" className="link" onClick={go}>{t(goal.cover ? "notes.desk.go" : "notes.thing.go")}</button>
+    </p>
   );
 }
 
@@ -152,6 +163,7 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
               onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLTextAreaElement).blur(); } }} />}
         </div>
         {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
+        {sheet.goal && <GoalLine sheet={sheet} goal={sheet.goal} />}
         {kids.length > 0 && <div className="nt-kids" role="group" aria-label={t("notes.subpages")}>{kids.map((one) => (
           <button type="button" key={one.id} className="nt-kid" onClick={() => void openPage(one.id)}><PageGlyph name={one.icon} size={15} /><span>{one.title}</span></button>
         ))}{ordering && <Select label={t("notes.order.kids")} value={ordering.value} options={ordering.options} onChange={ordering.set}
@@ -159,19 +171,19 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
       </div>
       <div ref={sheet.textColumn} className="nt-text">
       <TextWidthBar column={sheet.textColumn} width={sheet.textWidth} onWidth={sheet.setTextWidth} />
-      <SaveBanner save={open.save} gone={sheet.gone} title={detail.title} parent={page?.parent ?? null}
+      <SaveBanner save={open.save} gone={sheet.gone} title={detail.title} parent={page?.parent ?? null} leave={sheet.leaveLabel}
         onTheirs={(current) => editor.current?.load(current.text, current.fp)} onCopy={(parent, name) => void makes.newPage(parent, editor.current?.markdown(), name)}
-        onRecent={() => void openPage(null)} onRetry={() => void editor.current?.flush()} />
+        onLeave={() => void openPage(null)} onRetry={() => void editor.current?.flush()} />
       {choose && (
         <div className="nt-banner nt-choose" role="dialog" aria-label={t("notes.choose", { name: choose.name, n: choose.pages.length })}>
           <span>{t("notes.choose", { name: choose.name, n: choose.pages.length })}</span>
-          {choose.pages.map((one) => <button type="button" key={one.id} className="nt-btn" onClick={() => { sheet.setChoose(null); void openPage(one.id); }}>{one.id}</button>)}
+          {choose.pages.map((one) => <button type="button" key={one.id} className="nt-btn" onClick={() => { sheet.setChoose(null); sheet.openLink(one.id); }}>{one.id}</button>)}
           <button type="button" className="nt-ib" onClick={() => sheet.setChoose(null)} aria-label={t("common.close")}><Icon name="close" /></button>
         </div>
       )}
       {connectBar}
       {!detail.zirma && sheet.batchHere && <BatchLineOf state={sheet.batchHere} onOpen={(id) => void openPage(id)} />}
-      {connect.status}
+      {connect?.status}
       {!detail.zirma && sheet.atTop && <TopLineOf sheet={sheet} at={detail.id} shown={sheet.atTop} />}
       {sheet.placings.map((one) => (
         <div key={one.id} className="nt-sug nt-sug-card nt-sug-move" role="group" aria-label={t("notes.sug.label")}>
@@ -200,7 +212,7 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
         onError={(message) => tell.say({ text: message })}
         opening={{ focus: sheet.focus, flash: flash?.page === detail.id ? flash.words : null }}
         menu={{
-          pages, savedLinks, chats: sheet.chats, onFindRelated: sheet.findRelated,
+          pages: sheet.linkable, savedLinks, chats: sheet.chats, onFindRelated: sheet.findRelated,
           onSubpage: async () => {
             const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
             if (!made?.id) return null;
@@ -231,7 +243,7 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
             const to = linkTarget(target, pages, detail);
             // A heading after the `#`: `[[#heading]]` is this page's own, scrolled to; `[[page#heading]]` opens there.
             if (to.kind === "here") { if (!editor.current?.reveal(to.heading)) tell.say({ text: t("notes.noHeading", { heading: to.heading }) }); }
-            else if (to.kind === "open") void openPage(to.id, to.heading ? { heading: to.heading } : undefined);
+            else if (to.kind === "open") sheet.openLink(to.id, to.heading ? { heading: to.heading } : undefined);
             else if (to.kind === "choose") sheet.setChoose({ name: to.name, pages: to.pages });
             else if (to.kind === "make") void makes.newPage(null, undefined, to.name);
           },

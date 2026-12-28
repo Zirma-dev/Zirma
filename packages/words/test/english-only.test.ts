@@ -14,7 +14,8 @@ const files = (text: string) => text.trim().split(/\s+/);
 
 /** Words the Chinese interface shows, and what a run says or writes when the user's language is Chinese. */
 const WORDS = files(`
-  modules/calendar/src/words.ts modules/links/src/filing.ts modules/links/src/index.ts modules/mail/src/archive.ts modules/mail/src/favorites.ts
+  modules/calendar/src/words.ts modules/goals/src/next.ts modules/goals/src/thread.ts modules/goals/src/tidy.ts
+  modules/links/src/filing.ts modules/links/src/index.ts modules/mail/src/archive.ts modules/mail/src/favorites.ts
   modules/mail/src/labels.ts modules/mail/src/write.ts modules/notes/src/batch.ts modules/notes/src/guide.ts
   modules/notes/src/layer.ts modules/notes/src/material.ts modules/notes/src/merge.ts modules/notes/src/ops.ts
   modules/notes/src/routes.ts modules/notes/src/starters.ts modules/notes/src/types.ts packages/core/src/areas.ts
@@ -30,12 +31,13 @@ const WORDS = files(`
 `);
 /** Code that reads Chinese a person, a model or a site wrote, or lays it out. Its comments may give examples. */
 const READS = files(`
-  modules/calendar/src/write.ts modules/links/src/bookmarks.ts modules/links/src/fetch.ts modules/links/src/url.ts
-  modules/mail/src/index.ts modules/notes/src/compile.ts modules/notes/src/connect.ts modules/notes/src/kept-format.ts
-  modules/notes/src/library.ts modules/notes/src/markdown/compose.ts modules/notes/src/markdown/highlight.ts
-  modules/notes/src/markdown/parse.ts modules/notes/src/markdown/serialize.ts modules/notes/src/markdown/widget.ts
-  modules/notes/src/search.ts modules/notes/src/tidy.ts modules/notes/src/tools.ts modules/todo/src/domain.ts
-  modules/todo/src/index.ts modules/todo/src/types.ts packages/core/src/conversations.ts packages/core/src/said.ts
+  modules/calendar/src/write.ts modules/goals/src/look.ts modules/goals/src/names.ts modules/links/src/bookmarks.ts
+  modules/links/src/fetch.ts modules/links/src/url.ts modules/mail/src/index.ts modules/notes/src/compile.ts
+  modules/notes/src/connect.ts modules/notes/src/kept-format.ts modules/notes/src/library.ts
+  modules/notes/src/markdown/compose.ts modules/notes/src/markdown/highlight.ts modules/notes/src/markdown/parse.ts
+  modules/notes/src/markdown/serialize.ts modules/notes/src/markdown/widget.ts modules/notes/src/search.ts
+  modules/notes/src/tidy.ts modules/notes/src/tools.ts modules/todo/src/domain.ts modules/todo/src/index.ts
+  modules/todo/src/types.ts packages/core/src/conversations.ts packages/core/src/said.ts
   packages/module-kit/src/index.ts packages/server/src/pdf.ts packages/server/src/profiles.ts
   packages/server/src/recall.ts packages/server/src/speak.ts packages/server/src/turn-prompt.ts
   packages/server/voice/speak.py packages/ui/src/pages/mail/trim.ts packages/ui/src/pages/note/blocks.tsx
@@ -45,20 +47,21 @@ const READS = files(`
 `);
 /** Tests of the two above. */
 const TESTS = files(`
-  modules/calendar/test/write.test.ts modules/links/test/fetch.test.ts modules/links/test/links.test.ts
-  modules/links/test/share-titles.test.ts modules/links/test/tree.test.ts modules/mail/test/mail.test.ts
-  modules/mail/test/write.test.ts modules/notes/test/connect.test.ts modules/notes/test/draft.test.ts
-  modules/notes/test/explain.test.ts modules/notes/test/layer.test.ts modules/notes/test/library.test.ts
-  modules/notes/test/markdown.test.ts modules/notes/test/material.test.ts modules/notes/test/memory.test.ts
-  modules/notes/test/merge.test.ts modules/notes/test/offer.test.ts modules/notes/test/tidy.test.ts
-  modules/notes/test/widget.test.ts modules/todo/test/areas.test.ts modules/todo/test/todo.test.ts
-  packages/core/test/automations.test.ts packages/core/test/recall.test.ts packages/core/test/said.test.ts
-  packages/server/test/fixtures/turn-prompts.json packages/server/test/google.test.ts packages/server/test/pdf.test.ts
-  packages/server/test/push.test.ts packages/server/test/reminders.test.ts packages/server/test/snapshots.test.ts
-  packages/server/test/speak-cloud.test.ts packages/server/test/speak.test.ts packages/server/test/titles.test.ts
-  packages/server/test/turn-prompt.test.ts packages/server/test/web.test.ts packages/server/test/worktree.test.ts
-  packages/ui/e2e/notes-bold-quotes.e2e.mjs packages/ui/test/automation-receipts.test.ts
-  packages/ui/test/calendar-name.test.ts packages/ui/test/failure.test.ts
+  modules/calendar/test/write.test.ts modules/goals/test/goals.test.ts modules/goals/test/old-names.test.ts
+  modules/goals/test/start.test.ts modules/goals/test/tidy.test.ts modules/links/test/fetch.test.ts
+  modules/links/test/links.test.ts modules/links/test/share-titles.test.ts modules/links/test/tree.test.ts
+  modules/mail/test/mail.test.ts modules/mail/test/write.test.ts modules/notes/test/connect.test.ts
+  modules/notes/test/draft.test.ts modules/notes/test/explain.test.ts modules/notes/test/layer.test.ts
+  modules/notes/test/library.test.ts modules/notes/test/markdown.test.ts modules/notes/test/material.test.ts
+  modules/notes/test/memory.test.ts modules/notes/test/merge.test.ts modules/notes/test/offer.test.ts
+  modules/notes/test/tidy.test.ts modules/notes/test/widget.test.ts modules/todo/test/areas.test.ts
+  modules/todo/test/todo.test.ts packages/core/test/automations.test.ts packages/core/test/recall.test.ts
+  packages/core/test/said.test.ts packages/server/test/fixtures/turn-prompts.json packages/server/test/google.test.ts
+  packages/server/test/pdf.test.ts packages/server/test/push.test.ts packages/server/test/reminders.test.ts
+  packages/server/test/snapshots.test.ts packages/server/test/speak-cloud.test.ts packages/server/test/speak.test.ts
+  packages/server/test/titles.test.ts packages/server/test/turn-prompt.test.ts packages/server/test/web.test.ts
+  packages/server/test/worktree.test.ts packages/ui/e2e/notes-bold-quotes.e2e.mjs
+  packages/ui/test/automation-receipts.test.ts packages/ui/test/calendar-name.test.ts packages/ui/test/failure.test.ts
   packages/ui/test/find.test.ts packages/ui/test/links.test.ts packages/ui/test/mail-text.test.ts
   packages/ui/test/matching.test.ts packages/ui/test/memory-receipts.test.ts packages/ui/test/note-chats.test.ts
   packages/ui/test/notes-ask.test.ts packages/ui/test/notes-order.test.ts packages/ui/test/notes-study.test.ts

@@ -9,6 +9,7 @@ import { automationTitle, whenText } from "./automationText.ts";
 import { Chats, dailyConversations } from "../views/chats/Chats.tsx";
 import { intlLocale, t } from "../i18n/index.ts";
 import { calendarPages } from "../pages/calendar/page.tsx";
+import { goalPages } from "../pages/goal/page.tsx";
 import { linkPages } from "../pages/link/page.tsx";
 import { mailPages } from "../pages/mail/page.tsx";
 import { notePages } from "../pages/note/page.tsx";
@@ -88,6 +89,7 @@ const PAGES: PageDef[] = [
     summary: (_, state) => state.projects?.length ? t("page.dev.summary", { n: state.projects.length }) : t("page.dev.none"),
     render: ({ state, dev }) => <Dev state={state} {...dev} />,
   },
+  ...goalPages,
   {
     key: "core.settings", get title() { return t("page.settings"); }, icon: "gear", k: "gray", group: "system",
     summary: () => t("page.settings.summary"),
@@ -152,10 +154,10 @@ export function pageView(page: PageDef | undefined, state: StateResponse, item: 
   if (!page) return undefined;
   const snapshot = state.modules[moduleOf(page)];
   const summary = page.summary?.(snapshot, state, item);
-  const open = page.open?.(snapshot, item, state);
+  const open = page.open?.(snapshot, item, state), panes = page.panes?.(state, item);
   const hint = page.hint?.(snapshot, state, item);
   return {
-    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}), ...(page.things ? { things: page.things } : {}) },
+    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}), ...(page.things ? { things: page.things } : {}), ...(panes ? { panes } : {}) },
     title: page.title,
     icon: page.icon,
     headline: page.headline?.(snapshot, state),

@@ -21,9 +21,11 @@
 .nt-hint { margin: 0; padding: 2px 8px 0 28px; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
 .nt-node-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 4px; text-align: left; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .nt-node-main svg { width: 16px; height: 16px; color: var(--muted); }
+/* A page renamed in its row (a theme's side). */
+.nt-node-rename { flex: 1; min-width: 0; height: 24px; margin: 0 2px; padding: 0 5px; border: 0; border-radius: 6px; background: var(--field); box-shadow: 0 0 0 1.5px var(--alf); color: var(--ink); font: inherit; outline: none; }
 .nt-add { flex: none; width: 22px; height: 22px; display: none; place-items: center; border-radius: 6px; color: var(--muted); }
 .nt-add svg { width: 14px; height: 14px; }
-.nt-node:hover .nt-add, .nt-add:focus-visible { display: grid; }
+.nt-node:hover .nt-add, .nt-add:focus-visible, .nt-add[aria-expanded="true"] { display: grid; }
 @media (hover: hover) { .nt-add:hover { background: var(--line-soft); color: var(--ink); } }
 @media (hover: none) { .nt-add { display: grid; } }
 .nt-scrim { display: none; }
@@ -124,6 +126,10 @@
 .nt-title::placeholder { color: var(--line); }
 .nt-meta { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: .8125rem; }
 .nt-meta svg { width: 14px; height: 14px; color: var(--alf); }
+/* A page in a goal's folder, opened here by its address: whose it is, and the way there. */
+.nt-desk-of { flex-wrap: wrap; row-gap: var(--s-2); }
+.nt-desk-of > span { min-width: 0; overflow-wrap: anywhere; }
+.nt-desk-of svg { color: var(--muted); }
 
 /* The editor */
 .nt-editor { min-height: 160px; }

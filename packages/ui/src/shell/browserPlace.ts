@@ -18,9 +18,10 @@ const WHOLE = ".ev-pop, .palette, .notes[data-drawer]";
 /** The seam between two sheets being dragged, and a page from the side held over the desk (its places are drawn where
  * the pane was): as while anything is dragged. */
 const HELD = ".dk-mid[data-sizing], .dk-mid[data-dropping]";
-/** Things laid over part of the page (Zirma's answer and the hint over the bar under the page, the first-time tip over
- * a desk's web page's eye, a notice, a menu): the pane gives up the strip one is over. */
-const EDGE = ".ask-over, .says, .says-own, .pick-tip, .dk-eye-tip, .tell, .top-menu-card, .choice-menu";
+/** Things laid over part of the page (Zirma's answer, what its ＋ offers and the hint over the bar under the page, the
+ * first-time tip over a desk's web page's eye, a notice, a menu, a page's own menu from the side's tree, what can be done
+ * with words chosen beside it): the pane gives up the strip one is over. A menu inside a sheet is cut off by its sheet. */
+const EDGE = ".ask-over, .add-menu, .says, .says-own, .pick-tip, .dk-eye-tip, .tell, .top-menu-card, .choice-menu, .gl-float, .nt-tree-menu, .nt-zq-menu, .selection-actions";
 /** Space kept between the pane and what is over it. */
 const GAP = 6;
 /** Less room than this, and the pane is better away than squeezed. */
