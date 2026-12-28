@@ -1,7 +1,7 @@
 /** What the user does to the open page itself, from its title, its ··· menu and its history: naming it, its icon,
  * moving it, deleting it, taking a change back, keeping one of Zirma's pages or handing it back. Each saves the
  * editor's words first, and says on the bottom line what it did, with the way to take it back where there is one. */
-import type { HistoryEntry, NotePage, PageDetail } from "@zirma/module-notes/types";
+import type { HistoryEntry, PageDetail } from "@zirma/module-notes/types";
 import { refusedCode } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { undoWhy } from "./notesModel.ts";
@@ -9,10 +9,8 @@ import { useNoteOps } from "./ops.ts";
 import type { OpenPage } from "./useOpenPage.ts";
 import type { PageMoves } from "./usePageMoves.ts";
 
-export function usePageActs({ open, page, moves, go, root, closeMenu, showText, expand }: {
+export function usePageActs({ open, moves, go, root, closeMenu, showText, expand }: {
   open: OpenPage;
-  /** The open page as the list of pages has it. */
-  page: NotePage | null;
   moves: PageMoves;
   go(page: string, item?: string): void;
   /** The folder the notes are in, to say where a page's file is. */
@@ -27,7 +25,8 @@ export function usePageActs({ open, page, moves, go, root, closeMenu, showText, 
   const { detail, title, setTitle, saved, reload, history } = open;
 
   const rename = act(async () => {
-    if (!detail || !page || page.zirma) return;
+    // By the page that is open, not by the list: a page just made is named before the list has it.
+    if (!detail || detail.zirma) return;
     const next = title.trim();
     if (!next || next === detail.title) { setTitle(detail.title); return; }
     if (!await saved()) { setTitle(detail.title); return; }
