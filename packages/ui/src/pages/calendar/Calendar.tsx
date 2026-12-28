@@ -92,7 +92,8 @@ export function Calendar({ snapshot, line, proposals = NONE, runs = NONE, receip
       <SourceBar module="calendar" mark="google-calendar" sources={accounts}>
         {calendarCount > 1 && <CalendarPicker sources={shownSources} hidden={hidden} onToggle={toggle} />}
       </SourceBar>
-      {snapshot && !used && <p className="cal-note"><span>{t("cal.first")}</span><a href="#p=core.settings">{t("cal.first.google")}</a></p>}
+      {/* How to begin, until something is there or Zirma has something to put there. */}
+      {snapshot && !used && !events.all.some((event) => event.proposed) && <p className="cal-note"><span>{t("cal.first")}</span><a href="#p=core.settings">{t("cal.first.google")}</a></p>}
       <CalendarBar period={period} today={today} line={line} add={{ disabled: outside || !!draft?.event, onAdd: () => add() }} />
       {carry.error && <p className="cal-note" role="alert"><span>{carry.error}</span></p>}
       {(removing || draft || picked) && (

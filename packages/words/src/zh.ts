@@ -1604,6 +1604,8 @@ export const zh = {
   "cal.from.this": "只这一次",
   "cal.from.onwards": "这次和以后",
   "cal.did.added": "加上了「{title}」",
+  "cal.did.added.n": "加上了 {n} 个日程",
+  "cal.did.calendar": "日历改好了",
   "cal.did.changed": "改好了「{title}」",
   "cal.did.deleted": "删掉了「{title}」",
   "cal.outside": "这里没读：Google 日历只读本月和下个月。",

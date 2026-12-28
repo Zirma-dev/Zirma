@@ -8,12 +8,14 @@
  * - Beside a Google account it is one more calendar: offered for a new event, listed, and hidden like the others.
  * - On a phone and in a narrow window its cards fit, and nothing overlaps.
  * - Today says the calendar is empty until something is in it.
+ * - A timetable Zirma proposes is drawn at every time it would have, a week off left out; one of them carried moves the
+ *   rest; one yes puts all of it in, and Undo takes all of it out.
  * Screenshots go to SHOTS when set. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
-import { invokeOp } from "@zirma/module-kit";
+import { assistantTools, invokeOp } from "@zirma/module-kit";
 import { chrome, settled, throwawayWorld, withoutNode } from "./browser.mjs";
 
 const shots = process.env.SHOTS?.replace(/\/$/, "");
@@ -42,11 +44,11 @@ const google = (capabilities = ["calRead", "calWrite"]) => ({
 const WORDS = {
   zh: {
     save: "保存", edit: "编辑", remove: "删除", undo: "撤销", undone: "撤销了", once: "只这一次", onwards: "这次和以后",
-    first: "说说你每周的安排", connect: "连接 Google 日历", added: "加上了", changed: "改好了", deleted: "删掉了", kept: "记在 Zirma 里", main: "主日历", empty: "日历还是空的",
+    all: "加上了 2 个日程", days: "每周一、四、五", taken: "那天已经有这一项了", first: "说说你每周的安排", connect: "连接 Google 日历", added: "加上了", changed: "改好了", deleted: "删掉了", kept: "记在 Zirma 里", main: "主日历", empty: "日历还是空的",
   },
   en: {
     save: "Save", edit: "Edit", remove: "Delete", undo: "Undo", undone: "Undone", once: "This one only", onwards: "This and later",
-    first: "Say what your week is like", connect: "Connect Google Calendar", added: "Added", changed: "Changed", deleted: "Deleted", kept: "Kept in Zirma", main: "Main calendar", empty: "Your calendar is empty",
+    all: "Added 2 events", days: "every Mon, Thu and Fri", taken: "on that day already", first: "Say what your week is like", connect: "Connect Google Calendar", added: "Added", changed: "Changed", deleted: "Deleted", kept: "Kept in Zirma", main: "Main calendar", empty: "Your calendar is empty",
   },
 };
 
@@ -60,8 +62,9 @@ async function picture(page, name, locale) {
   }
 }
 
-/** The page over a real node. `events`: what is in Zirma's own calendar, [title, day, from, to, repeat]. */
-async function open(t, { locale, name, width = 1180, height = 800, view = "week", services, events = [] }) {
+/** The page over a real node. `events`: what is in Zirma's own calendar, [title, day, from, to, repeat]. `calls`: what
+ * Zirma proposes to add, the way a run does. */
+async function open(t, { locale, name, width = 1180, height = 800, view = "week", services, events = [], calls, at: place = "calendar.week" }) {
   const { serve } = throwawayWorld(t, "calendar-own");
   const { home, base } = await serve({ modules: [calendarModule], ...(services ? { services: () => ({ google: services }) } : {}) });
   updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
@@ -73,6 +76,10 @@ async function open(t, { locale, name, width = 1180, height = 800, view = "week"
       when: { start: at(date, from).toISOString(), end: at(date, to).toISOString() }, ...(repeat ? { repeat } : {}),
     } });
   }
+  if (calls) {
+    const propose = assistantTools(home.world, [calendarModule]).find((tool) => tool.name === "propose");
+    await propose.execute({ title: "Timetable", summary: "", calls: calls.map((params) => ({ tool: "calendar_add", params })) }, new AbortController().signal);
+  }
   const browser = await chrome(t);
   const phone = width < 600;
   const page = await browser.newPage({ viewport: { width, height }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
@@ -82,7 +89,7 @@ async function open(t, { locale, name, width = 1180, height = 800, view = "week"
   t.after(() => assert.deepEqual(seen, [], "no error on the page"));
   await page.clock.setFixedTime(at(day(0), "09:00"));
   await page.addInitScript((saved) => localStorage.setItem("zirma.calendar.view", saved), view);
-  await page.goto(`${base}/#p=calendar.week`);
+  await page.goto(`${base}/#p=${place}`);
   const words = WORDS[locale];
   const button = (label) => page.getByRole("button", { name: label, exact: true });
   const card = page.locator(".ev-edit");
@@ -389,5 +396,82 @@ for (const [locale, width] of [["zh", 560], ["en", 700]]) {
     await shoot("edit");
     await button(words.save).click();
     await told.filter({ hasText: words.changed }).waitFor();
+  });
+}
+
+/** A class on three days from this Monday, off all of next week, and one more class. */
+const TIMETABLE = [
+  { title: "Algebra", start: `${monday}T10:00`, end: `${monday}T11:30`, location: "Room 3", repeat: "week", on: ["MO", "WE", "FR"], until: day(45, at(monday, "12:00")), skip: [`${day(7, at(monday, "12:00"))}/${day(13, at(monday, "12:00"))}`] },
+  { title: "Chemistry", start: `${day(1, at(monday, "12:00"))}T14:00`, end: `${day(1, at(monday, "12:00"))}T15:00`, repeat: "week" },
+];
+for (const locale of ["zh", "en"]) {
+  test(`a proposed timetable is drawn whole, moved by any of its times, put in with one yes and taken out with one press (${locale})`, { timeout: 60_000 }, async (t) => {
+    const { page, words, card, told, next, count, undo, shoot, fits } = await open(t, { locale, name: "proposed", calls: TIMETABLE });
+    const dashed = (title) => page.locator(".wk-col .ev[data-proposed]").filter({ hasText: title });
+    /** On which columns it is, Monday first. */
+    const columns = (title) => page.locator(".wk-col").evaluateAll((all, name) => all.flatMap((column, n) => ([...column.querySelectorAll(".ev:not(.ev-carry)")].some((el) => el.textContent.includes(name)) ? [n] : [])), title);
+    const on = async (title, days) => {
+      for (let tries = 0; tries < 60 && String(await columns(title)) !== String(days); tries++) await page.waitForTimeout(50);
+      assert.deepEqual(await columns(title), days);
+    };
+    await on("Algebra", [0, 2, 4]);
+    await on("Chemistry", [1]);
+    await shoot("week");
+    await next();
+    await on("Chemistry", [1]);
+    await on("Algebra", []);
+    await next();
+    await on("Algebra", [0, 2, 4]);
+
+    /** Carries Wednesday's or whichever is `from` so many days and hours on. */
+    const carry = async (from, days, hours) => {
+      const box = await dashed("Algebra").nth(from).boundingBox(), width = (await page.locator(".wk-col").first().boundingBox()).width;
+      const x = box.x + box.width / 2, y = box.y + 8;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + days * width, y + hours * 48, { steps: 8 });
+      await page.mouse.up();
+    };
+    await carry(1, 0, 2);
+    await count(dashed("Algebra").filter({ hasText: "12:00" }), 3, "the hour is for all of them");
+    await carry(1, 1, 0);
+    await on("Algebra", [0, 3, 4]);
+    // Where it is already: said, and nothing moves.
+    await carry(1, 1, 0);
+    await page.locator(".cal-note[role=alert]").filter({ hasText: words.taken }).waitFor();
+    await on("Algebra", [0, 3, 4]);
+    await page.locator(".cal-nav button").first().click();
+    await page.locator(".cal-nav button").first().click();
+    await on("Algebra", [0, 3, 4]);
+    await count(dashed("Algebra").filter({ hasText: "12:00" }), 3);
+
+    await dashed("Algebra").first().click();
+    await card.getByText(words.days).waitFor();
+    await fits();
+    await shoot("proposed-card");
+    await card.locator(".ev-foot button").last().click();
+    await told.filter({ hasText: words.all }).waitFor();
+    await count(page.locator(".wk-col .ev[data-proposed]"), 0);
+    await on("Algebra", [0, 3, 4]);
+    await on("Chemistry", [1]);
+    await shoot("put-in");
+    await undo();
+    await on("Algebra", []);
+    await on("Chemistry", []);
+  });
+
+  test(`a yes on Today to a timetable can be undone there; on a phone it fits (${locale})`, { timeout: 60_000 }, async (t) => {
+    const { page, words, told, undo, shoot } = await open(t, { locale, name: "yes", width: 390, height: 820, calls: TIMETABLE, at: "core.today" });
+    const id = await page.evaluate(async () => (await (await fetch("/api/state")).json()).proposals[0].id);
+    await page.evaluate((item) => { location.hash = `#p=core.today&item=p:${item}`; }, id);
+    const reading = page.getByRole("dialog");
+    await reading.getByText("Algebra").first().waitFor();
+    await settled(page);
+    assert.ok(await reading.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await shoot("reading");
+    await reading.locator(".inbox-actions button").first().click();
+    await told.filter({ hasText: words.all }).waitFor();
+    await shoot("told");
+    await undo();
   });
 }

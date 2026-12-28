@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { localDate, localTime, recordDomainEvent, withDefaultActor, type World, defineModule, defineQuery, defineTool, Refused, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
 import { addDays, readAccount } from "./google.ts";
 import { calendarSources, colourSeries, everySource, mirrorWindow, putEvent, seriesOf, type MirrorRow } from "./mirror.ts";
-import { ownBetween, refreshOwn } from "./own.ts";
+import { here, ownBetween, refreshOwn } from "./own.ts";
 import { calendarOps, calendarQueries, calendarWriteTools, deliverCalendar, pendingChanges } from "./write.ts";
 import { OWN, type CalendarEvent, type CalendarSnapshot, type CalendarSource } from "./types.ts";
 
@@ -248,7 +248,7 @@ export function describeEvents(world: World, from: string, to: string): string {
     lines.push(`${DAY[new Date(y, m - 1, d).getDay()]} ${day}${todays.length ? "" : ": nothing"}`);
     for (const event of todays) {
       const when = event.allDay || !event.start ? "all day" : `${event.startDate === day ? localTime(event.start) : "…"}–${event.endDate === day ? localTime(event.end!) : "…"}`;
-      const extra = [event.location, event.response === "declined" ? "declined" : event.response === "needsAction" ? "not answered" : null, sources.length > 1 || sources[0].calendars.length > 1 ? event.calendar : null]
+      const extra = [event.location, event.response === "declined" ? "declined" : event.response === "needsAction" ? "not answered" : null, event.account === OWN && event.recurring ? "repeats" : null, sources.length > 1 || sources[0].calendars.length > 1 ? event.calendar : null]
         .filter(Boolean).join("; ");
       lines.push(`  ${when} ${event.title}${extra ? ` (${extra})` : ""} [${event.id}]`);
     }
@@ -283,7 +283,7 @@ const Day = (description: string) => Type.Optional(Type.String({ pattern: DAY_PA
 export function calendarSnapshot(world: World): CalendarSnapshot {
   const today = localDate();
   const { from, to } = mirrorWindow(today);
-  return { today, from, to, events: listEvents(world, from, to), pending: pendingChanges(world), sources: everySource(world) };
+  return { today, zone: here(), from, to, events: listEvents(world, from, to), pending: pendingChanges(world), sources: everySource(world) };
 }
 
 /** The calendar as the todo list keeps up with it (the todo module's `CalendarView`): Zirma's own is a source too, one
@@ -345,7 +345,8 @@ export const calendarModule = defineModule({
   guidance: [
     "Calendar: the user's Google Calendar is mirrored here and refreshed every few minutes, and Zirma keeps a calendar of its own (called Zirma), which needs no account; calendar_list reads both.",
     "To add an event or hold time, move an event the user organizes, or answer an invitation, propose it (calendar_add, calendar_move, calendar_respond inside `propose`): nothing changes in their calendar until they accept.",
-    "There is no tool to cancel or delete an event: say so, and that they can delete one they organize on the Calendar page here (open it with show_view); for someone else's meeting, propose declining it.",
+    "An event Zirma keeps itself (its id starts with zirma:) can also be changed or deleted, one time of it or that time and every later one: propose calendar_change or calendar_remove. For any other event there is no tool to cancel or delete it: say so, and that they can delete one they organize on the Calendar page here (open it with show_view); for someone else's meeting, propose declining it.",
+    "A timetable, said or in a picture or file: one calendar_add per class, all in one `propose`, with the days off in skip.",
     "Propose straight away from what they said, without asking first: an event with no end is one hour unless its kind suggests otherwise (an exam is two or three), a part of the day with no hour (\"afternoon\") is a hold over that part, and times are the user's local time. Say what you assumed in the summary; they change it there.",
   ].join(" "),
   snapshot: calendarSnapshot,

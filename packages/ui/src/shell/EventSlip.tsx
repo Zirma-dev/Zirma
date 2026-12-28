@@ -8,10 +8,11 @@ import { useClient } from "../client.tsx";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
 import { slipReasons, slipWhen, type Slip } from "./said.ts";
+import { useAccept } from "./useAccept.ts";
 import "./eventSlip.css";
 
 export function EventSlip({ slip, title, today, onError }: { slip: Slip; title: string; today: string; onError(problem: unknown): void }) {
-  const api = useClient();
+  const api = useClient(), accept = useAccept();
   const [busy, setBusy] = useState(false);
   const decide = (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -34,7 +35,7 @@ export function EventSlip({ slip, title, today, onError }: { slip: Slip; title: 
       )}
       <span className="keep-drop">
         {!slip.proposal.stale && (
-          <button type="button" className="keep" disabled={busy} onClick={() => decide(() => api.accept(slip.proposal))} aria-label={slip.alone ? t("todo.slip.addIt", { title }) : undefined}>
+          <button type="button" className="keep" disabled={busy} onClick={() => decide(() => accept(slip.proposal))} aria-label={slip.alone ? t("todo.slip.addIt", { title }) : undefined}>
             {steps.length > 1 ? t("todo.slip.addN", { n: steps.length }) : t("todo.slip.add")}
           </button>
         )}

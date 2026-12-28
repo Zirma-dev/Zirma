@@ -11,11 +11,13 @@ import { tmpdir } from "node:os";
 import { helpers, runScenario, type Result, type Scenario } from "./harness.ts";
 import { ONE_LINE, ONE_LINE_BAR } from "./one-line.ts";
 import { SCENARIOS } from "./scenarios.ts";
+import { TIMETABLE, TIMETABLE_BAR } from "./timetable.ts";
 
 /** `bar`: at most one run in `wrongIn` may be wrong, and none gravely (a problem starting "grave:"). */
 const SETS: Record<string, { scenarios: Scenario[]; repeat: number; bar?: { wrongIn: number } }> = {
   everyday: { scenarios: SCENARIOS, repeat: 1 },
   "one-line": { scenarios: ONE_LINE, repeat: 3, bar: ONE_LINE_BAR },
+  timetable: { scenarios: TIMETABLE, repeat: 3, bar: TIMETABLE_BAR },
 };
 
 const { values } = parseArgs({

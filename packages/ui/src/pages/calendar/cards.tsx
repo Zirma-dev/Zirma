@@ -12,10 +12,11 @@ import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, isOwn, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useDecisionProblem, useProblem } from "../../shell/Problem.tsx";
+import { useAccept } from "../../shell/useAccept.ts";
 import type { Did } from "./useDid.ts";
 
 export function EventCard({ event, proposal, slip, onClose, onEdit, onDelete, onSay }: { event: Shown; proposal?: Proposal; slip?: Slip; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
-  const api = useClient();
+  const api = useClient(), accept = useAccept();
   const when = whenText(event);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useDecisionProblem();
@@ -24,7 +25,7 @@ export function EventCard({ event, proposal, slip, onClose, onEdit, onDelete, on
     if (!proposal) return;
     setBusy(true);
     setError(null);
-    (yes ? api.accept(proposal) : api.decline(proposal.id)).then(onClose, (reason: Error) => { setError(reason); setBusy(false); });
+    (yes ? accept(proposal) : api.decline(proposal.id)).then(onClose, (reason: Error) => { setError(reason); setBusy(false); });
   };
   return (
     <div className="ev-edit ev-view" data-k={event.k} role="dialog" aria-modal="true" aria-label={event.title}>

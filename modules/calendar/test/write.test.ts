@@ -62,7 +62,7 @@ test("a run can only propose calendar changes: the tools are not offered to call
   const w = world();
   assert.deepEqual(runTools(w, [calendarModule]).map((tool) => tool.name), ["calendar_list"]);
   const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  assert.match(propose.description, /calendar_add, calendar_move, calendar_respond/);
+  assert.match(propose.description, /calendar_add, calendar_move, calendar_change, calendar_remove, calendar_respond/);
 });
 
 test("Google asking to wait (429) puts a change off to the next pass; it is not told as refused", async () => {
@@ -137,6 +137,9 @@ test("a repeating event is one event with Google's rule and the time zone; a ste
 
   const last = at(30, 0);
   const until = `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`;
+  const words = (params: object) => (add.pin!(w, { title: "Class", start: "2027-03-01T10:00", end: "2027-03-01T11:30", ...params } as never) as { preview: string }).preview;
+  assert.equal(words({ on: ["MO", "WE", "FR"], until: "2027-05-08", skip: ["2027-03-15/2027-03-21", "2027-04-05"] }), "在「Me」加「Class」：3月1日周一 10:00–11:30，每周一、三、五重复到 2027-05-08，跳过 3月15日–3月21日、4月5日");
+  assert.equal(words({ every_weeks: 2, on: ["TH"] }), "在「Me」加「Class」：3月4日周四 10:00–11:30，每 2 周的周四重复，没说到哪天为止");
   await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Team meeting", start: local(at(2, 15)), end: local(at(2, 16)), repeat: "week", until } }]);
   assert.match(listOutbound(w)[0].preview, new RegExp(`15:00–16:00，每周重复到 ${until}$`));
   await deliverQueued(w, calendarModule, { google }, signal);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { daysBetween, instantOf, isOn, nextDay, plusDays, ruleOf, shifted, spanOf, wallAt, weekdayOf, type Repeat } from "../src/repeat.ts";
+import { beginning, carried, daysBetween, instantOf, isOn, nextDay, plusDays, ruleOf, shifted, spanOf, timesOf, wallAt, wallsIn, weekdayOf, whenOf, type Asked, type Repeat } from "../src/repeat.ts";
 
 const NY = "America/New_York";
 /** The days an event asked for like this is on, its first time on or after `start`. */
@@ -79,4 +79,40 @@ test("an event across a change of the clock never ends before it starts", () => 
 test("moving a time by days keeps its clock and its length", () => {
   assert.deepEqual(shifted({ starts: "2027-01-31T23:00", ends: "2027-02-01T01:00" }, 28), { starts: "2027-02-28T23:00", ends: "2027-03-01T01:00" });
   assert.deepEqual(shifted({ starts: "2027-01-31", ends: "2027-02-02" }, 1), { starts: "2027-02-01", ends: "2027-02-03" });
+});
+
+const asked = (day: string, repeat: Repeat, from = "10:00", to = "11:30"): Asked => ({ when: whenOf({ starts: `${day}T${from}`, ends: `${day}T${to}` }, NY), repeat });
+/** An asked event as its first time, by New York's clock, and the days it is on up to `to`. */
+const told = (event: Asked, to: string) => [wallsIn(event.when, NY).starts, timesOf(event, NY, "2027-01-01", to).map((time) => time.day.slice(5)).join(" ")];
+
+test("a new event begins on the first day it has, a day off is not one, and one with none is nothing", () => {
+  const week: Repeat = { every: "week", on: ["MO", "WE"], skip: ["2027-01-20"], until: "2027-02-01" };
+  const first = beginning(asked("2027-01-19", week), NY)!;
+  assert.deepEqual(told(first, "2027-03-01"), ["2027-01-25T10:00", "01-25 01-27 02-01"]);
+  assert.deepEqual(beginning(first, NY), first);
+  // Every other week from the week asked for, also when the first of them is a day off.
+  assert.deepEqual(told(beginning(asked("2027-01-19", { ...week, interval: 2, until: "2027-02-20" }), NY)!, "2027-03-01"), ["2027-02-01T10:00", "02-01 02-03 02-15 02-17"]);
+  assert.equal(beginning(asked("2027-01-19", { every: "week", on: ["WE"], skip: ["2027-01-20"], until: "2027-01-26" }), NY), null);
+});
+
+test("each time of a new event is at its hour, on both sides of a change of the clock", () => {
+  const times = timesOf(asked("2027-03-08", { every: "week", on: ["MO"] }), NY, "2027-03-08", "2027-03-15");
+  assert.deepEqual(times.map(({ day, when }) => [day, wallsIn(when, NY).starts]), [["2027-03-08", "2027-03-08T10:00"], ["2027-03-15", "2027-03-15T10:00"]]);
+  // One that runs past midnight touches the day after.
+  assert.deepEqual(timesOf({ when: whenOf({ starts: "2027-01-18T22:00", ends: "2027-01-19T01:00" }, NY), repeat: { every: "week" } }, NY, "2027-01-26", "2027-01-26").map((time) => time.day), ["2027-01-25"]);
+});
+
+test("one of its times put elsewhere: the hour is for all, the day for those on that day of the week", () => {
+  const three = asked("2027-01-18", { every: "week", on: ["MO", "WE", "FR"], until: "2027-01-29" });
+  const put = (event: Asked, from: string, day: string, at = "10:00", to = "11:30") => carried(event, NY, from, whenOf({ starts: `${day}T${at}`, ends: `${day}T${to}` }, NY));
+  const now = (event: ReturnType<typeof put>) => (typeof event === "string" ? event : told(event, "2027-02-05"));
+  assert.deepEqual(now(put(three, "2027-01-27", "2027-01-27", "14:00", "15:00")), ["2027-01-18T14:00", "01-18 01-20 01-22 01-25 01-27 01-29"]);
+  assert.deepEqual(now(put(three, "2027-01-27", "2027-01-28")), ["2027-01-18T10:00", "01-18 01-21 01-22 01-25 01-28 01-29"]);
+  assert.deepEqual(now(put(three, "2027-01-25", "2027-01-26")), ["2027-01-19T10:00", "01-19 01-20 01-22 01-26 01-27 01-29"], "its first time goes along");
+  assert.deepEqual(now(put(three, "2027-01-29", "2027-01-30")), ["2027-01-18T10:00", "01-18 01-20 01-23 01-25 01-27 01-30"], "the time in hand is never past the end");
+  assert.equal(put(three, "2027-01-27", "2027-01-29"), "taken");
+  assert.equal(put(three, "2027-01-20", "2027-01-28"), "far");
+  assert.deepEqual(now(put(asked("2027-01-18", { every: "week", until: "2027-02-01" }), "2027-01-25", "2027-01-27")), ["2027-01-20T10:00", "01-20 01-27"]);
+  assert.deepEqual(now(put(asked("2027-01-18", { every: "month" }), "2027-01-18", "2027-01-20")), ["2027-01-20T10:00", "01-20"]);
+  assert.deepEqual(now(put(asked("2027-02-01", { every: "day", until: "2027-02-03" }), "2027-02-02", "2027-02-03", "08:00", "09:00")), ["2027-02-01T08:00", "02-01 02-02 02-03"], "every day stays every day");
 });

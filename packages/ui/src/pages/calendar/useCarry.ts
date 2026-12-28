@@ -1,10 +1,11 @@
 /** On the grid, with a mouse: an event made in Zirma is carried to another hour or day and put down there. It keeps
  * its length, moves by quarter hours, and is saved as a change made in the editor would be. One Zirma only
- * proposes is moved the same way and stays a proposal, at its new time (calendar.retime). */
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+ * proposes is moved the same way and stays a proposal, at its new time (calendar.retime): of one that would repeat,
+ * the hour changes for every time, the day for those on that day of the week. */
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { CalendarPending, CalendarWritten } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
-import { HOUR, clock, instant, isOwn, minutesOf, movable, snap, type Shown } from "./model.ts";
+import { HOUR, clock, instant, isOwn, minutesOf, movable, snap, type Put, type Shown } from "./model.ts";
 import type { Did } from "./useDid.ts";
 import type { Events } from "./useEvents.ts";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -39,6 +40,10 @@ export function useCarry({ visible, known, events, did }: {
   const api = useClient();
   const [carry, setCarry] = useState<Carry["now"]>(null);
   const [error, setError] = useProblem();
+  const days = visible.join();
+  // Why one could not be moved is no matter on other days.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when other days are turned to
+  useEffect(() => setError(null), [days]);
   const grip = useRef<{ event: Shown; x: number; y: number; was: number; moved: boolean } | null>(null);
   const carried = useRef(false);
   /** Where the pointer is on the day's hours, not in the window: the page may be scrolled while an event is carried. */
@@ -84,8 +89,9 @@ export function useCarry({ visible, known, events, did }: {
         const start = instant(put.day, clock(put.start));
         const when = { start: start.toISOString(), end: new Date(start.getTime() + length).toISOString() };
         if (event.proposed) {
-          events.retime(event.id, when);
-          api.op("calendar.retime", { proposal: event.proposed.id, step: event.proposed.step, when }).catch((reason: unknown) => { events.forgetRetime(event.id); setError(calendarRefusal(reason)); });
+          const { id, step, day } = event.proposed, put: Put = { proposal: id, step, when, ...(day ? { day } : {}) };
+          events.retime(put);
+          api.op("calendar.retime", { ...put }).catch((reason: unknown) => { events.forgetRetime(put); setError(calendarRefusal(reason)); });
           return;
         }
         // Drawn there at once, as one on its way; taken back if it is refused.
