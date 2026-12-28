@@ -1,7 +1,7 @@
 /** The client side of @zirma/protocol. Retries reuse the original request body. */
 import type { Area, Preference,
   ArchivedConversation, Automation, AutomationHistory, FoundConversation, RunSources, Schedule,
-  Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, Proposal, ProposalRequest, ProposalResponse,
+  Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, QueryResponse, PairingCode, Proposal, ProposalRequest, ProposalResponse,
   NewProjectDefaults, Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
 } from "@zirma/protocol";
 import { requireExecution } from "./proposalResult.ts";
@@ -156,6 +156,7 @@ export function createClient(transport: Transport = browser) {
     return { status: response.status, body: await answer<T>(response) };
   }
 
+  const queryAt = <T>(name: string, input: unknown) => post<QueryResponse<T>>(`/api/queries/${name}`, { input });
   const commands = {
     /** `have`: the revisions of the module snapshots this device already holds (the last state's `revisions`); the
      * home node leaves those snapshots out when they still say the same. `have: null`: no snapshots at all. */
@@ -255,7 +256,8 @@ export function createClient(transport: Transport = browser) {
     /** The user's preferences that are not secrets, shared by every device (for now, the language). */
     settings: (patch: SettingsRequest["patch"]) => post<UserSettings>("/api/settings", { requestId: newRequestId(), patch }),
     /** A module's read that is too big for the state (one mail's body). */
-    query: <T>(name: string, input: unknown) => post<{ result: T }>(`/api/queries/${name}`, { input }).then((response) => response.result),
+    queryAt,
+    query: <T>(name: string, input: unknown) => queryAt<T>(name, input).then((response) => response.result),
     /** Refresh a module's mirror of an outside service now; resolves when it has been read. */
     syncModule: (id: string) => post<Record<string, never>>(`/api/modules/${id}/sync`, {}),
     /** The user's areas: each answers with the whole list, in order. `moveTo`: where what was in a removed one goes. */
