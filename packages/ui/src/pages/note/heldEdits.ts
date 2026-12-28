@@ -12,10 +12,9 @@
  * while words of it are held (`page`), to keep them as a new page.
  */
 import type { Node as PmNode } from "prosemirror-model";
-import { movedPath, type Move } from "@zirma/module-notes/moves";
 import type { PageDetail } from "@zirma/module-notes/types";
 import type { SaveAnswer } from "./addresses.ts";
-import { movedPage, pageMoves } from "./pageMoves.ts";
+import { pageMoves, type PageMoves } from "./pageMoves.ts";
 
 export interface HeldEdit {
   /** The page as its editor had it, under the id it has now. Its `text` and `fp` are the file as the editor last read
@@ -32,7 +31,7 @@ export interface HeldNews { kind: "held" | "stuck" | "saved"; edit: HeldEdit }
 
 /** Saves the page from here: saved, or `refused` when the notes said no (only the page, with the user, can settle
  * that); any other failure (not reached, broken, this browser locked) rejects, and is tried again later. */
-export type Save = (body: { library: string; id: string; base: string | null; text: string }) => Promise<SaveAnswer | { refused: unknown }>;
+export type Save = (body: { library: string; id: string; seen: number; base: string | null; text: string }) => Promise<SaveAnswer | { refused: unknown }>;
 
 /** How the editor's last save ended. Not saved: the file it stands on now, the page as it would be written (null when
  * the words would not read back), whether it stopped for the user, and how to save. */
@@ -87,14 +86,14 @@ export class HeldEdits {
     if (!settled.stuck) this.later(entry);
   }
 
-  /** A page was renamed or moved: the words held for it, and for the pages that went with it, are for where they are
-   * now, and are sent there at once (a save sent to where a page no longer is, is refused). */
-  moved(move: Move): void {
+  /** Pages were renamed or moved: the words held for them, and for the pages that went with them, are for where they
+   * are now, and are sent there at once. */
+  moved(moves: Pick<PageMoves, "now">): void {
     for (const entry of this.held.values()) {
       const { edit } = entry;
-      const to = movedPath(edit.page.id, move);
-      if (to === null) continue;
-      edit.page = movedPage(edit.page, to);
+      const now = moves.now(edit.page);
+      if (now === edit.page) continue;
+      edit.page = now;
       // One on its way is sent again when it comes back refused (`attempt`).
       if (!entry.landing) { clearTimeout(entry.timer); void this.attempt(entry); }
     }
@@ -107,9 +106,11 @@ export class HeldEdits {
   }
 
   /** An editor opens the page: the words go back into it and are no longer tried from here. `landed`: a save from here
-   * already on its way when they were taken, and the file it wrote if it was written (the editor then stands on that). */
-  take(library: string, id: string): { edit: HeldEdit; landed: Promise<{ text: string; fp: string } | null> } | null {
-    const entry = this.find(library, id);
+   * already on its way when they were taken, and the file it wrote if it was written (the editor then stands on that).
+   * Words of another page that had this one's name are saved where that page is, and are not put in this one; only
+   * those that cannot be (it was deleted) are, for the user to say what to do with them. */
+  take({ library, id, created }: PageDetail): { edit: HeldEdit; landed: Promise<{ text: string; fp: string } | null> } | null {
+    const entry = this.find(library, id, (one) => one.edit.page.created === created || one.said === "stuck");
     if (!entry) return null;
     this.held.delete(entry.edit);
     clearTimeout(entry.timer);
@@ -140,8 +141,8 @@ export class HeldEdits {
     });
   }
 
-  private find(library: string, id: string): Entry | undefined {
-    return [...this.held.values()].findLast(({ edit: { page } }) => page.library === library && page.id === id);
+  private find(library: string, id: string, fits: (entry: Entry) => boolean = () => true): Entry | undefined {
+    return [...this.held.values()].findLast((entry) => entry.edit.page.library === library && entry.edit.page.id === id && fits(entry));
   }
 
   private tell(entry: Entry, kind: HeldNews["kind"]): void {
@@ -159,9 +160,9 @@ export class HeldEdits {
     const { edit, save, write } = entry;
     if (this.held.get(edit) !== entry || !save || write === null) return;
     entry.tries += 1;
-    const { library, id, fp } = edit.page;
+    const { library, id, seen, fp } = edit.page;
     entry.sentTo = id;
-    const sent = save({ library, id, base: fp, text: write })
+    const sent = save({ library, id, seen, base: fp, text: write })
       .then((answer): SaveAnswer | { refused: unknown } | { failed: unknown } => answer, (error: unknown) => ({ failed: error }));
     entry.landing = sent.then((answer) => ("ok" in answer ? { text: write, fp: answer.fp } : null));
     const answer = await sent;
@@ -184,5 +185,5 @@ export class HeldEdits {
 
 /** This window's held edits. */
 export const heldEdits = new HeldEdits();
-pageMoves.onMove((move) => heldEdits.moved(move));
+pageMoves.onMove(() => heldEdits.moved(pageMoves));
 if (typeof window !== "undefined") heldEdits.watch(window);

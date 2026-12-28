@@ -119,3 +119,33 @@ test("the notes' addresses refuse the same way, with the notes' own reason besid
   assert.equal(saved.json.ok, true);
   assert.equal(told, 1);
 });
+
+test("a save is for the page that had the name when it was read, wherever that is now, not for one given the name since", async () => {
+  const { module, world, library, libraryId, op } = setup();
+  const read = (id: string) => runQuery([module], world, "note.page", { id }) as { id: string; fp: string; seen: number; created: number };
+  const save = (body: object) => module.routes!.find((one) => one.path === "/api/notes/save")!.handle({
+    world, body: { library: libraryId, ...body }, query: new URLSearchParams(), changed: () => {}, log: () => {}, web: { on: false }, startJob: () => "run",
+  } as never);
+  const same = { body: "The same words.\n" };
+  op("note.create", { title: "Plan", ...same });
+  op("note.create", { title: "Look", parent: "Plan", ...same });
+  const opened = read("Plan"), under = read("Plan/Look");
+
+  // Renamed twice, and both names given to new pages that say the very same.
+  op("note.move", { id: "Plan", title: "Trip" });
+  op("note.create", { title: "Plan", ...same });
+  op("note.create", { title: "Look", parent: "Plan", ...same });
+  op("note.move", { id: "Trip", title: "Kyoto" });
+  const now = read("Plan");
+  assert.equal(now.fp, opened.fp);
+  await save({ id: "Plan", seen: opened.seen, base: opened.fp, text: "Mine.\n" });
+  await save({ id: "Plan/Look", seen: under.seen, base: under.fp, text: "Mine too.\n" });
+  assert.deepEqual(["Kyoto", "Kyoto/Look"].map((id) => library.read(id)?.text), ["Mine.\n", "Mine too.\n"]);
+  assert.deepEqual(["Plan", "Plan/Look"].map((id) => library.read(id)?.fp), [opened.fp, under.fp], "the new pages are as they were");
+
+  // Read after the renames, the name is the new page's; so it is for a device that does not say when it read it.
+  await save({ id: "Plan", seen: now.seen, base: now.fp, text: "In the new one.\n" });
+  await save({ id: "Plan/Look", base: under.fp, text: "Here too.\n" });
+  assert.deepEqual(["Plan", "Plan/Look"].map((id) => library.read(id)?.text), ["In the new one.\n", "Here too.\n"]);
+  assert.equal(library.read("Kyoto")!.text, "Mine.\n");
+});
