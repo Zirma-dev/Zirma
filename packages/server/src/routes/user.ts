@@ -1,6 +1,6 @@
 /** The user's own things: their settings, areas and preferences, their automations, their answers to what Zirma
  * proposes, and the notices shown to them. Each change is one of the harness's commands (commands.ts). */
-import { acknowledgeNotice, claimNotice, getAutomation, isSession, listAreas, listAutomationRuns, listAutomations, listPreferences, presentNotice, type World } from "@zirma/core";
+import { acknowledgeNotice, claimNotice, getAutomation, isSession, latestEventSeq, listAreas, listAutomationRuns, listAutomations, listPreferences, presentNotice, type World } from "@zirma/core";
 import { Type } from "@zirma/module-kit";
 import type { ProposalResponse } from "@zirma/protocol";
 import { command } from "../commands.ts";
@@ -79,7 +79,7 @@ export const USER_ROUTES = [
     method: "POST", path: `/api/proposals/:id/${decision}`, access: "device", body: changes,
     async handle(context) {
       const decided = await ask(context, `proposal.${decision}`, { id: context.params.id });
-      return json(200, { ...(decided.result as Omit<ProposalResponse, "replayed">), replayed: decided.replayed } satisfies ProposalResponse);
+      return json(200, { ...(decided.result as Omit<ProposalResponse, "replayed">), replayed: decided.replayed, cursor: latestEventSeq(context.home.world) } satisfies ProposalResponse);
     },
   })),
 

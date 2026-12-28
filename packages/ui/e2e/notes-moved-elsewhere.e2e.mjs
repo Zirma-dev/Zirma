@@ -100,6 +100,7 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
 
   test(`Notes (${locale}, ${width}px): a new page given the name another had before it was renamed elsewhere is not taken for it`, async (t) => {
     const { w, op, page, doc, read, at } = await twoWindows(t, "notes-moved-name", locale, width);
+    const gone = page.locator(".nt-banner[role=alert]");
     const go = (item) => page.evaluate((hash) => { location.hash = hash; }, `p=note.list${item ? `&item=${encodeURIComponent(item)}` : ""}`);
     await op("note.create", { title: w.untitled });
     await go(w.untitled);
@@ -119,13 +120,26 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
       document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
     }, w.thought);
     await until("a new page is open", () => at() !== null);
-    await page.waitForTimeout(300);
+    await doc.getByText(w.thought).waitFor();
+    // However late: a minute on, by this window's clock, the page drawn again is still there, and not said to be gone.
+    await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 60_000; });
+    await doc.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" And more.");
+    await until("the words are saved in the new page", () => read(w.untitled)?.includes("And more."));
     assert.equal(at(), w.untitled, "the window stays at the new page");
+    assert.ok(await doc.getByText(w.thought).isVisible());
+    assert.equal(await gone.count(), 0);
     late();
     await doc.getByText(w.thought).waitFor();
-    await until("the words are saved in the new page", () => read(w.untitled)?.includes(w.thought));
     assert.equal(at(), w.untitled);
     assert.doesNotMatch(read(w.renamed), new RegExp(w.thought));
+
+    // Made a moment ago, it is said to be gone as soon as the list says so.
+    await page.unroute("**/api/state**");
+    await op("note.create", { title: w.shelf });
+    await op("note.delete", { id: w.untitled });
+    await gone.waitFor();
   });
 
   test(`Notes (${locale}, ${width}px): words not saved when their page closed follow it when the page above is moved elsewhere`, async (t) => {

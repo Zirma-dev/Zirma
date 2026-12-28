@@ -41,8 +41,10 @@ import "./notes.css";
 
 const RECENT_BATCH = 80;
 
-export function Notes({ snapshot, item: asked, go, side, head, goals, todos, runs, receipts, proposals, line, savedLinks, conversations }: {
+export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, todos, runs, receipts, proposals, line, savedLinks, conversations }: {
   snapshot: NotesSnapshot | undefined; item: string | null; go(page: string, item?: string): void; side?: HTMLElement | null;
+  /** How far the home node's log was when `snapshot` was read (StateResponse.cursor). */
+  cursor: number;
   /** On a phone, the page's head: the row of buttons goes there (PageProps.head). */
   head?: PageHeadSlots | null;
   /** What the notes know of goals: a goal's pages have their place there and are not listed here (listed.ts). */
@@ -84,7 +86,7 @@ export function Notes({ snapshot, item: asked, go, side, head, goals, todos, run
     return drawer && nav && getComputedStyle(nav).position !== "static" ? holdCard(nav) : undefined;
   }, [drawer]);
 
-  const moves = usePageMoves({ go });
+  const moves = usePageMoves({ go, cursor });
   const open = useOpenPage({ item, snapshot, pages, moves, go, tuck: () => setDrawer(false) });
   const { at, detail, openPage, reload } = open;
   const recentPages = useMemo(() => at ? [] : shown.filter((page) => page.file).sort(byTime), [at, shown]);
