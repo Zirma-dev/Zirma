@@ -2,15 +2,16 @@
 import { useState, type FormEvent } from "react";
 import type { Proposal } from "@zirma/protocol";
 import { WEEKDAYS } from "@zirma/module-calendar/repeat";
-import type { CalendarEvent, CalendarOp, CalendarPending, CalendarWritten } from "@zirma/module-calendar/types";
+import type { CalendarEvent, CalendarFields, CalendarOp, CalendarPending, CalendarWritten } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
+import { Explained } from "../../failure.ts";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
 import { calendarName } from "../../calendarName.ts";
-import { alreadyGone, calendarRefusal } from "../../shell/calendarRefusal.ts";
+import { alreadyGone, calendarRefusal, changedTo } from "../../shell/calendarRefusal.ts";
 import { slipReasons, type Slip } from "../../shell/said.ts";
 import { Select } from "../../shell/Select.tsx";
-import { addDays, byWeek, dayLabel, daysOn, draftAsked, draftWhen, firstDay, HOW_OFTEN, key, clock, isOwn, minutesIn, dayDiff, eventWhen, pressDay, sameWhen, whenText, type Shown, type Draft, type Often, type Target } from "./model.ts";
+import { addDays, byWeek, dayLabel, daysOn, draftAsked, draftWhen, firstDay, HOW_OFTEN, key, clock, isOwn, minutesIn, dayDiff, eventWhen, pressDay, sameWhen, whenFields, whenText, type Shown, type Draft, type Often, type Target } from "./model.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useDecisionProblem, useProblem } from "../../shell/Problem.tsx";
 import { useAccept } from "../../shell/useAccept.ts";
@@ -140,6 +141,14 @@ function OftenFields({ draft, starts, onChange }: { draft: Draft; starts: string
   );
 }
 
+/** Some of an event's fields in a few words: what someone else changed. Its notes, and a place taken away, by name. */
+function fieldsText({ title, when, location, notes }: CalendarFields, event: CalendarEvent): string {
+  return [
+    ...(title ? [title.length > 40 ? `${title.slice(0, 39)}…` : title] : []), ...(when ? [whenText({ ...event, ...whenFields(when) })] : []),
+    ...(location !== undefined ? [location.slice(0, 40) || t("cal.location")] : []), ...(notes !== undefined ? [t("cal.notes")] : []),
+  ].join(" · ");
+}
+
 /** The event being typed: its title, when it is, where it goes, and Save. Saving is the user's yes: there is no
  * proposal in between, and `onSaved` gets what to draw until the home node tells of it.
  * `zone`: the home node's, whose clock says which day a time of a repeating one is on.
@@ -153,6 +162,9 @@ export function EventEditor({ draft, targets, k, range, zone, connected, did, on
   const [saving, setSaving] = useState(false);
   const [error, setError] = useProblem();
   const [from, setFrom] = useState<From>("this");
+  /** What someone else made of the fields typed in since the event was opened, once a save was refused for it: saved
+   * again, the user has seen it and wants theirs. */
+  const [told, setTold] = useState<CalendarFields>({});
   const event = draft.event;
   const typed = draftWhen(draft), asked = draftAsked(draft, zone), when = asked?.when;
   const bounds = event || isOwn(draft) ? undefined : range;
@@ -172,13 +184,14 @@ export function EventEditor({ draft, targets, k, range, zone, connected, did, on
     if (!when || !title || saving) return;
     let op: CalendarOp, input: Record<string, unknown>, change: CalendarPending;
     if (event) {
+      const were = { title: event.title, when: eventWhen(event), location: event.location ?? "", notes: draft.notesWere, ...told };
       const changes = {
-        ...(title !== event.title ? { title } : {}), ...(sameWhen(when, eventWhen(event)) ? {} : { when }),
-        ...(location !== (event.location ?? "") ? { location } : {}), ...(notes !== undefined && notes !== draft.notesWere.trim() ? { notes } : {}),
+        ...(title !== were.title ? { title } : {}), ...(sameWhen(when, were.when) ? {} : { when }),
+        ...(location !== were.location ? { location } : {}), ...(notes !== undefined && notes !== were.notes.trim() ? { notes } : {}),
       };
       if (!Object.keys(changes).length) return onClose();
       op = "calendar.edit";
-      input = { account: event.account, id: event.id, expectedEtag: event.etag, ...changes, ...(goesOn(event) ? { from } : {}) };
+      input = { account: event.account, id: event.id, ...changes, were, ...(goesOn(event) ? { from } : {}) };
       change = { id: event.id, account: event.account, calendarId: event.calendarId, added: false, ...changes };
     } else {
       op = "calendar.create";
@@ -192,7 +205,11 @@ export function EventEditor({ draft, targets, k, range, zone, connected, did, on
       if (written.changed) onSaved({ ...change, ...(event ? {} : { id: written.id }), ...(written.k ? { k: written.k } : {}) });
       did(event ? "changed" : "added", title, written);
       onClose();
-    }, (reason: unknown) => setError(calendarRefusal(reason))).finally(() => setSaving(false));
+    }, (reason: unknown) => {
+      const now = event && changedTo(reason);
+      if (now) setTold((before) => ({ ...before, ...now }));
+      setError(now ? new Explained(t("cal.err.changed", { now: fieldsText(now, event) })) : calendarRefusal(reason));
+    }).finally(() => setSaving(false));
   };
 
   const hint = event && event.attendees > 1 ? t("cal.tellsGuests", { n: event.attendees - 1 }) : event?.recurring && !goesOn(event) ? t("cal.onlyThis")

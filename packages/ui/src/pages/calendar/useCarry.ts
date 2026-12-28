@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { CalendarPending, CalendarWritten } from "@zirma/module-calendar/types";
 import { useClient } from "../../client.tsx";
-import { HOUR, clock, instant, isOwn, minutesOf, movable, snap, type Put, type Shown } from "./model.ts";
+import { HOUR, clock, eventWhen, instant, isOwn, minutesOf, movable, snap, type Put, type Shown } from "./model.ts";
 import type { Did } from "./useDid.ts";
 import type { Events } from "./useEvents.ts";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -97,7 +97,7 @@ export function useCarry({ visible, known, events, did }: {
         // Drawn there at once, as one on its way; taken back if it is refused.
         const change: CalendarPending = { id: event.id, account: event.account, calendarId: event.calendarId, added: false, when };
         events.sent(change);
-        api.op("calendar.edit", { account: event.account, id: event.id, expectedEtag: event.etag, when }).then(({ result }) => did("changed", event.title, result as CalendarWritten), (reason: unknown) => { events.unsend(change); setError(calendarRefusal(reason)); });
+        api.op("calendar.edit", { account: event.account, id: event.id, when, were: { when: eventWhen(event) } }).then(({ result }) => did("changed", event.title, result as CalendarWritten), (reason: unknown) => { events.unsend(change); setError(calendarRefusal(reason)); });
       },
       onPointerCancel() { grip.current = null; setCarry(null); },
     },

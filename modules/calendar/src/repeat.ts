@@ -151,6 +151,10 @@ export function whenOf(walls: Walls, zone: string): CalendarWhen {
   return { start: new Date(start).toISOString(), end: new Date(end).toISOString() };
 }
 
+export const sameWhen = (a: CalendarWhen, b: CalendarWhen) => ("date" in a
+  ? "date" in b && a.date === b.date && a.endDate === b.endDate
+  : !("date" in b) && Date.parse(a.start) === Date.parse(b.start) && Date.parse(a.end) === Date.parse(b.end));
+
 /** A new event that repeats, as it is asked for: when its first time is, and how it goes on. */
 export interface Asked { when: CalendarWhen; repeat: Repeat }
 

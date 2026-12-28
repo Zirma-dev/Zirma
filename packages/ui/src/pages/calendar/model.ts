@@ -1,7 +1,7 @@
 /** The calendar page's words: days and hours as text, an event as the page draws it, the event being typed, and how
  * events sit side by side. No React here. */
 import type { Proposal, Run } from "@zirma/protocol";
-import { beginning, carried, timesOf, weekdayOf, WEEKDAYS, type Asked, type Repeat, type Weekday } from "@zirma/module-calendar/repeat";
+import { beginning, carried, sameWhen, timesOf, weekdayOf, WEEKDAYS, type Asked, type Repeat, type Weekday } from "@zirma/module-calendar/repeat";
 import { OWN, type CalendarEvent, type CalendarSnapshot, type CalendarSource, type CalendarWhen } from "@zirma/module-calendar/types";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { accountsOf, calendarUsed, same, whenFields, withPending, type Shown } from "../../shell/calendarShown.ts";
@@ -10,7 +10,7 @@ import { addDays, daysBetween, localDate, localTime, pad2, parseDay } from "../.
 
 export { addDays, parseDay as parse };
 // What another page says of the calendar too (the todo page: what an hour runs into) is kept where both reach it.
-export { accountsOf, calendarUsed, same, whenFields, withPending, type Shown };
+export { accountsOf, calendarUsed, same, sameWhen, whenFields, withPending, type Shown };
 
 export const HOUR = 48;
 /** Weeks start on Monday. */
@@ -138,9 +138,6 @@ export function draftAsked(draft: Draft, zone: string): { when: CalendarWhen; re
 export const firstDay = (when: CalendarWhen) => ("date" in when ? when.date : localDate(new Date(when.start)));
 
 export const eventWhen = (event: CalendarEvent): CalendarWhen => event.allDay || !event.start ? { date: event.startDate, endDate: event.endDate } : { start: event.start, end: event.end! };
-export const sameWhen = (a: CalendarWhen, b: CalendarWhen) => "date" in a
-  ? "date" in b && a.date === b.date && a.endDate === b.endDate
-  : !("date" in b) && Date.parse(a.start) === Date.parse(b.start) && Date.parse(a.end) === Date.parse(b.end);
 
 /** A calendar the user may add to. */
 export interface Target { account: string; id: string; name: string; k: string }

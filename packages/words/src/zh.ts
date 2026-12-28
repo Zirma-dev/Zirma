@@ -1628,6 +1628,7 @@ export const zh = {
   "cal.outside": "这里没读：Google 日历只读本月和下个月。",
   "cal.err.no_write": "这个日历不能改",
   "cal.err.gone": "这个日程已经不在了",
+  "cal.err.changed": "在别处改过：{now}。再存一次就用你的",
   "cal.err.not_yours": "别人组织的日程改不了",
   "cal.err.bad_time": "结束要晚于开始，最长两周",
   "cal.err.same_week": "以后都换的话，只能换到同一周里",
