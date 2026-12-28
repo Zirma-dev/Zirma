@@ -645,7 +645,7 @@ test("the host controls the web lock and paired clients need their own unlock se
   } finally { close(); }
 });
 
-test("a pairing link's page gets a manifest without a start address, so the icon added from it keeps the code", async () => {
+test("a pairing link's page gets a manifest without a start address on an iPhone, so the icon added from it keeps the code; elsewhere it can be installed", async () => {
   const uiDir = mkdtempSync(join(tmpdir(), "zirma-ui-"));
   const ui = join(import.meta.dirname, "..", "..", "ui");
   copyFileSync(join(ui, "index.html"), join(uiDir, "index.html"));
@@ -653,9 +653,11 @@ test("a pairing link's page gets a manifest without a start address, so the icon
   const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine, modules: [] });
   const server = createHttpServer(home, { port: 0, uiDir });
   const base = `http://127.0.0.1:${await listen(server)}`;
-  const manifestOf = async (page: string) => {
-    const html = await (await fetch(`${base}${page}`)).text();
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
+  const manifestOf = async (page: string, agent = IPHONE) => {
+    const html = await (await fetch(`${base}${page}`, { headers: { "User-Agent": agent } })).text();
     const href = /<link rel="manifest" href="([^"]+)"/.exec(html)![1];
+    // Which one it is, the page settles: the system may ask for the manifest under another name.
     const reply = await fetch(`${base}${href}`);
     assert.equal(reply.headers.get("content-type"), "application/manifest+json");
     return (await reply.json()) as Record<string, unknown>;
@@ -665,6 +667,13 @@ test("a pairing link's page gets a manifest without a start address, so the icon
     assert.equal(usual.start_url, "/", "added at any other time, it opens at the front page");
     const { start_url: _, ...rest } = usual;
     assert.deepEqual(await manifestOf("/?pair=ABCDEFGH"), rest);
+    // An iPad says it is a Mac, and Chrome on an iPhone is Safari underneath.
+    assert.deepEqual(await manifestOf("/?pair=ABCDEFGH", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"), rest);
+    assert.deepEqual(await manifestOf("/?pair=ABCDEFGH", IPHONE.replace("Version/26.0", "CriOS/140.0.0.0")), rest);
+    // Chrome does not install an app without a start address; it shares what the browser has, so the code is not needed.
+    for (const system of ["Linux; Android 10; K", "Windows NT 10.0; Win64; x64", "Macintosh; Intel Mac OS X 10_15_7"]) {
+      assert.deepEqual(await manifestOf("/?pair=ABCDEFGH", `Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36`), usual);
+    }
   } finally {
     server.close(); server.closeAllConnections(); home.close();
   }

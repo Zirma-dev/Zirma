@@ -86,16 +86,20 @@ export function interfacePolicy(frames: readonly string[] = []): string {
   return `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self';${sites.length ? ` frame-src 'self' ${sites.join(" ")};` : ""} frame-ancestors 'none'`;
 }
 
+const isSafari = (agent = "") => /AppleWebKit/.test(agent) && !/Chrome|Chromium|Android/.test(agent);
+
 /** What a pairing link (`/?pair=<code>`) changes in the interface's files. Added to an iPhone's home screen, an app
  * opens at its manifest's `start_url`, which would drop the code, and it shares no cookie with the browser it was
  * added from, so it could not pair. Without a `start_url` it opens at the address it was added from, code and all.
- * Safari reads the manifest while the page loads, so a script in the page is too late to change it. */
-const FOR_PAIRING: Record<string, (text: string) => string> = {
-  "index.html": (text) => text.replace('href="/manifest.webmanifest"', 'href="/manifest.webmanifest?pair"'),
+ * Safari reads the manifest while the page loads, so a script in the page is too late to change it. Only for Safari
+ * and what is Safari underneath (every browser on an iPhone): Chrome installs no app without a `start_url`, and one
+ * it installs shares the browser's cookie. */
+const FOR_PAIRING: Record<string, (text: string, agent?: string) => string> = {
+  "index.html": (text, agent) => (isSafari(agent) ? text.replace('href="/manifest.webmanifest"', 'href="/manifest.webmanifest?pair"') : text),
   "manifest.webmanifest": (text) => JSON.stringify(JSON.parse(text), (key, value: unknown) => (key === "start_url" ? undefined : value)),
 };
 
-function serveFile(res: ServerResponse, uiDir: string, url: URL, policy: string): void {
+function serveFile(req: IncomingMessage, res: ServerResponse, uiDir: string, url: URL, policy: string): void {
   if (!existsSync(join(uiDir, "index.html"))) {
     res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("The interface is not built yet. Run: npm run build:ui\n");
@@ -116,7 +120,7 @@ function serveFile(res: ServerResponse, uiDir: string, url: URL, policy: string)
   const plain = () => { if (res.headersSent) return; res.writeHead(200, headers); createReadStream(file).pipe(res); };
   const forPairing = url.searchParams.has("pair") ? FOR_PAIRING[basename(file)] : undefined;
   if (forPairing) {
-    readFile(file, "utf8").then(forPairing).then((text) => { res.writeHead(200, headers); res.end(text); }, plain);
+    readFile(file, "utf8").then((text) => forPairing(text, req.headers["user-agent"])).then((text) => { res.writeHead(200, headers); res.end(text); }, plain);
     return;
   }
   const stat = statSync(file);
@@ -183,7 +187,7 @@ function dispatch(home: Home, options: ServeOptions, peer: Peer, req: IncomingMe
 
 function serveUi(home: Home, options: ServeOptions, req: IncomingMessage, res: ServerResponse, url: URL): boolean {
   if ((req.method !== "GET" && req.method !== "HEAD") || url.pathname.startsWith("/api/")) return false;
-  try { serveFile(res, options.uiDir, url, interfacePolicy(home.modules.flatMap((module) => module.frames ?? []))); } catch { send(res, 400, { error: "Bad path" }); }
+  try { serveFile(req, res, options.uiDir, url, interfacePolicy(home.modules.flatMap((module) => module.frames ?? []))); } catch { send(res, 400, { error: "Bad path" }); }
   return true;
 }
 
