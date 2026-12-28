@@ -1,7 +1,7 @@
-/** The calendar Zirma keeps itself (docs/design/own-calendar.md). Here it is the source of truth: an event is one row
- * of `calendar_own`, and what is different about one of its times a row of `calendar_own_changes`. What everything
- * else reads (the page, the todos, the reminders, a run) is the mirror, as for Google's: the times these rows make in
- * the mirror's days are written there in the same transaction as each change.
+/** The calendar Zirma keeps itself (its design is docs/design/own-calendar.md at the tag archive/2026-12-28). Here it
+ * is the source of truth: an event is one row of `calendar_own`, and what is different about one of its times a row of
+ * `calendar_own_changes`. What everything else reads (the page, the todos, the reminders, a run) is the mirror, as for
+ * Google's: the times these rows make in the mirror's days are written there in the same transaction as each change.
  *
  * "This and later" ends an event at the time before and goes on as another; the pieces share their `root`, the first
  * one's id, so it is still one repeating event to whoever keeps up with it. What is past is never changed by it.

@@ -1,4 +1,4 @@
-/** What a run may propose for events that repeat and for Zirma's own calendar (docs/design/own-calendar.md §4.5): how
+/** What a run may propose for events that repeat and for Zirma's own calendar: how
  * it is said, what the user reads before they say yes, and what is there after. */
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -136,7 +136,7 @@ test("one time of a class, or all from then on: changed and deleted as the step 
   await after(["calendar_change", { event: wed, start: "2027-01-27T14:00" }], "Change “Algebra” (Wed, Jan 27 10:00–11:30): Wed, Jan 27 14:00–15:30",
     but((one) => one.replace("01-27 10:00–11:30", "01-27 14:00–15:30")));
   await after(["calendar_change", { event: wed, onwards: true, start: "2027-01-28T10:00" }], "Change “Algebra”, every time from Wed, Jan 27 on: Wed moves to Thu",
-    // A day off was a Wednesday's: the Thursday of that week is not one (own-calendar.md §4.6).
+    // A day off was a Wednesday's: the Thursday of that week is not one.
     but((one) => one.replace("01-27", "01-28").replace("02-10", "02-11"), "02-04 10:00–11:30 Algebra @Room 3"));
   await after(["calendar_change", { event: wed, onwards: true, start: "2027-01-28T09:00", end: "2027-01-28T10:00", location: "Room 5" }], "Change “Algebra”, every time from Wed, Jan 27 on: Wed moves to Thu, at 09:00–10:00, place Room 5",
     but((one) => (one < "01-26" ? one : one.replace("01-27", "01-28").replace("02-10", "02-11").replace("10:00–11:30", "09:00–10:00").replace("Room 3", "Room 5")), "02-04 09:00–10:00 Algebra @Room 5"));

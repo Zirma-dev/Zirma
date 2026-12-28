@@ -9,6 +9,7 @@
 - **目标模式不在主线上做**（2026-12-19 起），见下面的[目标模式](#目标模式)。
 - 求职不在这个仓库里：它是一个独立的 App，经 MCP 接进 Zirma（[ARCHITECTURE.md](../ARCHITECTURE.md) §5.8）。
 - 2026-12-19 从主线删掉的早期形象样稿（原来的 `archive/design/`）、做完的动效修复方案（原来的 `docs/plans/`）、交接文档 `docs/SESSION-HANDOFF.md` 和一批功能原型，都在标签 `archive/2026-12-19` 里：`git show archive/2026-12-19:<路径>`，或者在 GitHub 上打开这个标签。文档里提到的、仓库里已经没有的这些路径，都按原名在那里。
+- 做完以后从主线删掉的设计文档，留在标签 `archive/2026-12-28` 里：[own-calendar.md](https://github.com/Zirma-dev/Zirma/blob/archive/2026-12-28/docs/design/own-calendar.md)（Zirma 自己的日历）。
 
 ## 整体和外观
 
@@ -33,7 +34,6 @@
 | [reminders.md](reminders.md) | 日程、待办、邮件的提醒 |
 | [one-line.md](one-line.md) | 一页只有一个输入框：待办页去掉自己的添加框，说的话先原样落在页面上，Zirma 再在原地改对；没说哪天是今天；说清楚时间的日程直接写，估的画虚线等你点 |
 | [calendar-todos.md](calendar-todos.md) | 日历上的待办 |
-| [own-calendar.md](own-calendar.md) | Zirma 自己的日历：说一遍课表就记下来，不用 Google；重复的日程、只改一次、导出 |
 | [apple-calendar.md](apple-calendar.md) | 这台 Mac 上的日历：用 EventKit 读系统日历（iCloud、Exchange），先只读 |
 
 ## 笔记

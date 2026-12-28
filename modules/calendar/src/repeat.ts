@@ -1,5 +1,5 @@
-/** How an event repeats, and when each of its times is (docs/design/own-calendar.md §4.3). Pure: no database and no
- * clock, so the home node and a page can both work it out.
+/** How an event repeats, and when each of its times is. Pure: no database and no clock, so the home node and a page can
+ * both work it out.
  *
  * A day is `2027-01-20`. A time is what a clock on the wall shows, with the zone it hangs in (`2027-01-20T10:00`,
  * `America/New_York`), never an instant: a class at ten is at ten on both sides of a daylight-saving change.

@@ -1,5 +1,5 @@
 /** Events as the iCalendar standard writes them (RFC 5545): how one repeats, which Google takes too, and Zirma's own
- * calendar as a file any other calendar reads in (docs/design/own-calendar.md §4.8). Pure: no database and no clock.
+ * calendar as a file any other calendar reads in. Pure: no database and no clock.
  */
 import { aheadOf, dayOf, daysFrom, instantOf, isAllDay, plusDays, shifted, spanOf, type Rule, type Walls } from "./repeat.ts";
 

@@ -1,5 +1,5 @@
 /** The calendar module: the user's Google Calendar, mirrored for reading (docs/design/workspace-architecture.md W6),
- * and the calendar Zirma keeps itself (own.ts, docs/design/own-calendar.md), whose times are in the same mirror.
+ * and the calendar Zirma keeps itself (own.ts), whose times are in the same mirror.
  *
  * Google is the source of truth for what is Google's; no event is kept in both. A sync every few minutes reads each
  * connected account's shown calendars, this month and the next (and a week on either side), and replaces that

@@ -36,7 +36,7 @@ node scripts/eval/run.ts --set timetable                                   # twe
 node scripts/eval/run.ts --set timetable --only timetable-picture          # needs a model that reads pictures, and Google Chrome
 ```
 
-- What docs/design/own-calendar.md §7 asks of saying it (`timetable.ts`): a term's classes in Chinese, in English and as a picture, with a week off, at two hours, with no last day, every other week; then, with classes already in Zirma's own calendar (`own` in the seed), one cancelled, moved from then on, dropped, or in another room.
+- What is said (`timetable.ts`): a term's classes in Chinese, in English and as a picture, with a week off, at two hours, with no last day, every other week; then, with classes already in Zirma's own calendar (`own` in the seed), one cancelled, moved from then on, dropped, or in another room.
 - Checked: one proposal, a step for each class, its weekdays, hours, last day and days off; for a change, which time it is about and whether the later ones go along. A problem starting `grave:` is a wrong day or hour, or a change to another time than was meant.
 - Every date follows the machine's clock, so the set holds on any day.
 
