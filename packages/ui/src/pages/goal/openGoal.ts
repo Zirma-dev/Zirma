@@ -19,7 +19,7 @@ import { useMaking, type Making } from "./making.ts";
 import type { ItemKind, ItemInfo } from "./names.tsx";
 import { hasRoom, isPage, isChat, isItem, isWeb, entryOf, entriesOf, THREAD_ITEM, webItem, type MiddleState } from "./middle.ts";
 import type { Pool } from "./ItemPick.tsx";
-import type { NotesShared } from "./shared.ts";
+import { kept, type NotesShared } from "./shared.ts";
 
 const NO_CLIPS: readonly Clip[] = [];
 const NO_PAGES: readonly NotePage[] = [];
@@ -65,12 +65,12 @@ export function useGoalItems(goal: GoalSummary, { pages, covers, info, conversat
   }), [info, clips, conversations, pages, covers, goal.page]);
   const making = useMaking(goal, shared);
   const { lists: read, failed: error, again } = useLists(goal), lists = read ?? NO_LISTS;
-  const acts = useOpenGoalActs(goal, lists, info.name);
+  const acts = useOpenGoalActs(goal, lists, info.name, shared);
   const has = useMemo(() => ({ ...acts, pool, making, lists }), [acts, pool, making, lists]);
   return { has, listed: !!read, failed: error ? { error, again } : null };
 }
 
-function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: string) => string): OpenGoalActs {
+function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: string) => string, shared: NotesShared): OpenGoalActs {
   const tell = useTell();
   // The lists as they are when something is done, not as they were when the button was drawn.
   const now = useRef({ goal, lists, nameOf });
@@ -92,6 +92,7 @@ function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: str
       },
       hand(items, before) {
         const come = items.filter((one) => !isTheirs(now.current, one));
+        kept(shared, items);
         doHere(now.current.goal, { op: "goal.list_add", list: "hand", items: entriesOf(items.filter((one) => !isChat(one))), ...at(before) });
         seen(come);
       },
@@ -107,7 +108,7 @@ function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: str
       },
       sort: (list, items) => doHere(now.current.goal, { op: "goal.list_sort", list, items: entriesOf(items) }),
     };
-  }, [id, tell]);
+  }, [id, tell, shared]);
 }
 
 export const isAtHand = (opened: Pick<OpenGoal, "lists">, item: string): boolean => opened.lists.hand.some((one) => isItem(one, item));

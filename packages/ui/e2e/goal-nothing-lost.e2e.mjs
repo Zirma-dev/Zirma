@@ -323,3 +323,79 @@ test("an acknowledged add with a lost reply cannot reverse a later removal after
   assert.equal(await hasPage(), false);
   assert.deepEqual(world.broke, []);
 });
+
+test("Words that could not be saved (en, 1280px): their page deleted elsewhere, Look opens it in its goal with the words in it, to be kept as a new page", { concurrency: true }, async (t) => {
+  const world = await goalWorld(t, { locale: "en", width: 1280 }), { page, w, op, inFolder } = world;
+  await world.go();
+  await world.press(w.papers);
+  await world.shows([`${w.papers}:use`]);
+  let down = true;
+  await page.route("**/api/notes/save", (route) => (down ? route.abort() : route.fallback()));
+  await page.locator(".dk-sheet .ProseMirror").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" and these words");
+  await op("note.delete", { id: inFolder(w.papers) });
+  await page.evaluate(() => { location.hash = "p=goal.home"; });
+  await page.locator(".tell", { hasText: w.papers }).waitFor();
+  down = false;
+  await page.locator(".tell").getByRole("button", { name: "Look" }).first().click();
+  await world.shows([`${w.papers}:use`]);
+  await page.locator(".dk-sheet .ProseMirror", { hasText: "and these words" }).waitFor();
+  await page.locator(".nt-banner").getByRole("button", { name: "Save mine as a new page" }).click();
+  const mine = inFolder(`${w.papers} (mine)`);
+  await world.becomes(() => world.there(mine) && world.file(mine).includes("and these words"), true, "the words are in a page again");
+  assert.deepEqual(world.broke, []);
+});
+
+test("Renamed (en, 1280px): the two of Last time are still offered after the goal, and one of them elsewhere, got another name", { concurrency: true }, async (t) => {
+  const world = await goalWorld(t, { locale: "en", width: 1280 }), { page, w, op, goal } = world;
+  await world.go();
+  await world.press(w.papers);
+  await world.shows([`${w.papers}:use`]);
+  await page.locator(".dk-beside").click();
+  await page.locator(".gl-pick-row", { hasText: w.symbols }).first().click();
+  await world.shows([w.papers, `${w.symbols}:use`]);
+  await world.press(w.overview);
+  await world.picture("Last time").waitFor();
+  await op("goal.update", { id: goal, name: "Renamed goal" });
+  await world.becomes(world.top, ["Renamed goal"]);
+  await op("note.move", { id: `Goals/Renamed goal/${w.symbols}`, title: "Signs" });
+  await world.row("Signs").waitFor();
+  await world.picture("Last time").locator(".ov-card-main").click();
+  await world.shows([`${w.papers}:use`, "Signs"]);
+  // Renamed while it is not open: the same.
+  await world.press(w.overview);
+  await world.picture("Last time").waitFor();
+  await page.evaluate(() => { location.hash = "p=note.list"; });
+  await page.locator(".ov-in").waitFor({ state: "detached" });
+  await op("goal.update", { id: goal, name: "Named again" });
+  await world.go();
+  await world.picture("Last time").locator(".ov-card-main").click();
+  await world.shows([`${w.papers}:use`, "Signs"]);
+  assert.deepEqual(world.broke, []);
+});
+
+test("Kept, though blank (en, 1280px): a new page in a workbench is there after it is left; a workbench with nothing left on it says so", { concurrency: true }, async (t) => {
+  const world = await goalWorld(t, { locale: "en", width: 1280 }), { page, w, op, inFolder } = world;
+  await world.go();
+  await world.press(w.papers);
+  await world.shows([`${w.papers}:use`]);
+  await page.locator(".dk-beside").click();
+  await page.locator(".gl-pick-row", { hasText: "New page" }).first().click();
+  await world.shows([w.papers, `${w.untitled}:use`]);
+  await page.locator(".gl-top-keep").click();
+  await world.named("My table");
+  await world.becomes(async () => (await world.benches()).some((one) => one.name === "My table"), true);
+  await world.press(w.overview);
+  await world.picture("My table").locator(".ov-card-main").click();
+  await world.shows([`${w.papers}:use`, w.untitled]);
+  assert.equal(world.there(inFolder(w.untitled)), true);
+
+  await world.press(w.overview);
+  for (const one of [w.loss, w.symbols]) await op("note.delete", { id: inFolder(one) });
+  await world.row(w.symbols).waitFor({ state: "detached" });
+  await world.picture(w.benches.second).locator(".ov-card-main").click();
+  await page.locator(".tell", { hasText: "What was on it is gone" }).waitFor();
+  assert.deepEqual(await world.middle(), []);
+  assert.deepEqual(world.broke, []);
+});

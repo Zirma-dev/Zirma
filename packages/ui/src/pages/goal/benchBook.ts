@@ -25,11 +25,16 @@ const ofList = (done: Done): done is ListDone => done.op === "goal.list_add" || 
 
 const key = (goal: string) => `zirma.benches.v1.${goal}`;
 
+/** Whether something stored is an item as a list has it. */
+function isEntry(value: unknown): value is BenchItem {
+  const one = value as Partial<Record<string, unknown>> | null;
+  return !!one && typeof one === "object" && typeof (one.kind === "page" ? one.page : one.kind === "web" ? one.url : one.kind === "chat" ? one.id : null) === "string";
+}
 /** Whether something stored as owed is a thing that can be done. */
 function isDone(value: unknown): value is Done {
   const one = value as Partial<Record<string, unknown>> | null;
   if (!one || typeof one !== "object") return false;
-  const named = typeof one.bench === "string", items = Array.isArray(one.items);
+  const named = typeof one.bench === "string", items = Array.isArray(one.items) && one.items.every(isEntry) && (one.before === undefined || isEntry(one.before));
   switch (one.op) {
     case "goal.bench_order": return Array.isArray(one.benches);
     case "goal.bench_make": return named && typeof one.name === "string" && items;

@@ -34,7 +34,7 @@ import { resultsSeen, seeResults } from "./seen.ts";
 import { GoalSide } from "./GoalSide.tsx";
 import { isTheirs, useGoalItems, type OpenGoal } from "./openGoal.ts";
 import { atTodo } from "./PageSheet.tsx";
-import { notesShared } from "./shared.ts";
+import { kept, notesShared } from "./shared.ts";
 import { useSideNotes } from "./sideNotes.tsx";
 import { ThreadContext, type Thread } from "./thread.ts";
 import { useThreadDrafts, type ThreadPageKind } from "./ThreadDrafts.tsx";
@@ -118,7 +118,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   /* ── What it has ── */
   const { has, listed: hasLists, failed } = useGoalItems(goal, { pages, covers, info, conversations, shared }), { pool, lists } = has;
   usePanesClosed(goal.id, state, useMemo(() => (hasLists ? (item: string) => isTheirs({ goal, lists }, item) : null), [hasLists, goal, lists]));
-  const benchActs = useBenchActs(goal);
+  const benchActs = useBenchActs(goal, shared);
 
   /* ── Opening ── */
   // The words a link pointed at (its heading), for the page it opens: brought into view once, then let go.
@@ -136,7 +136,11 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   }, [apply, now]);
   const beside = useCallback((item: string) => apply((was) => (hasRoom(was, item) ? placed(was, item) : filled(was, item))), [apply]);
   const toOverview = useCallback(() => leave(() => apply(cleared)), [leave, apply]);
-  const openBench = useCallback((bench: Pick<Bench, "items">) => apply((was) => laid(was, bench.items.map(itemFrom), there)), [apply, there]);
+  const openBench = useCallback((bench: Pick<Bench, "items">) => {
+    const items = bench.items.map(itemFrom);
+    if (items.some((item) => !isPage(item) || there(item))) apply((was) => laid(was, items, there));
+    else tell.say({ text: t("bench.gone") });
+  }, [apply, there, tell]);
   /** A page named by something here (a link in a page, a conversation, a row of the tree): it fills the middle; the
    * overview's own page is the overview, and a workbench's is that workbench. */
   const follow = useCallback((address: string, words?: Flash["words"]) => {
@@ -170,6 +174,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   const onReplaced = (before: MiddleState, after: MiddleState) => {
     const bench = benchOut(before, rows), next = pairOf(after);
     if (!bench || !next || entriesOf(next).length < 2) return;
+    kept(shared, next.filter((item) => item !== null));
     doHere(goal, { op: "goal.bench_hold", bench: bench.id, items: next.map((item) => bench.items.find((entry) => isItem(entry, item)) ?? entryOf(item)!) });
     tell.say({
       text: t("bench.changed", { name: bench.name || t("thing.desk") }),

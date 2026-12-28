@@ -2534,6 +2534,7 @@ export const zh = {
   "bench.drop": "不留了",
   "bench.dropped": "不留《{name}》了",
   "bench.back": "放回来",
+  "bench.gone": "上面的东西都不在了",
   "bench.changed": "《{name}》换成了这两样",
   "theme.main": "主线",
   "theme.main.new": "有新的回复",

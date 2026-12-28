@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import {
   arrived, asked, back, benchOut, besideOf, browsed, canReplace, cleared, closed, middleScope, EMPTY, filled, forward, goesOnAt, hasRoom, inUse, isAnswer, isItem, entryOf, entriesOf, storeMiddle, storePlace, storedAs, storedBeside, storedInUse,
-  storedChatAbout, BROWSED_MAX, laid, THREAD_ITEM, movedTo, pairOf, placed, placeOn, placesMoved, readMiddle, remembered, replaced, restored, setAside, stillThere, itemFrom, turned, using, usingSheet, webAt, type MiddleState,
+  storedChatAbout, BROWSED_MAX, laid, THREAD_ITEM, movedTo, pairOf, placed, placeOn, placesMoved, readMiddle, remembered, rememberedTo, replaced, restored, setAside, stillThere, itemFrom, turned, using, usingSheet, webAt, type MiddleState,
   webItem,
 } from "../src/pages/goal/middle.ts";
 
@@ -152,6 +152,23 @@ test("a page renamed or moved is followed everywhere, with the pages under it; o
   assert.deepEqual(shows(stillThere(now, () => false)), ["talk:c1", null, "left"]);
   assert.deepEqual(shows(stillThere(now, () => false, () => true)), shows(now), "one that may hold words stays, and says itself what became of its page");
   assert.equal(stillThere(now, all), now);
+});
+
+test("renamed elsewhere, what the middle remembers goes with it; what is out goes by itself, with its words", () => {
+  const was = filled(two("Goals/A/Plan", "Goals/A/Notes"), "Goals/A/Loss"), seen = remembered(two("Goals/A/Plan", "Goals/A/Notes"), was);
+  const now = rememberedTo(seen, "Goals/A", "Goals/B");
+  assert.deepEqual(shows(now), ["Goals/A/Loss", null, "left"]);
+  assert.deepEqual(shows(back(now)), ["Goals/B/Plan", "Goals/B/Notes", back(seen).use]);
+  // On the overview nothing is out: "Last time" is still the two of before.
+  assert.deepEqual(rememberedTo(cleared(two("Goals/A/Plan", "Goals/A/Notes")), "Goals/A/Notes", "Goals/A/Words").last, ["Goals/A/Plan", "Goals/A/Words"]);
+  assert.equal(rememberedTo(seen, "Goals/C", "Goals/D"), seen);
+});
+
+test("a goal renamed while it was not open here has its two as they are called now", (t) => {
+  storage(t);
+  storeMiddle("g", two("Goals/A/Plan", WEB), "Goals/A");
+  assert.deepEqual(shows(readMiddle("g", "Goals/B")), ["Goals/B/Plan", WEB, "right"]);
+  assert.deepEqual(shows(readMiddle("g", "Goals/A")), ["Goals/A/Plan", WEB, "right"]);
 });
 
 test("where a web page was browsed to is remembered, for a few", () => {

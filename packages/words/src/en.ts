@@ -2528,6 +2528,7 @@ export const en: Record<keyof typeof zh, string> = {
   "bench.drop": "Don’t keep",
   "bench.dropped": "“{name}” is no longer kept",
   "bench.back": "Bring back",
+  "bench.gone": "What was on it is gone",
   "bench.changed": "“{name}” is now these two",
   "theme.main": "Main thread",
   "theme.main.new": "New reply",

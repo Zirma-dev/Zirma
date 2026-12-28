@@ -8,6 +8,7 @@ import { benchesNow, doHere, letBenchGo, movedBeside, whenSent } from "./benchBo
 import { newId } from "./benches.ts";
 import { useGoalOp } from "./goalOp.ts";
 import { middleScope, entriesOf } from "./middle.ts";
+import { kept, type NotesShared } from "./shared.ts";
 import { storeShare, readShare } from "./split.ts";
 
 export interface BenchActs {
@@ -22,7 +23,7 @@ export interface BenchActs {
   move(id: string, beside: string, edge: "before" | "after"): void;
 }
 
-export function useBenchActs(goal: GoalSummary): BenchActs {
+export function useBenchActs(goal: GoalSummary, shared: NotesShared): BenchActs {
   const op = useGoalOp(), act = useAct(), tell = useTell();
   const now = useRef(goal);
   now.current = goal;
@@ -40,6 +41,7 @@ export function useBenchActs(goal: GoalSummary): BenchActs {
     return {
       save(name, pair) {
         const id = newId();
+        kept(shared, pair);
         storeShare(middleScope(at, id), readShare(middleScope(at)));
         doHere(now.current, { op: "goal.bench_make", bench: id, name, items: entriesOf(pair) });
         tell.say({ text: t("bench.kept", { name }), undo: () => void drop(id, name, true) });
@@ -52,5 +54,5 @@ export function useBenchActs(goal: GoalSummary): BenchActs {
         if (next.join() !== all.join()) doHere(now.current, { op: "goal.bench_order", benches: next });
       },
     };
-  }, [at, op, act, tell]);
+  }, [at, op, act, tell, shared]);
 }

@@ -6,13 +6,15 @@ import type { NotePage } from "@zirma/module-notes/types";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
-import { itemAddress, pageAt, type GoalPlace } from "../../modules.ts";
+import { itemAddress, pageAt, snapshotOf, type GoalPlace } from "../../modules.ts";
 import { has } from "../../position.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import type { PageBar } from "../../shell/page.ts";
+import { heldEdits } from "../note/heldEdits.ts";
+import { pageMoves } from "../note/pageMoves.ts";
 import { asMain } from "./benchBook.ts";
 import { isKnown, know, type NotesShared } from "./shared.ts";
-import { arrived, back, everyItem, forward, inUse, storeMiddle, movedTo, placesMoved, readMiddle, remembered, stillThere, webItem, type MiddleState } from "./middle.ts";
+import { arrived, back, everyItem, forward, inUse, storeMiddle, movedTo, nowAt, placesMoved, readMiddle, remembered, rememberedTo, stillThere, webItem, type MiddleState } from "./middle.ts";
 import { useGoalWorld } from "./world.ts";
 
 const PAGE = "goal.home";
@@ -55,13 +57,13 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
   bar: PageBar | null;
   go(page: string, item?: string): void;
 }): Middle {
-  const tell = useTell(), { position } = useClient(), { cursor } = useGoalWorld();
+  const tell = useTell(), { position } = useClient(), world = useGoalWorld(), { cursor } = world;
   const written = (where.web && webItem(where.web)) ?? where.chat ?? pageAt(goal, where), named = written && asMain(thread)(written);
   // An address of a workbench, or of what was open last, names no one item: Inside lays it out, and the address then
   // says what is in use.
   const pending = where.open && (written === null || !!where.benchId);
   const [state, setState] = useState<MiddleState>(() => {
-    const stored = readMiddle(goal.id);
+    const stored = readMiddle(goal.id, goal.folder);
     return pending ? stored : arrived(stored, named);
   });
   const [had, setHad] = useState({ named, folder: goal.folder });
@@ -75,7 +77,7 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
   // An answer to where a question went comes after it was sent: by then the user may have left.
   const left = useRef(false);
   useEffect(() => { left.current = false; return () => { left.current = true; }; }, []);
-  useEffect(() => storeMiddle(goal.id, state), [goal.id, state]);
+  useEffect(() => storeMiddle(goal.id, state, goal.folder), [goal.id, goal.folder, state]);
 
   const apply = useCallback((change: Change, step = true) => {
     if (left.current) return;
@@ -104,11 +106,17 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
   // What is no longer in the notes leaves the middle. A sheet stays: it may hold words not saved yet, and says itself what
   // happened to its page. Only the sheets this opened with (as it was left, or as the address named) are let go when their
   // page is not there, and only by a list read after this opened: a page moved just before is named by the address before
-  // any list has it.
-  const listed = useMemo(() => new Set((pages ?? []).filter((one) => !covers.has(one.id)).map((one) => one.id)), [pages, covers]);
+  // any list has it. Not one with words held in this window: it opens to say what can be done with them.
+  // The goal is read apart from the lists, so a folder just renamed may have its old name in one of the two: its pages are
+  // there by either.
+  const folderListed = snapshotOf(world, "goal")?.goals.find((one) => one.id === goal.id)?.folder ?? goal.folder;
+  const listed = useMemo(() => {
+    const ids = (pages ?? []).filter((one) => !covers.has(one.id)).map((one) => one.id);
+    return new Set(folderListed === goal.folder ? ids : [...ids, ...ids.map(nowAt(folderListed, goal.folder))]);
+  }, [pages, covers, folderListed, goal.folder]);
   const there = useCallback((page: string) => listed.has(page) || isKnown(shared, page, cursor), [listed, shared, cursor]);
   const unsure = useRef<Set<number> | null>(null);
-  unsure.current ??= new Set([state.left, state.right].flatMap((one) => (one ? [one.key] : [])));
+  unsure.current ??= new Set([state.left, state.right].flatMap((one) => (one && !(goal.library && heldEdits.page(goal.library, one.page)) ? [one.key] : [])));
   const [opened] = useState(() => position.now());
   const sure = has(cursor, opened);
   useEffect(() => {
@@ -142,6 +150,15 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
     for (const one of everyItem(latest.current.state)) if (one === from || one.startsWith(`${from}/`)) { know(shared, one); know(shared, to + one.slice(from.length)); }
     apply((was) => movedTo(was, from, to), false);
   }, [apply, goal.id, shared]);
+  // Renamed or moved elsewhere, or with the goal's folder: what the middle remembers goes with it, before a list without
+  // the old name has it forgotten.
+  useEffect(() => pageMoves.onMove(({ from, to }) => {
+    placesMoved(goal.id, from, to);
+    const next = rememberedTo(latest.current.state, from, to);
+    if (next === latest.current.state) return;
+    for (const one of everyItem(next)) if (one === to || one.startsWith(`${to}/`)) know(shared, one);
+    apply(() => next, false);
+  }), [apply, goal.id, shared]);
   const now = useCallback(() => latest.current.state, []);
   return { state, named, apply, arrive, now, there, moved, holds, flush, leave };
 }

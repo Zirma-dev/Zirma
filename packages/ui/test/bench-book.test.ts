@@ -165,7 +165,7 @@ test("an answer lost each time, and asked again as after the window was closed: 
 
 test("what is stored as owed is read with care: what is nothing to do is passed over", (t) => {
   const store = storage(t), make = { op: "goal.bench_make", bench: "b1", name: "One", items: entriesOf(["g/A"]) };
-  store.put("zirma.benches.v1.o", { owed: [null, 3, { op: "goal.bench_place", bench: "b1" }, { ...make, items: undefined }, make, { op: "goal.bench_hold", bench: 4, items: [] }, { op: "goal.list_add", list: "all", items: [] }, { op: "goal.bench_order" }] });
+  store.put("zirma.benches.v1.o", { owed: [null, 3, { op: "goal.bench_place", bench: "b1" }, { ...make, items: undefined }, make, { op: "goal.bench_hold", bench: 4, items: [] }, { op: "goal.list_add", list: "all", items: [] }, { op: "goal.bench_order" }, { op: "goal.list_add", list: "hand", items: [null, { kind: "page" }, 3] }] });
   const node = home("o");
   assert.deepEqual(benchesNow(node.goal()), [{ id: "b1", name: "One", archived: false, items: entriesOf(["g/A"]) }]);
   settle("o", nextOwed("o")!, true);

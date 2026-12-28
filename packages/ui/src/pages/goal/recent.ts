@@ -32,7 +32,7 @@ export function recentViews(goals: readonly GoalSummary[], has: (page: string) =
   for (const { goal: key, id } of recentBenches()) {
     const goal = goals.find((one) => one.id === key && one.state === "active");
     if (!goal || views.length === most) continue;
-    const rows = benchesNow(goal).filter((row) => !row.archived), middle = readMiddle(goal.id);
+    const rows = benchesNow(goal).filter((row) => !row.archived), middle = readMiddle(goal.id, goal.folder);
     const bench = id === null ? null : rows.find((row) => row.id === id);
     if (bench === undefined) continue;
     const items = (bench ? bench.items.map(itemFrom) : lastOf(middle)).filter((one) => !isPage(one) || has(one));

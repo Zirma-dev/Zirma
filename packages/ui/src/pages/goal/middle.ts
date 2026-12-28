@@ -244,7 +244,7 @@ export function remembered(was: MiddleState, next: MiddleState): MiddleState {
 }
 
 /** A page's id once `from` is `to`: its own, or that of a page under it. */
-const nowAt = (from: string, to: string) => (page: string) => (page === from ? to : page.startsWith(`${from}/`) ? to + page.slice(from.length) : page);
+export const nowAt = (from: string, to: string) => (page: string) => (page === from ? to : page.startsWith(`${from}/`) ? to + page.slice(from.length) : page);
 /** Everything the middle names: what is out, and what it remembers. */
 export const everyItem = (middle: MiddleState): string[] =>
   [middle.left?.page, middle.right?.page, middle.chat?.about, middle.chat?.gave, ...middle.last ?? [], ...[...middle.past, ...middle.ahead].flatMap((view) => [view.left, view.right])].filter((item): item is string => !!item);
@@ -260,6 +260,13 @@ export function movedTo(middle: MiddleState, from: string, to: string): MiddleSt
     ...(chat ? { chat: { ...chat, about: now(chat.about), ...(chat.gave ? { gave: now(chat.gave) } : {}) } } : {}),
     past: middle.past.map(view), ahead: middle.ahead.map(view),
   });
+}
+
+/** The same for a move heard of from elsewhere, for what the middle remembers: the sheets that are out go by themselves,
+ * with the words in them (useOpenPage.ts). */
+export function rememberedTo(middle: MiddleState, from: string, to: string): MiddleState {
+  const moved = movedTo(middle, from, to);
+  return moved === middle ? middle : settled({ ...moved, left: middle.left, right: middle.right });
 }
 
 /** Only what is still there (`has`): a page deleted, or moved from elsewhere, leaves the middle and is forgotten. A sheet
@@ -343,9 +350,12 @@ export const storedAs = ({ left, right, use, last, web, chat }: MiddleState) => 
   left: left?.page ?? null, right: right?.page ?? null, use, ...(last ? { last } : {}), ...(web && Object.keys(web).length ? { web } : {}), ...(chat ? { talk: chat } : {}),
 });
 
-/** A goal's middle, as this device last had it. */
-export const readMiddle = (goal: string): MiddleState => restored(readValue(KEY(middleScope(goal))));
-export const storeMiddle = (goal: string, middle: MiddleState): void => writeValue(KEY(middleScope(goal)), storedAs(middle));
+/** A goal's middle, as this device last had it. `folder`: the goal's now; renamed since, its pages have other names. */
+export function readMiddle(goal: string, folder?: string): MiddleState {
+  const stored = readValue(KEY(middleScope(goal))), was = (stored as { folder?: unknown } | null)?.folder;
+  return folder && typeof was === "string" ? movedTo(restored(stored), was, folder) : restored(stored);
+}
+export const storeMiddle = (goal: string, middle: MiddleState, folder?: string): void => writeValue(KEY(middleScope(goal)), { ...storedAs(middle), folder });
 /** What is in use there, what is out beside it, and what the conversation in use was asked about: read by the workspace's
  * page to say what is open (page.tsx), without the middle itself. */
 export const storedInUse = (goal: string): string | null => inUse(readMiddle(goal));
