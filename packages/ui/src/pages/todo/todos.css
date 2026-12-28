@@ -46,7 +46,8 @@
    row sitting high. */
 .todo .todo-meta:empty { display: none; }
 .todo-meta > span { display: inline-flex; align-items: center; gap: var(--s-4); min-width: 0; }
-.todo-meta .tag { height: 20px; padding: 0 var(--s-8); }
+/* The area is a word among the facts, not a chip: no box around it, so it starts on the facts' line. */
+.todo-meta .tag { height: auto; padding: 0; }
 .ti { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .todo .by, .todo-tile .by { color: var(--alf); }
 /* A board's tile is narrow: the slip takes its whole width, under the check too. */
@@ -69,27 +70,30 @@
 .todo-views button[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px oklch(0 0 0 / .08), inset 0 0 0 1px var(--line-soft); }
 .todo-sources { position: relative; flex: none; }
 .todo-sources > .chip[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
-.todo-sources-pop { position: absolute; right: 0; top: 36px; z-index: 6; width: 280px; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--raise); box-shadow: 0 12px 36px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; }
+/* Where todos come from. Spacing (style.md §7.2), as the eye sees it: three groups (the calendar and its
+   calendars, mail, the words for a day off) 17 to 20 apart; inside a group its parts are 6 to 10 apart. */
+.todo-sources-pop { position: absolute; right: 0; top: 36px; z-index: 6; width: 280px; display: flex; flex-direction: column; gap: var(--s-16); padding: var(--s-12); border-radius: 14px; background: var(--raise); box-shadow: 0 12px 36px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; }
 /* A choice dressed as a tag. */
-.area-pick { height: 26px; padding: 0 8px 0 10px; border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .75rem; }
-.todo-sources-pop label, .todo-pick { display: flex; align-items: center; gap: 8px; justify-content: space-between; min-width: 0; }
+.area-pick { height: 26px; padding: 0 var(--s-8); border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .75rem; }
+.todo-source { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.todo-sources-pop label, .todo-pick { display: flex; align-items: center; gap: var(--s-8); justify-content: space-between; min-width: 0; }
 .todo-sources-pop .grow { flex: 1; }
 .todo-sources-pop .switch { transform: scale(.8); }
 .todo-sources-pop p { margin: 0; font-size: .75rem; }
 /* One row a calendar, under the choice of which events: its name and a switch (off for one the user only follows). */
-.todo-books { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 0; padding: 0 0 0 10px; list-style: none; border-left: 2px solid var(--line-soft); }
+.todo-books { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0 0 0 var(--s-8); list-style: none; border-left: 2px solid var(--line-soft); }
 .todo-book { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--copy); }
 /* The day-off words, folded to their count until opened. */
 .todo-words-toggle { width: 100%; color: var(--copy); text-align: left; }
 .todo-words-toggle:hover { color: var(--ink); }
 .todo-words-toggle svg { flex: none; width: 13px; height: 13px; color: var(--muted); transition: rotate 160ms var(--ease); }
 .todo-words-toggle[aria-expanded="true"] svg { rotate: 180deg; }
-.off-words { display: flex; flex-wrap: wrap; gap: 4px; }
-.off-word { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 2px 0 8px; border-radius: 11px; background: var(--wash); color: var(--copy); font-size: .75rem; }
+.off-words { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.off-word { display: inline-flex; align-items: center; gap: var(--s-2); height: 22px; padding: 0 var(--s-2) 0 var(--s-8); border-radius: 11px; background: var(--wash); color: var(--copy); font-size: .75rem; }
 .off-word button { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--muted); font-size: .875rem; line-height: 1; }
 @media (hover: hover) { .off-word button:hover { color: var(--ink); background: var(--line-soft); } }
 .off-words form { flex: 1 1 6rem; min-width: 6rem; }
-.off-words input { width: 100%; height: 22px; border: 0; border-radius: 11px; padding: 0 8px; background: none; color: var(--ink); font: inherit; font-size: .75rem; box-shadow: inset 0 0 0 1px var(--line); }
+.off-words input { width: 100%; height: 22px; border: 0; border-radius: 11px; padding: 0 var(--s-8); background: none; color: var(--ink); font: inherit; font-size: .75rem; box-shadow: inset 0 0 0 1px var(--line); }
 .off-words input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--alf); }
 .todo-pick .pick-now { color: var(--copy); font-size: .75rem; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; white-space: nowrap; }
 @media (hover: hover) { .todo-pick .pick-now:hover { color: var(--ink); text-decoration-color: currentColor; } }
@@ -219,37 +223,44 @@
    when, on a tile whose day its lane says and that has no hour. */
 .todo-tile .todo-meta:empty, .todo-tile-when:empty { display: none; }
 /* The area is a word among the facts: with room kept at its sides it stood 8 to the right of the line over it. */
-.todo-tile .todo-meta .tag { height: auto; padding: 0; }
 
 /* One line a todo: done ones, and short rows. */
 .todo-line { min-height: 40px; }
 .todo-line .todo-title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .todo-when { flex: none; min-width: 40px; color: var(--muted); font-size: .75rem; text-align: right; font-variant-numeric: tabular-nums; }
 
-/* A todo's card: over the blurred page, as an event's on the calendar. */
-.todo-card { gap: 0; padding: 14px 16px 12px; }
-.todo-card-head { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 10px; }
-.todo-card-head .check { margin-top: 5px; }
-.todo-card-title { flex: 1; min-width: 0; padding: 2px 6px; margin: 0 -6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 600 1.0625rem/1.45 var(--sans); resize: none; field-sizing: content; outline: none; }
+/* A todo's card: over the blurred page, as an event's on the calendar. Spacing (style.md §7.2), as the eye sees it:
+   the facts are 25 apart from button to button and 37 from words to words, the line between them in the middle; in
+   a fact its lines are 12 to 18 apart; the title is 44 over the first fact and the buttons at the foot 35 under the
+   last. The check, the icons and the foot's buttons start 16 from the card's edge, the title and the facts' words on
+   one line 32 further in.
+   `.ev-edit` too, to win over the shared card (styles.css, loaded after this file): without it these never applied.
+   The foot's room is the shared card's own, which a phone's sheet adds the safe area to (keyboard.css). */
+.ev-edit.todo-card { gap: 0; padding-top: var(--s-16); padding-inline: var(--s-16); }
+.todo-card-head { display: flex; align-items: flex-start; gap: var(--s-12); padding-bottom: var(--s-16); }
+/* The check (20) in the middle of the title's first line (25, under the field's 2). */
+.todo-card-head .check { margin-top: var(--s-4); }
+.todo-card-title { flex: 1; min-width: 0; padding: var(--s-2) var(--s-6); margin: 0 calc(-1 * var(--s-6)); border: 0; border-radius: 8px; background: none; color: var(--ink); font: 600 1.0625rem/1.45 var(--sans); resize: none; field-sizing: content; outline: none; }
 @media (hover: hover) { .todo-card-title:hover { background: var(--wash); } }
 .todo-card-title:focus { background: var(--field); box-shadow: inset 0 0 0 1.5px var(--alf); outline: none; }
-.todo-fact { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-top: 1px solid var(--line-soft); color: var(--copy); font-size: .8125rem; }
-.todo-fact > .ti { width: 15px; height: 15px; margin-top: 2px; color: var(--muted); }
-.todo-fact > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+/* The icon's column is as wide as the check over it (20), the icon in its middle: the words start under the title's. */
+.todo-fact { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--s-12); padding: var(--s-12) 0; border-top: 1px solid var(--line-soft); color: var(--copy); font-size: .8125rem; }
+.todo-fact > .ti { justify-self: center; width: 15px; height: 15px; margin-top: var(--s-2); color: var(--muted); }
+.todo-fact > div { min-width: 0; display: flex; flex-direction: column; gap: var(--s-6); }
 .todo-fact p { margin: 0; overflow-wrap: anywhere; }
 .todo-fact a { color: var(--alf); }
-.todo-card-row, .todo-fact > .todo-card-row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
-.mini { min-height: 26px; padding: 0 10px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; white-space: nowrap; }
+.todo-card-row, .todo-fact > .todo-card-row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-6); }
+.mini { min-height: 26px; padding: 0 var(--s-8); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; white-space: nowrap; }
 @media (hover: hover) { .mini:hover { color: var(--ink); } }
 .mini[aria-pressed="true"] { background: var(--k-fill, var(--wash)); color: var(--k-text, var(--ink)); box-shadow: inset 0 0 0 1px var(--k-line, var(--line)); font-weight: 500; }
 .mini.quiet-danger { color: var(--now); box-shadow: none; }
 .mini.danger { background: var(--now); color: #fff; box-shadow: none; }
 .todo-card-url { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.streak { display: flex; gap: 3px; }
+.streak { display: flex; gap: var(--s-2); }
 .streak i { width: 13px; height: 13px; border-radius: 4px; background: var(--wash); }
 .streak i[data-on] { background: var(--k-solid, var(--alf)); opacity: .8; }
 .streak i[data-today] { box-shadow: inset 0 0 0 1.5px var(--alf); }
-.todo-card-foot { display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.todo-card-foot { display: flex; align-items: center; gap: var(--s-8); padding-top: var(--s-16); border-top: 1px solid var(--line-soft); }
 .todo-card-foot .grow { flex: 1; }
 
 /* What repeats weekly, drawn as a week (Monday first). Spacing (style.md §7.2), words to words: 26 from row to row,
@@ -315,7 +326,7 @@
 }
 
 @media (max-width: 700px) {
-  .workspace[data-phone] .page:not([data-bare]) :is(.todo-groups, .todo-byday, .todo-board, .automations, .week-grid, .month-grid, .agenda, .mail-list, .mail-read, .lk-scroll, .set-pane, .empty) { padding-bottom: calc(var(--dock-clear) + 16px); }
+  .workspace[data-phone] .page:not([data-bare]) :is(.todo-groups, .todo-byday, .todo-board, .automations, .week-grid, .month-grid, .agenda, .mail-list, .mail-read, .lk-scroll, .set-pane, .empty) { padding-bottom: calc(var(--dock-clear) + var(--s-16)); }
 }
 
 /* A note's to-do on the todo card: back to its line in the note. */

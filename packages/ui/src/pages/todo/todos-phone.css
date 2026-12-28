@@ -57,7 +57,3 @@
   .todos .todo-tile-top .check { margin: -1px 0; }
   .todos .todo-tile .todo-meta, .todos .todo-tile .keep-drop { padding-left: calc(22px + var(--s-8)); }
 }
-@media (max-width: 700px) {
-  /* The area is a word among the facts, not a chip: no room kept around it. */
-  .todos .todo-meta .tag { height: auto; padding: 0; }
-}
