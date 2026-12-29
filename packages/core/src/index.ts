@@ -31,7 +31,7 @@ export {
 } from "./events.ts";
 export {
   submitRun, claimNextRun, heartbeatRun, finishRun, requestCancel, resumeRun, sweepRuns, interruptOrphanedRuns,
-  attemptDay, getRun, isRunUnfinished, runState, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
+  attemptDay, getRun, isRunUnfinished, runState, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, MAX_GOAL, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
   type Run, type SubmitRunInput, BROUGHT_LINKS, conversationLinks, SCOPE_PAGES, runScope, viewContext,
 } from "./runs.ts";
 export {
@@ -96,7 +96,7 @@ export { currentStage, dataDirNamed, stageDataDir, zirmaDataDirs, dataDirFor, po
 export { tidyWorld, OUTPUT_DAYS, COMMAND_DAYS, type Upkeep } from "./upkeep.ts";
 export { thoughtRecord, THOUGHT_CHARS, type EngineThought } from "./thoughts.ts";
 export {
-  carryTicket, closeTicket, doneTicket, getTicket, latestTicket, openTicket, retryAt, ticketOf, RETRY_MS, RETRY_SLOW_MS, SLOW_AFTER, TICKET_DAYS, TICKET_KEY,
+  carryTicket, closeTicket, doneTicket, getTicket, latestTicket, openTicket, refusedTicket, retryAt, ticketOf, RETRY_MS, RETRY_SLOW_MS, SLOW_AFTER, TICKET_DAYS, TICKET_KEY,
   TICKET_ENDINGS, TICKET_STATES, type JobTicket, type TicketEnding, type TicketState,
 } from "./job-tickets.ts";
 export {

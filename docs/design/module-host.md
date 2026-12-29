@@ -65,6 +65,7 @@ interface JobRun {
   subject?: string | null;        // 为了哪一样东西（一页、一次存页）；同一样东西的新一趟让旧的单子作废
   started(runId: string, ticket: string): void;   // run 起了，连同它的差事单，模块在同一个事务里记下
   // 【J5 起】没有 failed 了：run 没起成，模块在 started 里记下的也一起回滚，不用收尾。
+  // 【2026-12-28 起】到点的 run 还没起就被拒时，started 再被叫一次：run 是 ''，单子已经结了（没做成）。见 job-runs.md 3.2。
 }
 
 interface ModuleHost {

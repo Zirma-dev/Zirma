@@ -118,8 +118,9 @@ function conversationScope(db: DatabaseSync, conversationId: string): Scope | nu
   return row ? JSON.parse(row.scope as string) as Scope : null;
 }
 
-/** The longest message a run takes, as the table holds it (schema.ts core_runs.goal). */
-const MAX_GOAL = 8000;
+/** The longest message a run takes, as the table holds it (schema.ts core_runs.goal). A job that writes its own request
+ * from what the user has must keep within it: a longer one is refused. */
+export const MAX_GOAL = 8000;
 
 export class RunError extends Error {
   override readonly name = "RunError";
