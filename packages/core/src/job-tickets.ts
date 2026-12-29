@@ -3,6 +3,7 @@
  * pass). Kept here, not in each module, so what every job needs is written once:
  * - a ticket is opened with its run, in the transaction that queues it (server `startJob`), and a newer run of the
  *   same job for the same thing closes the one before;
+ * - a due run that is refused before it starts leaves one that ended as it was made (`refusedTicket`);
  * - its run's end ends it, wherever a run ends (runs.ts `setState`), with why, unless the run did its thing first
  *   (`doneTicket`); a run the user takes up again after an interruption gets its ticket back while it is the newest;
  * - the run's tools ask for it before they write (`ticketOf`): no open ticket, no write;
@@ -18,8 +19,8 @@ import type { World } from "./world.ts";
 
 export const TICKET_STATES = ["open", "done", "ended", "closed"] as const;
 export type TicketState = (typeof TICKET_STATES)[number];
-/** Why a ticket ended: its run failed, was cancelled, was interrupted, is no longer there, or completed without
- * doing the thing. */
+/** Why a ticket ended: its run failed (or was refused before it started), was cancelled, was interrupted, is no longer
+ * there, or completed without doing the thing. */
 export const TICKET_ENDINGS = ["failed", "cancelled", "interrupted", "gone", "no_result"] as const;
 export type TicketEnding = (typeof TICKET_ENDINGS)[number];
 
@@ -28,6 +29,7 @@ export interface JobTicket {
   module: string;
   job: string;
   subject: string | null;
+  /** Its run's id; '' when there never was one (`refusedTicket`, `carryTicket`). */
   run: string;
   state: TicketState;
   /** Why it ended; kept when an ended ticket is closed after. */
@@ -107,6 +109,19 @@ export function openTicket(world: World, input: {
     const row = db.prepare(`INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, at, completes) VALUES (?, ?, ?, ?, ?, 'open', ?, ?) RETURNING *`)
       .get(newId(), input.module, input.job, input.subject, input.run, iso(now), input.completes ? 1 : 0);
     return toTicket(row!);
+  });
+}
+
+/** The ticket for a due run that was refused before it started (its request too long, say): it ends as it is made, so
+ * the job waits for its next try as after any run that did not come off (`retryAt`). There is no run for it to name. A
+ * run of the job still going for the same thing keeps its own ticket: nothing has taken its place. */
+export function refusedTicket(world: World, input: { module: string; job: string; subject: string | null; now?: number }): JobTicket {
+  const at = iso(input.now ?? world.now());
+  return world.tx((db) => {
+    const ticket = toTicket(db.prepare(`INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, ended, at, settled_at)
+      VALUES (?, ?, ?, ?, '', 'ended', 'failed', ?, ?) RETURNING *`).get(newId(), input.module, input.job, input.subject, at, at)!);
+    told(db, ticket, Date.parse(at));
+    return ticket;
   });
 }
 

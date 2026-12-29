@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getConversation, getRun, listConversations, listEvents, type EnginePort, type EngineRequest } from "@zirma/core";
-import { createLinksModule, currentPass, FILE_EVERY_MS, listClips, recordPage, saveClip, setAutoFile, waitingCount } from "@zirma/module-links";
+import { getConversation, getRun, listConversations, listEvents, MAX_GOAL, RETRY_MS, type EnginePort, type EngineRequest } from "@zirma/core";
+import { autoFileSnapshot, createLinksModule, currentPass, FILE_EVERY_MS, listClips, recordPage, saveClip, setAutoFile, waitingCount } from "@zirma/module-links";
 import { openHome } from "../src/index.ts";
 import { tickModuleJobs } from "../src/module-host.ts";
 
@@ -82,6 +82,37 @@ test("a pass whose run fails keeps its links waiting, and the page says so", asy
     assert.ok(state.autoFile?.failed, "the page is told");
     assert.ok(Date.parse(state.autoFile!.failed!.retryAt) > Date.now());
     assert.equal(waitingCount(world), 1, "the link still waits");
+  } finally {
+    home.close();
+  }
+});
+
+test("a pass refused before its run starts waits like one that failed, and the page says so", () => {
+  const links = createLinksModule({ fetcher: async (url) => ({ url, title: "A page" }), icons: async () => null, covers: async () => null });
+  // The links' own request always fits (filing.ts `filePassRequest`), so it is made too long here.
+  const file = links.jobs!.file, due = file.due!;
+  let tooLong = true;
+  file.due = (world, clock) => { const run = due(world, clock); return run && tooLong ? { ...run, goal: "x".repeat(MAX_GOAL + 1) } : run; };
+  const lines: string[] = [];
+  const engine: EnginePort = { submit: async () => ({ reply: "done" }) };
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-link-file-")), engine, modules: [links], log: (line) => lines.push(line) });
+  try {
+    const world = home.world;
+    world.db.exec("UPDATE link_items SET file_queue = 0"); // the sample sites
+    setAutoFile(world, true);
+    const clip = saveClip(world, { url: "https://example.com/waits" });
+    assert.ok(!("error" in clip));
+    recordPage(world, clip.clip.id, { title: "waits" });
+    const t0 = Date.now() + FILE_EVERY_MS;
+    for (let at = t0; at < t0 + RETRY_MS; at += 30_000) assert.equal(tickLinkFile(home, at), null);
+    assert.equal(lines.filter((line) => line.startsWith("link-file:")).length, 1, "said once, not every half minute");
+    assert.equal(currentPass(world), undefined, "the pass is finished");
+    const { failed, filing } = autoFileSnapshot(world, t0 + 60_000);
+    assert.equal(filing, false);
+    assert.equal(failed?.retryAt, new Date(t0 + RETRY_MS).toISOString(), "the page is told, and when it is tried again");
+    assert.equal(waitingCount(world), 1, "the link still waits");
+    tooLong = false;
+    assert.ok(tickLinkFile(home, t0 + RETRY_MS), "tried again when its time comes");
   } finally {
     home.close();
   }

@@ -9,7 +9,7 @@
  *
  * Nothing in this file knows a module by name.
  */
-import { onEvents, openTicket, submitRun, updateConversation } from "@zirma/core";
+import { onEvents, openTicket, refusedTicket, submitRun, updateConversation } from "@zirma/core";
 import type { BridgeHost, JobClock, JobRun, ModuleBridge } from "@zirma/module-kit";
 import type { Home } from "./home.ts";
 
@@ -26,24 +26,38 @@ const said = (error: unknown) => (error instanceof Error ? error.message : Strin
  * If it cannot be started, nothing of it is left (the module's `started` was in the same transaction) and the error
  * is thrown on. */
 export function startJob(home: Pick<Home, "world" | "modules" | "kick">, module: string, name: string, due: JobRun, now = Date.now()): string {
+  const runId = queueJob(home, module, name, due, now);
+  // The run is now claimable.
+  home.kick();
+  return runId;
+}
+
+/** The run, its ticket and what the module keeps for it, in one step: all of it, or nothing. */
+function queueJob(home: Pick<Home, "world" | "modules">, module: string, name: string, due: JobRun, now: number): string {
   const job = home.modules.find((one) => one.id === module)?.jobs?.[name];
   if (!job) throw new Error(`Module ${module} has no job ${name}`);
   const { world } = home;
-  const runId = world.tx(() => {
+  return world.tx(() => {
     const { run } = submitRun(world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
     updateConversation(world, run.conversationId, { title: due.title, archived: true, now });
     const ticket = openTicket(world, { module, job: name, subject: due.subject ?? null, run: run.id, now, completes: job.doneWhenCompleted === true });
     due.started(run.id, ticket.id);
     return run.id;
   });
-  // The run is now claimable.
-  home.kick();
-  return runId;
+}
+
+/** A due run that was refused before it started (its request too long, say) is kept as one that failed: the module is
+ * handed a ticket that has ended already, as if its run had begun and not come off. Its page can then say so, and it
+ * is due again when `retryAt` says, not at the next tick, which would refuse it again and fill the log. */
+function keepRefused(home: Pick<Home, "world">, module: string, name: string, due: JobRun, now: number): void {
+  const { world } = home;
+  world.tx(() => due.started("", refusedTicket(world, { module, job: name, subject: due.subject ?? null, now }).id));
 }
 
 /** Asks every job whether it is due and starts the ones that are. Returns what it started. Safe to call as often as
  * you like: a job with a run under way answers that nothing is due. One job failing does not keep the others from
- * being asked. */
+ * being asked. A run that is refused is said in the log and kept as one that failed (`keepRefused`); where the module
+ * cannot keep that either, nothing is left and it is asked again at the next tick. */
 export function tickModuleJobs(home: Pick<Home, "world" | "modules" | "kick" | "log">, now = Date.now()): Array<{ job: string; runId: string }> {
   const clock: JobClock = { now };
   const started: Array<{ job: string; runId: string }> = [];
@@ -53,7 +67,18 @@ export function tickModuleJobs(home: Pick<Home, "world" | "modules" | "kick" | "
       const profile = `${module.id}-${name}`;
       try {
         const due = job.due(home.world, clock);
-        if (due) started.push({ job: profile, runId: startJob(home, module.id, name, due, now) });
+        if (!due) continue;
+        let runId: string;
+        try {
+          runId = queueJob(home, module.id, name, due, now);
+        } catch (refused) {
+          let lost = "";
+          try { keepRefused(home, module.id, name, due, now); } catch (error) { lost = ` (nor could it be kept as failed: ${said(error)})`; }
+          home.log(`${profile}: ${said(refused)}${lost}`);
+          continue;
+        }
+        home.kick();
+        started.push({ job: profile, runId });
       } catch (error) {
         home.log(`${profile}: ${said(error)}`);
       }

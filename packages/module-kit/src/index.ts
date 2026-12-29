@@ -21,8 +21,8 @@ export { Type, type Static, type TSchema };
 
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
  * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps,
- * what the user said themself in the conversation a run is working in, which run is calling a tool, where a run it
- * started stands, the conversations its things are in (refs.ts: recording what it wrote, following a rename), which
+ * what the user said themself in the conversation a run is working in, how long a run's request may be, which run is
+ * calling a tool, where a run it started stands, the conversations its things are in (refs.ts: recording what it wrote, following a rename), which
  * of the user's long-running things something is part of (parts.ts: a todo hung on a goal, by refs, so no module
  * needs to know another), the user's automations as their page lists them (which there are, when each
  * next runs) and turning one off and on again, what the log says happened to things by their refs since a point in it (events.ts `eventsAbout`: a
@@ -40,7 +40,7 @@ export {
   getProposal, proposalsOf, amendProposal, withdrawProposals, sameProposal, refusedSteps, ProposalStateError,
   saidHere, whenSaid, plainSaid, type SaidHere,
   carryTicket, closeTicket, doneTicket, getTicket, latestTicket, retryAt, ticketOf, TICKET_KEY, type JobTicket, type TicketEnding,
-  actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
+  MAX_GOAL, actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
   listAutomations, listAutomationRuns, automationName, switchAutomation, type AutomationView,
@@ -96,6 +96,7 @@ export interface JobClock {
 export interface JobRun {
   /** Names this start: asked twice with the same one, the home node starts one run. */
   requestId: string;
+  /** What the run is asked to do. At most `MAX_GOAL` characters: a longer one is refused. */
   goal: string;
   /** The title of the run's conversation, in the user's language. */
   title: string;
@@ -103,7 +104,10 @@ export interface JobRun {
    * of the job for the same thing closes the ticket of the one before. */
   subject?: string | null;
   /** Record the run id and its ticket's id synchronously in the transaction that queues it, with what the module
-   * keeps for the run: a start that fails then leaves nothing behind. Throw to roll back all. */
+   * keeps for the run: a start that fails then leaves nothing behind. Throw to roll back all.
+   * When the home node found the run due (`ModuleJob.due`) and it was refused before it started, this is called once
+   * more, with '' for the run and a ticket that has ended already: what the module keeps then says it did not come off,
+   * as for a run that failed, and the next try is `retryAt`'s to say. */
   started(runId: string, ticket: string): void;
 }
 
@@ -481,7 +485,7 @@ export interface RouteRequest<B = unknown> {
   changed(): void;
   /** Starts a run of one of this module's jobs now, as the home node does for one that is due: under the job's own
    * profile, in a conversation of its own that is archived from the start. Answers the run's id. If it cannot be
-   * started, `run.failed` is called and the error thrown on. */
+   * started, nothing of it is left and the error is thrown on. */
   startJob(job: string, run: JobRun): string;
   /** Whether the user lets Zirma read the web. */
   web: { on: boolean };
