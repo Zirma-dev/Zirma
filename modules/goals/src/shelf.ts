@@ -55,8 +55,8 @@ export function placeGoals(world: World, notes: NotesPages, input: { ids: readon
     // One only its folders' files name is a group like the others from now on: it stays when the last of them is dragged out.
     writeGroups(world, listGroups(world));
     const order = inOrder(listGoals(world).map((goal) => goal.id), ids);
-    world.db.prepare("DELETE FROM goal_places").run();
-    order.forEach((id, place) => world.db.prepare("INSERT INTO goal_places (id, place) VALUES (?, ?)").run(id, place));
+    // Folders that are not here (the notes are in another library for now) keep the place they had.
+    order.forEach((id, place) => world.db.prepare("INSERT OR REPLACE INTO goal_places (id, place) VALUES (?, ?)").run(id, place));
     if (into) intoGroup(world, notes, into.id, into.group === null ? null : groupName(into.group, listGroups(world)));
     return { ok: true };
   });
@@ -106,8 +106,8 @@ export function removeGroup(world: World, notes: NotesPages, name: string): { at
 
 /* ── Put away, and back ── */
 
-/** A folder put away. The automations on its goal stop; which ones were stopped is remembered, so one the user had turned
- * off themself stays off when the folder comes back. Its to-dos are left as they are. */
+/** A folder put away. The automations on its goal stop; which ones were stopped is remembered, so one the user turned
+ * off themself, before or since, stays off when the folder comes back. Its to-dos are left as they are. */
 export function archiveGoal(world: World, notes: NotesPages, id: string, library?: string): { stopped: number } {
   goalOf(world, id);
   return changing(world, notes, "archived", () => {

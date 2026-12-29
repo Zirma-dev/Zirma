@@ -308,3 +308,22 @@ test("a page under a workbench keeps its own name when the workbench is let go, 
   op("goal.bench_remove", { id: goal, bench: "one" });
   assert.deepEqual(["C# notes", "???"].map((name) => existsSync(path(`${folder}/Overview/${name}`))), [true, true]);
 });
+
+test("a workbench whose page was moved while a page of the goal cannot be read: a page of the user's at its old path is let be", () => {
+  const { op, goal, folder, notes, benches, path, file, index } = setup();
+  op("goal.bench_make", { id: goal, bench: "b1", name: "Table" });
+  op("goal.page", { id: goal, which: "route" });
+  const plan = `${folder}/Plan`, was = benches()[0].page, library = notes.library;
+  renameSync(path(was), path(`${was} moved`));
+  writeFileSync(path(was), "Notes written after the move.\n");
+  notes.library = (world) => {
+    const found = library(world), read = found.library.read.bind(found.library);
+    found.library.read = (id) => { if (id === plan) throw new Error("Unavailable"); return read(id); };
+    return found;
+  };
+  index();
+  for (const [name, input] of [["goal.bench_remove", {}], ["goal.bench_change", { name: "Other" }], ["goal.bench_hold", { items: [] }]] as const)
+    assert.throws(() => op(name, { id: goal, bench: "b1", ...input }), { name: "Refused", code: "changed" }, name);
+  assert.equal(file(was), "Notes written after the move.\n");
+  assert.ok(existsSync(path(`${was} moved`)));
+});

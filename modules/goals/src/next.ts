@@ -81,3 +81,17 @@ export function takeNext(world: World, todos: GoalTodos | undefined, list: GoalT
     return answer;
   });
 }
+
+/** A to-do the user told outright, which a turn put on the list itself: taken back from the line under that turn. Only
+ * while nothing but that turn has touched it: changed, finished or put on another goal since, it is the user's as it is
+ * now, and stays. Answers whether it was taken off. */
+export function takeTold(world: World, todos: GoalTodos | undefined, list: GoalTodoList | undefined, { todo, run }: { todo: string; run: string }): { taken: boolean } {
+  if (!list) throw new Refused("state", "There is no todo list here");
+  return world.tx(() => {
+    if (!todos?.(world).some((one) => one.id === todo)) return { taken: false };
+    const events = eventsAbout(world, { after: 0, subjects: [`todo:${todo}`], limit: 500 });
+    if (events[0]?.kind !== "todo.added" || events.some((event) => event.runId !== run)) return { taken: false };
+    list.remove(world, todo);
+    return { taken: true };
+  });
+}

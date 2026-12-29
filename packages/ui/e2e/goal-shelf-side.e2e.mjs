@@ -49,13 +49,14 @@ async function open(t, { locale, width, height = 820, colorScheme = "light", gro
   const w = WORDS[locale];
   const { home, base, op } = await serve({ modules: [todoModule, links, notes, goals] });
   updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+  const library = notes.libraryId(home.world);
   const ids = [], folder = (n) => `${w.root}/${w.names[n]}`, page = (title, n = 0) => ({ kind: "page", page: `${folder(n)}/${title}` });
-  for (const name of w.groups) if (grouped) await op("goal.group_make", { name });
+  for (const name of w.groups) if (grouped) await op("goal.group_make", { library, name });
   for (const [n, name] of w.names.entries()) {
     ids.push((await op("goal.create", { name, ...(grouped && n < 4 ? { group: w.groups[n < 3 ? 0 : 1] } : {}) })).id);
     if (n < 4) await op("note.icon", { id: `${folder(n)}/${w.overviewPage}`, icon: ["flask", "code", "book", "leaf"][n] });
   }
-  await op("goal.place", { ids });
+  await op("goal.place", { library, ids });
   for (const title of [w.derive, w.symbols, w.loss]) await op("note.create", { parent: folder(0), title, body: title === w.derive ? Array.from({ length: 60 }, (_, n) => `${title} ${n + 1}\n`).join("\n") : `${title}\n` });
   await op("note.create", { parent: folder(2), title: w.street, body: `${w.street}\n` });
   await op("link.save", { url: SITE, title: w.link });

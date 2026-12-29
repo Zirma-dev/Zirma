@@ -175,6 +175,8 @@ function Rows({ snapshot, shelved, arriving, come, onCome, open, onNew, more }: 
   const op = useGoalOp(), tell = useTell(), { position } = useClient(), { cursor } = useGoalWorld();
   const { archive } = useArchiving();
   const { goals, rows: listed } = shelved, groups = snapshot?.groups ?? NO_GROUPS;
+  // Said with everything done to the shelf: the user means the one they see, though the notes were switched to another.
+  const library = snapshot?.library;
   /** The rows as the user just put them, until the home node's list says the same, or was read since the home node put
    * them so (`done`) and says something else: another window changed the shelf too. */
   const [put, setPut] = useState<{ rows: readonly Row[]; done: Position | null } | null>(null);
@@ -183,7 +185,7 @@ function Rows({ snapshot, shelved, arriving, come, onCome, open, onNew, more }: 
   const drag = useShelfDrag(placed ?? listed, (rows, id) => place(rows, id));
   const place = (rows: readonly Row[], id: string) => {
     setPut({ rows, done: null });
-    op("goal.place", { ids: orderOf(rows), into: { id, group: groupOf(rows, id) } })
+    op("goal.place", { library, ids: orderOf(rows), into: { id, group: groupOf(rows, id) } })
       .then(() => setPut((now) => (now?.rows === rows ? { rows, done: position.now() } : now)), (error: unknown) => { setPut(null); tell.failed(error); });
   };
   useEffect(() => {
@@ -206,13 +208,13 @@ function Rows({ snapshot, shelved, arriving, come, onCome, open, onNew, more }: 
     const name = said?.replace(/\s+/g, " ").trim();
     if (!name || name === group) return;
     if (groups.includes(name)) { tell.say({ text: t("shelf.group.taken", { name }) }); return; }
-    void (group === null ? change("goal.group_make", { name }) : change("goal.group_rename", { name: group, to: name }));
+    void (group === null ? change("goal.group_make", { library, name }) : change("goal.group_rename", { library, name: group, to: name }));
   };
   const letGo = async (group: string) => {
-    const was = await change("goal.group_remove", { name: group });
-    if (was) tell.say({ text: t("shelf.group.removed", { name: group }), undo: () => void change("goal.group_make", { name: group, at: was.at, goals: was.goals }) });
+    const was = await change("goal.group_remove", { library, name: group });
+    if (was) tell.say({ text: t("shelf.group.removed", { name: group }), undo: () => void change("goal.group_make", { library, name: group, at: was.at, goals: was.goals }) });
   };
-  const swap = (at: number, by: number) => void change("goal.group_order", { names: groups.toSpliced(at, 1).toSpliced(at + by, 0, groups[at]!) });
+  const swap = (at: number, by: number) => void change("goal.group_order", { library, names: groups.toSpliced(at, 1).toSpliced(at + by, 0, groups[at]!) });
   const actsOf = (one: Menu): { acts: Act[]; to: Act[] } => {
     if ("group" in one) {
       const at = groups.indexOf(one.group);

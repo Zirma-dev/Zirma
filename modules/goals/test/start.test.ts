@@ -218,3 +218,26 @@ test("manual todo creation and placement commit together, even on failure betwee
   assert.deepEqual(open(), ["Read"]);
   assert.equal(query<{ mine: { id: string }[] }>("goal.hands", { id }).mine[0].id, todo);
 });
+
+test("a to-do told outright is taken back only while it is as that turn left it", async () => {
+  const { id, op, say, tool, open, world } = setup();
+  const other = op("goal.create", { name: "Other" }).id;
+  const run = say("Note: read lecture one, buy a book, book a seat, set up the tools");
+  const titles = ["Read lecture one", "Buy a book", "Book a seat", "Set up the tools"];
+  for (const title of titles) await tool(run, "todo_add", { title });
+  const todo = (title: string) => listTodos(world, { includeDone: true }).find((one) => one.title === title)!.id;
+  for (const title of titles) await tool(run, "goal_attach", { goal: id, part: `todo:${todo(title)}` });
+  const take = (title: string, by = run.id) => op("goal.told_take", { todo: todo(title), run: by }).taken;
+  op("goal.attach", { id: other, part: `todo:${todo("Read lecture one")}` });
+  op("todo.update", { id: todo("Buy a book"), patch: { due: "2030-11-12" } });
+  op("todo.complete", { id: todo("Book a seat") });
+  assert.deepEqual(titles.slice(0, 3).map((title) => take(title)), [false, false, false], "moved, changed, done: the user's as it is now");
+  // Not by another turn, nor one the user put on the list themself.
+  assert.equal(take("Set up the tools", say("And?", run.conversationId).id), false);
+  op("todo.add", { title: "By hand" });
+  assert.equal(take("By hand"), false);
+  assert.deepEqual(open().sort(), ["Buy a book", "By hand", "Read lecture one", "Set up the tools"]);
+  assert.equal(take("Set up the tools"), true, "put on the goal by the same turn, and nothing since");
+  assert.ok(!open().includes("Set up the tools"));
+  assert.deepEqual(op("goal.told_take", { todo: "gone", run: run.id }), { taken: false });
+});

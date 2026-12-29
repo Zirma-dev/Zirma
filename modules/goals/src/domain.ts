@@ -126,6 +126,10 @@ INSERT INTO goal_old_names (goal) SELECT id FROM goal_goals;`,
   // A path is meaningful only in the library that was scanned. Older indexes are bound on the first scan.
   id: "goal:8",
   sql: "ALTER TABLE goal_goals ADD COLUMN library TEXT;",
+}, {
+  // How far the log was when an automation was stopped with its folder (archive.ts); null for one stopped before this.
+  id: "goal:9",
+  sql: "ALTER TABLE goal_stopped ADD COLUMN seq INTEGER;",
 }];
 
 /** The language the user reads Zirma in: what a model writes for them, and what a list or a run is called. */
@@ -472,6 +476,15 @@ export const saveOwn = (world: World, notes: NotesPages, id: string, change: (te
   return change(text);
 });
 
+/** The sites Zirma may read once the user's change is made: what they added to the list they saw (`base`) and what they
+ * took off it, done to the list as it is now. Without one, the list is as given. */
+function sitesNow(now: readonly string[], said: readonly string[], base: readonly string[] | undefined): string[] {
+  const wanted = readsOf(said.join(","));
+  if (!base) return wanted;
+  const added = wanted.filter((site) => !base.includes(site));
+  return [...now.filter((site) => wanted.includes(site) || !base.includes(site)), ...added.filter((site) => !now.includes(site))];
+}
+
 /** The user changes their goal: its sentence, why they want it, its deadline, its pace, its folder's name, its colour, or
  * the sites Zirma may read for it. */
 export function updateGoal(world: World, notes: NotesPages, id: string, patch: GoalPatch, base?: GoalPatch, expectedLibrary?: string): { ok: true } {
@@ -490,6 +503,8 @@ export function updateGoal(world: World, notes: NotesPages, id: string, patch: G
     const file = ownFile(was, id);
     // Check every retry against what the user actually edited. An unrelated field may have changed.
     if (base) for (const key of fields) {
+      // Sites are allowed and taken back one by one (`sitesNow`): one another window allowed does not stand in the way.
+      if (key === "reads") continue;
       const current = key === "hue" ? (isHue(file.color) ? file.color : hueOf(id)) : file[key];
       if (base[key] !== undefined && JSON.stringify(base[key]) !== JSON.stringify(current)) throw new Refused("changed", "This field changed elsewhere");
     }
@@ -498,7 +513,7 @@ export function updateGoal(world: World, notes: NotesPages, id: string, patch: G
     if (patch.deadline !== undefined) text = setProperty(text, "deadline", patch.deadline);
     if (patch.pace !== undefined) text = setProperty(text, "pace", patch.pace === null ? null : String(patch.pace));
     if (patch.hue !== undefined) text = setProperty(text, "color", patch.hue);
-    if (patch.reads !== undefined) { const sites = readsOf(patch.reads.join(",")); text = setProperty(text, "reads", sites.length ? sites.join(", ") : null); }
+    if (patch.reads !== undefined) { const sites = sitesNow(file.reads, patch.reads, base?.reads); text = setProperty(text, "reads", sites.length ? sites.join(", ") : null); }
     return text;
   });
   world.tx(() => recordDomainEvent(world, { kind: "goal.updated", subject: `goal:${id}`, payload: { id, fields: Object.keys(patch) } }));

@@ -82,7 +82,7 @@ export function ThreadTurn({ turn: { run, receipts, next, first }, opened, propo
       {worded && worded.sentence === goal.sentence && <Worded goal={goal} was={worded.was} />}
       {!!found?.length && <Found items={found} opened={opened} />}
       {first && run.state === "failed" && (!goal.sentence || goal.sentence === said) && <ByLetter opened={opened} said={said} />}
-      {told.map((todo) => <Told key={todo.id} todo={todo} today={today} />)}
+      {told.map((todo) => <Told key={todo.id} todo={todo} run={run.id} today={today} />)}
       {agreed.map((one) => <p key={one.id} className="th-receipt"><Icon name="check" /><span>{t("thread.next.set", { n: one.n, date: dayOf(one.at) })}</span></p>)}
       {waiting && !agreed.some((one) => one.id === waiting.id) && <NextList key={waiting.id} proposal={waiting} today={today} reread={reread} />}
       {/* What came before anything was said stood in the empty thread; it stays, under the first turn. */}
@@ -136,14 +136,21 @@ function ByLetter({ opened, said }: { opened: OpenGoal; said: string }) {
   );
 }
 
-/** A to-do told outright, on the list already. Taken back, it is off the list, and so is this line. */
-function Told({ todo, today }: { todo: Todo; today: string | null }) {
-  const api = useClient(), act = useAct();
-  const back = act(async () => { await api.op("todo.delete", { id: todo.id }); });
+/** A to-do told outright, on the list already. Taken back, it is off the list, and so is this line. One changed or put
+ * elsewhere since is the user's as it is now: it stays, and the line has no way back any more. */
+function Told({ todo, run, today }: { todo: Todo; run: string; today: string | null }) {
+  const api = useClient(), act = useAct(), tell = useTell();
+  const [kept, setKept] = useState(false);
+  const back = act(async () => {
+    const { taken } = (await api.op("goal.told_take", { todo: todo.id, run })).result as { taken: boolean };
+    if (taken) return;
+    setKept(true);
+    tell.say({ text: t("thread.told.kept") });
+  });
   return (
     <p className="th-receipt">
       <Icon name="check" /><span>{t("thread.told", { title: todo.title })}{todo.due && ` · ${dueWord(todo.due, today)}`}</span>
-      {!todo.done && <button type="button" onClick={() => void back()}>{t("mem.undo")}</button>}
+      {!todo.done && !kept && <button type="button" onClick={() => void back()}>{t("mem.undo")}</button>}
     </p>
   );
 }

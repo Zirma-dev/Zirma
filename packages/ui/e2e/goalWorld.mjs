@@ -4,12 +4,12 @@
  * stand-in answers for the model and keeps what each question came with; no site is reached. With it, the ways to press,
  * drag and read that they need. */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { updateSettings } from "@zirma/core";
 import { createGoalsModule } from "@zirma/module-goals";
 import { createLinksModule, listClips } from "@zirma/module-links";
-import { createNotesModule } from "@zirma/module-notes";
+import { createNotesModule, indexLibrary } from "@zirma/module-notes";
 import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
@@ -130,6 +130,10 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
     item: () => tab.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item")),
     /** A page of the notes as its file says. */
     file: (id) => readFileSync(join(dataDir, "Notes", `${id}.md`), "utf8"),
+    /** A page another app writes in the folder, by a name no page is given here. */
+    drop(id, text) { writeFileSync(join(dataDir, "Notes", `${id}.md`), text); indexLibrary(home.world, notes.library(home.world).library, true); },
+    /** The library the notes are in, said with what is done to the shelf. */
+    library: () => notes.libraryId(home.world),
     there: (id) => existsSync(join(dataDir, "Notes", `${id}.md`)),
     clips: () => listClips(home.world).map((clip) => clip.url),
     /** The overview's own page in the notes: its lists' rows, as they are written. */

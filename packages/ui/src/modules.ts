@@ -11,6 +11,7 @@ import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
 import type { MailOp, MailSnapshot } from "@zirma/module-mail/types";
 import type { NoteOp, NotesSnapshot } from "@zirma/module-notes/types";
 import type { TodoOp, TodoSnapshot } from "@zirma/module-todo/types";
+import { atTodo } from "./noteItem.ts";
 
 export interface ModuleSnapshots {
   todo: TodoSnapshot;
@@ -81,13 +82,13 @@ export const coverPages = (state: AppState): ReadonlySet<string> => pagesOfGoals
  * otherwise). Told by the folder alone, so a page made a moment ago, which no list has yet, is placed too. Null for a
  * page of the notes' own. `page` may end in `#<a to-do on the page>`, which the address keeps. */
 export function goalOf(state: AppState, page: string): { id: string; name: string; address: string } | null {
-  const hash = page.indexOf("#"), id = hash === -1 ? page : page.slice(0, hash);
+  const { page: id, todo } = atTodo(page);
   const goal = (snapshotOf(state, "goal")?.goals ?? []).find((one) => id === one.folder || id.startsWith(`${one.folder}/`));
   if (!goal) return null;
   const bench = goal.benches.find((one) => one.page === id);
   if (bench) return { id: goal.id, name: goal.name, address: itemAddress(goal, null, bench.id) };
   const within = id.slice(goal.folder.length + 1);
-  return { id: goal.id, name: goal.name, address: !within || id === goal.overview ? goal.id : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
+  return { id: goal.id, name: goal.name, address: !within || id === goal.overview ? goal.id : `${goal.id}/p/${within}${todo === null ? "" : `#${todo}`}` };
 }
 
 /** The address of the folders put away (docs/design/desk.md §17.1). No goal's id is it. */
@@ -164,9 +165,7 @@ export function itemAddress(goal: { id: string; folder: string }, item: string |
  * none. */
 export function pageAt(goal: { folder: string }, where: GoalPlace): string | null {
   const named = where.page ? `${goal.folder}/${where.page}` : where.note;
-  if (!named) return null;
-  const hash = named.indexOf("#");
-  return hash === -1 ? named : named.slice(0, hash);
+  return named ? atTodo(named).page : null;
 }
 
 /** What a question at an address of the goals page is asked about (docs/design/desk.md §17.3): the goal, and a page of

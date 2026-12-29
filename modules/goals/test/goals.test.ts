@@ -314,6 +314,20 @@ test("only fields edited since the card opened may be changed, with matching ori
   assert.throws(() => op("goal.update", { id, name: "Late", base: { name: "Study" } }), { code: "changed" });
 });
 
+test("the sites Zirma may read are allowed and taken back one by one, whatever another window did to the list meanwhile", () => {
+  const { op, detail } = setup();
+  const id = op("goal.create", { name: "Study" }).id as string, reads = () => detail(id).reads;
+  op("goal.update", { id, reads: ["a.example.com"], base: { reads: [] } });
+  // Another window allowed a second one. This one, which has not seen it, takes the first back, then allows a third.
+  op("goal.update", { id, reads: ["a.example.com", "b.example.com"], base: { reads: ["a.example.com"] } });
+  op("goal.update", { id, reads: [], base: { reads: ["a.example.com"] } });
+  assert.deepEqual(reads(), ["b.example.com"]);
+  op("goal.update", { id, reads: ["a.example.com", "c.example.com"], base: { reads: ["a.example.com"] } });
+  assert.deepEqual(reads(), ["b.example.com", "c.example.com"], "the one taken back meanwhile does not come back with it");
+  op("goal.update", { id, reads: ["c.example.com"] });
+  assert.deepEqual(reads(), ["c.example.com"], "with no list seen, the list is as given");
+});
+
 test("a conflicting save during a rename rolls back the move without changing the original", () => {
   const { op, notes, file, goals } = setup();
   const id = op("goal.create", { name: "Original", sentence: "Keep this" }).id;

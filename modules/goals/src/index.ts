@@ -18,7 +18,7 @@ import { renameOld } from "./old-names.ts";
 import { ASK_THERE, askedFrom, readingOf, EYE, formatOpen, formatReading, READ_NOW, type MiddleWeb, type MiddleWebs, type GoalBrowser, type GoalLinks, type WebLike } from "./reading.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { lookByLetter, lookFor, offerFound, FOUND_MAX } from "./look.ts";
-import { addNext, proposeNext, takeNext, NEXT_MAX, type GoalTodoList } from "./next.ts";
+import { addNext, proposeNext, takeNext, takeTold, NEXT_MAX, type GoalTodoList } from "./next.ts";
 import { writePurpose } from "./purpose.ts";
 import { resultsOf } from "./results.ts";
 import { archiveGoal, listGroups, makeGroup, orderGroups, placeGoals, removeGroup, renameGroup, startReturned, unarchiveGoal } from "./shelf.ts";
@@ -86,6 +86,8 @@ const Items = Type.Array(Item, { maxItems: 500 });
 const List = oneOf(["kept", "hand"]);
 
 const Target = { id: GoalId, library: Type.Optional(GoalId) };
+/** What is done to the shelf says which library's it is: a group is only a name, and another library may have it too. */
+const Shelf = { library: GoalId };
 const GoalFields = {
   name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
   sentence: Type.Optional(Type.String({ maxLength: SENTENCE_MAX })),
@@ -106,9 +108,9 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     return askTidy(world, goal.id);
   };
   const snapshot = (world: World): GoalsSnapshot => {
-    const goals = listGoals(world);
-    if (goals.length && goals[0].library !== options.notes.libraryId(world)) return { goals: [], groups: [] };
-    return { goals, groups: listGroups(world) };
+    const goals = listGoals(world), library = options.notes.libraryId(world);
+    if (goals.length && goals[0].library !== library) return { library, goals: [], groups: [] };
+    return { library, goals, groups: listGroups(world) };
   };
   const inLibrary = <T>(world: World, expected: string | undefined, change: () => T): T => refusing(() => {
     if (expected !== undefined && notes(world).id !== expected) throw new Refused("changed", "The notes library changed");
@@ -161,10 +163,10 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         input: Type.Object({
           sentence: Type.Optional(Type.String({ maxLength: SENTENCE_MAX })),
           name: Type.Optional(Type.String({ maxLength: 120 })),
-          // The group on the shelf it was made in.
-          group: Type.Optional(GroupName),
+          // The group on the shelf it was made in, and the library that shelf is of.
+          group: Type.Optional(GroupName), library: Type.Optional(GoalId),
         }),
-        run: (world, input) => refusing(() => createGoal(world, options.notes, input)),
+        run: (world, input) => inLibrary(world, input.library, () => createGoal(world, options.notes, input)),
       }),
       defineOp({
         name: "goal.update",
@@ -231,10 +233,10 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         // The folders in the order the user dragged them into, and the group the one dragged now stands in.
         name: "goal.place",
         input: Type.Object({
-          ids: Type.Array(GoalId, { maxItems: 1000 }),
+          ...Shelf, ids: Type.Array(GoalId, { maxItems: 1000 }),
           into: Type.Optional(Type.Object({ id: GoalId, group: Type.Union([GroupName, Type.Null()]) })),
         }),
-        run: (world, input) => refusing(() => placeGoals(world, options.notes, input)),
+        run: (world, input) => inLibrary(world, input.library, () => placeGoals(world, options.notes, input)),
       }),
       defineOp({
         // The folder put away, and the automations on its goal stopped with it: it answers how many.
@@ -251,24 +253,24 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       // The shelf's groups (shelf.ts, docs/design/desk.md §17.1): names the user gave, each with folders in it or none.
       defineOp({
         name: "goal.group_make",
-        input: Type.Object({ name: GroupName, at: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000 })), goals: Type.Optional(Type.Array(GoalId, { maxItems: 1000 })) }),
-        run: (world, input) => refusing(() => makeGroup(world, options.notes, input)),
+        input: Type.Object({ ...Shelf, name: GroupName, at: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000 })), goals: Type.Optional(Type.Array(GoalId, { maxItems: 1000 })) }),
+        run: (world, input) => inLibrary(world, input.library, () => makeGroup(world, options.notes, input)),
       }),
       defineOp({
         name: "goal.group_rename",
-        input: Type.Object({ name: GroupName, to: GroupName }),
-        run: (world, input) => refusing(() => renameGroup(world, options.notes, input)),
+        input: Type.Object({ ...Shelf, name: GroupName, to: GroupName }),
+        run: (world, input) => inLibrary(world, input.library, () => renameGroup(world, options.notes, input)),
       }),
       defineOp({
         name: "goal.group_order",
-        input: Type.Object({ names: Type.Array(GroupName, { maxItems: 1000 }) }),
-        run: (world, input) => refusing(() => orderGroups(world, options.notes, input.names)),
+        input: Type.Object({ ...Shelf, names: Type.Array(GroupName, { maxItems: 1000 }) }),
+        run: (world, input) => inLibrary(world, input.library, () => orderGroups(world, options.notes, input.names)),
       }),
       defineOp({
         // Its folders stay, in no group. `goal.group_make` with what it answers makes it again.
         name: "goal.group_remove",
-        input: Type.Object({ name: GroupName }),
-        run: (world, input) => refusing(() => removeGroup(world, options.notes, input.name)),
+        input: Type.Object({ ...Shelf, name: GroupName }),
+        run: (world, input) => inLibrary(world, input.library, () => removeGroup(world, options.notes, input.name)),
       }),
       // A goal's workbenches (benches.ts, docs/design/desk.md §17.7). Each answers them all as they are now.
       defineOp({
@@ -342,6 +344,12 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         name: "goal.next_take",
         input: Type.Object({ mark: Mark }),
         run: (world, input) => refusing(() => takeNext(world, options.todos, options.todoList, input.mark)),
+      }),
+      defineOp({
+        // A to-do a turn of the main thread put on the list outright, taken back: only while it is as that turn left it.
+        name: "goal.told_take",
+        input: Type.Object({ todo: Type.String({ minLength: 1, maxLength: 100 }), run: Type.String({ minLength: 1, maxLength: 64 }) }),
+        run: (world, input) => refusing(() => takeTold(world, options.todos, options.todoList, input)),
       }),
     ],
     queries: [

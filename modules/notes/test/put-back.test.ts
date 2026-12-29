@@ -1,12 +1,13 @@
 /** A page put back from the trash is where it was: its place among the pages beside it, when it was added, and the
- * order chosen for the pages under it, for the page and the pages that went with it (trash.ts). Every library is a
+ * order chosen for the pages under it, for the page and the pages that went with it (trash.ts). The conversations about
+ * it go to the trash and come back with it. Every library is a
  * temporary folder of made-up pages. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
+import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, type World } from "@zirma/core";
 import { invokeOp, runQuery } from "@zirma/module-kit";
 import { createNotesModule, type DeletedPage, type LevelOrder, listHistory, type NotesSnapshot } from "../src/index.ts";
 
@@ -185,4 +186,30 @@ test("what a page gets back is kept in its history entry only: not told to devic
   assert.deepEqual(Object.keys(entry.extra), ["place"]);
   const event = world.db.prepare("SELECT payload FROM core_events WHERE kind = 'note.deleted'").get()!;
   assert.deepEqual(Object.keys(JSON.parse(event.payload as string)), ["page", "place"]);
+});
+
+test("the conversations about a page go to the trash with it: a new page by its name has none, and one put back has its own", () => {
+  const { world, op, make, undo } = setup();
+  let n = 0;
+  const ask = (id: string) => submitRun(world, { requestId: `ask-${++n}`, goal: "What is this?", profile: "assistant", context: { view: "note.list", open: { id } } }).run.conversationId;
+  const about = (id: string) => conversationsAbout(world, "note", id).map((one) => one.id);
+  make("Trip");
+  make("Packing", "Trip");
+  const [first, under] = [ask("Trip"), ask("Trip/Packing")];
+  op("note.delete", { id: "Trip" });
+  make("Trip");
+  make("Packing", "Trip");
+  assert.deepEqual([about("Trip"), about("Trip/Packing")], [[], []]);
+  const second = ask("Trip");
+  // The new one deleted in its turn, the first comes back with what was said about it, and only that.
+  op("note.delete", { id: "Trip" });
+  const entries = world.db.prepare("SELECT id FROM note_history WHERE page = 'Trip' AND kind = 'delete' ORDER BY rowid").all().map((row) => row.id);
+  op("note.undo", { entry: entries[0] });
+  assert.deepEqual([about("Trip"), about("Trip/Packing")], [[first], [under]]);
+  op("note.undo", { entry: entries[0], redo: true });
+  op("note.undo", { entry: entries[1] });
+  assert.deepEqual([about("Trip"), about("Trip/Packing")], [[second], []]);
+  op("note.delete", { id: "Trip" });
+  undo("Trip");
+  assert.deepEqual(about("Trip"), [second]);
 });

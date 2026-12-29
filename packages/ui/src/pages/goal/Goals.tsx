@@ -144,7 +144,7 @@ export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, ad
           <Shelf snapshot={snapshot} shelved={shelved} archived={!!where.archived} to={to} side={side} bar={bar} head={head} field={field} onFind={() => setFinding(true)}
             onAll={() => go(PAGE)} onArchived={() => go(PAGE, ARCHIVED)} onNew={(group) => fresh("", group)}>
             {where.fresh && (
-              <NewCard starts={starts} onClose={() => { setStarts(NOTHING_SAID); go(PAGE); }}
+              <NewCard starts={starts} library={snapshot?.library} onClose={() => { setStarts(NOTHING_SAID); go(PAGE); }}
                 onMade={(id) => { setStarts(NOTHING_SAID); jump({ id }, phone ? id : itemAddress({ id, folder: "" }, THREAD_ITEM)); }} />
             )}
           </Shelf>
@@ -157,9 +157,11 @@ export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, ad
 /* ── A new folder ── */
 
 /** A new folder: only its name is asked (docs/design/desk.md §17.9). It opens on its main thread, which asks the rest. */
-function NewCard({ starts, onClose, onMade }: {
+function NewCard({ starts, library, onClose, onMade }: {
   /** What the name starts as (typed in the search, or nothing), and the group on the shelf it is made in. */
   starts: { name: string; group: string | null };
+  /** The library the shelf is of. */
+  library: string | undefined;
   onClose(): void; onMade(id: string): void;
 }) {
   const op = useGoalOp();
@@ -172,7 +174,7 @@ function NewCard({ starts, onClose, onMade }: {
     if (!named || busy) return;
     setBusy(true);
     try {
-      const made = await op("goal.create", { name: named, ...(starts.group !== null ? { group: starts.group } : {}) });
+      const made = await op("goal.create", { name: named, library, ...(starts.group !== null ? { group: starts.group } : {}) });
       if (made.id) onMade(made.id);
     } catch (error) { tell.failed(error); } finally { setBusy(false); }
   };
@@ -231,11 +233,11 @@ function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages,
 
   // Its workbenches as the list has them: the goal itself is read only now and then.
   const shown = useMemo<GoalSummary | null>(() => (goal && listed ? { ...goal, benches: listed.benches } : goal ?? listed ?? null), [goal, listed]);
-  /** "Let Zirma see this site" on a web page of the goal: the sites it may read here, kept in the goal's file (D4). */
-  const setReads = useCallback((reads: string[]) => void act(async () => {
-    await op("goal.update", { id, library: goal?.library, base: { reads: goal?.reads }, reads });
-    reload();
-  })(), [act, op, id, goal?.library, goal?.reads, reload]);
+  /** "Let Zirma see this site" on a web page of the goal: the sites it may read here, kept in the goal's file (D4). Settles
+   * once the goal is read again, whether or not it was kept: what is shown then is what the home node has. */
+  const setReads = useCallback((reads: string[]) => act(async () => {
+    try { await op("goal.update", { id, library: goal?.library, base: { reads: goal?.reads }, reads }); } finally { await again(); }
+  })(), [act, op, id, goal?.library, goal?.reads, again]);
   // An older address named the big picture or the plan: each is a page of the folder now.
   const old = where.old, oldPage = old && goal ? goal.pages[old] : undefined;
   useEffect(() => {

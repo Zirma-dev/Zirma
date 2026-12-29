@@ -27,11 +27,13 @@ function pagesWithParts(world: World): string[] {
   return world.db.prepare("SELECT id FROM note_text WHERE body LIKE '%widget%'").all().map((row) => row.id as string);
 }
 
-/** Which page a component's row leads to, from the page it is on: one beside that page or under its folder by its path
- * there, else the page a link of that name finds. A name no link can say (`C# basics`) is looked up as it is. */
+/** Which page a component's row leads to, from the page it is on: the page whose whole path it is, as Zirma writes it
+ * (modules/goals bench-page.ts reads it so too); else one beside that page or under its folder by its path there; else
+ * the page a link of that name finds. A name no link can say (`C# basics`) is looked up as it is. */
 function rowResolver(world: World): PageResolver {
   const link = pageResolver(world), path = pathResolver(world);
   return (target, from) => {
+    if (path(target)?.toLowerCase() === target.toLowerCase()) return path(target);
     const resolve = linkSays(target) ? link : path;
     const folder = from ? parentOf(from) : null;
     const near = folder ? `${folder}/${target}` : null;
@@ -102,7 +104,8 @@ export function relink(world: World, library: Library, names: Names, from: strin
     if (!led || !find) return null;
     const there = now(led);
     if (find(target, page) === there) return null;
-    const folder = parentOf(page);
+    // A whole path stays one: shortened, it would be the whole path of a page of that name at the top.
+    const folder = target.toLowerCase() === led.toLowerCase() ? null : parentOf(page);
     const near = folder && there.startsWith(`${folder}/`) ? there.slice(folder.length + 1) : null;
     return [near, there].find((said) => said && find(said, page) === there) ?? null;
   };

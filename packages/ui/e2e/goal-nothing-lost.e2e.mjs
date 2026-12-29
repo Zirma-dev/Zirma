@@ -399,3 +399,30 @@ test("Kept, though blank (en, 1280px): a new page in a workbench is there after 
   assert.deepEqual(await world.middle(), []);
   assert.deepEqual(world.broke, []);
 });
+
+for (const [locale, width] of [["en", 1280], ["zh", 1100]]) {
+  test(`A page with a # in its name (${locale}, ${width}px): it opens, in its goal and among the notes, not the page its name begins with`, { concurrency: true }, async (t) => {
+    const world = await goalWorld(t, { locale, width }), { page, inFolder } = world;
+    world.drop(inFolder("C"), "About C\n");
+    world.drop(inFolder("C# notes"), "About C sharp\n\n- [ ] Read chapter two\n");
+    world.drop("F", "About F\n");
+    world.drop("F# notes", "About F sharp\n");
+    await world.go();
+    await world.press("C# notes");
+    await world.shows(["C# notes:use"]);
+    await page.locator(".dk-sheet .ProseMirror", { hasText: "About C sharp" }).waitFor();
+    // Opened by its address alone, and by one that names a to-do on it.
+    const item = await world.item();
+    await page.goto("about:blank");
+    await world.go(item);
+    await world.shows(["C# notes:use"]);
+    await page.goto("about:blank");
+    await world.go(`${item}#0123456789abcdef:0`);
+    await world.shows(["C# notes:use"]);
+    await page.goto("about:blank");
+    await page.goto(`${world.base}/#p=note.list&item=${encodeURIComponent("F# notes")}`);
+    await page.locator(".ProseMirror", { hasText: "About F sharp" }).waitFor();
+    assert.equal(await page.locator(".nt-title").first().inputValue(), "F# notes");
+    assert.deepEqual(world.broke, []);
+  });
+}

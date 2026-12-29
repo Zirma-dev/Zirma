@@ -526,6 +526,40 @@ for (const [locale, width, colorScheme] of [["zh", 1000, "light"], ["en", 880, "
   });
 }
 
+for (const locale of ["zh", "en"]) {
+  test(`the eye says what the home node has: not shut while the site may still be read, whatever became of the press (${locale})`, async (t) => {
+    const world = await open(t, locale, 1180), { page, base } = world, eye = page.locator(".dk-eye");
+    const kept = () => /\nreads: (.*)\n/.exec(world.file())?.[1] ?? "", seeing = () => eye.getAttribute("aria-pressed");
+    const op = async (name, input) => { const answer = await fetch(`${base}/api/ops/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: crypto.randomUUID(), input }) }); assert.ok(answer.ok, await answer.text()); };
+    await op("goal.update", { id: world.goal, reads: ["problems.example.com"] });
+    await (await world.link(SITES[0])).click();
+    await eye.waitFor();
+    await world.until(async () => (await seeing()) === "true", "let before, the eye is open");
+    await hintGone(world);
+
+    // Pressed, and not kept yet: still open. Then it could not be: still open, and it says so.
+    let answer;
+    const may = new Promise((done) => { answer = done; });
+    await page.route("**/api/ops/goal.update", async (route) => { await may; await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "disk full" }) }); }, { times: 1 });
+    await eye.click();
+    await world.until(async () => (await eye.getAttribute("aria-busy")) === "true", "it is being kept");
+    assert.equal(await seeing(), "true");
+    answer();
+    await page.locator(".tell[data-kind=failed]").waitFor();
+    await world.until(async () => (await eye.getAttribute("aria-busy")) === null, "it was not");
+    assert.deepEqual([await seeing(), kept()], ["true", "problems.example.com"]);
+    assert.deepEqual(await untidy(page), TIDY, "the press that failed");
+    await world.shot("3-not-kept");
+
+    // Another window lets another site be read just before this press gets there: this one is taken back all the same.
+    await page.route("**/api/ops/goal.update", async (route) => { await op("goal.update", { id: world.goal, reads: ["problems.example.com", "blog.example.org"] }); await route.continue(); }, { times: 1 });
+    await eye.click();
+    await world.until(async () => (await seeing()) === "false", "shut");
+    assert.equal(kept(), "blog.example.org");
+    assert.deepEqual(world.broke, []);
+  });
+}
+
 test("without the Mac app's pane a link goes to the user's browser, and a web page that was out is a card", async (t) => {
   const kept = (folder) => { const solution = `${folder}/${WORDS.zh.solution}`; return { left: solution, right: SITES[1], use: "left", web: { [SITES[1]]: { url: SITES[1], title: "Lecture 9" } } }; };
   const world = await open(t, "zh", 1440, { pane: false, kept });
