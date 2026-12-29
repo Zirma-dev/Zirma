@@ -332,6 +332,7 @@ export const zh = {
   "thread.found.take": "收进这个主题",
   "thread.byLetter": "按字面找的",
   "thread.told": "记下了：{title}",
+  "thread.told.kept": "这件事后来改过，已保留",
   "thread.next": "接下来做什么",
   "thread.next.put": "放进接下来",
   "thread.next.none": "不用",

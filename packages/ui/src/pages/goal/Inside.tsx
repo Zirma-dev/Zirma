@@ -9,6 +9,7 @@ import type { Conversation } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import type { GoalPlace } from "../../modules.ts";
+import { atTodo } from "../../noteItem.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { PageBar } from "../../shell/page.ts";
 import type { PageTalk } from "../../shell/pageTalks.ts";
@@ -33,7 +34,6 @@ import { GoalBar } from "./GoalBar.tsx";
 import { resultsSeen, seeResults } from "./seen.ts";
 import { GoalSide } from "./GoalSide.tsx";
 import { isTheirs, useGoalItems, type OpenGoal } from "./openGoal.ts";
-import { atTodo } from "./PageSheet.tsx";
 import { kept, notesShared } from "./shared.ts";
 import { useSideNotes } from "./sideNotes.tsx";
 import { ThreadContext, type Thread } from "./thread.ts";
@@ -87,7 +87,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   onAll(): void;
   /** The sites Zirma may read in this goal, null until it is read; and the way to change them, from the eye in the bar. */
   reads: readonly string[] | null;
-  setReads(next: string[]): void;
+  setReads(next: string[]): Promise<void>;
   chat: SheetChat;
   /** Every conversation: what they are called, and which can be put beside a page. */
   conversations: readonly Conversation[] | undefined;
@@ -257,9 +257,9 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   readsNow.current = { reads, setReads };
   const readsKnown = reads !== null;
   const eye = useMemo(() => (site && readsKnown
-    ? <WebEye site={site} open={sees} set={(see) => {
+    ? <WebEye site={site} open={sees} set={async (see) => {
       const { reads: sites, setReads: set } = readsNow.current;
-      if (sites) set(see ? [...sites.filter((one) => one !== site), site] : sites.filter((one) => one !== site));
+      if (sites) await set(see ? [...sites.filter((one) => one !== site), site] : sites.filter((one) => one !== site));
     }} />
     : undefined), [site, sees, readsKnown]);
   const placeAsk = line?.placeAsk, holdTalks = line?.holdTalks;

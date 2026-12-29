@@ -12,6 +12,7 @@ import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { refusedCode } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
+import { atTodo } from "../../noteItem.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { holdCard } from "../../shell/inUse.ts";
@@ -72,9 +73,7 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
   const libraryId = snapshot?.library.id;
   const recentLimit = recent.library === libraryId ? recent.count : RECENT_BATCH;
   // The item is a page, and after `#`, one to-do on it to bring into view (from the todo list).
-  const hash = asked ? asked.indexOf("#") : -1;
-  const item = asked && hash !== -1 ? asked.slice(0, hash) : asked;
-  const focus = asked && hash !== -1 ? asked.slice(hash + 1) : null;
+  const { page: item, todo: focus } = asked ? atTodo(asked) : { page: asked, todo: null };
 
   const [drawer, setDrawer] = useState(false);
   const drawerNav = useRef<HTMLElement>(null);

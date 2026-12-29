@@ -1,6 +1,7 @@
 /** Notes in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
 import { goalOf, pagesOfGoals, snapshotOf, type AppState } from "../../modules.ts";
+import { atTodo } from "../../noteItem.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import type { NotesGoals } from "./listed.ts";
@@ -37,7 +38,7 @@ export function savedLinks(links: ReturnType<typeof snapshotOf<"link">>): readon
 
 /** The page an address names, if it is one of the notes: the item may end in `#<a to-do on the page>`. */
 function pageAt(snapshot: ReturnType<typeof snapshotOf<"note">>, item: string | null | undefined) {
-  const id = item?.split("#")[0];
+  const id = item && atTodo(item).page;
   return id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
 }
 

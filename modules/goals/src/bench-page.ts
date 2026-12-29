@@ -35,6 +35,8 @@ export const BENCHES_MIGRATIONS: Migration[] = [{
 
 /** The property of a bench's page that makes it one: its id. A page there without it is a page like any other. */
 const ID = "zirma-bench";
+/** The workbench a page says it is; null for a page like any other. */
+export const benchIdIn = (text: string): string | null => parsePage(text).front?.props[ID] || null;
 /** The property of the overview that says the benches' order. */
 const ORDER = "benches";
 

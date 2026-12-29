@@ -216,7 +216,7 @@ for (const [how, folder, meanwhile] of [
   // And it is worked on: its words, a workbench on two of its pages, a group on the shelf.
   op("goal.update", { id: "g1", why: "也想看书。" });
   op("goal.bench_make", { id: "g1", bench: "b1", name: "背词", items: [{ kind: "page", page: `${folder}/生词` }, { kind: "page", page: `${folder}/Plan` }] });
-  op("goal.group_make", { name: "Languages", goals: ["g1"] });
+  op("goal.group_make", { library: notes.libraryId(world), name: "Languages", goals: ["g1"] });
   const after = listGoals(world).find((one) => one.id === "g1")!;
   assert.deepEqual([detail("g1").why, after.benches.map((one) => one.name), after.group], ["也想看书。", ["背词"], "Languages"]);
   assert.ok(existsSync(join(root, `${folder}/Overview/背词.md`)));

@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import { recordDomainEvent, Refused, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
-import { benchPageText, holding, itemsOf, nameOf, pagesIn, overviewItems, titleOf, withName, withOrder, withArchived, withoutItems, withItems, withItemsInOrder, type ItemList } from "./bench-page.ts";
+import { benchIdIn, benchPageText, holding, itemsOf, nameOf, pagesIn, overviewItems, titleOf, withName, withOrder, withArchived, withoutItems, withItems, withItemsInOrder, type ItemList } from "./bench-page.ts";
 import { checkedPages, ensurePage, findPage, goalOf, goalPages, indexGoals, rewrite } from "./domain.ts";
 import { UNNAMED } from "./names.ts";
 import { isOwn, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalItems } from "./types.ts";
@@ -18,10 +18,12 @@ import { isOwn, sameItem, type BenchItem, type GoalBench, type GoalSummary, type
 interface BenchesAnswer { benches: GoalBench[] }
 
 /** `gone`: the goal is there and the workbench is not, so nothing said of it will ever be done. The goal itself missing may
- * be only its folder away for a moment. */
-function benchOf(goal: GoalSummary, id: string): GoalBench {
+ * be only its folder away for a moment. The index keeps a folder it could not read as it was, so the page is asked
+ * whether it is that workbench still: another may be at its path by now. */
+function benchOf(library: Library, goal: GoalSummary, id: string): GoalBench {
   const bench = goal.benches.find((one) => one.id === id);
   if (!bench) throw new Refused("missing", "No such workbench", { gone: id });
+  if (benchIdIn(library.read(bench.page)?.text ?? "") !== id) throw new Refused("changed", "The workbench's page is not where it was; try again");
   return bench;
 }
 
@@ -72,7 +74,7 @@ export function makeBench(world: World, notes: NotesPages, id: string, input: Ne
  * since; more than two, as another app may write, was written nowhere else, so it is the goal's first. */
 export function holdOnBench(world: World, notes: NotesPages, id: string, input: { bench: string; items: readonly BenchItem[] }): BenchesAnswer {
   return changing(world, notes, id, (goal, library) => {
-    const { page } = benchOf(goal, input.bench);
+    const { page } = benchOf(library, goal, input.bench);
     const read = library.read(page);
     if (!read) throw new Refused("missing", "The workbench's page is gone");
     const held = itemsOf(library, goal.folder, read.text);
@@ -86,7 +88,7 @@ interface BenchChange { bench: string; name?: string; archived?: boolean }
 /** A bench's name (its page's, and so its file's), or whether it is archived. */
 export function changeBench(world: World, notes: NotesPages, id: string, input: BenchChange): BenchesAnswer {
   return changing(world, notes, id, (goal, library) => {
-    const bench = benchOf(goal, input.bench);
+    const bench = benchOf(library, goal, input.bench);
     const name = input.name === undefined ? undefined : oneLine(input.name) || UNNAMED;
     let page = bench.page;
     if (name !== undefined && nameOf(titleOf(page), name) !== name) {
@@ -116,7 +118,7 @@ export function orderBenches(world: World, notes: NotesPages, id: string, ids: r
 export function removeBench(world: World, notes: NotesPages, id: string, bench: string): BenchesAnswer & { entry: string | null } {
   let entry: string | null = null;
   const answer = changing(world, notes, id, (goal, library) => {
-    const { page } = benchOf(goal, bench), up = page.slice(0, page.lastIndexOf("/"));
+    const { page } = benchOf(library, goal, bench), up = page.slice(0, page.lastIndexOf("/"));
     for (const under of pagesIn(library, page)) {
       // Under its own name while that is free, whatever is in it.
       const at = `${up}/${titleOf(under)}`, taken = existsSync(library.file(at)) || existsSync(library.folder(at));

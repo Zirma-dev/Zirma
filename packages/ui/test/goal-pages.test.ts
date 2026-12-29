@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { coverPages, itemAddress, pageAt, isWeb, THREAD_ITEM, goalAt, goalOf, pagesOfGoals, goalPlace } from "../src/modules.ts";
+import { atTodo } from "../src/noteItem.ts";
 import { hostOf } from "../src/pages/goal/where.ts";
 
 const page = (id: string, file = true): NotePage => ({
@@ -62,7 +63,9 @@ test("a page of a goal opens in the goal's place: its folder and its overview at
   assert.deepEqual(goalOf(app, "Goals/Job/Plan"), { id: "g1", name: "Job", address: "g1/p/Plan" });
   assert.deepEqual(goalOf(app, "Goals/Job/Sources/Interviews"), { id: "g1", name: "Job", address: "g1/p/Sources/Interviews" });
   // A to-do on the page keeps its place in the address.
-  assert.equal(goalOf(app, "Goals/LeetCode/Problems#t-7")?.address, "g2/p/Problems#t-7");
+  assert.equal(goalOf(app, "Goals/LeetCode/Problems#3f2a9c01b7d4e5f6:0")?.address, "g2/p/Problems#3f2a9c01b7d4e5f6:0");
+  // A `#` in a page's name, given it elsewhere, is part of the name.
+  assert.equal(goalOf(app, "Goals/LeetCode/C# notes")?.address, "g2/p/C# notes");
   // A page made a moment ago, which no list has yet, is placed by its folder alone.
   assert.equal(goalOf(app, "Goals/LeetCode/Just made")?.address, "g2/p/Just made");
   // The notes' own pages, the category, a folder whose name only starts the same: no goal's.
@@ -77,7 +80,7 @@ test("an address of the goals page is read back: the folders, a goal's overview,
   // The goal's id alone is its overview; `d` what was open in it last.
   assert.deepEqual(goalPlace("g1"), { goal: "g1", fresh: false, ...none, open: false });
   assert.deepEqual(goalPlace("g1/d"), { goal: "g1", fresh: false, ...none, open: true });
-  assert.deepEqual(goalPlace("g1/p/Sources/Interviews#t-7"), { goal: "g1", fresh: false, page: "Sources/Interviews#t-7", note: null, old: null, open: true });
+  assert.deepEqual(goalPlace("g1/p/Sources/Interviews#3f2a9c01b7d4e5f6:0"), { goal: "g1", fresh: false, page: "Sources/Interviews#3f2a9c01b7d4e5f6:0", note: null, old: null, open: true });
   assert.deepEqual(goalPlace("g1/p/"), { goal: "g1", fresh: false, ...none, open: true });
   // A page of the notes from outside the folder, in use in the goal's middle.
   assert.deepEqual(goalPlace("g1/n/Reading/Chapter 1"), { goal: "g1", fresh: false, page: null, note: "Reading/Chapter 1", old: null, open: true });
@@ -102,7 +105,7 @@ test("what a question at an address is about: the goal, and the page of the note
   assert.deepEqual(goalAt(app, "g1/d"), { goal: GOALS[0], page: { id: "Goals/Job/Overview", title: "Overview" } });
   // One of its pages, with or without a to-do named on it; a page inside a page.
   assert.deepEqual(goalAt(app, "g1/p/Plan")?.page, { id: "Goals/Job/Plan", title: "Plan" });
-  assert.deepEqual(goalAt(app, "g1/p/Plan#t-7")?.page, { id: "Goals/Job/Plan", title: "Plan" });
+  assert.deepEqual(goalAt(app, "g1/p/Plan#3f2a9c01b7d4e5f6:0")?.page, { id: "Goals/Job/Plan", title: "Plan" });
   assert.deepEqual(goalAt(app, "g1/p/Sources/Workbench")?.page, { id: "Goals/Job/Sources/Workbench", title: "Workbench" });
   // A page made a moment ago, which no list has yet, by its path.
   assert.deepEqual(goalAt(app, "g2/p/Just made")?.page, { id: "Goals/LeetCode/Just made", title: "Just made" });
@@ -126,7 +129,7 @@ test("an address names the page in use: one of the folder's by its path there, a
   assert.equal(itemAddress(job, "Goals/Job letters/Draft"), "g1/n/Goals/Job letters/Draft");
   // Read back: the page's id, without the to-do the address may point at.
   for (const id of ["Goals/Job/Sources/Interviews", "Reading/Chapter 1"]) assert.equal(pageAt(job, goalPlace(itemAddress(job, id))), id);
-  assert.equal(pageAt(job, goalPlace("g1/p/Plan#t-7")), "Goals/Job/Plan");
+  assert.equal(pageAt(job, goalPlace("g1/p/Plan#3f2a9c01b7d4e5f6:0")), "Goals/Job/Plan");
   assert.equal(pageAt(job, goalPlace("g1")), null);
   assert.equal(pageAt(job, goalPlace("g1/d")), null);
   // Zirma is told which page that is, wherever it lives.
@@ -187,4 +190,14 @@ test("on a workbench Zirma is told the page in use, whichever way the address na
 test("a site is named by its host", () => {
   assert.equal(hostOf("https://www.leetcode.com/problemset/"), "leetcode.com");
   assert.equal(hostOf("not an address"), "not an address");
+});
+
+test("an address of a page ends in a to-do only where it has the shape of one: any other # is in the page's name", () => {
+  const key = "3f2a9c01b7d4e5f6:2";
+  assert.deepEqual(atTodo("Study/Plan"), { page: "Study/Plan", todo: null });
+  assert.deepEqual(atTodo(`Study/Plan#${key}`), { page: "Study/Plan", todo: key });
+  assert.deepEqual(atTodo("Study/C# notes"), { page: "Study/C# notes", todo: null });
+  assert.deepEqual(atTodo(`Study/C# notes#${key}`), { page: "Study/C# notes", todo: key });
+  assert.deepEqual(atTodo("Study/C#"), { page: "Study/C#", todo: null });
+  assert.equal(pageAt(GOALS[0], goalPlace(itemAddress(GOALS[0], "Goals/Job/C# notes"))), "Goals/Job/C# notes");
 });

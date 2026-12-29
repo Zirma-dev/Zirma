@@ -112,13 +112,13 @@ const row = (target: string) => writeDoor({ name: "", to: { kind: "page", target
 
 test("a row that leads to a page with a mark in its name follows it, taken back and done again too", () => {
   for (const name of ["C# basics", "x^2", "a|b", "Question[1]", "100% #1"]) {
-    const before = links(`${row(name)} | pin`, `Mine | ${row(`Study/${name}`)}`, "100%23.md"), after = links("New name.md | pin", "Mine | New name.md", "100%23.md");
+    const before = links(`${row(name)} | pin`, `Mine | ${row(`Study/${name}`)}`, "100%23.md"), after = links("New name.md | pin", "Mine | Study/New name.md", "100%23.md");
     // Pages the name would be taken for, were it taken apart as a link's.
     const { read, move, flip } = setup({ "Study/Workbench": before, [`Study/${name}`]: "x\n", "Study/C": "x\n", "Study/x": "x\n", "Study/b": "x\n", "Study/100%23": "x\n" });
     move(`Study/${name}`, { title: "New name" });
     assert.equal(read("Study/Workbench"), after, name);
     flip();
-    assert.equal(read("Study/Workbench"), links(`${row(name)} | pin`, `Mine | ${row(name)}`, "100%23.md"), name);
+    assert.equal(read("Study/Workbench"), before, name);
     flip(true);
     assert.equal(read("Study/Workbench"), after, name);
   }
@@ -159,4 +159,19 @@ test("a row written by hand as a link says it, with a heading, still follows its
   move("Study/Study plan", { title: "Schedule" });
   move("Study/C", { title: "C language" });
   assert.equal(read("Study/Workbench"), links("Schedule.md", "Schedule.md | pin", "Schedule.md", "C language.md"));
+});
+
+test("a row that says the whole path keeps saying it: a page of the same name at the top is not taken for the one it led to", () => {
+  const { read, move, flip } = setup({ "Study/Workbench": links("Study/Week.md | pin", "Week.md"), "Study/Week": "x\n", "Timetable": "x\n" });
+  move("Study/Week", { title: "Timetable" });
+  assert.equal(read("Study/Workbench"), links("Study/Timetable.md | pin", "Timetable.md"));
+  flip();
+  assert.equal(read("Study/Workbench"), links("Study/Week.md | pin", "Week.md"));
+});
+
+test("a row that is the whole path of one page is that page's, also where one of that path is under the folder", () => {
+  const { read, move } = setup({ "Study/Workbench": links("Study/Week.md"), "Study/Week": "x\n", "Study/Study": "x\n", "Study/Study/Week": "x\n" });
+  assert.deepEqual(move("Study/Study/Week", { title: "Day" }).changed, []);
+  assert.deepEqual(move("Study/Week", { title: "Month" }).changed, ["Study/Workbench"]);
+  assert.equal(read("Study/Workbench"), links("Study/Month.md"));
 });

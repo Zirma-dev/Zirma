@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
+import { atTodo } from "../../noteItem.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { TalksMenu } from "../../shell/TalksMenu.tsx";
 import { useListed } from "../note/listed.ts";
@@ -21,12 +22,6 @@ import { isKnown, know, type NotesShared } from "./shared.ts";
 import { useKeptPlace } from "./useKeptPlace.ts";
 import type { Middle } from "./useMiddle.ts";
 import { useGoalWorld } from "./world.ts";
-
-/** An address without the to-do it may point at, and that to-do. */
-export function atTodo(address: string): { page: string; todo: string | null } {
-  const hash = address.indexOf("#");
-  return hash === -1 ? { page: address, todo: null } : { page: address.slice(0, hash), todo: address.slice(hash + 1) };
-}
 
 /** A page's path from its goal's folder down: the pages above it in there, and the one it goes up to. */
 export function within(folder: string, { crumbs, above }: Pick<NoteSheet, "crumbs" | "above">): Pick<NoteSheet, "crumbs" | "above"> {

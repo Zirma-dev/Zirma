@@ -98,7 +98,7 @@ for (const [locale, width] of [["en", 1280], ["zh", 1100]]) {
     await page.waitForTimeout(2600);
     assert.deepEqual(await drawn(), put, "still where it was put");
     // Another window put another first since.
-    await op("goal.place", { ids: [ids.Alpha, ids.Beta, world.goal], into: { id: ids.Alpha, group: null } });
+    await op("goal.place", { library: world.library(), ids: [ids.Alpha, ids.Beta, world.goal], into: { id: ids.Alpha, group: null } });
     await lists.come();
     await world.becomes(async () => (await drawn())[0], "Alpha", "as the home node has it by now");
     assert.deepEqual(world.broke, []);

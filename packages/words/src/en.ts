@@ -333,6 +333,7 @@ export const en: Record<keyof typeof zh, string> = {
   "thread.found.take": "Take into this folder",
   "thread.byLetter": "Found by the words alone",
   "thread.told": "Noted: {title}",
+  "thread.told.kept": "Kept: it changed since",
   "thread.next": "What to do next",
   "thread.next.put": "Add to next up",
   "thread.next.none": "No thanks",

@@ -182,3 +182,17 @@ test("a goal renamed keeps its main thread: the conversation was asked on its ov
   assert.equal(detail(id).folder, "Goals/Attention");
   assert.equal(detail(id).thread, first.conversationId, "no file and no table says which conversation it is: it is found by the overview, wherever that is now");
 });
+
+test("a new goal by a deleted one's name begins with no thread and none of its conversations; the deleted one, put back, has them", () => {
+  const { world, module, op, goal, detail, ask, onThread, said } = setup();
+  const chats = (id: string) => (runQuery([module], world, "goal.chats", { id }) as { id: string }[]).map((one) => one.id);
+  const first = goal("See the north", "Trip"), { conversationId } = ask("where to begin", onThread(first));
+  const { entry } = op("goal.remove", { id: first });
+  const second = goal("See the south", "Trip");
+  assert.equal(detail(second).folder, "Goals/Trip");
+  assert.deepEqual([detail(second).thread, chats(second)], [null, []]);
+  assert.doesNotMatch(said(conversationId) ?? "", /See the south/, "nor is Zirma told of it in the old conversation");
+  op("goal.remove", { id: second });
+  op("goal.restore", { entry });
+  assert.deepEqual([detail(first).thread, chats(first)], [conversationId, [conversationId]]);
+});

@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
+import { atTodo } from "../../noteItem.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { SheetCards, SheetDoc, SheetHelp, SheetHistory, SheetTop, sheetWidth } from "../note/NoteSheet.tsx";
 import { NotesSide } from "../note/NoteTree.tsx";
@@ -13,7 +14,7 @@ import { useOpenPage } from "../note/useOpenPage.ts";
 import { usePageMoves } from "../note/usePageMoves.ts";
 import { openHere } from "../note/useTreeDrag.ts";
 import { FolderFrame, LibraryMissing, useDrawer, useFolderPages, type ForNotes } from "./folder.tsx";
-import { atTodo, within } from "./PageSheet.tsx";
+import { within } from "./PageSheet.tsx";
 import { useGoalWorld } from "./world.ts";
 
 const NONE_KEPT: [] = [], NOTHING = () => undefined;

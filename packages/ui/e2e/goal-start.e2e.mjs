@@ -20,13 +20,13 @@ import { untidy } from "./goalWorld.mjs";
 const WORDS = {
   zh: {
     name: "学机器学习", first: "「学机器学习」是为了什么？一句话就行。", drop: "手里已经有的，直接拖进来。", keep: "收进「学机器学习」", say: "能自己推一遍，再从零写出来！", kept: "能自己推一遍，再从零写出来！", reply: "找到两样。",
-    derive: "反向传播的推导", other: "买菜", link: "机器学习入门课", worded: "写到总览最上面了", undo: "撤回", takeBack: "撤销", putWord: "把这句写到总览最上面", letter: "按字面找的",
+    derive: "反向传播的推导", other: "买菜", link: "机器学习入门课", worded: "写到总览最上面了", undo: "撤回", takeBack: "撤销", changed: "这件事后来改过，已保留", putWord: "把这句写到总览最上面", letter: "按字面找的",
     tell: "记一下：看第一讲", told: "记下了：看第一讲", lecture: "看第一讲", ask: "接下来先做哪几件？", list: ["配好环境", "复习线性代数", "买一本书"], set: "放进接下来 2 件",
     auto: "每周的新讲解", came: "这周有两篇", failed: "这次没做成", close: "关掉", main: "主线", over: "总览", fresh: "有新的回复",
   },
   en: {
     name: "Machine learning", first: "What is “Machine learning” for? One sentence is enough.", drop: "Drag in what you already have.", keep: "Take into “Machine learning”", say: "Derive it by hand, then write it from scratch!", kept: "Derive it by hand, then write it from scratch!", reply: "Two things.",
-    derive: "Deriving backpropagation", other: "Groceries", link: "A first course in machine learning", worded: "At the top of the overview now", undo: "Undo", takeBack: "Undo", putWord: "Put this at the top of the overview", letter: "Found by the words alone",
+    derive: "Deriving backpropagation", other: "Groceries", link: "A first course in machine learning", worded: "At the top of the overview now", undo: "Undo", takeBack: "Undo", changed: "Kept: it changed since", putWord: "Put this at the top of the overview", letter: "Found by the words alone",
     tell: "Note: read lecture one", told: "Noted: Read lecture one", lecture: "Read lecture one", ask: "What should I do first?", list: ["Set up the tools", "Go over linear algebra", "Buy a book"], set: "2 added to next up",
     auto: "New explanations every week", came: "Two new ones this week", failed: "Didn’t work this time", close: "Close", main: "Main thread", over: "Overview", fresh: "New reply",
   },
@@ -59,7 +59,7 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
       await use("goal_offer", { items: [`page:${w.derive}`, COURSE] });
       return { reply: w.reply };
     }
-    if (request.goal === w.tell) {
+    if (request.goal.startsWith(w.tell)) {
       const made = await use("todo_add", { title: w.lecture });
       const id = listTodos(home.world).find((todo) => todo.title === w.lecture)?.id;
       assert.ok(id, String(made));
@@ -165,6 +165,18 @@ for (const { locale, width, colorScheme } of [{ locale: "zh", width: 1180 }, { l
     await told.getByRole("button", { name: w.undo }).click();
     await told.waitFor({ state: "detached" });
     assert.deepEqual(world.todos(), []);
+    // Told again, and given a day elsewhere since: it is not taken off the list, and its line says it was only noted.
+    await world.say(`${w.tell} !`);
+    await told.waitFor();
+    const [{ id: lecture }] = listTodos(home.world);
+    await op("todo.update", { id: lecture, patch: { due: "2030-11-12" } });
+    await told.getByRole("button", { name: w.undo }).click();
+    await page.locator(".tell", { hasText: w.changed }).waitFor();
+    assert.equal(await told.getByRole("button").count(), 0);
+    assert.deepEqual(world.todos(), [w.lecture]);
+    await world.tidy("changed since, kept");
+    await op("todo.delete", { id: lecture });
+    await told.waitFor({ state: "detached" });
 
     // A list to choose from: nothing on it is the user's until they say yes, without what they unticked.
     await world.say(w.ask);
