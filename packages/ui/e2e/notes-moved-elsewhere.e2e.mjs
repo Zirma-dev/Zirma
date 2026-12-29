@@ -3,10 +3,10 @@
  * page under another page is being written; in the other the page above it is renamed, moved or deleted. The words
  * being written are kept: the window goes with the page, the cursor staying in a half-typed word; words that were not
  * saved when their page closed are saved where the page is now, or are there when it is opened; and those of a deleted
- * page open again from the bottom line, to be kept as a new page. A new page made under a name another page had is
- * not taken for that one: also not when both happened while this window was away, whichever it hears of first, the
- * rename or what is there now; and one named before the page list has it is given that name. In Chinese and English,
- * wide and at a phone's width. */
+ * page open again from the bottom line, to be kept as a new page, also when this window has yet to hear that it was
+ * deleted. A new page made under a name another page had is not taken for that one: also not when both happened while
+ * this window was away, whichever it hears of first, the rename or what is there now; and one named before the page
+ * list has it is given that name. In Chinese and English, wide and at a phone's width. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -336,5 +336,30 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     await page.locator(".nt-title").filter({ hasText: w.copy }).waitFor();
     // Nothing is held any more: the window may go without asking.
     assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), false);
+  });
+
+  test(`Notes (${locale}, ${width}px): a deleted page opened from the bottom line before this window has heard it is gone shows its words once it has`, async (t) => {
+    const { w, op, page, doc, line, read, write, leave, shot } = await twoWindows(t, "notes-moved-deleted-late", locale, width);
+    let down = true;
+    await page.route("**/api/notes/save", (route) => (down ? route.abort() : route.fallback()));
+    await write();
+    await page.keyboard.type(w.more);
+    let go;
+    const held = new Promise((resolve) => { go = resolve; });
+    await page.route("**/api/state**", async (route) => { await held; await route.fallback().catch(() => {}); });
+    await op("note.delete", { id: w.plan });
+    await leave();
+    await line.getByRole("button", { name: w.see, exact: true }).click();
+    // Still in this window's list, so it is asked for, and it is not there.
+    await page.locator(".nt-doc-wrap .read-failed").waitFor();
+    assert.equal(await doc.count(), 0);
+    down = false;
+    go();
+    await doc.getByText(`${w.first}${w.more}`).waitFor();
+    const banner = page.locator(".nt-banner[role=alert]").filter({ hasText: w.gone });
+    await banner.waitFor();
+    await shot("deleted-late");
+    await banner.getByRole("button", { name: w.keep }).click();
+    await until("kept as a new page", () => read(w.copy)?.includes(`${w.first}${w.more}`));
   });
 }

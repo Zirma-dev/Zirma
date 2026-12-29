@@ -108,7 +108,10 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
     setOpening((n) => n + 1);
     setSave({ kind: "saved" });
   });
-  useEffect(() => opens(at), [at]);
+  // A page deleted a moment ago can still be in this window's list as it opens, and is then read in vain. Once the list
+  // is without it, the words held of it are opened.
+  const heldSince = !!(at && !detail && heldOf(at));
+  useEffect(() => opens(at), [at, heldSince]);
   /** Saves of this window's that landed and have not been read past yet: an answer asked before one of them holds the
    * words as they were before it. */
   const writes = useRef(0);
