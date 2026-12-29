@@ -1,4 +1,4 @@
-/** A timetable said once, and what is said about it later (docs/design/own-calendar.md §7): which days, which hours, to
+/** A timetable said once, and what is said about it later: which days, which hours, to
  * which day, what is left out; one class cancelled, moved from then on, or dropped.
  *
  *   node scripts/eval/run.ts --set timetable       # three times each, then the bar

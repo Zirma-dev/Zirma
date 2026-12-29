@@ -1,5 +1,5 @@
 /** What Zirma proposes, as the calendar page draws it: each time of an event that would repeat, also once it was moved
- * by hand (docs/design/own-calendar.md §4.5); and what a yes says it did in Zirma's own calendar. */
+ * by hand; and what a yes says it did in Zirma's own calendar. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Proposal, ProposalStep } from "@zirma/protocol";
