@@ -270,6 +270,8 @@ test("an event with long notes for each time is deleted and brought back whole",
   for (const event of listEvents(w, ...ALL)) change(w, event, { notes: `${event.startDate}\n"`.repeat(300) });
   const before = kept(w);
   assert.ok(before.length > 90_000);
+  // Longer than the log takes in one event: only an event Google has may be given notes of that length.
+  assert.throws(() => change(w, on(w, "2027-01-18"), { notes: "n".repeat(4001) }), { code: "invalid" });
   const gone = remove(w, on(w, "2027-01-18"), "onwards");
   assert.ok(coreEvents(w, { subject: `calendar-change:${gone.undo}` }).events.length > 5, "over several events of the log");
   undo(w, gone);

@@ -135,6 +135,15 @@ CREATE TABLE calendar_own_changes (
   PRIMARY KEY (event_id, day)
 ) STRICT;
 `,
+}, {
+  // Earlier versions kept only the first 4,000 characters of an event's notes. Until Google is read again, such an
+  // event has no version here, so an edit is first compared with what Google has: one of the cut notes is not
+  // written. (4,000 as JavaScript counts are at least 2,000 as SQLite does.)
+  id: "calendar:8",
+  sql: `
+UPDATE calendar_events SET etag = NULL WHERE account != 'zirma' AND length(notes) >= 2000;
+UPDATE calendar_sources SET digest = NULL;
+`,
 }];
 
 const canRead = (capabilities: readonly string[]) => capabilities.includes("calRead") || capabilities.includes("calWrite");

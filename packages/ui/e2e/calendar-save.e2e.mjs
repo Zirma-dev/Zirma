@@ -6,6 +6,7 @@
  * - When Google answers they are events like any other.
  * - An event another device changed while it is open here is saved all the same when that was something else; when it
  *   was the very field typed in, the save says what it is now, and saved again it is the user's.
+ * - Notes longer than a new event may have are shown whole, and a line added to them leaves the rest there.
  * Screenshots go to SHOTS when set. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -167,5 +168,24 @@ for (const locale of ["zh", "en"]) {
     await answer();
     await arrived("Reading aloud");
     assert.equal(events[0].summary, "Reading aloud");
+
+    const agenda = `${"A line of the agenda.\n".repeat(300)}The last line.`;
+    await elsewhere({ etag: "\"e7\"", description: agenda });
+    await edit("Reading aloud");
+    const notes = form.getByRole("textbox", { name: zh ? "备注" : "Notes" });
+    await page.waitForFunction((length) => document.querySelector(".ev-edit textarea").value.length === length, agenda.length);
+    await notes.press("ControlOrMeta+ArrowDown");
+    await notes.pressSequentially(" One more.");
+    for (const width of [1180, 390]) {
+      await page.setViewportSize({ width, height: 760 });
+      await page.waitForTimeout(500);
+      await shoot(`long-notes-${width}`);
+    }
+    await page.setViewportSize({ width: 1180, height: 760 });
+    await save();
+    await form.waitFor({ state: "detached" });
+    await answer();
+    await arrived("Reading aloud");
+    assert.equal(events[0].description, `${agenda} One more.`);
   });
 }
