@@ -11,7 +11,7 @@
  * the run holding the open ticket of the pass, the next pass after one that did not come off waits as the ticket's
  * `retryAt` says, and the pass is finished once its ticket is settled.
  */
-import { describeAreas, getTicket, isArea, listAreas, localDate, MAX_GOAL, newId, recordDomainEvent, Refused, retryAt, ticketOf, userLocale, type Area, type JobClock, type JobRun, type Locale, type World } from "@zirma/module-kit";
+import { describeAreas, getTicket, isArea, listAreas, localDate, MAX_GOAL, most, newId, recordDomainEvent, Refused, retryAt, ticketOf, userLocale, type Area, type JobClock, type JobRun, type Locale, type World } from "@zirma/module-kit";
 import { AUTO_FILE_PER_DAY, autoFileOn, autoFileState, FILE_JOB, listFixes, setAutoFile, waitingForArea, waitingToFile, type Fix } from "./autofile.ts";
 import { ensureTopic, listTopics, updateClip, updatePlace, updateTopic } from "./domain.ts";
 import { findTopic, topicDepth, topicPath, topicTree } from "./tree.ts";
@@ -294,17 +294,6 @@ const SAMPLES = [{ titles: 3, chars: 80 }, { titles: 3, chars: 40 }, { titles: 1
 const NO_SAMPLES = SAMPLES[SAMPLES.length - 1];
 /** The newest corrections told even when fewer links fit for it: they are the user's rules. */
 const FIXES_KEPT = 10;
-
-/** The most of `list`, from its start, that `fits`; found by halves, as there may be thousands. */
-function most<T>(list: readonly T[], fits: (some: readonly T[]) => boolean): readonly T[] {
-  if (fits(list)) return list;
-  let fit = 0, over = list.length;
-  while (over - fit > 1) {
-    const half = (fit + over) >> 1;
-    if (fits(list.slice(0, half))) fit = half; else over = half;
-  }
-  return list.slice(0, fit);
-}
 
 export interface FileRequest { goal: string; /** The links of the batch it had room for. */ itemIds: string[] }
 

@@ -1,15 +1,16 @@
 /** Tidying a goal (docs/design/one-place.md §4.1): the rules that are code, not words to a model. When a tidy
  * is due and when no model is called at all; what the request carries; which piece is next; that the note is the
  * only page written, in its fixed shape, and that a line with a source it was not given writes nothing; that a look
- * with nothing recorded opens no file, and that a fault is thrown to the home node and not kept quiet. The note's
- * words are the model's: here a stand-in hands them in. Every library is a temporary folder of made-up goals. */
+ * with nothing recorded opens no file, and that a fault is thrown to the home node and not kept quiet; that the
+ * request fits what a run takes, however much the goal holds. The note's words are the model's: here a stand-in
+ * hands them in. Every library is a temporary folder of made-up goals. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, finishRun, latestTicket, listEvents, localDate, openTicket, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
-import { invokeOp, jobProfiles, recordDomainEvent, runQuery, type JobRun } from "@zirma/module-kit";
+import { invokeOp, jobProfiles, MAX_GOAL, recordDomainEvent, runQuery, type JobRun } from "@zirma/module-kit";
 import { createNotesModule, createPage, listHistory, savePage } from "@zirma/module-notes";
 import { addTodo, completeTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { createGoalsModule, indexGoals, tidyBooks, type GoalDetail } from "../src/index.ts";
@@ -458,6 +459,87 @@ test("a long sitting is read to its end: the goal is left alone from its last sa
 });
 
 const NOTED = "---\nzirma-tidied: 2026-12-10T10:00:00.000Z\n---\n";
+
+/** The lines of a request that start with these characters. */
+const linesOf = (request: string, start: string) => request.split("\n").filter((line) => line.startsWith(start));
+/** What the request names under one of the three hands: its lines, the one that counts the rest included. */
+const inHands = (request: string, whose: string) => request.split(`${whose} hands`)[1].split("\n").slice(1).join("\n").split(/\n(?!- )/)[0].split("\n");
+
+test("a goal that fits is told whole", () => {
+  const { goal, due, todo } = setup();
+  const ml = goal("Train a small model on my own");
+  for (let nth = 1; nth <= 30; nth++) todo(`Exercise ${nth}`, ml);
+  const request = due(Date.now() + 6 * MINUTE)!.goal;
+  assert.equal(inHands(request, "the user's").length, 30);
+  assert.equal(linesOf(request, "[n").length, 31, "the goal made, and each todo added");
+  assert.doesNotMatch(request, /not listed here|left out/);
+});
+
+test("a goal with more than a request may hold is tidied all the same: each hand's first, what came last and the plan are told, and what is left out is counted", () => {
+  const { goal, detail, write, due, start, stop, call, todo, file } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  for (let nth = 1; nth <= 100; nth++) todo(`Exercise ${nth} of the ones at the end of the chapters`, ml, nth === 77 ? { due: "2026-12-20" } : {});
+  for (let nth = 1; nth <= 30; nth++) todo(`Answer ${nth} to what I asked`, ml, { waitingOn: "Sam" });
+  for (let nth = 1; nth <= 50; nth++) write(`${folder}/Chapter ${nth} and what I make of it so far`, "Read.\n");
+  write(`${folder}/Plan`, "First the chapters.\nThen a model of my own.\n");
+  write(`${folder}/Where I am`, "Backprop.\n");
+  write(`${folder}/Where I am`, "Backprop.\nThe chain rule still does not click.\n");
+
+  const job = due(Date.now() + 6 * MINUTE)!;
+  assert.ok(job.goal.length <= MAX_GOAL, `${job.goal.length} characters`);
+  const mine = inHands(job.goal, "the user's"), others = inHands(job.goal, "someone else's");
+  assert.match(job.goal, /In the user's hands \(100\):\n- \[todo:\S+\] Exercise 77 .*\(due 2026-12-20\)\n/, "how many there are, and the first of them");
+  assert.ok(mine.length > 5 && mine.length < 100);
+  assert.equal(mine.at(-1), `- (and ${100 - (mine.length - 1)} more, not listed here)`);
+  assert.ok(others.length > 5 && others.length < 30, "the first five at least, and the line that counts the rest");
+  assert.equal(others.at(-1), `- (and ${30 - (others.length - 1)} more, not listed here)`);
+  assert.match(job.goal, /<plan>\nFirst the chapters\.\nThen a model of my own\.\n<\/plan>/, "the plan, whole");
+  assert.match(job.goal, /<their_words>\nThe chain rule still does not click\.\n<\/their_words>/);
+  assert.match(job.goal, /\[todo:\S+\] “Exercise 77 of the ones at the end of the chapters”\.$/, "the piece to pick up next");
+
+  // What was recorded: the last of it, numbered from one, and a number stands for the line that has it.
+  const news = linesOf(job.goal, "[n");
+  assert.match(job.goal, /oldest first \(what came before these is left out, for want of room\):\n\[n1\] /);
+  assert.ok(news.length >= 10 && news.length < 40);
+  assert.match(news.at(-1)!, new RegExp(`^\\[n${news.length}\\] .* the user wrote in the page “Where I am” `));
+  // The run is queued as the home node queues it: a request over the limit is refused here.
+  const run = start(job);
+  assert.match(call(run, "goal_note", { last: { text: "You were at the chain rule.", sources: [`n${news.length + 1}`] }, next: { text: "Exercise 77 is the first.", sources: [] } }), /is not among the tags you were given/);
+  assert.match(call(run, "goal_note", { last: { text: "You were at the chain rule.", sources: [`n${news.length}`] }, next: { text: "Exercise 77 is the first.", sources: [] } }), /^Written: /);
+  assert.match(file(`${folder}/Now`), /Last time: You were at the chain rule\. \(\[\[Where I am\]\]\)/);
+  stop(run, "completed");
+});
+
+test("the request fits however long each of its parts is", () => {
+  const { goal, detail, write, due, start, stop, call, todo, file } = setup();
+  const ml = goal("Train a small model on my own");
+  const { goal: page, folder } = detail(ml).pages;
+  const long = (words: string, most: number) => words.repeat(Math.ceil(most / words.length)).slice(0, most).trim();
+  // Written by hand, the goal's own page is held to no length.
+  const text = file(page);
+  write(page, `${text.replace("Train a small model on my own", long("I want to understand it. ", 9000))}\n## Why I want it\n\n${long("Because I use it all day. ", 9000)}\n`);
+  // About as long as a page's id can be: the log takes no longer one.
+  const name = (which: string) => `${which} ${long("with rather a long name ", 40)}`;
+  for (let nth = 1; nth <= 12; nth++) todo(`${nth} ${long("what there is to do ", 490)}`, ml, nth % 2 ? {} : { waitingOn: long("Sam and the others ", 80) });
+  write(`${folder}/Plan`, `${long("One step after another. ", 5000)}\n`);
+  write(`${folder}/${name("A page")}`, "First.\n");
+  write(`${folder}/${name("A page")}/${name("One below it")}`, `${long("What I make of it so far. ", 5000)}\n`);
+
+  const first = due(Date.now() + 6 * MINUTE)!;
+  assert.ok(first.goal.length <= MAX_GOAL, `${first.goal.length} characters`);
+  const run = start(first), line = long("a word ", 200);
+  assert.match(call(run, "goal_note", { last: { text: line, sources: ["goal"] }, next: { text: line, sources: [] } }), /^Written: /);
+  stop(run, "completed");
+  // The user makes the note long, too, and writes on.
+  write(`${folder}/Now`, `${NOTED}${long("As I see it myself. ", 5000)}\n`);
+  write(`${folder}/${name("A page")}/${name("One below it")}`, `${long("And now I see it another way. ", 5000)}\n`);
+  const next = due(Date.now() + 6 * MINUTE)!;
+  assert.match(next.goal, /<note>\nAs I see it myself\./);
+  assert.match(next.goal, /<their_words>\nAnd now I see it another way\./);
+  assert.ok(next.goal.length <= MAX_GOAL, `${next.goal.length} characters`);
+  start(next);
+});
 
 test("a tidy preserves a note edited while it was running, and the next one starts from the user's version", () => {
   const { goal, op, write, due, start, call, file, stop } = setup();

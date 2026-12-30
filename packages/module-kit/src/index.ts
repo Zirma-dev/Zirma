@@ -49,6 +49,7 @@ export {
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
   REFUSAL_CODES, type RefusalCode,
 } from "@zirma/core";
+export { most } from "./most.ts";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";
 
 /** How much consent an operation needs (ARCHITECTURE.md §5.2). `external` changes something outside Zirma (the
