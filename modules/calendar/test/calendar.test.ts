@@ -123,6 +123,37 @@ test("an account that cannot be read keeps its last events and says why; one dis
   await syncCalendar(w, {}, undefined, NOW);
 });
 
+test("a list that comes in pages is read to its last one; one that does not end is a failed read, and the last events stay", async () => {
+  const w = world();
+  const event = (id: string) => ({ id, summary: id, start: { dateTime: at(19, 15) }, end: { dateTime: at(19, 16) } });
+  // Google may send short pages, and empty ones: only a page with no token is the last.
+  const calendars: unknown[][] = [[{ id: "hidden", summary: "Hidden", selected: false }], [], [{ id: "me@example.com", summary: "Me", primary: true }]];
+  const events: unknown[][] = [["Standup"], [], ["Lunch"], ["Review"], [], ["Exam"], ["Dinner"]].map((names) => names.map(event));
+  let endless = false;
+  const google: GoogleService = {
+    accounts: () => [{ email: "me@example.com", capabilities: ["calRead"] }],
+    session: async () => ({
+      async send(): Promise<{ status: number; body: Record<string, unknown> }> { throw new Error("no writes in this test"); },
+      async get(url) {
+        const pages = url.includes("/calendarList") ? calendars : events;
+        const page = Number(new URL(url).searchParams.get("pageToken") ?? 0);
+        const more = page + 1 < pages.length || (endless && pages === events);
+        return { items: pages[page] ?? [], ...(more ? { nextPageToken: String(page + 1) } : {}) };
+      },
+    }),
+  };
+  const titles = () => w.db.prepare("SELECT title FROM calendar_events ORDER BY title").all().map((row) => row.title);
+  const all = ["Dinner", "Exam", "Lunch", "Review", "Standup"];
+  await syncCalendar(w, { google }, undefined, NOW);
+  assert.deepEqual(titles(), all);
+
+  endless = true;
+  assert.deepEqual(await syncCalendar(w, { google }, undefined, NOW + 300_000), { retrySoon: true });
+  assert.deepEqual(titles(), all, "a part is not taken for the whole");
+  assert.match(String(w.db.prepare("SELECT error FROM calendar_sources").get()!.error), /did not end/);
+  w.close();
+});
+
 test("Zirma reads the schedule with calendar_list, a week by default", async () => {
   const w = world();
   const today = new Date();
