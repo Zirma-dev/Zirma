@@ -5,7 +5,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { listEvents, updateSettings } from "@zirma/core";
+import { CORE_MIGRATIONS, listEvents, openWorld, updateSettings } from "@zirma/core";
+import { mailModule, syncMail, type MailSnapshot } from "@zirma/module-mail";
 import { todoModule } from "@zirma/module-todo";
 import type { ConnectFlow, ConnectionsResponse } from "@zirma/protocol";
 import { createHttpServer, openHome } from "../src/index.ts";
@@ -287,4 +288,45 @@ test("Google writes require a readable reply except for an empty deletion", asyn
   await assert.rejects(session.send("PATCH", url, {}), { code: "unavailable" });
   assert.deepEqual(await session.send("DELETE", url, undefined), { status: 204, body: {} });
   assert.equal((await session.send("POST", url, {})).status, 429);
+});
+
+test("a Google read answered with nothing (204) is an empty answer; one cut off, or not an object, is still an error", async (t) => {
+  const fixture = setup();
+  const connection = new GoogleConnections({ dataDir: fixture.dataDir, secrets: fixture.secrets, fetch: fixture.fakeFetch });
+  t.after(() => connection.close());
+  t.mock.method(connection, "accessToken", async () => "fixture-token");
+  const answers = [new Response(null, { status: 204 }), new Response('{"messages":['), new Response(""), Response.json(null), Response.json([])];
+  const session = await googleService(connection, async () => answers.shift()!).session("sample@example.com");
+  const url = "https://example.test/messages";
+  assert.deepEqual(await session.get(url), {});
+  for (const what of ["cut off", "a 200 with no body", "null", "a list"]) {
+    await assert.rejects(session.get(url), { code: "unavailable", message: "Google returned an incomplete response" }, what);
+  }
+  const nothing = await googleService(connection, async () => new Response(null, { status: 204 })).session("sample@example.com");
+  for (const method of ["POST", "PATCH"] as const) await assert.rejects(nothing.send(method, url, {}), { code: "unavailable" }, `${method}: a change is not taken as made`);
+});
+
+test("a mailbox with nothing starred, important or unread comes in, though Gmail answers those questions with 204", async (t) => {
+  const fixture = setup();
+  const connection = new GoogleConnections({ dataDir: fixture.dataDir, secrets: fixture.secrets, fetch: fixture.fakeFetch });
+  t.after(() => connection.close());
+  t.mock.method(connection, "accessToken", async () => "fixture-token");
+  t.mock.method(connection, "status", () => ({ client: { configured: true, source: "file" }, accounts: [{ email: "new@example.com", capabilities: ["mailRead"], broken: false }] }));
+  let inbox = ["m1"];
+  const gmail = async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    if (!url.pathname.endsWith("/messages")) return Response.json({ id: "m1", threadId: "t1", labelIds: ["INBOX"], internalDate: String(Date.now()), payload: { headers: [{ name: "Subject", value: "Welcome" }] } });
+    const found = /is:/.test(url.searchParams.get("q")!) ? [] : inbox;
+    return found.length ? Response.json({ messages: found.map((id) => ({ id })) }) : new Response(null, { status: 204 });
+  };
+  const world = openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
+  t.after(() => world.close());
+  const google = googleService(connection, gmail as typeof fetch);
+  const page = () => mailModule.snapshot!(world) as MailSnapshot;
+  assert.deepEqual(await syncMail(world, { google }), { retrySoon: false });
+  assert.deepEqual([page().sources[0].error, page().messages.map((item) => item.subject)], [null, ["Welcome"]]);
+
+  inbox = [];
+  assert.deepEqual(await syncMail(world, { google }), { retrySoon: false }, "nor does an inbox with nothing at all fail");
+  assert.equal(page().sources[0].error, null);
 });

@@ -43,7 +43,8 @@ export function googleService(connections: GoogleConnections, fetchImpl: typeof 
           } catch (error) {
             throw unreachable(error);
           }
-          const body = await googleBody(response);
+          // 204: there is nothing to send. Gmail says so for a search that finds nothing, once `fields` leaves the answer empty.
+          const body = response.status === 204 ? {} : await googleBody(response);
           if (response.status === 401) throw new ServiceError("reconnect", "Google refused the account's access", 401);
           if (!response.ok) {
             const reason = (body.error as { message?: unknown } | undefined)?.message;

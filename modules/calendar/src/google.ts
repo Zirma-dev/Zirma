@@ -114,13 +114,22 @@ export function mapEvent(item: GoogleEvent, calendarId: string, calendar: string
   };
 }
 
+/** A read of Google Calendar, which says what it sends even when there is little of it (an empty list is still a list, with
+ * its `kind`). So an answer with nothing in it says nothing: read as an empty calendar it would clear the mirror, and
+ * as an event without words it would pass for a change that was never made. */
+export async function readCalendar(session: Pick<GoogleSession, "get">, url: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const body = await session.get(url, signal);
+  if (!Object.keys(body).length) throw new ServiceError("unavailable", "Google Calendar sent an empty answer");
+  return body;
+}
+
 /** A list of Google's, every page of it. What the mirror does not find in it is gone from the calendar, and a todo made
  * from it is put away: a list that could not be read to its end is a failed read, never a short list. */
 async function readList<T>(session: Pick<GoogleSession, "get">, url: string, query: Record<string, string>, signal?: AbortSignal): Promise<T[]> {
   const items: T[] = [];
   let pageToken: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const body = await session.get(`${url}?${new URLSearchParams({ ...query, ...(pageToken ? { pageToken } : {}) })}`, signal);
+    const body = await readCalendar(session, `${url}?${new URLSearchParams({ ...query, ...(pageToken ? { pageToken } : {}) })}`, signal);
     for (const item of (body.items as T[] | undefined) ?? []) items.push(item);
     pageToken = typeof body.nextPageToken === "string" && body.nextPageToken ? body.nextPageToken : undefined;
     if (!pageToken) return items;

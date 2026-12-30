@@ -123,13 +123,33 @@ test("an account that cannot be read keeps its last events and says why; one dis
   await syncCalendar(w, {}, undefined, NOW);
 });
 
-test("a list that comes in pages is read to its last one; one that does not end is a failed read, and the last events stay", async () => {
+test("an answer with nothing in it is not an empty calendar: the last events stay, and it is asked again soon", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const events = { "me@example.com": [{ id: "a", summary: "Dentist", start: { dateTime: at(19, 15) } }] };
+  for (const silent of ["/calendarList", "/events"]) {
+    const w = world();
+    const titles = () => (calendarModule.snapshot!(w) as CalendarSnapshot).events.map((event) => event.title);
+    await syncCalendar(w, { google: fakeGoogle(events) }, undefined, NOW);
+    const google = fakeGoogle(events), session = google.session;
+    google.session = async (email) => {
+      const real = await session(email);
+      return { ...real, get: async (url) => (url.includes(silent) ? {} : real.get(url)) };
+    };
+    assert.deepEqual(await syncCalendar(w, { google }, undefined, NOW), { retrySoon: true }, silent);
+    assert.deepEqual(titles(), ["Dentist"], silent);
+    await syncCalendar(w, { google: fakeGoogle({}) }, undefined, NOW);
+    assert.deepEqual(titles(), [], "a list Google says is empty is one");
+    w.close();
+  }
+});
+
+test("a list that comes in pages is read to its last one; one that does not end, or falls silent on the way, is a failed read, and the last events stay", async () => {
   const w = world();
   const event = (id: string) => ({ id, summary: id, start: { dateTime: at(19, 15) }, end: { dateTime: at(19, 16) } });
   // Google may send short pages, and empty ones: only a page with no token is the last.
   const calendars: unknown[][] = [[{ id: "hidden", summary: "Hidden", selected: false }], [], [{ id: "me@example.com", summary: "Me", primary: true }]];
   const events: unknown[][] = [["Standup"], [], ["Lunch"], ["Review"], [], ["Exam"], ["Dinner"]].map((names) => names.map(event));
-  let endless = false;
+  let endless = false, silent = false;
   const google: GoogleService = {
     accounts: () => [{ email: "me@example.com", capabilities: ["calRead"] }],
     session: async () => ({
@@ -137,6 +157,7 @@ test("a list that comes in pages is read to its last one; one that does not end 
       async get(url) {
         const pages = url.includes("/calendarList") ? calendars : events;
         const page = Number(new URL(url).searchParams.get("pageToken") ?? 0);
+        if (silent && pages === events && page === 3) return {};
         const more = page + 1 < pages.length || (endless && pages === events);
         return { items: pages[page] ?? [], ...(more ? { nextPageToken: String(page + 1) } : {}) };
       },
@@ -151,6 +172,11 @@ test("a list that comes in pages is read to its last one; one that does not end 
   assert.deepEqual(await syncCalendar(w, { google }, undefined, NOW + 300_000), { retrySoon: true });
   assert.deepEqual(titles(), all, "a part is not taken for the whole");
   assert.match(String(w.db.prepare("SELECT error FROM calendar_sources").get()!.error), /did not end/);
+
+  endless = false;
+  silent = true;
+  assert.deepEqual(await syncCalendar(w, { google }, undefined, NOW + 600_000), { retrySoon: true });
+  assert.deepEqual(titles(), all, "nor are the pages before a silent one");
   w.close();
 });
 

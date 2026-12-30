@@ -722,3 +722,18 @@ test("an edit Google was too busy for goes out on the next try, whatever its wor
     w.close();
   }
 });
+
+test("an event Google answers nothing about is not read as one without words: an edit or a move waits, neither made nor refused", async () => {
+  for (const kind of ["edit", "move"]) {
+    const w = world();
+    const { google, sent } = fakeGoogle({ notes: "Old notes", answers: [{ status: kind === "edit" ? 503 : 412 }], current: {} });
+    await syncCalendar(w, { google });
+    const { account, id } = event(w, "Standup");
+    if (kind === "edit") byHand(w, "calendar.edit", { account, id, notes: "" });
+    else await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: id, start: local(at(1, 10)), end: local(at(1, 10, 15)) } }]);
+    await deliverQueued(w, calendarModule, { google }, signal);
+    if (kind === "edit") await deliverQueued(w, calendarModule, { google }, signal);
+    assert.deepEqual([sent.length, listOutbound(w)[0].state], [1, "queued"], kind);
+    w.close();
+  }
+});
