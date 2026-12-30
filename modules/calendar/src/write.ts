@@ -16,7 +16,7 @@
  * `CalendarWriter`. Google's puts it in the outbound queue; Zirma's own calendar (own.ts) has it at once.
  */
 import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localDate, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
-import { addDays, mapEvent, newEventId, wordsOf, type GoogleEvent } from "./google.ts";
+import { addDays, mapEvent, newEventId, readCalendar, wordsOf, type GoogleEvent } from "./google.ts";
 import { recurrence } from "./ics.ts";
 import { colourOf, colourSeries, everySource, mirrorWindow, putEvent, type MirrorRow } from "./mirror.ts";
 import { changedInProposal, dayRefusal, here, ownOnwards, ownRow, ownWriter, undoOwn } from "./own.ts";
@@ -722,7 +722,7 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
     }, { signal, headers: { "If-Match": etag } });
     let answer = outbound.attempts === 1 && edit.etag ? await patch(edit.etag) : null;
     if (!answer || answer.status === 412) {
-      const current = await session.get(url, signal);
+      const current = await readCalendar(session, url, signal);
       if (current.status === "cancelled") return { state: "failed", error: "The event is no longer in the calendar" };
       const decision = checkEdit(current, edit);
       if (decision === "done") {
@@ -753,13 +753,13 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
     if (answer.status === 404 || answer.status === 410) return { state: "failed", error: "The event is no longer in the calendar" };
     if (answer.status === 412) {
       // Changed in Google since it was proposed; maybe by an earlier try of this very move.
-      const current = await session.get(url, signal);
+      const current = await readCalendar(session, url, signal);
       return sameTime(current, move.when) ? { state: "done" } : { state: "failed", error: "The event changed in Google since this was proposed" };
     }
     return unsent(answer);
   }
   const respond = input as RespondInput;
-  const current = await session.get(url, signal);
+  const current = await readCalendar(session, url, signal);
   const attendees = (current.attendees as Array<Record<string, unknown>> | undefined) ?? [];
   const self = attendees.find((attendee) => attendee.self);
   if (!self) return { state: "failed", error: "The user is not a guest of this event" };

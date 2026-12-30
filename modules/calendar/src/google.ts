@@ -3,7 +3,7 @@
  * recurring ones come expanded. Adapted from Robin's extension/robin/google-calendar.ts.
  */
 import { randomInt } from "node:crypto";
-import { localDate, type GoogleSession } from "@zirma/module-kit";
+import { localDate, ServiceError, type GoogleSession } from "@zirma/module-kit";
 
 const API = "https://www.googleapis.com/calendar/v3";
 const MAX_PAGES = 4;
@@ -113,12 +113,21 @@ export function mapEvent(item: GoogleEvent, calendarId: string, calendar: string
   };
 }
 
+/** A read of Google Calendar, which says what it sends even when there is little of it (an empty list is still a list, with
+ * its `kind`). So an answer with nothing in it says nothing: read as an empty calendar it would clear the mirror, and
+ * as an event without words it would pass for a change that was never made. */
+export async function readCalendar(session: Pick<GoogleSession, "get">, url: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const body = await session.get(url, signal);
+  if (!Object.keys(body).length) throw new ServiceError("unavailable", "Google Calendar sent an empty answer");
+  return body;
+}
+
 /** One account's calendars the user shows in Google (primary first) and their events from `from` to `to` (local
  * dates, inclusive). */
 export async function readAccount(
   session: Pick<GoogleSession, "get">, from: string, to: string, signal?: AbortSignal,
 ): Promise<{ calendars: Array<{ id: string; name: string; writable: boolean }>; events: EventRow[] }> {
-  const list = await session.get(`${API}/users/me/calendarList?${new URLSearchParams({ minAccessRole: "reader", maxResults: "100" })}`, signal);
+  const list = await readCalendar(session, `${API}/users/me/calendarList?${new URLSearchParams({ minAccessRole: "reader", maxResults: "100" })}`, signal);
   const calendars = ((list.items as Array<{ id?: string; summary?: string; summaryOverride?: string; primary?: boolean; selected?: boolean; hidden?: boolean; accessRole?: string }> | undefined) ?? [])
     .filter((item) => item.id && (item.primary || (item.selected && !item.hidden)))
     .sort((a, b) => Number(!!b.primary) - Number(!!a.primary))
@@ -135,7 +144,7 @@ export async function readAccount(
     let pageToken: string | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {
       const query = new URLSearchParams({ ...window, ...(pageToken ? { pageToken } : {}) });
-      const body = await session.get(`${API}/calendars/${encodeURIComponent(calendar.id)}/events?${query}`, signal);
+      const body = await readCalendar(session, `${API}/calendars/${encodeURIComponent(calendar.id)}/events?${query}`, signal);
       for (const item of (body.items as GoogleEvent[] | undefined) ?? []) {
         const row = mapEvent(item, calendar.id, calendar.name);
         if (row) events.push(row);

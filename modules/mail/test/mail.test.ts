@@ -70,6 +70,8 @@ function fakeGmail(state: { inbox: string[]; unread: string[]; messages: Record<
             const ids = q.includes("is:unread") ? state.unread : label
               ? state.inbox.filter((id) => (state.messages[id] as { labelIds?: string[] })?.labelIds?.includes(label))
               : state.inbox;
+            // Gmail answers a question that finds nothing with 204, which a session reads as an empty answer.
+            if (!ids.length) return {};
             const start = Number(parsed.searchParams.get("pageToken"));
             const end = start + Math.min(Number(parsed.searchParams.get("maxResults")), options.pageSize ?? 500);
             return { messages: ids.slice(start, end).map((id) => ({ id })), nextPageToken: end < ids.length ? String(end) : undefined };
@@ -227,6 +229,17 @@ test("a sync mirrors the inbox: new mail read once in full, read and archived ma
   assert.deepEqual([snapshot.sources[0].error, snapshot.sources[0].reconnect], ["Google answered 503", false]);
   assert.match(tool("mail_list").execute(w, {} as never), /Could not read me@example\.com just now/);
   assert.equal(tool("mail_list").sources(w, {} as never), null, "an inbox that could not be read just now is not recorded as read");
+});
+
+test("an inbox with nothing starred, important or unread still comes in, and so does one with nothing at all", async () => {
+  const w = world();
+  const messages = { m1: message("m1") };
+  const page = () => mailModule.snapshot!(w) as MailSnapshot;
+  assert.deepEqual(await syncMail(w, { google: fakeGmail({ inbox: ["m1"], unread: [], messages }) }), { retrySoon: false });
+  assert.deepEqual(page().messages.map((item) => [item.id, item.unread, item.starred, item.important]), [["m1", false, false, false]]);
+  assert.deepEqual(await syncMail(w, { google: fakeGmail({ inbox: [], unread: [], messages: { m1: { ...messages.m1, labelIds: [] } } }) }), { retrySoon: false });
+  assert.deepEqual([page().sources[0].error, page().messages], [null, []], "the last mail was archived in Gmail");
+  w.close();
 });
 
 test("Zirma finds mail with mail_list and reads it with mail_read; a device reads one body through the query", async () => {

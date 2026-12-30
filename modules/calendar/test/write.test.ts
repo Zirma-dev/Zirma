@@ -691,3 +691,15 @@ test("an edit Google was too busy for goes out on the next try, whatever its wor
     w.close();
   }
 });
+
+test("an event Google answers nothing about is not read as one without words: the edit waits, it is not taken as made", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ notes: "Old notes", answers: [{ status: 503 }], current: {} });
+  await syncCalendar(w, { google });
+  const { account, id } = event(w, "Standup");
+  byHand(w, "calendar.edit", { account, id, notes: "" });
+  await deliverQueued(w, calendarModule, { google }, signal);
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual([sent.length, listOutbound(w)[0].state], [1, "queued"]);
+  w.close();
+});

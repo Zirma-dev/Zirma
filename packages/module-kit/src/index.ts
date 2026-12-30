@@ -329,7 +329,8 @@ export interface GoogleService {
   session(email: string): Promise<GoogleSession>;
 }
 export interface GoogleSession {
-  /** A read; throws ServiceError unless Google answers 2xx. */
+  /** A read; throws ServiceError unless Google answers 2xx. `{}` when Google answers that it has nothing to send (204):
+   * what that means is the caller's to say. */
   get(url: string, signal?: AbortSignal): Promise<Record<string, unknown>>;
   /** A change. Answers whatever status Google gave (a 409 or 412 means something to the caller); throws ServiceError
    * only when Google could not be asked or refused the account (401). */

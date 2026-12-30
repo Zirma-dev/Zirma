@@ -123,6 +123,26 @@ test("an account that cannot be read keeps its last events and says why; one dis
   await syncCalendar(w, {}, undefined, NOW);
 });
 
+test("an answer with nothing in it is not an empty calendar: the last events stay, and it is asked again soon", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const events = { "me@example.com": [{ id: "a", summary: "Dentist", start: { dateTime: at(19, 15) } }] };
+  for (const silent of ["/calendarList", "/events"]) {
+    const w = world();
+    const titles = () => (calendarModule.snapshot!(w) as CalendarSnapshot).events.map((event) => event.title);
+    await syncCalendar(w, { google: fakeGoogle(events) }, undefined, NOW);
+    const google = fakeGoogle(events), session = google.session;
+    google.session = async (email) => {
+      const real = await session(email);
+      return { ...real, get: async (url) => (url.includes(silent) ? {} : real.get(url)) };
+    };
+    assert.deepEqual(await syncCalendar(w, { google }, undefined, NOW), { retrySoon: true }, silent);
+    assert.deepEqual(titles(), ["Dentist"], silent);
+    await syncCalendar(w, { google: fakeGoogle({}) }, undefined, NOW);
+    assert.deepEqual(titles(), [], "a list Google says is empty is one");
+    w.close();
+  }
+});
+
 test("Zirma reads the schedule with calendar_list, a week by default", async () => {
   const w = world();
   const today = new Date();
