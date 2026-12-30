@@ -16,7 +16,7 @@ import type { Library, NotesPages } from "@zirma/module-notes";
 import { parsePage } from "@zirma/module-notes/markdown";
 import { pagesIn } from "./bench-page.ts";
 import { readingOf, formatReading, type GoalLinks } from "./reading.ts";
-import { ensurePage, findPage, goalPages, listGoals, pageWords, threadOf, WRITE_OP, type Lang, type ThreadPage } from "./domain.ts";
+import { ensurePage, findPage, goalPages, goalsHere, listGoals, pageWords, threadOf, WRITE_OP, type Lang, type ThreadPage } from "./domain.ts";
 import { readGoal } from "./format.ts";
 import type { GoalTodos } from "./hands.ts";
 import { lookedAt } from "./look.ts";
@@ -29,10 +29,10 @@ const TALKS_MAX = 40;
 /** The conversations begun in a goal (docs/design/desk.md §17.3), the latest first: on its overview or its main thread, on
  * the goal's own file (where one about a web page is), or on any page of its folder. */
 export function chatsIn(world: World, library: Library, id: string): ThingConversation[] {
-  const { folder } = goalPages(world, id), found = new Map<string, ThingConversation>();
+  const { folder } = goalPages(world, id), here = goalsHere(world), found = new Map<string, ThingConversation>();
   const look = (under: string) => {
     for (const page of pagesIn(library, under)) {
-      for (const one of conversationsAbout(world, "note", page, { hows: ["asked"], limit: TALKS_MAX })) found.set(one.id, one);
+      for (const one of conversationsAbout(world, "note", page, { hows: ["asked"], containers: here, limit: TALKS_MAX })) found.set(one.id, one);
       look(page);
     }
   };

@@ -242,11 +242,15 @@ function lookUp(db: DatabaseSync, name: string): Found | null {
   const change = event && changesOf(db, event.id).find((candidate) => candidate.day === day);
   return event && !change?.cancelled ? { event, day, rule: ruleIn(event)!, change } : null;
 }
-/** Whether an earlier step of the proposal being accepted has changed this event: it is then not as it was proposed
- * on, and that is as meant. */
-export function changedInProposal(world: World, name: string): boolean {
-  const accepting = acceptingProposal(), found = accepting ? lookUp(world.db, name) : null;
-  return !!found && eventsAbout(world, { after: 0, subjects: [subjectOf(accepting!)], limit: 500 }).some(({ payload }) => payload.root === found.event.root);
+/** The version of an event, or of one time of it, by the id it has in the mirror; with `onwards`, of all there is of it
+ * from that time on: its rule, and what is different about each time. Null when it is not there. */
+export function ownVersion(db: DatabaseSync, id: string, onwards = false): string | null {
+  const found = lookUp(db, id.slice(OWN.length + 1));
+  if (!found) return null;
+  const { event, day, change } = found, { etag } = timeOf(event, day, change);
+  if (!onwards || !day) return etag;
+  const rest = piecesOf(db, event.root).filter((piece) => piece.starts >= event.starts);
+  return digest([etag, rest, rest.flatMap((piece) => changesOf(db, piece.id).filter((one) => one.day >= day))]);
 }
 
 const asKept = (event: string, day: string): OwnChange => ({ event_id: event, day, cancelled: 0, title: null, starts: null, ends: null, location: null, notes: null });
@@ -389,13 +393,7 @@ export const ownWriter: CalendarWriter = {
       for (const day of new Set(repeat!.skip)) if (day >= first && isOn(rule, first, day)) putChange(db, { ...asKept(id, day), cancelled: 1 });
     });
   },
-  move(world, { eventId, when, etag }) {
-    return world.tx((db) => {
-      const found = find(db, eventId);
-      if (etag && timeOf(found.event, found.day, found.change).etag !== etag && !changedInProposal(world, eventId)) throw new Refused("changed", "The event changed since this was proposed");
-      return edit(world, found, { when });
-    });
-  },
+  move: (world, { eventId, when }) => world.tx((db) => edit(world, find(db, eventId), { when })),
   edit: (world, { eventId, changes }, from) => world.tx((db) => edit(world, find(db, eventId), changes, from)),
   remove: (world, { eventId }, from) => world.tx((db) => {
     const found = find(db, eventId), { event } = found;

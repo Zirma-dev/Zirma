@@ -3,13 +3,13 @@
  * and are written only then, over nothing the user wrote meanwhile. The goals are made up, in a temporary folder. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acceptProposal, CORE_MIGRATIONS, getProposal, listOpenProposals, markRevising, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { applyStep, invokeOp, moduleTalkGuidance, runQuery, runTools } from "@zirma/module-kit";
-import { createNotesModule, savePage } from "@zirma/module-notes";
-import { createGoalsModule, type GoalDetail } from "../src/index.ts";
+import { createNotesModule, indexLibrary, savePage } from "@zirma/module-notes";
+import { createGoalsModule, indexGoals, type GoalDetail } from "../src/index.ts";
 
 function setup(locale: "zh" | "en" = "en") {
   const root = mkdtempSync(join(tmpdir(), "zirma-goal-thread-test-"));
@@ -35,7 +35,14 @@ function setup(locale: "zh" | "en" = "en") {
   };
   const accept = (id: string) => acceptProposal(world, id, (step) => { const answer = applyStep(world, [notes, module], step) as { error?: string }; if (answer?.error) throw new Error(answer.error); });
   const said = (conversationId: string) => moduleTalkGuidance(world, [notes, module], conversationId);
-  return { world, module, library, libraryId, op, goal, detail, ask, onThread, tool, accept, said };
+  const chats = (id: string) => (runQuery([module], world, "goal.chats", { id }) as { id: string }[]).map((one) => one.id);
+  /** The notes kept in another folder from now on, read in. */
+  const moveTo = (folder: string) => {
+    op("note.library", { root: folder });
+    indexLibrary(world, notes.library(world).library, true);
+    indexGoals(world, notes);
+  };
+  return { world, root, module, library, libraryId, op, goal, detail, ask, onThread, tool, accept, said, chats, moveTo };
 }
 
 test("a goal's main thread is the conversation about it last going on from its overview; before the first, none", async () => {
@@ -195,4 +202,39 @@ test("a new goal by a deleted one's name begins with no thread and none of its c
   op("goal.remove", { id: second });
   op("goal.restore", { entry });
   assert.deepEqual([detail(first).thread, chats(first)], [conversationId, [conversationId]]);
+});
+
+/** A question asked in a goal's folder, as its page sends it: which goal, beside the page open there. */
+const within = (goal: string, page: string) => ({ view: "goal.home", things: "note", open: { id: page, containerId: goal } });
+
+test("a goal of another library by the same name begins with no thread and none of the conversations, nor are those told of it", () => {
+  const { goal, detail, ask, said, chats, moveTo } = setup();
+  const north = goal("See the north", "Trip"), overview = detail(north).pages.overview!;
+  const { conversationId } = ask("where to begin", within(north, overview));
+  assert.deepEqual([detail(north).thread, chats(north)], [conversationId, [conversationId]]);
+
+  moveTo(mkdtempSync(join(tmpdir(), "zirma-goal-other-library-")));
+  const south = goal("See the south", "Trip");
+  assert.equal(detail(south).pages.overview, overview, "the same path");
+  assert.deepEqual([detail(south).thread, chats(south)], [null, []]);
+  assert.doesNotMatch(said(conversationId) ?? "", /See the south/);
+  const begun = ask("and here?", within(south, overview));
+  assert.deepEqual([detail(south).thread, chats(south)], [begun.conversationId, [begun.conversationId]]);
+});
+
+test("the notes' folder moved elsewhere, a goal in it keeps its thread and its conversations", () => {
+  const { root, goal, detail, ask, chats, moveTo } = setup();
+  const id = goal("See the north", "Trip"), { conversationId } = ask("where to begin", within(id, detail(id).pages.overview!));
+  const moved = join(mkdtempSync(join(tmpdir(), "zirma-goal-moved-")), "Notes");
+  renameSync(root, moved);
+  moveTo(moved);
+  assert.deepEqual([detail(id).thread, chats(id)], [conversationId, [conversationId]]);
+});
+
+test("a question on a goal's page asked while another goal was open is still among that page's goal's conversations", () => {
+  const { op, goal, ask, chats } = setup();
+  const trip = goal("See the north", "Trip"), other = goal("", "Podcast tool");
+  const { page } = op("goal.page", { id: trip, which: "picture" }) as { page: string };
+  const { conversationId } = ask("what is this?", within(other, page));
+  assert.deepEqual([chats(trip), chats(other)], [[conversationId], []]);
 });

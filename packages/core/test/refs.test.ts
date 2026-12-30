@@ -204,6 +204,22 @@ test("a world that had runs before the table finds them: asked from a page, and 
   assert.deepEqual(ids(conversationsAbout(world, "note", "Course/L17")), [review]);
 });
 
+test("a thing's conversations can be only those begun in one of some containers, or that name none", (t) => {
+  const world = open(t);
+  let now = Date.UTC(2026, 11, 3, 9, 0, 0);
+  const begun = (containerId?: string, conversationId?: string) => submitRun(world, { requestId: `in-${++count}`, goal: "What next?", profile: "assistant", now: now += MINUTE, conversationId,
+    context: { view: "demo.home", things: "note", open: { id: "Trip/Overview", ...(containerId ? { containerId } : {}) } } }).run.conversationId;
+  const north = begun("north"), south = begun("south"), plain = begun();
+  const about = (containers?: string[]) => ids(conversationsAbout(world, "note", "Trip/Overview", { hows: ["asked"], containers }));
+  assert.deepEqual(about(), [plain, south, north]);
+  assert.deepEqual(about(["north"]), [plain, north]);
+  assert.deepEqual(about([]), [plain]);
+  // It is where it began that counts, not where it was gone on with.
+  begun("south", north);
+  assert.deepEqual(about(["north"]), [north, plain]);
+  assert.deepEqual(about(["south"]), [plain, south]);
+});
+
 test("a view's container is separate from the open item and survives submitting a turn", (t) => {
   const world = open(t);
   const context = { view: "demo.home", things: "note", open: { id: "Other/Chapter", containerId: "course" } };

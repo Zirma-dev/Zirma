@@ -25,19 +25,25 @@ const sameVersion = (one: OwnDraft, other: OwnDraft) => one.key === other.key &&
 
 /** The drafts as this tab knows them: as kept, and as changed here or in another tab or window since. */
 let drafts = readOwn();
+/** The keys of the drafts this tab knows better than the storage does: changed, or gone, when it could not be written. */
+let unkept = new Set<string>();
+/** The drafts as kept, with this tab's own of those. */
+const current = () => [...readOwn().filter((draft) => !unkept.has(draft.key)), ...drafts.filter((draft) => unkept.has(draft.key))];
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const emit = () => listeners.forEach((listener) => listener());
 addEventListener("storage", (event) => {
   if (event.key !== OWN_KEY && event.key !== null) return;
-  drafts = readOwn();
+  drafts = current();
   emit();
 });
 /** Each change is made to the list as it is kept now, which can be newer than what this tab has heard of; to this
  * tab's own when nothing is kept (stored.ts: then the drafts last until the page closes). */
 function change(next: (now: OwnDraft[]) => OwnDraft[]): void {
-  drafts = next(stored(OWN_KEY) === null ? drafts : readOwn());
-  storeJson(OWN_KEY, drafts);
+  drafts = next(stored(OWN_KEY) === null ? drafts : current());
+  const kept = storeJson(OWN_KEY, drafts) ? drafts : readOwn();
+  const among = (draft: OwnDraft, others: OwnDraft[]) => others.some((other) => sameVersion(draft, other));
+  unkept = new Set([...drafts.filter((draft) => !among(draft, kept)), ...kept.filter((draft) => !among(draft, drafts))].map((draft) => draft.key));
   emit();
 }
 

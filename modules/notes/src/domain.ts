@@ -4,7 +4,7 @@
  * page-index.ts, searching it search.ts, each page's history history.ts, the to-dos the todo list mirrors tasks.ts. */
 import { randomBytes } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
-import { type AssistantActor, localDate, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
+import { type AssistantActor, localDate, recordDomainEvent, Refused, withdrawModuleProposals, type Migration, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
 import { inZirma, type Library, LibraryError, parentOf, safeName } from "./library.ts";
 import { pageWrites } from "./writes.ts";
@@ -12,7 +12,7 @@ import { followPage } from "./follow.ts";
 import { addSkip } from "./layer-store.ts";
 import type { WrittenFrom } from "./marks.ts";
 import { indexLibrary, indexOne } from "./page-index.ts";
-import { recordEdit, recordStep } from "./history.ts";
+import { bodyIsEmpty, recordEdit, recordStep } from "./history.ts";
 import { namesOf, relink } from "./relink.ts";
 import { toTrash } from "./trash.ts";
 
@@ -89,7 +89,8 @@ export function libraryRow(world: World, defaultRoot: string): LibraryRow {
 }
 
 /** Points the notes at another folder. The old folder is left as it is; the index is built again from the new one,
- * and the library gets a new id so a late save meant for the old one is refused (research 3.4 rule 1). */
+ * and the library gets a new id so a late save meant for the old one is refused (research 3.4 rule 1). Changes to
+ * pages still waiting for a yes are taken back: they name a page by its path, which may be another page's there. */
 export function setLibrary(world: World, root: string): LibraryRow {
   const path = resolve(root);
   if (!isAbsolute(root) && !root.startsWith("~")) throw new LibraryError("bad_name", "The folder needs a full path");
@@ -101,6 +102,7 @@ export function setLibrary(world: World, root: string): LibraryRow {
     db.prepare("DELETE FROM note_refs").run();
     db.prepare("DELETE FROM note_text").run();
     db.prepare("DELETE FROM note_order").run();
+    withdrawModuleProposals(world, "note");
     recordDomainEvent(world, { kind: "note.library_set", subject: "note:library", payload: { library } });
   });
   return { root: path, library, error: null };
@@ -209,7 +211,8 @@ export function trashPage(world: World, library: Library, id: string, options?: 
 
 /** A page made here a moment ago and left as it was made (no words, no other change, no pages under it) is not
  * kept: opening "new page" or following a link to a page that is not there should not leave empty files behind.
- * Removed outright, not to the trash: there is nothing in it. Anything else about it keeps it. */
+ * Removed outright, not to the trash: there is nothing in it. Anything else about it keeps it, and so do words it was
+ * made with: the page left blank may have been renamed since, and this be another one made by its name. */
 export function discardPage(world: World, library: Library, id: string): { ok: true } {
   const kept = () => new Refused("changed", "The page is no longer as it was made; it is kept");
   if (inZirma(id)) throw kept();
@@ -217,7 +220,7 @@ export function discardPage(world: World, library: Library, id: string): { ok: t
   const read = library.read(id);
   if (!read) throw new Refused("missing", "The page is gone");
   const made = rows.length === 1 && rows[0].kind === "create" && rows[0].undone === 0 ? rows[0] : null;
-  if (!made || made.after !== read.text || library.list().some((page) => page.parent === id)) throw kept();
+  if (!made || made.after !== read.text || !bodyIsEmpty(read.text) || library.list().some((page) => page.parent === id)) throw kept();
   world.tx(() => {
     pageWrites(world, library).remove(id);
     world.db.prepare("DELETE FROM note_history WHERE page = ?").run(id);

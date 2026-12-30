@@ -7,12 +7,14 @@ export function stored(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 
-/** Keeps `value` under `key`; null forgets it. */
-export function store(key: string, value: string | null): void {
+/** Keeps `value` under `key`; null forgets it. False when it could not be kept (the storage is full, or there is
+ * none): what was kept before is still there, and the new value lasts until the page closes. */
+export function store(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
-  } catch { /* not kept: it lasts until the page closes */ }
+    return true;
+  } catch { return false; }
 }
 
 /** What `storeJson` kept under `key`, as it was read: the caller checks its shape. Undefined when there is nothing
@@ -23,8 +25,8 @@ export function storedJson(key: string): unknown {
   try { return JSON.parse(text); } catch { return undefined; }
 }
 
-export function storeJson(key: string, value: unknown): void {
-  store(key, JSON.stringify(value));
+export function storeJson(key: string, value: unknown): boolean {
+  return store(key, JSON.stringify(value));
 }
 
 /** A list of names kept with `storeJson` (the projects unfolded, the calendars hidden); empty when there is none. */
