@@ -69,7 +69,7 @@ export {
 export { keepRunSources, readRunSources, splitAnswer, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources } from "./run-sources.ts";
 export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts";
 export {
-  openProposal, sameProposal, refusedSteps, getProposal, proposalsOf, type ProposalInTalk, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, ProposalStateError, PROPOSAL_TTL_MS,
+  openProposal, sameProposal, refusedSteps, getProposal, proposalsOf, type ProposalInTalk, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, withdrawModuleProposals, ProposalStateError, PROPOSAL_TTL_MS,
 } from "./proposals.ts";
 export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, tuningFor, dropCharacter, mailRemindersOn, MAX_REMINDER_SENDERS, MAX_MAILBOX_NAMES, type UserSettings } from "./settings.ts";
 export { defaultMailbox, mailboxNames } from "@zirma/protocol";

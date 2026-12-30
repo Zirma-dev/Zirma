@@ -177,6 +177,31 @@ test("5d. after the library changed, a late save meant for the old one is refuse
   assert.equal(readFileSync(join(other, "Page.md"), "utf8"), "same\n");
 });
 
+test("5d2. after the library changed, no change proposed for the old one's pages waits for a yes, though a page there has the same path", async () => {
+  const { write, index, world, module, op } = setup();
+  write("Plan", "This project: to do.\n");
+  index();
+  const propose = async (tool: string, params: object) => {
+    const said = await assistantTools(world, [module]).find((one) => one.name === "propose")!.execute({ title: "Change?", summary: "", calls: [{ tool, params }] }, new AbortController().signal);
+    assert.match(String(said), /^Proposed/);
+    return listOpenProposals(world).at(-1)!.id;
+  };
+  const edit = { page: "Plan", find: "to do", replace: "done" };
+  const waiting = [await propose("note_edit", edit), await propose("note_move", { page: "Plan", title: "Finished" })];
+  const elsewhere = openProposal(world, { title: "Something else?", summary: "", steps: [{ op: "toy.play", input: {}, preview: "play" }] }).id;
+
+  const other = mkdtempSync(join(tmpdir(), "zirma-notes-other-"));
+  writeFileSync(join(other, "Plan.md"), "Another project: to do.\n");
+  op("note.library", { root: other });
+  indexLibrary(world, new Library(other));
+  assert.deepEqual(waiting.map((id) => getProposal(world, id).state), ["expired", "expired"], "taken back, not a no of the user's");
+  assert.deepEqual(listOpenProposals(world).map((one) => one.id), [elsewhere]);
+  // One proposed here is carried out here.
+  const here = await propose("note_edit", edit);
+  assert.equal(acceptProposal(world, here, (step) => { applyStep(world, [module], step); }).state, "executed");
+  assert.equal(readFileSync(join(other, "Plan.md"), "utf8"), "Another project: done.\n");
+});
+
 test("5e. another app writing in the very moment of a save: its version stays, and the save is said not written", () => {
   const { write, index, world, library, libraryId } = setup();
   write("Page", "v0\n");
