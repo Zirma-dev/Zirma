@@ -205,6 +205,37 @@ test("when the device keeps nothing (storage full or blocked), a draft still las
   assert.equal(await body.inputValue(), "Still here.");
 });
 
+test("the storage fills up while a draft is written: every word typed stays, and is kept once there is room", async (t) => {
+  const { page, open } = await inbox(t, "en", 1280);
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("zirma.mail.drafts")).map((draft) => draft.input.body));
+  await open();
+  await page.locator(".mail-reply .inbox-actions button").last().click();
+  const body = page.locator(".mail-draft textarea");
+  await body.fill("Friday");
+  assert.deepEqual(await kept(), ["Friday"]);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+    window.makeRoom = () => { Storage.prototype.setItem = set; };
+  });
+  await body.press("End");
+  await body.pressSequentially(" at noon");
+  assert.equal(await body.inputValue(), "Friday at noon");
+  assert.deepEqual(await kept(), ["Friday"], "it could not be kept");
+  // Another tab keeps a draft of its own meanwhile: heard of, it does not bring the older words back.
+  const other = await page.context().newPage();
+  await other.goto("https://zirma.test/#p=mail.inbox");
+  await other.evaluate(() => localStorage.setItem("zirma.mail.drafts", JSON.stringify([...JSON.parse(localStorage.getItem("zirma.mail.drafts")),
+    { key: "new-other", at: Date.now(), requestId: "other.1", input: { account: "me@example.com", to: ["ana@example.com"], subject: "Lunch", body: "Theirs" } }])));
+  await page.waitForTimeout(100);
+  assert.equal(await body.inputValue(), "Friday at noon");
+  await page.evaluate(() => window.makeRoom());
+  await body.press("End");
+  await body.pressSequentially("?");
+  assert.equal(await body.inputValue(), "Friday at noon?");
+  assert.deepEqual((await kept()).sort(), ["Friday at noon?", "Theirs"]);
+});
+
 for (const [locale, width] of [["en", 390], ["zh", 390], ["en", 1280]]) {
   test(`a reply retried after lost responses keeps the send id (${locale}, ${width}px)`, async (t) => {
     const { world, page, open } = await inbox(t, locale, width);
