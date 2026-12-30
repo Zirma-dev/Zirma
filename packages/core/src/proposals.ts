@@ -95,22 +95,29 @@ export function expireProposals(world: World, now: number = world.now()): number
   }));
 }
 
-/** Takes back open proposals the module that made them no longer stands by (a task of its own that is gone), before
- * the user decided: those whose key starts with `keyPrefix` and whose every step is one of `ops`. They run nothing and
- * leave where they waited, as if their time had run out; not a no from the user. Returns how many. */
-export function withdrawProposals(world: World, keyPrefix: string, ops: readonly string[], now: number = world.now()): number {
+/** Open proposals taken back before the user decided: they run nothing and leave where they waited, as if their time
+ * had run out; not a no from the user. Returns how many. */
+function withdraw(world: World, now: number, open: (db: DatabaseSync) => Proposal[]): number {
   return withDefaultActor("system", () => world.tx((db) => {
-    const rows = db.prepare("SELECT id FROM core_proposals WHERE state = 'open' AND key LIKE ? ESCAPE '\\' ORDER BY created_at, rowid")
-      .all(`${keyPrefix.replace(/[\\%_]/g, "\\$&")}%`);
-    let withdrawn = 0;
-    for (const row of rows) {
-      const proposal = load(db, row.id as string);
-      if (!proposal.steps.every((step) => ops.includes(step.op))) continue;
-      expire(world, db, proposal, now);
-      withdrawn += 1;
-    }
-    return withdrawn;
+    const proposals = open(db);
+    for (const proposal of proposals) expire(world, db, proposal, now);
+    return proposals.length;
   }));
+}
+
+/** Takes back open proposals the module that made them no longer stands by (a task of its own that is gone): those
+ * whose key starts with `keyPrefix` and whose every step is one of `ops`. */
+export function withdrawProposals(world: World, keyPrefix: string, ops: readonly string[], now: number = world.now()): number {
+  return withdraw(world, now, (db) => db.prepare("SELECT id FROM core_proposals WHERE state = 'open' AND key LIKE ? ESCAPE '\\' ORDER BY created_at, rowid")
+    .all(`${keyPrefix.replace(/[\\%_]/g, "\\$&")}%`).map((row) => load(db, row.id as string))
+    .filter((proposal) => proposal.steps.every((step) => ops.includes(step.op))));
+}
+
+/** Takes back every open proposal with a step of this module's, whoever made it: what its steps name is not there any
+ * more (the notes are another folder's now). One such step is enough, since a yes carries out all of them or none. */
+export function withdrawModuleProposals(world: World, module: string, now: number = world.now()): number {
+  return withdraw(world, now, (db) => db.prepare("SELECT id FROM core_proposals WHERE state = 'open' ORDER BY created_at, rowid").all()
+    .map((row) => load(db, row.id as string)).filter((proposal) => proposal.steps.some((step) => step.op.startsWith(`${module}.`))));
 }
 
 /** Opens a proposal; under a run, it belongs to the run's conversation. A notice tells the user.

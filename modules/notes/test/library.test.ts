@@ -177,6 +177,31 @@ test("5d. after the library changed, a late save meant for the old one is refuse
   assert.equal(readFileSync(join(other, "Page.md"), "utf8"), "same\n");
 });
 
+test("5d2. after the library changed, no change proposed for the old one's pages waits for a yes, though a page there has the same path", async () => {
+  const { write, index, world, module, op } = setup();
+  write("Plan", "This project: to do.\n");
+  index();
+  const propose = async (tool: string, params: object) => {
+    const said = await assistantTools(world, [module]).find((one) => one.name === "propose")!.execute({ title: "Change?", summary: "", calls: [{ tool, params }] }, new AbortController().signal);
+    assert.match(String(said), /^Proposed/);
+    return listOpenProposals(world).at(-1)!.id;
+  };
+  const edit = { page: "Plan", find: "to do", replace: "done" };
+  const waiting = [await propose("note_edit", edit), await propose("note_move", { page: "Plan", title: "Finished" })];
+  const elsewhere = openProposal(world, { title: "Something else?", summary: "", steps: [{ op: "toy.play", input: {}, preview: "play" }] }).id;
+
+  const other = mkdtempSync(join(tmpdir(), "zirma-notes-other-"));
+  writeFileSync(join(other, "Plan.md"), "Another project: to do.\n");
+  op("note.library", { root: other });
+  indexLibrary(world, new Library(other));
+  assert.deepEqual(waiting.map((id) => getProposal(world, id).state), ["expired", "expired"], "taken back, not a no of the user's");
+  assert.deepEqual(listOpenProposals(world).map((one) => one.id), [elsewhere]);
+  // One proposed here is carried out here.
+  const here = await propose("note_edit", edit);
+  assert.equal(acceptProposal(world, here, (step) => { applyStep(world, [module], step); }).state, "executed");
+  assert.equal(readFileSync(join(other, "Plan.md"), "utf8"), "Another project: done.\n");
+});
+
 test("5e. another app writing in the very moment of a save: its version stays, and the save is said not written", () => {
   const { write, index, world, library, libraryId } = setup();
   write("Page", "v0\n");
@@ -816,6 +841,14 @@ test("a page made and left as it was made is not kept; anything done to it keeps
   const named = op("note.create", { title: "Untitled" }).id as string;
   const renamed = op("note.move", { id: named, title: "Named" }).id as string;
   assert.throws(() => op("note.discard", { id: renamed }), { name: "Refused", code: "changed" });
+  // The blank page renamed on another device and another made by its name, with words in it, before this one's leaving
+  // is heard: kept, with its history.
+  op("note.move", { id: op("note.create", { title: "Untitled" }).id, title: "Renamed" });
+  const another = op("note.create", { title: "Untitled", body: "https://example.com/reading\n" }).id as string;
+  assert.equal(another, "Untitled");
+  assert.throws(() => op("note.discard", { id: another }), { name: "Refused", code: "changed" });
+  assert.match(readFileSync(join(root, "Untitled.md"), "utf8"), /example\.com\/reading/);
+  assert.equal(listHistory(world, another).length, 1);
   // Not one of the library's own pages to throw away: a page that was there before.
   writeFileSync(join(root, "Already there.md"), "x\n");
   indexLibrary(world, library);

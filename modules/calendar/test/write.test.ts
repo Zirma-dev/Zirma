@@ -177,6 +177,37 @@ test("a move cut off after Google made it counts as done, not as a conflict", as
   assert.equal(listOutbound(w)[0].state, "done");
 });
 
+test("a move proposed while the mirror has no version of the event is made only if it is still where it was", async () => {
+  const time = (from: number) => ({ start: { dateTime: at(1, from, 30).toISOString() }, end: { dateTime: at(1, from, 45).toISOString() } });
+  const target = { start: local(at(1, 12)), end: local(at(1, 12, 15)) };
+  const move = async (current: Record<string, unknown>, answers: Array<{ status: number }> = []) => {
+    const w = world();
+    const { google, sent } = fakeGoogle({ current, answers });
+    await syncCalendar(w, { google });
+    w.db.exec("UPDATE calendar_events SET etag = NULL");
+    await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: event(w, "Standup").id, ...target } }]);
+    await deliverQueued(w, calendarModule, { google }, signal);
+    const [{ state, error }] = listOutbound(w);
+    w.close();
+    return { state, error, versions: sent.map((one) => one.headers?.["If-Match"]) };
+  };
+  assert.deepEqual(await move({ ...time(9), etag: '"e2"' }), { state: "done", error: null, versions: ['"e2"'] });
+  assert.deepEqual(await move({ ...time(14), etag: '"e2"' }), { state: "failed", error: "The event changed in Google since this was proposed", versions: [] });
+  assert.deepEqual(await move({ ...time(9), etag: '"e2"', status: "cancelled" }), { state: "failed", error: "The event is no longer in the calendar", versions: [] });
+  assert.deepEqual((await move({ ...time(9), etag: '"e2"' }, [{ status: 412 }])).versions, ['"e2"'], "changed in that very moment: not written, tried again later");
+});
+
+test("a move queued by an earlier version with no version of the event does not write over one that is elsewhere now", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ current: { start: { dateTime: at(1, 14).toISOString() }, end: { dateTime: at(1, 15).toISOString() }, etag: '"e2"' } });
+  await syncCalendar(w, { google });
+  await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: event(w, "Standup").id, start: local(at(1, 12)), end: local(at(1, 13)) } }]);
+  w.db.exec("UPDATE core_outbound SET payload = json_remove(json_set(payload, '$.etag', NULL), '$.before')");
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual([sent, listOutbound(w)[0].state], [[], "failed"]);
+  w.close();
+});
+
 test("answering an invitation: only the user's own answer changes, and the organizer is told", async () => {
   const w = world();
   const { google, sent } = fakeGoogle();
@@ -692,14 +723,17 @@ test("an edit Google was too busy for goes out on the next try, whatever its wor
   }
 });
 
-test("an event Google answers nothing about is not read as one without words: the edit waits, it is not taken as made", async () => {
-  const w = world();
-  const { google, sent } = fakeGoogle({ notes: "Old notes", answers: [{ status: 503 }], current: {} });
-  await syncCalendar(w, { google });
-  const { account, id } = event(w, "Standup");
-  byHand(w, "calendar.edit", { account, id, notes: "" });
-  await deliverQueued(w, calendarModule, { google }, signal);
-  await deliverQueued(w, calendarModule, { google }, signal);
-  assert.deepEqual([sent.length, listOutbound(w)[0].state], [1, "queued"]);
-  w.close();
+test("an event Google answers nothing about is not read as one without words: an edit or a move waits, neither made nor refused", async () => {
+  for (const kind of ["edit", "move"]) {
+    const w = world();
+    const { google, sent } = fakeGoogle({ notes: "Old notes", answers: [{ status: kind === "edit" ? 503 : 412 }], current: {} });
+    await syncCalendar(w, { google });
+    const { account, id } = event(w, "Standup");
+    if (kind === "edit") byHand(w, "calendar.edit", { account, id, notes: "" });
+    else await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: id, start: local(at(1, 10)), end: local(at(1, 10, 15)) } }]);
+    await deliverQueued(w, calendarModule, { google }, signal);
+    if (kind === "edit") await deliverQueued(w, calendarModule, { google }, signal);
+    assert.deepEqual([sent.length, listOutbound(w)[0].state], [1, "queued"], kind);
+    w.close();
+  }
 });

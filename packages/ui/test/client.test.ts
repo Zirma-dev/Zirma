@@ -77,6 +77,16 @@ test("a module's own address is sent once, as JSON or a file's bytes, and says n
   assert.equal(sent[3].body, undefined, "the bytes as they are, not JSON");
 });
 
+test("a process is asked for once: when the answer is lost it may have started, and a second asking would start another", async () => {
+  const { transport, sent } = recording([new TypeError("lost"), Response.json({ id: "p1" }, { status: 201 })]);
+  const client = createClient(transport);
+  await assert.rejects(client.startProcess("s1", "npm test"), (error: Error & { status?: number }) => error.status === 0);
+  assert.equal(sent.length, 1);
+  // The user's own second click is a second one.
+  assert.equal((await client.startProcess("s1", "npm test")).id, "p1");
+  assert.deepEqual(sent.map((one) => one.body), [{ command: "npm test" }, { command: "npm test" }]);
+});
+
 test("only an executed proposal reaches a success handler, including when the server answers 200", async () => {
   const seen = { id: "p1", updatedAt: "2026-01-01T00:00:00Z" };
   const states = ["stale", "expired", "failed", "superseded", "open", "declined"];

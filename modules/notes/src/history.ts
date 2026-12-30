@@ -20,7 +20,7 @@ import { fromTrash, toTrash, type Trashed } from "./trash.ts";
 const EDIT_WINDOW_MS = 10 * 60_000;
 
 /** Whether a page's words are none at all: nothing but its properties and white space. */
-const bodyIsEmpty = (text: string) => !text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, "").trim();
+export const bodyIsEmpty = (text: string) => !text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, "").trim();
 
 /** One change to a page's words in its history. The user's saves close together are one change; Zirma's each stand
  * alone, so each can be taken back by itself, and each is recorded with where it came from (marks.ts; `from` when that

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   acceptProposal, CORE_MIGRATIONS, declineProposal, expireProposals, getProposal, listEvents, listNotices, listOpenProposals, openProposal, openWorld,
-  ProposalStateError, PROPOSAL_TTL_MS, recordDomainEvent, refusedSteps, runCommand, supersedeProposal, withCoreContext, withdrawProposals, type ProposalStep, type World,
+  ProposalStateError, PROPOSAL_TTL_MS, recordDomainEvent, refusedSteps, runCommand, supersedeProposal, withCoreContext, withdrawModuleProposals, withdrawProposals, type ProposalStep, type World,
   claimNextRun, createAutomation, finishRun, markRevising, reportPresence, runAutomationNow, submitRun, type AwayDigest,
   getSettings, SettingsError, updateSettings, userLocale,
 } from "../src/index.ts";
@@ -255,6 +255,15 @@ test("a module takes back its own waiting proposals by key and step: they end ex
   assert.deepEqual(listOpenProposals(w).map((one) => one.id).sort(), [otherStep.id, otherKey.id].sort(), "\"_\" in a key is not a wildcard");
   assert.ok(!listNotices(w).some((notice) => notice.payload.proposalId === mine.id && notice.state !== "acknowledged"));
   assert.equal(withdrawProposals(w, "toy_", ["toy.remove"]), 0, "once is enough");
+});
+
+test("every waiting proposal with a step of one module is taken back, whoever made it and whatever else is in it", () => {
+  const w = world();
+  const open = (...ops: string[]) => openProposal(w, { title: "Do it?", summary: "", steps: ops.map((op) => ({ op, input: {}, preview: op })) }).id;
+  const toy = open("toy.remove"), mixed = open("shelf.dust", "toy.paint"), other = open("toybox.close");
+  assert.equal(withdrawModuleProposals(w, "toy"), 2);
+  assert.deepEqual([toy, mixed, other].map((id) => getProposal(w, id).state), ["expired", "expired", "open"]);
+  assert.throws(() => acceptProposal(w, mixed, () => assert.fail("nothing runs")), ProposalStateError);
 });
 
 test("an automation's result the welcome counted is no longer counted once the proposal it made is declined (core-state-rules.md §1.2)", () => {

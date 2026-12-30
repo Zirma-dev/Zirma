@@ -217,7 +217,8 @@ export function createClient(transport: Transport = browser) {
     /** Pushes its branch and opens a pull request (or updates the open one). Outward: the user is asked first. */
     publish: (id: string, title: string, body: string, token: string) => post<SessionPublished>(`/api/conversations/${id}/publish`, { requestId: newRequestId(), title, body, token }),
     processes: (id: string) => call<SessionProcesses>(`/api/conversations/${id}/processes`),
-    startProcess: (id: string, command: string) => post<SessionProcess>(`/api/conversations/${id}/processes`, { command }),
+    /** Sent once: a second sending would start it twice. One whose answer was lost is in the list of processes. */
+    startProcess: (id: string, command: string) => request<SessionProcess>(`/api/conversations/${id}/processes`, { command }),
     stopProcess: (id: string, processId: string) => post<Record<string, never>>(`/api/conversations/${id}/processes/${processId}/stop`, {}),
     /** `seen`: the `printed` of the last reading; with nothing printed since, the answer is `unchanged` and has no text. */
     processLogs: (id: string, processId: string, seen?: number) => call<{ process: SessionProcess; text: string; printed?: number; unchanged?: true }>(

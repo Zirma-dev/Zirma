@@ -190,15 +190,21 @@ export function pageWords(text: string): string {
   return body.replace(/^\s*#\s+[^\n]*\n/, "").trim();
 }
 
+/** The goals of the library open now, by id: a conversation begun in any other is not about a page here, though the page
+ * it was about has the path of one (`conversationsAbout`). The ids are in the goals' own files, so the same folder
+ * moved elsewhere keeps its conversations. */
+export const goalsHere = (world: World): string[] => world.db.prepare("SELECT id FROM goal_goals").all().map((row) => row.id as string);
+
 /** The goal's main thread (docs/design/desk.md v0.7 §4, §10.1): the one conversation about the whole goal, begun on its
  * page of its own or from the overview and come back to there. Asked from either, a question has the goal's overview
  * page open (core refs.ts); asked anywhere else in the goal it has the page in use, or the goal's own
  * file while a web page is (packages/ui modules.ts `goalAt`). So this is the conversation asked on the overview that was
- * last going on; a new one begun there takes its place. Null before the first question there, or while the folder has
+ * last going on; a new one begun there takes its place. One begun in a goal of another library is not it, though that
+ * one's overview had the same path. Null before the first question there, or while the folder has
  * no overview. No file of the user's and no table records which one it is. */
 export function threadOf(world: World, library: Library, goal: string): string | null {
   const overview = findPage(library, goalPages(world, goal), "overview");
-  return overview ? conversationsAbout(world, "note", overview.id, { hows: ["asked"], limit: 1 })[0]?.id ?? null : null;
+  return overview ? conversationsAbout(world, "note", overview.id, { hows: ["asked"], containers: goalsHere(world), limit: 1 })[0]?.id ?? null : null;
 }
 
 /** What a main thread shows of its drafts and lists besides the ones waiting: the ones the user agreed to, oldest first,
