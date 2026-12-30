@@ -12,7 +12,7 @@ import { followPage } from "./follow.ts";
 import { addSkip } from "./layer-store.ts";
 import type { WrittenFrom } from "./marks.ts";
 import { indexLibrary, indexOne } from "./page-index.ts";
-import { recordEdit, recordStep } from "./history.ts";
+import { bodyIsEmpty, recordEdit, recordStep } from "./history.ts";
 import { namesOf, relink } from "./relink.ts";
 import { toTrash } from "./trash.ts";
 
@@ -209,7 +209,8 @@ export function trashPage(world: World, library: Library, id: string, options?: 
 
 /** A page made here a moment ago and left as it was made (no words, no other change, no pages under it) is not
  * kept: opening "new page" or following a link to a page that is not there should not leave empty files behind.
- * Removed outright, not to the trash: there is nothing in it. Anything else about it keeps it. */
+ * Removed outright, not to the trash: there is nothing in it. Anything else about it keeps it, and so do words it was
+ * made with: the page left blank may have been renamed since, and this be another one made by its name. */
 export function discardPage(world: World, library: Library, id: string): { ok: true } {
   const kept = () => new Refused("changed", "The page is no longer as it was made; it is kept");
   if (inZirma(id)) throw kept();
@@ -217,7 +218,7 @@ export function discardPage(world: World, library: Library, id: string): { ok: t
   const read = library.read(id);
   if (!read) throw new Refused("missing", "The page is gone");
   const made = rows.length === 1 && rows[0].kind === "create" && rows[0].undone === 0 ? rows[0] : null;
-  if (!made || made.after !== read.text || library.list().some((page) => page.parent === id)) throw kept();
+  if (!made || made.after !== read.text || !bodyIsEmpty(read.text) || library.list().some((page) => page.parent === id)) throw kept();
   world.tx(() => {
     pageWrites(world, library).remove(id);
     world.db.prepare("DELETE FROM note_history WHERE page = ?").run(id);

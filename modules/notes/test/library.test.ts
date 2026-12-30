@@ -816,6 +816,14 @@ test("a page made and left as it was made is not kept; anything done to it keeps
   const named = op("note.create", { title: "Untitled" }).id as string;
   const renamed = op("note.move", { id: named, title: "Named" }).id as string;
   assert.throws(() => op("note.discard", { id: renamed }), { name: "Refused", code: "changed" });
+  // The blank page renamed on another device and another made by its name, with words in it, before this one's leaving
+  // is heard: kept, with its history.
+  op("note.move", { id: op("note.create", { title: "Untitled" }).id, title: "Renamed" });
+  const another = op("note.create", { title: "Untitled", body: "https://example.com/reading\n" }).id as string;
+  assert.equal(another, "Untitled");
+  assert.throws(() => op("note.discard", { id: another }), { name: "Refused", code: "changed" });
+  assert.match(readFileSync(join(root, "Untitled.md"), "utf8"), /example\.com\/reading/);
+  assert.equal(listHistory(world, another).length, 1);
   // Not one of the library's own pages to throw away: a page that was there before.
   writeFileSync(join(root, "Already there.md"), "x\n");
   indexLibrary(world, library);
