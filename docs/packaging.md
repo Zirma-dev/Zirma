@@ -1,6 +1,6 @@
 # 打包 Zirma.app
 
-> 状态：2026-11-23。打包脚本在 [scripts/package-mac.ts](../scripts/package-mac.ts)，第一版是 0.1.0。
+> 状态：2026-12-24（第一版 2026-11-23）。打包脚本在 [scripts/package-mac.ts](../scripts/package-mac.ts)，第一版是 0.1.0。
 > 这一篇讲怎么打、打出来的是什么、怎么安全地试，以及**正式对外发布前**还缺什么（第 7 节）。
 
 ## 1. 一句话
@@ -15,12 +15,18 @@ npm run package:mac
 npm run package:mac -- --no-dmg
 ```
 
+要发给别人的，签名并公证（要先准备好第 7.1 节的两样东西）：
+
+```bash
+npm run package:mac -- --release
+```
+
 `dist/` 在 `.gitignore` 里，打出来的东西不会进仓库。
 
 ## 2. 需要什么
 
 - 一台 Mac（脚本只在 macOS 上跑），Node 24 以上。
-- 先 `npm install` 过：脚本用的是 `node_modules/electron/dist/Electron.app`，不另外下载任何东西，所以离线也能打。
+- 先 `npm install` 过：脚本用的是 `node_modules/electron/dist/Electron.app`，不另外下载任何东西，所以离线也能打（`--release` 要联网：签名的时间戳和公证都在 Apple 那边）。
 - 用到的都是 macOS 自带的命令：`ditto`、`PlistBuddy`、`iconutil`、`codesign`、`hdiutil`。
 - 打出来的架构跟这台 Mac 一样（现在是 arm64，即 Apple 芯片）。要给 Intel Mac 用，得在 Intel 机器上打，或者以后做通用包（第 7 节）。
 
@@ -33,13 +39,13 @@ npm run package:mac -- --no-dmg
 3. **改名**：可执行文件改成 `Zirma`，四个辅助进程改成 `Zirma Helper (…)`。Electron 是按主程序的名字去找辅助进程的，所以要一起改。然后改 `Info.plist`：
    - 名字、bundle id、版本号、图标；
    - bundle id 从 `package.json` 的 homepage 推出来：`io.github.<GitHub 用户名>.zirma`，别人 fork 之后自然是他自己的；
-   - 麦克风的用途说明（只在你按住形象、按快捷键或点麦克风时听）；
+   - 麦克风的用途说明（只在点麦克风时听），和控制别的 App 的用途说明（在终端里跑的、或 Zirma 替你跑的命令要用 AppleScript 控制别的 App 时，macOS 会拿它来问你）；
    - 去掉用不到的摄像头、蓝牙权限说明。
 4. **画图标**：用形象的代码（`packages/desktop/src/icon-art.ts`）画出 16 到 1024 像素的各个尺寸，再用 `iconutil` 合成 `Zirma.icns`。
-5. **复制源码**：各个包的 `package.json` 和 `src`，加上 `packages/ui/dist` 和 `packages/server/voice`（语音的 Python 脚本），以及 LICENSE 和第三方声明。测试不带。
+5. **复制源码**：各个包的 `package.json` 和 `src`，加上 `packages/ui/dist` 和 `packages/server/voice`（语音的 Python 脚本），以及 LICENSE 和第三方声明。`licenses/` 里另放几份许可证原文：libvips 用的 LGPL 3 和 GPL 3（存在 `packages/desktop/licenses/`），以及 Electron 和 Chromium 自己的（从 `node_modules/electron/dist` 复制）。测试不带。
 6. **复制依赖**：用 `npm ls --omit=dev` 列出运行时真正要的包（大约 138 个），只复制这些。Electron、Vite、TypeScript、Playwright 这些开发工具都不带。`@zirma/*` 这些工作区包在包里仍然是指向包内副本的链接。
-7. **签名**：`codesign --sign -`，本机临时签名（不是开发者证书），然后验证一遍。
-8. **磁盘映像**：一个 DMG，里面是 `Zirma.app` 和一个指向「应用程序」的快捷方式，拖过去就装好。
+7. **签名**：平时是 `codesign --sign -`，本机临时签名，然后验证一遍。带 `--release` 时用开发者证书签名，再公证，见第 7.1 节。
+8. **磁盘映像**：一个 DMG，里面是 `Zirma.app` 和一个指向「应用程序」的快捷方式，拖过去就装好。带 `--release` 时，DMG 自己也签名、公证。
 
 **为什么不打成 asar 包：**主节点由 launchd 从包里的 `.ts` 文件直接启动，node-pty（终端）和 sharp（图片）还要从真实文件里加载原生代码，所以全部用普通文件。代价是 App 大一些（约 475MB，DMG 约 230MB），其中 Electron 本身占 250MB 左右。
 
@@ -103,9 +109,9 @@ ZIRMA_DATA_DIR=$D ZIRMA_PORT=7487 dist/mac/Zirma.app/Contents/MacOS/Zirma
 ## 6. 装到自己的 Mac 上
 
 1. 先备份数据：把 `~/Library/Application Support/Zirma`（还没升级的话是 `Isocline` 或 `Alfred`）复制一份放到别处。
-   用 `npm run install:mac` 装的话不用手动备份：它每次换 App 之前自己会备份到 `Zirma/backups/`，回退的步骤见 [WORKFLOW.md](WORKFLOW.md) §5。
+   用 `npm run install:mac` 装的话不用手动备份：它每次换 App 之前自己会备份到 `Zirma/backups/`，回退的步骤见 [WORKFLOW.md](WORKFLOW.md) §5.2。
 2. 打开 DMG，把 Zirma 拖进「应用程序」。
-3. 第一次打开。在自己这台 Mac 上打出来的包可以直接打开；从别的地方下载的会被 macOS 拦下，要右键 →「打开」，或者到 系统设置 → 隐私与安全性 → 「仍要打开」。
+3. 第一次打开。在自己这台 Mac 上打出来的包可以直接打开；用 `--release` 打的包，下载下来也能直接打开（macOS 只问一句「从网上下载的，要打开吗」）；没有公证的包在别的 Mac 上会被拦下，要到 系统设置 → 隐私与安全性 → 「仍要打开」。
 4. 第一次打开会接管主节点（第 4 节）。在菜单栏里确认「主节点：在线」。
 
 **退回旧版**：退出 App，在菜单栏里停掉主节点，把数据目录改回原来的名字（或者用第 1 步的备份恢复），再从源码 `npm run desktop`。
@@ -120,17 +126,38 @@ rm -rf /Applications/Zirma.app
 
 数据目录 `~/Library/Application Support/Zirma` 和钥匙串里名为 "Zirma" 的条目要不要删，自己决定。
 
-## 7. 正式对外发布前还缺什么
+## 7. 对外发布
 
-现在的包只适合自己用和给少数人试。公开发布之前：
+### 7.1 签名和公证（`--release`）
+
+怎么把一个版本发到 GitHub Releases，见 [WORKFLOW.md](WORKFLOW.md) §5.1。这里讲要准备什么、脚本做了什么。
+
+**要准备两样，都在登录钥匙串里，一台 Mac 只做一次：**
+
+1. **Developer ID Application 证书**（要先加入 Apple Developer Program）。在 Xcode → Settings → Accounts → Manage Certificates 里新建。`security find-identity -v -p codesigning` 能列出它就行。
+2. **公证用的登录**。在 account.apple.com 生成一个 App 专用密码，再运行下面这条，按提示填 Apple ID、专用密码和 Team ID：
+
+   ```bash
+   xcrun notarytool store-credentials zirma-notary
+   ```
+
+第一次签名时，macOS 会弹框问 `codesign` 能不能用钥匙串里的私钥：填这台 Mac 的登录密码，点「始终允许」。只点「允许」的话，要签的二十多件每一件都会再问一次。脚本在打包前先拿一个小文件试签，所以这个框一开始就会出现；没点它就等着，点了拒绝就停下。
+
+仓库里不写证书名、Team ID 或账号：脚本按证书名的开头「Developer ID Application」去找，公证登录按 `zirma-notary` 这个名字去找。钥匙串里有几张这样的证书，就用 `ZIRMA_SIGN_IDENTITY` 指定一张；登录存成了别的名字，就用 `ZIRMA_NOTARY_PROFILE`。签名里的证书名和 Team ID，下载的人都看得到。
+
+**脚本做的：**
+
+- 先查两样都在，再开始打包。只用已提交的代码，不能和 `--allow-uncommitted` 一起用。
+- 从里到外逐个签名：先是 `node_modules` 里的原生文件（node-pty、sharp、libvips……），再是 Electron 的框架和辅助进程，最后是 App。不用 `codesign --deep`，它会漏掉 `Resources` 下面的原生文件，公证就过不了。顺序和权限在 [packages/desktop/src/sign-app.ts](../packages/desktop/src/sign-app.ts)。
+- 打开 hardened runtime（公证要求的）。它会关掉没有声明的权限，声明写在 `packages/desktop/signing/`：App 本身要 JIT、麦克风、控制别的 App；其余辅助进程只要 JIT。**以后加了要新权限的功能（比如摄像头），要在这里加上，不然只有 `--release` 打的包会坏。**
+- 把 App 交给 Apple 公证，把结果钉进 App；做成 DMG，再签名、公证、钉一次。这样没有网络时也能打开。Apple 不接受时，脚本停下并打印它给的原因。
+
+### 7.2 还缺什么
 
 | 事 | 为什么 | 大致做法 |
 |---|---|---|
-| 开发者签名和公证 | 现在是临时签名，别人打开会被 macOS 拦下 | 加入 Apple Developer Program（每年 99 美元），用 Developer ID Application 证书签名（`codesign --options runtime`，并给 Electron 配上它需要的 entitlements），再用 `xcrun notarytool submit` 提交公证、`xcrun stapler staple` 把公证结果钉进包里。打包脚本第 7 步要换成这一套，证书名从环境变量读，不写死 |
-| 自动更新 | 现在装了 0.1.0 以后收不到修复 | 选一种更新方式（GitHub Releases 加 Electron 的自动更新，或者 Sparkle），需要先有正式签名 |
-| 版本号 | 已经取自 git tag（`v0.1.2` → `0.1.2`，见 WORKFLOW.md §4） | 在 GitHub Releases 上附 DMG |
+| 自动更新 | 现在装了 0.1.0 以后收不到修复 | 选一种更新方式（GitHub Releases 加 Electron 的自动更新，或者 Sparkle） |
 | Intel / 通用包 | 现在只有 arm64 | 在 Intel 机器上打，或者用 `lipo` 合成通用包；node-pty 和 sharp 的原生部分也要有两种架构 |
-| libvips 许可证 | sharp 带的 libvips 是 LGPL，包里要附上它的许可证（THIRD-PARTY-NOTICES 里写了） | 在第 6 步后面把许可证文本复制进包 |
 | 语音转写 | 依赖本机装了 `uv`，第一次用会下载模型 | 在设置里讲清楚，或者以后把 Python 环境一起打进包 |
 | Google 登录 | 现在每个人要自己建 Google 客户端（约 10 分钟） | 决定要不要内置项目自己的客户端；内置的话要先通过 Google 的应用验证 |
 | 商标和域名 | 名字还没受保护 | 注册 zirma.dev、getzirma.com，提交美国商标申请（见 design/rename-isocline.md 第 6 节） |
