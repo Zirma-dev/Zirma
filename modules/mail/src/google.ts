@@ -3,7 +3,7 @@
  * attachment). Adapted from Robin's extension/robin/gmail.ts.
  */
 import { ServiceError, type GoogleSession } from "@zirma/module-kit";
-import { flowedText, htmlText, tidyText } from "./text.ts";
+import { BODY_MAX, flowedText, readHtml, tidyText } from "./text.ts";
 import type { MailCategory } from "./types.ts";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -15,7 +15,6 @@ const NEW_PER_PASS = 60;
 /** Rotate through previously seen mail outside the ordinary inbox to verify retention and detect deletions. */
 const OUTSIDE_PER_PASS = 30;
 const CONCURRENCY = 5;
-const BODY_MAX = 20_000;
 /** How bodies are read now (text.ts). A message kept from an older way is read again, a few each pass. */
 export const BODY_VERSION = 1;
 
@@ -47,9 +46,11 @@ const header = (payload: Part | undefined, name: string) =>
 
 /** `"Ana Lima" <ana@example.com>` → name and address. */
 export function parseAddress(value: string): { name: string; email: string } {
-  const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(value);
+  // One space for a run of them: the pattern below would try a long one again from each of its spaces.
+  const line = value.replace(/\s+/g, " ").trim();
+  const match = /^"?([^"<]*?)"? ?<([^>]+)>$/.exec(line);
   if (match) return { name: match[1].trim() || match[2].trim(), email: match[2].trim().toLowerCase() };
-  return { name: value.trim(), email: value.trim().toLowerCase() };
+  return { name: line, email: line.toLowerCase() };
 }
 
 const decode = (data: string) => Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
@@ -88,11 +89,24 @@ export function extractBody(root: Part | undefined): { body: string; attachments
       const text = part.body?.data ? decode(part.body.data) : "";
       const type = header(part, "content-type");
       const flowed = /;\s*format\s*=\s*"?flowed/i.test(type) ? flowedText(text, /;\s*delsp\s*=\s*"?yes/i.test(type)) : text;
-      return { text: mime === "text/html" ? htmlText(text) : tidyText(flowed), plain: mime === "text/plain" };
+      if (mime === "text/plain") return { text: tidyText(flowed), plain: true };
+      const read = readHtml(text);
+      if (read.missing) incomplete = true;
+      return { text: read.text, plain: false };
     }
     return { text: "", plain: false };
   };
   return { body: walk(root, 0).text.trim().slice(0, BODY_MAX), attachments: attachments.slice(0, 20), incomplete };
+}
+
+/** A message's body, or what Gmail shows of it when it cannot be read: a mail is whatever its sender made it, and one
+ * that breaks the reading must not keep the others from coming in. The mail says that a part could not be read. */
+function bodyOf(raw: GmailMessage): ReturnType<typeof extractBody> {
+  try {
+    return extractBody(raw.payload);
+  } catch {
+    return { body: tidyText(unescapeHtml(raw.snippet ?? "")), attachments: [], incomplete: true };
+  }
 }
 
 const CATEGORIES: Array<[string, MailCategory]> = [["CATEGORY_PROMOTIONS", "promotions"], ["CATEGORY_SOCIAL", "social"], ["CATEGORY_UPDATES", "updates"], ["CATEGORY_FORUMS", "forums"]];
@@ -101,7 +115,7 @@ export function mapMessage(raw: GmailMessage): MessageRow | null {
   if (!raw.id) return null;
   const labels = raw.labelIds ?? [];
   const from = parseAddress(header(raw.payload, "from"));
-  const { body, attachments, incomplete } = extractBody(raw.payload);
+  const { body, attachments, incomplete } = bodyOf(raw);
   return {
     id: raw.id, threadId: raw.threadId ?? raw.id,
     from: from.name.slice(0, 200), fromEmail: from.email.slice(0, 320), to: header(raw.payload, "to").slice(0, 1000),
