@@ -7,20 +7,22 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { listEvents, updateSettings } from "@zirma/core";
 import { todoModule } from "@zirma/module-todo";
-import type { ConnectFlow, ConnectionsResponse } from "@zirma/protocol";
+import type { ConnectFlow, ConnectionsResponse, GoogleCapability } from "@zirma/protocol";
 import { createHttpServer, openHome } from "../src/index.ts";
 import { googleService } from "../src/google-service.ts";
 import { GoogleConnections } from "../src/google.ts";
 import { fileStore } from "../src/secrets.ts";
 
 const SCOPE = "https://www.googleapis.com/auth/";
+const CAL_LIST = `${SCOPE}calendar.calendarlist.readonly`;
+const CAL_READ = `${CAL_LIST} ${SCOPE}calendar.events.readonly`;
 
 function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), "alfred-google-"));
   writeFileSync(join(dataDir, "google-oauth-client.json"), JSON.stringify({ installed: { client_id: "test-client.apps.googleusercontent.com", client_secret: "test-secret" } }));
   const secrets = fileStore(join(dataDir, "secrets.json"));
   const calls: Array<{ url: string; body: URLSearchParams | null; auth: string | null }> = [];
-  let granted = `openid ${SCOPE}userinfo.email ${SCOPE}calendar.readonly`;
+  let granted = `openid ${SCOPE}userinfo.email ${CAL_READ}`;
   let refreshFails = false;
   const idToken = (email: string) => `x.${Buffer.from(JSON.stringify({ email })).toString("base64url")}.y`;
   // Stands in for Google: the token endpoint, revoke, and the calendar API.
@@ -65,7 +67,7 @@ test("connecting a Google account: consent URL, callback, token in the secret st
   assert.match(auth.searchParams.get("redirect_uri")!, /^http:\/\/127\.0\.0\.1:\d+\/callback$/);
   assert.equal(auth.searchParams.get("code_challenge_method"), "S256");
   assert.equal(auth.searchParams.get("access_type"), "offline");
-  assert.equal(auth.searchParams.get("scope"), `openid email ${SCOPE}calendar.readonly ${SCOPE}gmail.readonly`);
+  assert.equal(auth.searchParams.get("scope"), `openid email ${CAL_READ} ${SCOPE}gmail.readonly`);
 
   // A callback that is not ours changes nothing.
   assert.equal((await callback(url, { code: "c", state: "wrong" })).status, 400);
@@ -97,18 +99,68 @@ test("more capabilities later ask for the account's existing scopes plus the new
   const first = await google.start({ capabilities: ["calRead"] });
   await callback(first.url, { code: "c1", state: new URL(first.url).searchParams.get("state")! });
 
-  t.grant(`openid ${SCOPE}userinfo.email ${SCOPE}calendar.readonly ${SCOPE}calendar.events`);
+  t.grant(`openid ${SCOPE}userinfo.email ${CAL_READ} ${SCOPE}calendar.events`);
   const more = await google.start({ capabilities: ["calWrite"], account: "you@gmail.com" });
   const auth = new URL(more.url);
   assert.equal(auth.searchParams.get("login_hint"), "you@gmail.com");
   assert.equal(auth.searchParams.get("include_granted_scopes"), "true");
-  assert.equal(auth.searchParams.get("scope"), `openid email ${SCOPE}calendar.readonly ${SCOPE}calendar.events`);
+  assert.equal(auth.searchParams.get("scope"), `openid email ${CAL_READ} ${SCOPE}calendar.events`);
   await callback(more.url, { code: "c2", state: auth.searchParams.get("state")! });
   assert.deepEqual(google.status().accounts[0].capabilities, ["calRead", "calWrite"]);
 
   // Turning one off needs no trip to Google.
   google.disable("you@gmail.com", "calWrite");
   assert.deepEqual(google.status().accounts[0].capabilities, ["calRead"]);
+});
+
+/** Signs in with what the user turned on, while Google answers that it granted `scopes`; what the sign-in came to. */
+async function signIn(t: ReturnType<typeof setup>, google: GoogleConnections, capabilities: GoogleCapability[], scopes: string, account?: string) {
+  t.grant(`openid ${SCOPE}userinfo.email ${scopes}`);
+  const { id, url } = await google.start({ capabilities, ...(account ? { account } : {}) });
+  const asked = new URL(url).searchParams;
+  await callback(url, { code: "c", state: asked.get("state")! });
+  const flow = google.flow(id);
+  assert.ok(flow?.status === "done");
+  return { asked: asked.get("scope")!.split(" "), capabilities: flow.capabilities, missing: flow.missing };
+}
+
+test("the calendar asks for the list of calendars and their events, never for everything a calendar holds", async (context) => {
+  const t = setup();
+  const google = new GoogleConnections({ dataDir: t.dataDir, secrets: t.secrets, fetch: t.fakeFetch });
+  context.after(() => google.close());
+  // Changing events alone needs the list too: Google does not give it with calendar.events.
+  const write = await signIn(t, google, ["calWrite"], `${CAL_LIST} ${SCOPE}calendar.events`);
+  assert.deepEqual(write.asked, ["openid", "email", CAL_LIST, `${SCOPE}calendar.events`]);
+  assert.deepEqual([write.capabilities, write.missing], [["calWrite"], []]);
+});
+
+test("a calendar capability is on only when everything it needs was granted", async (context) => {
+  const t = setup();
+  const google = new GoogleConnections({ dataDir: t.dataDir, secrets: t.secrets, fetch: t.fakeFetch });
+  context.after(() => google.close());
+  // The list was unticked: no calendar could be read, and none chosen to write to.
+  const noList = await signIn(t, google, ["calRead", "calWrite"], `${SCOPE}calendar.events.readonly ${SCOPE}calendar.events`);
+  assert.deepEqual([noList.capabilities, noList.missing], [[], ["calRead", "calWrite"]]);
+  // Changing was unticked: reading still works.
+  const readOnly = await signIn(t, google, ["calRead", "calWrite"], CAL_READ);
+  assert.deepEqual([readOnly.capabilities, readOnly.missing], [["calRead"], ["calWrite"]]);
+  // Leave to change events is leave to see them.
+  const viaWrite = await signIn(t, google, ["calRead", "calWrite"], `${CAL_LIST} ${SCOPE}calendar.events`);
+  assert.deepEqual([viaWrite.capabilities, viaWrite.missing], [["calRead", "calWrite"], []]);
+});
+
+test("an account connected when Zirma asked for the whole calendar keeps it, also when more is turned on", async (context) => {
+  const t = setup();
+  const google = new GoogleConnections({ dataDir: t.dataDir, secrets: t.secrets, fetch: t.fakeFetch });
+  context.after(() => google.close());
+  const before = `${SCOPE}calendar.readonly ${SCOPE}calendar.events`;
+  await signIn(t, google, ["calRead", "calWrite"], before);
+  assert.deepEqual(google.status().accounts[0].capabilities, ["calRead", "calWrite"]);
+  const more = await signIn(t, google, ["mailSend"], `${before} ${SCOPE}gmail.send`, "you@gmail.com");
+  assert.deepEqual([more.capabilities, more.missing], [["calRead", "calWrite", "mailSend"], []]);
+  assert.ok(!more.asked.includes(`${SCOPE}calendar.readonly`));
+  // Nothing has to be signed in again for the calendar to be read.
+  assert.deepEqual(await google.check("you@gmail.com"), { calendar: 3 });
 });
 
 test("cancelling at Google, and cancelling from Zirma, end the sign-in without connecting", async () => {
