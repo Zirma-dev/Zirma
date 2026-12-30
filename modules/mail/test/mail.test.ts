@@ -120,6 +120,59 @@ test("plain mail that says it is format=flowed has its wrapped lines joined back
   assert.equal(flowed("text/plain; charset=utf-8").split("\n")[0], "Thanks for the draft. Clause 4 needs another pass");
 });
 
+/** Mail built to be hard to read, by anyone who has the address. Each took from several seconds to for ever, or
+ * overflowed the stack, before its reading was bounded. `missing`: words that could have been kept were left out. */
+const HOSTILE: Array<{ name: string; html: string; body: RegExp; missing?: true }> = [
+  { name: "dots in a row, then a word", html: `<p>a ${"· ".repeat(60)}b</p>`, body: /^a (· ){60}b$/ },
+  { name: "nested deeper than the stack", html: `${"<div>".repeat(5_000)}far down`, body: /^Plain text of/, missing: true },
+  { name: "nested, with end tags that close nothing", html: "<b></x>".repeat(19_000) + "far down", body: /^Plain text of/, missing: true },
+  { name: "spaces kept as they are", html: `<pre>a${" ".repeat(400_000)}b</pre>`, body: /^a {100}/ },
+  { name: "spaces by name", html: `<p>a${"&nbsp;".repeat(200_000)}b</p>`, body: /^a$/, missing: true },
+  { name: "a list without an end", html: `<ol>${"<li>a</li>".repeat(100_000)}</ol>`, body: /^1\. a\n2\. a\n/ },
+  { name: "a table without an end", html: `<table><tr>${"<td>a</td>".repeat(100_000)}</tr></table>`, body: /^a · a · a/ },
+  { name: "paragraphs without an end", html: "<p>a<b>b</b></p>".repeat(100_000), body: /^ab\n\nab\n/ },
+  { name: "quotes in quotes", html: "<blockquote>a".repeat(5_000), body: /^> a\n>\n>> a\n/ },
+];
+
+test("a mail built to be hard to read is read as far as it goes, in little time", () => {
+  for (const { name, html, body, missing = false } of HOSTILE) {
+    const started = Date.now();
+    const row = mapMessage(message("m1", { html }))!;
+    // Seconds more than it takes, for a busy machine; the least of these took longer than that.
+    assert.ok(Date.now() - started < 3_000, `${name}: ${Date.now() - started} ms`);
+    assert.match(row.body, body, name);
+    assert.equal(row.bodyIncomplete, missing, `${name}: says when a part of it was left out`);
+  }
+  const plain = (text: string, type = "text/plain") => extractBody({ mimeType: "text/plain", headers: [{ name: "Content-Type", value: type }], body: { data: b64(text) } }).body;
+  const started = Date.now();
+  assert.match(plain(`a${" ".repeat(400_000)}b`), /^a {100}/);
+  assert.match(plain("a \n".repeat(300_000), "text/plain; format=flowed; delsp=yes"), /^a{20000}$/);
+  assert.deepEqual(parseAddress(`Ana${" ".repeat(400_000)}Lima`).name, "Ana Lima");
+  assert.ok(Date.now() - started < 3_000, `plain mail: ${Date.now() - started} ms`);
+});
+
+test("one mail that is hard or impossible to read does not keep the others from coming in", async () => {
+  const w = world();
+  const broken = message("broken", { subject: "Cannot be read" });
+  Object.defineProperty(broken.payload, "parts", { get() { throw new Error("not a mail's parts"); } });
+  const messages: Record<string, unknown> = {
+    before: message("before"), broken: { ...broken, snippet: "What Gmail says &amp; shows of it" }, after: message("after"),
+    ...Object.fromEntries(HOSTILE.map(({ html }, index) => [`h${index}`, message(`h${index}`, { html })])),
+  };
+  const inbox = Object.keys(messages);
+  await syncMail(w, { google: fakeGmail({ inbox, unread: [], messages }) });
+  const snapshot = mailModule.snapshot!(w) as MailSnapshot;
+  assert.equal(snapshot.sources[0].error, null);
+  assert.deepEqual(snapshot.messages.map((mail) => mail.id).sort(), [...inbox].sort());
+  const read = (id: string) => runQuery([mailModule], w, "mail.message", { id }) as MailDetail;
+  assert.deepEqual([read("before").body, read("after").body], ["Plain text of before", "Plain text of after"]);
+  assert.deepEqual([read("broken").subject, read("broken").body, read("broken").bodyIncomplete], ["Cannot be read", "What Gmail says & shows of it", true], "it is there all the same, with what Gmail shows of it");
+});
+
+test("dots that part cells go from the ends of a line, and stay between words", () => {
+  assert.equal(htmlText("<p>· · a · · b ·  ·</p><p> · </p><p>c</p>"), "a · · b\n\nc");
+});
+
 test("mail kept from before is read again in place, without being told as new; a read that fails waits for the next pass", async () => {
   const w = world();
   const messages: Record<string, unknown> = { m1: message("m1", { at: 2 }), m2: message("m2", { at: 1 }), m3: message("m3", { at: 0 }) };
