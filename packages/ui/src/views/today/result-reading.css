@@ -1,4 +1,7 @@
-/* A report read in its card on Today (Detail.tsx, conversation/RunResult.tsx `reading`). Keep wide tables and code scrollable inside the reading column. */
+/* A report read in its card on Today (Detail.tsx, conversation/RunResult.tsx `reading`). Keep wide tables and code scrollable inside the reading column.
+   Spacing is on the scale (docs/design/style.md 7.2), in steps and not in em: the type here has one size. Measured
+   words to words, the lines of a paragraph are 15 apart, the items of a list 19 (23 when it was written with blank
+   lines), paragraphs 27, and a heading has 36 to 37 over it and 17 to 18 under it. */
 .inbox-result-reading {
   width: 100%;
   font-size: 1rem;
@@ -11,14 +14,14 @@
   font-size: 1rem;
   line-height: 1.65;
 }
-.inbox-result-reading > .md > * + * { margin-block-start: .85em; }
+.inbox-result-reading > .md > * + * { margin-block-start: var(--s-12); }
 .inbox-result-reading > .md > .md-h {
   color: var(--ink);
   line-height: 1.35;
   font-weight: 650;
 }
 .inbox-result-reading > .md > .md-h[data-level="1"] { font-size: 1.125rem; }
-.inbox-result-reading > .md > .md-h:not(:first-child) { margin-block-start: 1.4em; }
-.inbox-result-reading > .md > .md-h + * { margin-block-start: .3em; }
-.inbox-result-reading > .md > :is(ul, ol) { gap: .35em; }
-.inbox-result-reading > .md > :is(ul, ol)[data-loose] { gap: .6em; }
+.inbox-result-reading > .md > .md-h:not(:first-child) { margin-block-start: var(--s-24); }
+.inbox-result-reading > .md > .md-h + * { margin-block-start: var(--s-4); }
+.inbox-result-reading > .md > :is(ul, ol) { gap: var(--s-4); }
+.inbox-result-reading > .md > :is(ul, ol)[data-loose] { gap: var(--s-8); }
