@@ -26,6 +26,15 @@ const toy = defineModule({
       input: Type.Object({ word: Type.String() }),
       run: (world, input) => write(world, `said ${input.word}`, false),
     }),
+    defineOp({
+      // Said only while the log is as long as it was when this was proposed.
+      name: "toy.answer",
+      input: Type.Object({ seen: Type.Integer() }),
+      stillAsProposed(world, input) {
+        if (world.db.prepare("SELECT count(*) AS n FROM toy_log").get()!.n !== input.seen) throw new Refused("changed", "more was said since");
+      },
+      run: (world, input) => write(world, `answered ${input.seen}`, false),
+    }),
   ],
   tools: [],
 });
@@ -72,4 +81,18 @@ test("outside a yes, a step runs by itself", () => {
   const { world, log } = setup();
   world.tx(() => applyStep(world, [toy], put("top", "ball")));
   assert.deepEqual(log(), ["alone top: ball"]);
+});
+
+test("whether things are as they were proposed on is asked of every step before the first one writes", () => {
+  const { world, log, yes } = setup();
+  const answer = (seen: number): ProposalStep => ({ op: "toy.answer", input: { seen }, preview: "answer" });
+  // What the steps before it write is not someone else's change.
+  assert.equal(yes([say("hi"), answer(0), answer(0)]).state, "executed");
+  assert.deepEqual(log(), ["said hi", "answered 0", "answered 0"]);
+  // Someone else's is, also when the first step does not mind it; and nothing is written.
+  assert.equal(yes([say("bye"), answer(2)]).state, "stale");
+  assert.equal(log().length, 3);
+  // A step left out is not asked.
+  assert.equal(yes([say("bye"), answer(2)], [1]).state, "executed");
+  assert.equal(world.db.prepare("SELECT count(*) AS n FROM toy_log").get()!.n, 4);
 });

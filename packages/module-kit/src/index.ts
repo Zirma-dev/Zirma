@@ -154,6 +154,10 @@ export interface ModuleOp<P extends TSchema = TSchema> {
   run(world: World, input: Static<P>): unknown;
   /** The same target cannot be selected twice for this operation in one decision. */
   uniqueBy?(input: Static<P>): string;
+  /** For the steps of one yes: whether what this one changes is still as it was proposed on; throws (`Refused`) when it is
+   * not. Asked of every step before the first one writes, so what an earlier step changes is not taken for someone
+   * else's change, and someone else's never for an earlier step's. */
+  stillAsProposed?(world: World, input: Static<P>): void;
   /** The steps of one yes that go in together (several lines or changes to one file: one write). They are grouped by
    * `key`, and each group is carried out by one `run` when its first step comes up; the rest of the group then have
    * nothing left to do. Without it, each step runs by itself. A proposal may mix it with other operations and keys,
@@ -676,15 +680,16 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
 }
 
 /** Checks a whole selection before its first side effect, including proposals saved by an older version: every step
- * names an operation, its input passes that operation's checks, and no target is chosen twice where that is refused
- * (`uniqueBy`). */
-function checkSelection(modules: readonly ZirmaModule[], steps: readonly ProposalStep[]): void {
+ * names an operation, its input passes that operation's checks, no target is chosen twice where that is refused
+ * (`uniqueBy`), and what it changes is as it was proposed on (`stillAsProposed`). */
+function checkSelection(world: World, modules: readonly ZirmaModule[], steps: readonly ProposalStep[]): void {
   const ops = modules.flatMap((module) => module.ops);
   const used = new Map<string, Set<string>>();
   for (const step of steps) {
     const op = ops.find((candidate) => candidate.name === step.op);
     if (!op) throw new UnknownOpError(step.op);
     const input = checked(op.input, step.input, `input for ${op.name}`);
+    op.stillAsProposed?.(world, input);
     if (!op.uniqueBy) continue;
     const key = op.uniqueBy(input);
     const seen = used.get(op.name) ?? new Set<string>();
@@ -714,7 +719,7 @@ export function applyStep(world: World, modules: readonly ZirmaModule[], step: P
   if (!op) throw new UnknownOpError(step.op);
   const steps = coreContext()?.proposalSteps;
   if (steps && !steps.includes(step)) throw new Error("Step outside the accepted proposal");
-  if (steps && step === steps[0]) checkSelection(modules, steps);
+  if (steps && step === steps[0]) checkSelection(world, modules, steps);
   let result: unknown;
   if (steps && op.together) {
     const group = groupOf(op, op.together, steps, step);
@@ -833,7 +838,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
           steps.push({ op: pinned.op, input: pinned.input, preview, ...(pinned.detail ? { detail: pinned.detail } : {}) });
           subjects.push(...(pinned.subjects ?? []));
         }
-        try { checkSelection(modules, steps); } catch (error) { return (error as Error).message; }
+        try { checkSelection(world, modules, steps); } catch (error) { return (error as Error).message; }
         const run = coreContext()?.run;
         const conversationId = run ? getRun(world, run.id).run.conversationId : null;
         const proposal = openProposal(world, { title: String(params.title ?? ""), summary: String(params.summary ?? ""), steps, subjects, conversationId, replaces: params.replaces === true });

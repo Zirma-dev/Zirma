@@ -179,6 +179,34 @@ test("two steps may be about one event; one changed by the user since it was pro
   assert.deepEqual(lines(w), kept.map((one) => (one.startsWith("01-28") ? one.replace("Algebra", "Algebra, exam") : one)));
 });
 
+test("a time changed by the user since is left as they made it, whichever step it is in and in everything from a time on", async (t) => {
+  const w = world(t);
+  accept(w, (await propose(w, algebra)).id);
+  const first = on(w, "2027-01-20").id, second = on(w, "2027-01-25").id;
+  const change = (day: string, title: string) => ask(w, "calendar.edit", { account: "zirma", id: on(w, day).id, title });
+  let n = 0;
+  const late = async (...calls: Call[]) => {
+    const { id } = await propose(w, ...calls);
+    change("2027-01-25", `Exam ${++n}`);
+    const kept = lines(w);
+    assert.equal(accept(w, id), "stale");
+    assert.deepEqual(lines(w), kept, "nothing of it is done");
+  };
+  await late(["calendar_change", { event: first, location: "Room 9" }], ["calendar_remove", { event: second }]);
+  await late(["calendar_change", { event: first, location: "Room 9" }], ["calendar_move", { event: second, start: "2027-01-25T15:00", end: "2027-01-25T16:00" }]);
+  await late(["calendar_remove", { event: first, onwards: true }]);
+  await late(["calendar_change", { event: first, onwards: true, start: "2027-01-21T12:00" }]);
+  // Cancelled since: that is a change to what follows, too.
+  const { id } = await propose(w, ["calendar_change", { event: first, onwards: true, location: "Room 5" }]);
+  ask(w, "calendar.delete", { account: "zirma", id: on(w, "2027-01-29").id });
+  assert.equal(accept(w, id), "stale");
+  // One before the time it begins at is not among them.
+  const rest = await propose(w, ["calendar_remove", { event: second, onwards: true }]);
+  change("2027-01-20", "First lesson");
+  assert.equal(accept(w, rest.id), "executed");
+  assert.deepEqual(lines(w).map((one) => one.slice(0, 5)), ["01-20", "01-22"]);
+});
+
 test("a class that waits for a yes is moved by any of its times: the hour for all, the day for that day of the week", async (t) => {
   const w = world(t);
   updateSettings(w, { locale: "en" });

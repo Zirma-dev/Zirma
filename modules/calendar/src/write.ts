@@ -15,11 +15,11 @@
  * The operations check a change against the mirror and put it together; who then takes it is the account's
  * `CalendarWriter`. Google's puts it in the outbound queue; Zirma's own calendar (own.ts) has it at once.
  */
-import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localDate, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
+import { acceptingProposal, amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localDate, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { addDays, mapEvent, newEventId, wordsOf, type GoogleEvent } from "./google.ts";
 import { recurrence } from "./ics.ts";
 import { colourOf, colourSeries, everySource, mirrorWindow, putEvent, type MirrorRow } from "./mirror.ts";
-import { changedInProposal, dayRefusal, here, ownOnwards, ownRow, ownWriter, undoOwn } from "./own.ts";
+import { dayRefusal, here, ownOnwards, ownRow, ownVersion, ownWriter, undoOwn } from "./own.ts";
 import { beginning, carried, dayOf, daysFrom, isOn, plusDays, ruleOf, sameWhen, timesOf, wallsIn, WEEKDAYS, type Repeat } from "./repeat.ts";
 import { GOOGLE_NOTES_MAX, NOTES_MAX, OWN, type CalendarFields, type CalendarPending, type CalendarWhen, type CalendarWritten } from "./types.ts";
 import { format, SAY } from "./words.ts";
@@ -33,7 +33,8 @@ type When = CalendarWhen;
  * name the event it made (to take it back, docs/design/one-line.md 2.7). Left out, one is chosen when it is queued. */
 export interface AddInput { account: string; calendarId: string; calendar: string; title: string; when: When; location?: string; notes?: string; repeat?: Repeat; eventId?: string }
 type NewEvent = AddInput & { eventId: string };
-export interface MoveInput { account: string; calendarId: string; eventId: string; title: string; etag: string | null; when: When; notify: boolean; attendees: number }
+/** `before`: when it was as the move was proposed, to compare with Google when the mirror has no version of it. */
+export interface MoveInput { account: string; calendarId: string; eventId: string; title: string; etag: string | null; before?: When; when: When; notify: boolean; attendees: number }
 /** What the user changed of an event, by hand. `title` is what it was called before; `before`, what the fields changed
  * were. */
 export interface EditInput { account: string; calendarId: string; eventId: string; title: string; changes: CalendarFields; etag?: string | null; before?: CalendarFields; notify: boolean; attendees: number }
@@ -57,7 +58,8 @@ const Were = Type.Optional(Type.Object({ title: Type.Optional(Type.String({ maxL
   location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String()) }));
 /** Which times of a repeating event a change is for: that one, or that one and all after it (Zirma's own only). */
 export type From = "this" | "onwards";
-/** The event's version as whoever proposed the change read it: changed since, it is refused. */
+/** The version of what a change is about as whoever proposed it read it: changed since, it is refused. It is the event's
+ * (`etag`); for a change from one time on, that of all of it from there (`ownVersion`). */
 const ExpectedEtag = Type.Optional(Type.String({ maxLength: 500 }));
 const FromSchema = Type.Optional(Type.Union([Type.Literal("this"), Type.Literal("onwards")]));
 
@@ -135,8 +137,10 @@ export const calendarOps = [
   defineOp({
     name: "calendar.move",
     input: Type.Object({ ...Ids, eventId: Type.String({ maxLength: 1024 }), title: Type.String({ maxLength: 300 }), etag: Type.Union([Type.String({ maxLength: 200 }), Type.Null()]),
-      when: WhenSchema, notify: Type.Boolean(), attendees: Type.Integer({ minimum: 0 }) }),
+      before: Type.Optional(WhenSchema), when: WhenSchema, notify: Type.Boolean(), attendees: Type.Integer({ minimum: 0 }) }),
+    stillAsProposed: (world, input) => refuseMoved(world, input as MoveInput),
     run(world, input) {
+      if (!acceptingProposal()) refuseMoved(world, input as MoveInput);
       refuseBadTime(input.when as When);
       return writerFor(input.account).move(world, input as MoveInput);
     },
@@ -204,13 +208,14 @@ export const calendarOps = [
     name: "calendar.edit",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), expectedEtag: ExpectedEtag, were: Were, title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: GOOGLE_NOTES_MAX })), from: FromSchema }),
+    stillAsProposed: (world, input) => refuseChanged(world, input),
     run(world, input): CalendarWritten {
       refuseOnwards(input);
       const row = eventIn(world, input.account, input.id);
       if (!row) throw eventGone();
       if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
       if (row.organizer_self !== 1) throw notOrganizer();
-      refuseChanged(world, row, input.expectedEtag);
+      if (!acceptingProposal()) refuseChanged(world, input);
       const title = input.title?.trim();
       const before = fieldsOf(world, row);
       const changes: EditInput["changes"] = {
@@ -237,6 +242,7 @@ export const calendarOps = [
   defineOp({
     name: "calendar.delete",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), expectedEtag: ExpectedEtag, from: FromSchema }),
+    stillAsProposed: (world, input) => refuseChanged(world, input),
     run(world, input): CalendarWritten {
       refuseOnwards(input);
       const row = eventIn(world, input.account, input.id);
@@ -251,7 +257,7 @@ export const calendarOps = [
       }
       if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
       if (row.organizer_self !== 1) throw notOrganizer();
-      refuseChanged(world, row, input.expectedEtag);
+      if (!acceptingProposal()) refuseChanged(world, input);
       return remove({
         account: row.account, calendarId: row.calendar_id, eventId: eventIdOf(row), title: row.title, at: whenWas(row, locale),
         notify: row.attendees > 1, attendees: row.attendees,
@@ -280,9 +286,15 @@ const notOrganizer = () => new Refused("no_permission", "Someone else organizes 
 function refuseOnwards({ account, from }: { account: string; from?: From }): void {
   if (from === "onwards" && account !== OWN) throw new Refused("invalid", "Only events in Zirma's own calendar are changed from one time on", { field: "from" });
 }
-function refuseChanged(world: World, row: MirrorRow, expected?: string): void {
-  if (expected === undefined || expected === row.etag || (row.account === OWN && changedInProposal(world, eventIdOf(row)))) return;
-  throw new Refused("changed", "The event changed since this was proposed");
+/** One that is gone is for the change itself to say. */
+function refuseChanged(world: World, { account, id, expectedEtag, from }: { account: string; id: string; expectedEtag?: string; from?: From }): void {
+  if (expectedEtag === undefined) return;
+  const row = eventIn(world, account, id);
+  if (row && (account === OWN ? ownVersion(world.db, id, from === "onwards") : row.etag) !== expectedEtag) throw new Refused("changed", "The event changed since this was proposed");
+}
+/** A move in Google is held against its version when it is delivered. */
+function refuseMoved(world: World, { account, calendarId, eventId, etag }: MoveInput): void {
+  if (account === OWN && etag) refuseChanged(world, { account, id: `${calendarId}:${eventId}`, expectedEtag: etag });
 }
 /** What an event says now: as last read, with the user's own changes still on their way to it. */
 function fieldsOf(world: World, row: MirrorRow): CalendarFields {
@@ -491,6 +503,11 @@ function ownEvent(world: World, ref: string): MirrorRow {
   if (row.account !== OWN) throw new Refused("no_permission", "This event is in the user's Google Calendar, and only one Zirma keeps itself can be changed or deleted from here. calendar_move can propose another time for it; for anything else, tell them they can do it on the Calendar page.");
   return row;
 }
+/** The version a proposed change to one of Zirma's own events is held against at the yes. */
+const versionOf = (world: World, row: MirrorRow, onwards: boolean) => {
+  const version = ownVersion(world.db, row.id, onwards);
+  return version ? { expectedEtag: version } : {};
+};
 const Onwards = Type.Optional(Type.Boolean({ description: "true: this time and every later one. Left out: this time only." }));
 const Times = {
   start: Type.Optional(Type.String({ description: "Start, YYYY-MM-DDTHH:MM in the user's local time" })),
@@ -558,7 +575,7 @@ export const calendarWriteTools = [
       const when = whenFrom(params);
       refuseBadTime(when);
       const input: MoveInput = {
-        account: row.account, calendarId: row.calendar_id, eventId: eventIdOf(row), title: row.title, etag: row.etag, when,
+        account: row.account, calendarId: row.calendar_id, eventId: eventIdOf(row), title: row.title, etag: row.etag, before: fieldsOf(world, row).when, when,
         notify: row.attendees > 1, attendees: row.attendees,
       };
       return { op: "calendar.move", input, preview: withClashes(world, SAY[userLocale(world)].move(input), input, row.id) };
@@ -593,7 +610,7 @@ export const calendarWriteTools = [
       const later = params.onwards ? ownOnwards(world.db, eventIdOf(row), changes.when) : null;
       const words = SAY[userLocale(world)].change({ title: row.title, at: now, onwards: !!later, changes, ...(later?.days ? { days: later.days } : {}), ...(later?.clock ? { clock: true } : {}) });
       return {
-        op: "calendar.edit", input: { account: row.account, id: row.id, ...(row.etag ? { expectedEtag: row.etag } : {}), ...changes, ...(later ? { from: "onwards" } : {}) },
+        op: "calendar.edit", input: { account: row.account, id: row.id, ...versionOf(world, row, !!later), ...changes, ...(later ? { from: "onwards" } : {}) },
         preview: !changes.when ? words : later ? withClashes(world, words, later.asked, later.series, later.zone) : withClashes(world, words, { when: changes.when }, row.id),
         ...(changes.notes ? { detail: changes.notes } : {}),
       };
@@ -610,7 +627,7 @@ export const calendarWriteTools = [
     pin(world, params) {
       const row = ownEvent(world, params.event), onwards = !!params.onwards && !!row.recurring;
       return {
-        op: "calendar.delete", input: { account: row.account, id: row.id, ...(row.etag ? { expectedEtag: row.etag } : {}), ...(onwards ? { from: "onwards" } : {}) },
+        op: "calendar.delete", input: { account: row.account, id: row.id, ...versionOf(world, row, onwards), ...(onwards ? { from: "onwards" } : {}) },
         preview: SAY[userLocale(world)].remove({ title: row.title, at: whenIn(row), onwards }),
       };
     },
@@ -744,18 +761,25 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
   }
   if (outbound.action === "move") {
     const move = input as MoveInput;
-    const answer = await session.send("PATCH", `${url}?sendUpdates=${move.notify ? "all" : "none"}`, googleTime(move.when),
-      { signal, ...(move.etag ? { headers: { "If-Match": move.etag } } : {}) });
+    const patch = (etag: string) => session.send("PATCH", `${url}?sendUpdates=${move.notify ? "all" : "none"}`, googleTime(move.when), { signal, headers: { "If-Match": etag } });
+    let answer = move.etag ? await patch(move.etag) : null;
+    if (!answer || answer.status === 412) {
+      // Changed in Google since it was proposed; maybe by an earlier try of this very move. One proposed while the mirror
+      // had no version of it (calendar:8) is made only when the event is still where it was then.
+      const current = await session.get(url, signal);
+      if (current.status === "cancelled") return { state: "failed", error: "The event is no longer in the calendar" };
+      if (sameTime(current, move.when)) return { state: "done" };
+      if (answer || !move.before || !sameTime(current, move.before) || typeof current.etag !== "string" || !current.etag) {
+        return { state: "failed", error: "The event changed in Google since this was proposed" };
+      }
+      answer = await patch(current.etag);
+      if (answer.status === 412) return { state: "unclear", error: "The event changed during the move" };
+    }
     if (answer.status < 300) {
       store(world, input.account, input.calendarId, answer.body);
       return { state: "done" };
     }
     if (answer.status === 404 || answer.status === 410) return { state: "failed", error: "The event is no longer in the calendar" };
-    if (answer.status === 412) {
-      // Changed in Google since it was proposed; maybe by an earlier try of this very move.
-      const current = await session.get(url, signal);
-      return sameTime(current, move.when) ? { state: "done" } : { state: "failed", error: "The event changed in Google since this was proposed" };
-    }
     return unsent(answer);
   }
   const respond = input as RespondInput;
