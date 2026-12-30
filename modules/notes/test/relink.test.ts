@@ -68,6 +68,15 @@ test("rows that name pages under the page that moved follow it", () => {
   assert.equal(read("Study/Workbench"), links("Course/Lecture 4.md", "Course/Lecture 5.md"));
 });
 
+test("a page that gets the name of another: links to that one by its name alone say its whole path, and no others change", () => {
+  const { read, move, flip } = setup({ "Start": "See [[Plan#June|the plan]] and [[Route]].\n", "Trips/Kyoto": "[[Plan]] and [[Trips/Plan]]\n", "Trips/Plan": "x\n", "Study/Route": "x\n" });
+  assert.deepEqual(move("Study/Route", { title: "Plan" }).changed, ["Start"]);
+  assert.equal(read("Start"), "See [[Trips/Plan#June|the plan]] and [[Study/Plan]].\n");
+  assert.equal(read("Trips/Kyoto"), "[[Plan]] and [[Trips/Plan]]\n", "from its own folder the name still says which");
+  flip();
+  assert.equal(read("Start"), "See [[Trips/Plan#June|the plan]] and [[Study/Route]].\n", "taken back, both still lead where they led");
+});
+
 test("the whole folder renamed: rows beside the page still hold, rows by a whole path follow", () => {
   const { read, move } = setup({ "Study": "x\n", "Study/Workbench": links("Mistakes.md | pin"), "Study/Workbench/Derivation": links("Study/Mistakes.md"), "Study/Mistakes": "x\n", "Old/Mistakes": "x\n" });
   assert.deepEqual(move("Study", { title: "Machine learning" }).changed, ["Machine learning/Workbench/Derivation"]);
@@ -103,13 +112,13 @@ const row = (target: string) => writeDoor({ name: "", to: { kind: "page", target
 
 test("a row that leads to a page with a mark in its name follows it, taken back and done again too", () => {
   for (const name of ["C# basics", "x^2", "a|b", "Question[1]", "100% #1"]) {
-    const before = links(`${row(name)} | pin`, `Mine | ${row(`Study/${name}`)}`, "100%23.md"), after = links("New name.md | pin", "Mine | New name.md", "100%23.md");
+    const before = links(`${row(name)} | pin`, `Mine | ${row(`Study/${name}`)}`, "100%23.md"), after = links("New name.md | pin", "Mine | Study/New name.md", "100%23.md");
     // Pages the name would be taken for, were it taken apart as a link's.
     const { read, move, flip } = setup({ "Study/Workbench": before, [`Study/${name}`]: "x\n", "Study/C": "x\n", "Study/x": "x\n", "Study/b": "x\n", "Study/100%23": "x\n" });
     move(`Study/${name}`, { title: "New name" });
     assert.equal(read("Study/Workbench"), after, name);
     flip();
-    assert.equal(read("Study/Workbench"), links(`${row(name)} | pin`, `Mine | ${row(name)}`, "100%23.md"), name);
+    assert.equal(read("Study/Workbench"), before, name);
     flip(true);
     assert.equal(read("Study/Workbench"), after, name);
   }
@@ -150,4 +159,19 @@ test("a row written by hand as a link says it, with a heading, still follows its
   move("Study/Study plan", { title: "Schedule" });
   move("Study/C", { title: "C language" });
   assert.equal(read("Study/Workbench"), links("Schedule.md", "Schedule.md | pin", "Schedule.md", "C language.md"));
+});
+
+test("a row that says the whole path keeps saying it: a page of the same name at the top is not taken for the one it led to", () => {
+  const { read, move, flip } = setup({ "Study/Workbench": links("Study/Week.md | pin", "Week.md"), "Study/Week": "x\n", "Timetable": "x\n" });
+  move("Study/Week", { title: "Timetable" });
+  assert.equal(read("Study/Workbench"), links("Study/Timetable.md | pin", "Timetable.md"));
+  flip();
+  assert.equal(read("Study/Workbench"), links("Study/Week.md | pin", "Week.md"));
+});
+
+test("a row that is the whole path of one page is that page's, also where one of that path is under the folder", () => {
+  const { read, move } = setup({ "Study/Workbench": links("Study/Week.md"), "Study/Week": "x\n", "Study/Study": "x\n", "Study/Study/Week": "x\n" });
+  assert.deepEqual(move("Study/Study/Week", { title: "Day" }).changed, []);
+  assert.deepEqual(move("Study/Week", { title: "Month" }).changed, ["Study/Workbench"]);
+  assert.equal(read("Study/Workbench"), links("Study/Month.md"));
 });

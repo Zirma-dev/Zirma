@@ -86,10 +86,13 @@ export function useZirma(): Zirma {
       window.setTimeout(() => setFresh((current) => { const next = new Set(current); next.delete(subject); return next; }), 2400);
     }
     if (event.runId && runStopped(event)) liveReplies.end(event.runId);
+    const inState = !NOT_STATE.has(event.kind);
+    // Before anyone hears of it: what they do about it is done as of this.
+    if (inState) api.position.told(event.seq);
     for (const listener of listeners.current) listener(event);
     reads.heard(event);
-    if (!NOT_STATE.has(event.kind)) scheduleRefresh();
-  }, [scheduleRefresh, reads]);
+    if (inState) scheduleRefresh();
+  }, [scheduleRefresh, reads, api]);
 
   useEffect(() => {
     let unsubscribe = () => {};

@@ -5,10 +5,11 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { app, dialog, Notification, shell } from "electron";
 import { currentStage } from "@zirma/core/stage";
-import { ensureHomeNode, healthy, restartHomeNode, stopHomeNode } from "./home-node.ts";
+import { ensureHomeNode, healthy, isLoaded, restartHomeNode, stopHomeNode } from "./home-node.ts";
 import { client, config, here, say, state } from "./state.ts";
 import { updateTray } from "./tray.ts";
 import { installApp, lastCommit, UPDATE_LOG, updateText } from "./update-app.ts";
+import { loadMissedPage } from "./windows.ts";
 
 /** Development only: asks, then installs the last commit into /Applications/Zirma.app, and says how it went. */
 export async function updateInstalledApp(): Promise<void> {
@@ -38,21 +39,42 @@ export async function updateInstalledApp(): Promise<void> {
   note.show();
 }
 
-/** A node someone started by hand (npm start) went away: run our own under launchd. */
-export async function takeOver(): Promise<void> {
-  if (state.mode !== "external" || client.connected || (await healthy(config.port))) return;
+/** Makes sure a home node answers, the menu bar saying so meanwhile. One that does not start is told, never thrown:
+ * the app goes on without it, and connects once it is there (nodeConnection). */
+export async function startHomeNode(): Promise<void> {
+  state.mode = "starting";
+  updateTray();
   try {
     state.mode = await ensureHomeNode(config);
+    updateTray();
   } catch (error) {
     state.mode = "stopped";
+    updateTray();
     showStartError(error);
+  }
+}
+
+/** A node someone started by hand (npm start) went away: run our own under launchd. */
+async function takeOver(): Promise<void> {
+  if (state.mode !== "external" || client.connected || (await healthy(config.port))) return;
+  await startHomeNode();
+}
+
+/** The app's connection to the home node came or went. */
+export function nodeConnection(connected: boolean): void {
+  if (connected) {
+    // It answers after all: it came up after this app had stopped waiting for it, or someone started one by hand.
+    if (state.mode === "stopped") state.mode = isLoaded(config) ? "launchd" : "external";
+    loadMissedPage();
+  } else if (state.mode === "external") {
+    setTimeout(() => void takeOver(), 3000);
   }
   updateTray();
 }
 
 export function toggleHomeNode(): void {
   if (state.mode === "stopped") {
-    void ensureHomeNode(config).then((next) => { state.mode = next; updateTray(); }).catch(showStartError);
+    void startHomeNode();
   } else {
     stopHomeNode(config);
     state.mode = "stopped";

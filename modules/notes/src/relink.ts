@@ -15,6 +15,8 @@ import { pageWrites } from "./writes.ts";
 export interface Names {
   /** The pages with a link to it in their words. */
   links: readonly string[];
+  /** The links that name another page by the name alone this one is to have: that name may not say which one after it. */
+  shared: ReadonlyArray<{ page: string; target: string; leads: string }>;
   /** The pages with a component, and which page a row of theirs led to. */
   parts: readonly string[];
   find: PageResolver;
@@ -25,11 +27,13 @@ function pagesWithParts(world: World): string[] {
   return world.db.prepare("SELECT id FROM note_text WHERE body LIKE '%widget%'").all().map((row) => row.id as string);
 }
 
-/** Which page a component's row leads to, from the page it is on: one beside that page or under its folder by its path
- * there, else the page a link of that name finds. A name no link can say (`C# basics`) is looked up as it is. */
+/** Which page a component's row leads to, from the page it is on: the page whose whole path it is, as Zirma writes it
+ * (modules/goals bench-page.ts reads it so too); else one beside that page or under its folder by its path there; else
+ * the page a link of that name finds. A name no link can say (`C# basics`) is looked up as it is. */
 function rowResolver(world: World): PageResolver {
   const link = pageResolver(world), path = pathResolver(world);
   return (target, from) => {
+    if (path(target)?.toLowerCase() === target.toLowerCase()) return path(target);
     const resolve = linkSays(target) ? link : path;
     const folder = from ? parentOf(from) : null;
     const near = folder ? `${folder}/${target}` : null;
@@ -38,9 +42,11 @@ function rowResolver(world: World): PageResolver {
   };
 }
 
-/** What names this page, and the pages under it, now. */
-export function namesOf(world: World, page: string): Names {
+/** What names this page, and the pages under it, now, before it goes to `to`. */
+export function namesOf(world: World, page: string, to: string): Names {
   return {
+    shared: world.db.prepare("SELECT l.page, l.target, l.resolved FROM note_links l JOIN note_pages p ON p.id = l.resolved WHERE lower(p.title) = lower(?) AND l.resolved != ? AND l.target NOT LIKE '%/%'")
+      .all(to.split("/").pop()!, page).map((row) => ({ page: row.page as string, target: row.target as string, leads: row.resolved as string })),
     links: world.db.prepare("SELECT DISTINCT page FROM note_links WHERE resolved = ?").all(page).map((row) => row.page as string),
     parts: pagesWithParts(world),
     find: rowResolver(world),
@@ -74,7 +80,8 @@ function linkEdits(source: SourceBlock, body: string, from: string, to: string, 
 }
 
 /** Pages whose links or rows name the page that went from `from` to `to`, or a page under it, change them to where it
- * is now: only those that would no longer find it. Each page is one save with its own fingerprint; a page that is
+ * is now: only those that would no longer find it. So do links to another page that has the name it got: they say that
+ * page's whole path, where its name alone no longer says which of the two. Each page is one save with its own fingerprint; a page that is
  * being changed elsewhere is skipped and reported, never written over. After the move, with the index read again. */
 export function relink(world: World, library: Library, names: Names, from: string, to: string): { changed: string[]; skipped: string[] } {
   const move = { from, to, under: true };
@@ -84,24 +91,35 @@ export function relink(world: World, library: Library, names: Names, from: strin
   const titleTo = to.split("/").pop()!;
   const shortName = !world.db.prepare("SELECT count(*) AS n FROM note_pages WHERE lower(title) = lower(?) AND id != ? AND id != ?").get(titleTo, from, to)!.n;
   const find = parts.size ? rowResolver(world) : null;
+  const finds = names.shared.length ? pageResolver(world) : null;
+  /** The pages now named by their whole path, by the page the link is on. */
+  const lost = new Map<string, Set<string>>();
+  for (const one of names.shared) {
+    const page = now(one.page), leads = now(one.leads);
+    if (finds!(one.target, page) !== leads) lost.set(page, (lost.get(page) ?? new Set()).add(leads));
+  }
   /** What a row on `page` says now to lead where it led, or null when it still does (or led nowhere). */
   const rowPage = (page: string, was: string) => (target: string): string | null => {
     const led = names.find(target, was);
     if (!led || !find) return null;
     const there = now(led);
     if (find(target, page) === there) return null;
-    const folder = parentOf(page);
+    // A whole path stays one: shortened, it would be the whole path of a page of that name at the top.
+    const folder = target.toLowerCase() === led.toLowerCase() ? null : parentOf(page);
     const near = folder && there.startsWith(`${folder}/`) ? there.slice(folder.length + 1) : null;
     return [near, there].find((said) => said && find(said, page) === there) ?? null;
   };
   const changed: string[] = [], skipped: string[] = [];
-  for (const page of new Set([...links, ...parts.keys()])) {
+  for (const page of new Set([...links, ...lost.keys(), ...parts.keys()])) {
     const read = library.read(page);
     if (!read) continue;
     const parsed = parsePage(read.text);
     const was = parts.get(page);
     const edits = parsed.blocks.flatMap((source): Edit[] => {
-      if (links.has(page) && "content" in source.block) return linkEdits(source, parsed.body, from, to, shortName);
+      if ((links.has(page) || lost.has(page)) && "content" in source.block) return [
+        ...(links.has(page) ? linkEdits(source, parsed.body, from, to, shortName) : []),
+        ...[...lost.get(page) ?? []].flatMap((leads) => linkEdits(source, parsed.body, leads, leads, false)),
+      ];
       const rows = was === undefined ? null : withRowPages(source.block, parsed.body.slice(source.start, source.end), rowPage(page, was));
       return rows === null ? [] : [{ start: source.start, end: source.end, text: rows }];
     });

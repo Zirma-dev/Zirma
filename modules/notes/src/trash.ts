@@ -2,8 +2,9 @@
  * chose about it is kept by its path outside them (its place among the pages beside it, when it was added, the order
  * of the pages under it) and leaves the index with it (page-index.ts `dropIndexed`), so that a new page by its name
  * starts afresh. Here that is taken down before the page goes, for the history entry that can put it back, and given
- * back with it. */
-import type { World } from "@zirma/module-kit";
+ * back with it. The conversations about it are the core's to keep: they go to its place in the trash, and come back. */
+import { followRefs, type World } from "@zirma/module-kit";
+import { NOTE_MODULE } from "./follow.ts";
 import { parentOf, type Library } from "./library.ts";
 import { indexLibrary } from "./page-index.ts";
 import { pageWrites } from "./writes.ts";
@@ -26,6 +27,7 @@ export interface Trashed { place: string; places?: Places }
 export function toTrash(world: World, library: Library, page: string, options?: { pageOnly?: boolean }): Trashed {
   const places = placesOf(world, page);
   const place = pageWrites(world, library).trash(page, options);
+  followRefs(world, NOTE_MODULE, { from: page, to: place, under: !options?.pageOnly });
   indexLibrary(world, library);
   return { place, places };
 }
@@ -33,6 +35,7 @@ export function toTrash(world: World, library: Library, page: string, options?: 
 /** Puts a page back from the trash, with the pages that went with it, as they were. */
 export function fromTrash(world: World, library: Library, page: string, trashed: Trashed): void {
   pageWrites(world, library).restore(page, trashed.place);
+  followRefs(world, NOTE_MODULE, { from: trashed.place, to: page, under: true });
   indexLibrary(world, library);
   if (trashed.places) givePlaces(world, page, trashed.places);
 }

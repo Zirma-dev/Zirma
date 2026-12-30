@@ -154,6 +154,9 @@ for (const locale of ["en", "zh"]) {
     const home = await open(true, "/?pair=ABCDEFGH");
     await home.page.waitForFunction(() => localStorage.getItem("zirma.pairedWith") === "ABCDEFGH");
     assert.deepEqual(home.sent, ["ABCDEFGH"]);
+    // Once paired, the page reloads itself; its field stays disabled until the new page is there. Chrome never sends a
+    // navigation asked for while that reload is taking the page's place, and goto then waits until it times out.
+    await home.page.locator(".pair-code:enabled").waitFor();
     // The icon keeps the address: removed on the Mac later, the spent code is not tried against the next one.
     await home.page.goto("https://zirma.test/?pair=ABCDEFGH");
     await home.page.locator(".pair-code").waitFor();

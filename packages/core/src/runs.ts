@@ -65,6 +65,9 @@ export function viewContext(input: unknown): ViewContext | null {
     || (open.containerId !== undefined && (typeof open.containerId !== "string" || !open.containerId.trim() || open.containerId.length > 64))
     || (open.at !== undefined && (typeof open.at !== "string" || !open.at || open.at.length > 64)))) throw new Error("Invalid view context");
   if (value.things !== undefined && (typeof value.things !== "string" || !THINGS.test(value.things))) throw new Error("Invalid view context");
+  const panes = value.panes as Record<string, unknown> | undefined;
+  if (panes !== undefined && (typeof panes !== "object" || panes === null
+    || [panes.asked, panes.beside].some((pane) => pane !== undefined && (typeof pane !== "string" || !pane || pane.length > 300)))) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
   const scope = value.scope as Record<string, unknown> | undefined;
   if (scope !== undefined && (typeof scope !== "object" || scope === null || typeof scope.title !== "string" || !scope.title.trim() || scope.title.length > 200
@@ -89,6 +92,7 @@ export function viewContext(input: unknown): ViewContext | null {
     } } : {}),
     ...(open ? { open: { id: open.id as string, ...(open.containerId !== undefined ? { containerId: open.containerId as string } : {}), ...(open.title !== undefined ? { title: text(open.title, 200) } : {}), ...(open.at !== undefined ? { at: open.at as string } : {}) } } : {}),
     ...(value.things !== undefined ? { things: value.things as string } : {}),
+    ...(panes?.asked || panes?.beside ? { panes: { ...(panes.asked ? { asked: panes.asked as string } : {}), ...(panes.beside ? { beside: panes.beside as string } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
     ...(scope ? { scope: { title: (scope.title as string).trim(), pages: [...scope.pages as string[]] } } : {}),
     ...(links ? { links: links.map((link) => ({ url: link.url as string, ...(link.title !== undefined ? { title: text(link.title, 200) } : {}) })) } : {}),
@@ -114,8 +118,9 @@ function conversationScope(db: DatabaseSync, conversationId: string): Scope | nu
   return row ? JSON.parse(row.scope as string) as Scope : null;
 }
 
-/** The longest message a run takes, as the table holds it (schema.ts core_runs.goal). */
-const MAX_GOAL = 8000;
+/** The longest message a run takes, as the table holds it (schema.ts core_runs.goal). A job that writes its own request
+ * from what the user has must keep within it: a longer one is refused. */
+export const MAX_GOAL = 8000;
 
 export class RunError extends Error {
   override readonly name = "RunError";

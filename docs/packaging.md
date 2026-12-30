@@ -137,7 +137,7 @@ rm -rf /Applications/Zirma.app
 
 ## 8. 出问题时
 
-- **"主节点没有启动"**：看 `~/Library/Logs/Zirma/zirma.home-node.log`。常见原因是端口 7480 被占了，或者另一个主节点正在用同一个数据目录（日志里会写 `Another Zirma home node is running`）。
+- **"主节点没有启动"**：节点反复退出（launchd 已经第三次启动它），或者两分钟都没有答应，App 才这样说。刚开机时节点慢一些是正常的，App 会等；弹了之后节点又起来了，App 会自己连上，不用重开。看 `~/Library/Logs/Zirma/zirma.home-node.log`。常见原因是端口 7480 被占了，或者另一个主节点正在用同一个数据目录（日志里会写 `Another Zirma home node is running`）。
 - **看代理状态**：`launchctl print gui/$(id -u)/zirma.home-node`。
 - **App 闪退或打不开**：在终端里直接运行 `/Applications/Zirma.app/Contents/MacOS/Zirma`，错误会打在终端里。
 - **验签名**：`codesign --verify --deep --strict --verbose=2 /Applications/Zirma.app`。

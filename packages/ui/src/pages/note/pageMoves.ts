@@ -10,7 +10,7 @@ import type { PageDetail } from "@zirma/module-notes/types";
 import type { CoreEvent } from "@zirma/protocol";
 
 export class PageMoves {
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners = new Set<(move: Move) => void>();
   /** Every move heard, oldest first. */
   private readonly moves: Array<{ seq: number; move: Move }> = [];
 
@@ -19,7 +19,7 @@ export class PageMoves {
     const move = moveOf(event);
     if (!move) return;
     this.moves.push({ seq: event.seq, move });
-    for (const listener of [...this.listeners]) listener();
+    for (const listener of [...this.listeners]) listener(move);
   }
 
   /** The page as it was read, under the id it has by now: the same object when it has not moved since. */
@@ -33,7 +33,8 @@ export class PageMoves {
     return id === page.id ? page : { ...movedPage(page, id), seen };
   }
 
-  onMove(listener: () => void): () => void {
+  /** `listener` is told of each move as it is heard. */
+  onMove(listener: (move: Move) => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   }

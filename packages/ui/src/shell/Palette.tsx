@@ -82,7 +82,8 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
     const named = findItems(query, find);
     const found = [
       ...named, ...findContent(query, content), ...(content.links?.(query, named) ?? []),
-      ...notes.map((hit): FindItem => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })),
+      // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
+      ...notes.filter((hit) => !content.covers?.has(hit.id)).map((hit): FindItem => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })),
       ...findSaid(query, said, named, content),
     ];
     // The best match: what Enter opens. A page or command named outright, else the first thing found in the order

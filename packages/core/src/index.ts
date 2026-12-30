@@ -31,7 +31,7 @@ export {
 } from "./events.ts";
 export {
   submitRun, claimNextRun, heartbeatRun, finishRun, requestCancel, resumeRun, sweepRuns, interruptOrphanedRuns,
-  attemptDay, getRun, isRunUnfinished, runState, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
+  attemptDay, getRun, isRunUnfinished, runState, listRuns, conversationRuns, listAutomationRuns, conversationBefore, againRun, useVersion, runAfter, runBranches, againable, versionsOf, RunError, RUN_LEASE_MS, MAX_GOAL, openRequest, answerRequest, runAnswers, PERMISSION_ANSWERS,
   type Run, type SubmitRunInput, BROUGHT_LINKS, conversationLinks, SCOPE_PAGES, runScope, viewContext,
 } from "./runs.ts";
 export {
@@ -69,12 +69,12 @@ export {
 export { keepRunSources, readRunSources, splitAnswer, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources } from "./run-sources.ts";
 export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts";
 export {
-  openProposal, sameProposal, refusedSteps, getProposal, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, ProposalStateError, PROPOSAL_TTL_MS,
+  openProposal, sameProposal, refusedSteps, getProposal, proposalsOf, type ProposalInTalk, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, ProposalStateError, PROPOSAL_TTL_MS,
 } from "./proposals.ts";
 export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, tuningFor, dropCharacter, mailRemindersOn, MAX_REMINDER_SENDERS, MAX_MAILBOX_NAMES, type UserSettings } from "./settings.ts";
 export { defaultMailbox, mailboxNames } from "@zirma/protocol";
 export {
-  createAutomation, updateAutomation, deleteAutomation, getAutomation, listAutomations, fireDueAutomations, runAutomationNow, ensureTemplates, firingContext,
+  createAutomation, switchAutomation, updateAutomation, deleteAutomation, getAutomation, listAutomations, fireDueAutomations, runAutomationNow, ensureTemplates, firingContext,
   latestSlot, nextSlot, automationName, automationGoal, AutomationError, CATCH_UP_MS,
   type Automation, type AutomationView, type AutomationPatch, type NewAutomation,
 } from "./automations.ts";
@@ -96,7 +96,7 @@ export { currentStage, dataDirNamed, stageDataDir, zirmaDataDirs, dataDirFor, po
 export { tidyWorld, OUTPUT_DAYS, COMMAND_DAYS, type Upkeep } from "./upkeep.ts";
 export { thoughtRecord, THOUGHT_CHARS, type EngineThought } from "./thoughts.ts";
 export {
-  carryTicket, closeTicket, doneTicket, getTicket, latestTicket, openTicket, retryAt, ticketOf, RETRY_MS, RETRY_SLOW_MS, SLOW_AFTER, TICKET_DAYS, TICKET_KEY,
+  carryTicket, closeTicket, doneTicket, getTicket, latestTicket, openTicket, refusedTicket, retryAt, ticketOf, RETRY_MS, RETRY_SLOW_MS, SLOW_AFTER, TICKET_DAYS, TICKET_KEY,
   TICKET_ENDINGS, TICKET_STATES, type JobTicket, type TicketEnding, type TicketState,
 } from "./job-tickets.ts";
 export {

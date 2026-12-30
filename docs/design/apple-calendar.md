@@ -1,7 +1,7 @@
 # 这台 Mac 上的日历：用 EventKit 读系统日历
 
 > 状态：v0.1（2026-12-26），**草案，尚未批准**，没有代码。路线（EventKit、先只读）是你 2026-12-26 选的；其余等你看第 8 节。
-> **排在 [own-calendar.md](own-calendar.md)（Zirma 自己的日历）后面**，你 2026-12-26 定的：那份不用系统授权，也先给了不用 Google 的人一个日历。那份做完之前，这份不动手。动手前对着那时的代码重看第 4.6、4.7 节。
+> **排在 Zirma 自己的日历后面**，你 2026-12-26 定的：那个不用系统授权，也先给了不用 Google 的人一个日历。它 2026-12-27 做完了，设计在标签 `archive/2026-12-28` 里（[own-calendar.md](https://github.com/Zirma-dev/Zirma/blob/archive/2026-12-28/docs/design/own-calendar.md)）。这份动手前，对着现在的代码重看第 4.6、4.7 节。
 > 依据：本仓库的 `modules/calendar`、`modules/todo`、`packages/server/src/cli.ts`、`google-service.ts`、`packages/module-kit`、`packages/desktop/src`、`scripts/package-mac.ts`、`install-mac.ts`、`packages/ui/src/pages/calendar/`、`packages/ui/src/views/settings/Accounts.tsx`；macOS SDK 里 EventKit 的头文件；Apple 的文档（2026-12-26 读，链接在文末）。
 > 标记：**【事实】** 读代码、头文件或 Apple 文档核实过；**【建议】** 本草案的提案；**【没核实】** 凭已有了解写的，第一步要查；**【待定】** 见第 8 节。
 
@@ -45,7 +45,7 @@
 | 在手机或 Mac 的日历里看到 Zirma 写的日程 | 不用做。把 Google 账号加进系统日历就行 |
 | 用 Siri 或手机随手加的日程，Zirma 也知道 | 把默认日历设成 Google 的那个，不用做；想留在 iCloud 里，就要这份方案 |
 | 家人共享的 iCloud 日历、学校或公司的 Exchange 日历，也算进我的一天 | 这份方案 |
-| 我不用 Google | 先用 Zirma 自己的日历（[own-calendar.md](own-calendar.md)），能加能改。想把系统日历里已有的也算进来，才要这份方案 |
+| 我不用 Google | 先用 Zirma 自己的日历，能加能改。想把系统日历里已有的也算进来，才要这份方案 |
 
 ## 3. 通用语言
 
@@ -159,7 +159,7 @@ Google ──── GoogleService ───────────────�
 
 **日历页**：选择器里多一组「这台 Mac」。点开一个日程，没有「改」「删」「在 Google 日历里打开」。
 
-**要改的字**：现在有几处把「日历」写死成「Google 日历」，接上第二种来源就不对了。「还没连上 Google 日历」那几处由自建日历先改掉。想加日程时总有 Zirma 自己的日历可写，所以不会因为这台 Mac 只能看就加不了。
+**要改的字**：现在有几处把「日历」写死成「Google 日历」，接上第二种来源就不对了。「还没连上 Google 日历」那几处，做 Zirma 自己的日历时已经改掉了。想加日程时总有 Zirma 自己的日历可写，所以不会因为这台 Mac 只能看就加不了。
 
 | 现在 | 改成 |
 |---|---|
@@ -182,10 +182,10 @@ Google ──── GoogleService ───────────────�
    }
    ```
 
-   写的那一半由自建日历先抽好（它的 4.4 节），这里不动。
+   写的那一半已经抽好了（`modules/calendar/src/write.ts` 的 `CalendarWriter`），这里不动。
 2. `ModuleServices` 加一个可选的 `macCalendar`，主节点启动时放进去（`cli.ts`）。它只给模块选中的那些日历和它们的日程；模块不碰子进程，也不知道有哪些没选。
 3. 新文件：`packages/server/src/mac-calendar.ts`（运行小程序，4.4 的规则和选择）、`modules/calendar/src/mac.ts`（4.5 的对应）。
-4. `CalendarSource` 的 `provider` 由自建日历先加上，这里多一个值 `"mac"`，界面照它选字和图标。
+4. `CalendarSource` 已经有 `provider`，这里多一个值 `"mac"`，界面照它选字和图标。
 5. **这台 Mac 永远排在最后**，在 Zirma 自己的后面。日历的颜色按来源的顺序发；排在前面的话，打开它会让别的日历换颜色。
 6. 来源的名字现在都过 `mailboxNames`，这台 Mac 不是邮箱，不进去。
 7. 授权没了（系统设置里关掉）是错误，不是断开：留着上次的日程，说要重新允许。只有你关掉开关才清空。
@@ -199,7 +199,7 @@ Google ──── GoogleService ───────────────�
 
 ## 6. 分步
 
-整份排在 [own-calendar.md](own-calendar.md) 的 O4 之后。只有 M1a 不依赖它：想早点知道授权行不行，可以单独先做。
+它要等的 Zirma 自己的日历已经做完。M1a 可以单独先做，早点知道授权行不行。
 
 | 步 | 做什么 | 做完的样子 |
 |---|---|---|

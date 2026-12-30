@@ -5,6 +5,7 @@ import type { Area, Preference,
   NewProjectDefaults, Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
 } from "@zirma/protocol";
 import { requireExecution } from "./proposalResult.ts";
+import { positions } from "./position.ts";
 import { desktop } from "./desktop.ts";
 import type { OpName } from "./modules.ts";
 import { t } from "@zirma/words/dict";
@@ -94,6 +95,8 @@ export type Connection = "connecting" | "live" | "reconnecting";
  * page's text and its files: those were never commands of this client.) */
 export function createClient(transport: Transport = browser) {
   const http = transport.fetch;
+  /** How far the home node's log was at what this device last did there, or heard of from there. */
+  const position = positions();
 
   /** Sends one request; one that does not reach the home node (no network, timed out) fails as unreachable. */
   async function reach(path: string, init?: RequestInit): Promise<Response> {
@@ -234,6 +237,7 @@ export function createClient(transport: Transport = browser) {
     op: async (op: OpName, input: unknown, requestId = newRequestId()) => {
       const receipt = await post<OpResponse>(`/api/ops/${op}`, { requestId, input });
       if (!("result" in receipt)) throw incomplete();
+      position.told(receipt.cursor);
       return receipt;
     },
     present: (id: string) => post<Notice>(`/api/notices/${id}/present`, { client: deviceId }),
@@ -244,11 +248,13 @@ export function createClient(transport: Transport = browser) {
       method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: deviceId, kind: "window", attending, idleMs }),
     }),
     /** The user's decision on a proposal. A retry with the same request id gets the same answer. */
-    accept: (seen: string | Pick<Proposal, "id" | "updatedAt">, requestId = newRequestId(), drop?: readonly number[]) => {
+    accept: async (seen: string | Pick<Proposal, "id" | "updatedAt">, requestId = newRequestId(), drop?: readonly number[]) => {
       const { id, updatedAt } = typeof seen === "string" ? { id: seen, updatedAt: undefined } : seen;
-      return post<ProposalResponse>(`/api/proposals/${id}/accept`, {
+      const receipt = await post<ProposalResponse>(`/api/proposals/${id}/accept`, {
         requestId, expectedUpdatedAt: updatedAt, ...(drop?.length ? { drop } : {}),
-      } satisfies ProposalRequest).then(requireExecution);
+      } satisfies ProposalRequest);
+      position.told(receipt.cursor);
+      return requireExecution(receipt);
     },
     decline: (id: string) => post<ProposalResponse>(`/api/proposals/${id}/decline`, { requestId: newRequestId() }),
     /** `context`: the page it was changed from and what was picked there, as with a question. */
@@ -330,7 +336,7 @@ export function createClient(transport: Transport = browser) {
     return () => source.close();
   }
 
-  return { ...commands, request, moduleRoute, subscribe };
+  return { ...commands, request, moduleRoute, subscribe, position };
 }
 
 export type Client = ReturnType<typeof createClient>;

@@ -1,0 +1,168 @@
+/* The middle of an open goal (docs/design/desk.md §17.4, §17.5; MiddleSheets.tsx). Its side is in the app's sidebar (side.css),
+   the top bar is the app's own. In the middle, its whole width: one page, or two side by side. A sheet is no card: alone it is the page
+   itself, its words in the notes' reading column; two share the page across a hairline, on one dotted paper,
+   the ask bar at the foot of the one in use.
+   Lays out by its own width (@container desk), never the window's; each sheet is a page column of its own
+   (@container page), so the notes' narrow rules apply to a sheet by the sheet's width. Colours are tokens.css only. */
+
+/* The side's main column holds the desk, which lays itself out and scrolls where it needs to; the page shows
+   through it. */
+.notes[data-part="side"] { background: none; }
+.notes[data-part="side"] > .nt-main { background-image: none; }
+.notes[data-part="side"] > .nt-main > .nt-scroll { display: flex; overflow: visible; }
+.dk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: desk / inline-size; }
+/* The Desk is on the notes' dotted paper (notes.css .nt-main), the strip and every page on it alike, one grid across
+   the seam (asked for on 2026-12-16). A conversation keeps its own paper over it
+   (talk-views.md), a web page its own white. */
+.dk { --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; background-position: 11px 11px; }
+/* The seam's handle while it is held: ink, softened. */
+.dk { --sel: color-mix(in oklab, var(--ink) 42%, var(--line)); }
+[data-scheme="dark"] .dk { --sel: color-mix(in oklab, var(--ink) 50%, var(--line)); }
+
+/* ── The desk's buttons (MiddleSheets.tsx) ── */
+/* No row of their own: in the head row of the ones that show, the way to the side (while it is folded away) and the two
+   names (while only one shows) at the left one's start; at the end "Put beside" while one is out alone, and with two a × on
+   each. */
+.dk-switch { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--wash); }
+.dk-switch-one { flex: 0 1 auto; min-width: 0; max-width: 16rem; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: .8125rem; }
+.dk-switch-one > svg, .dk-switch-one .nt-glyph { flex: none; width: 14px; height: 14px; }
+.dk-switch-one > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-switch-one[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line-soft); }
+.dk-switch-one[data-talk] > svg { color: var(--alf); }
+@media (hover: hover) { .dk-switch-one:not([aria-pressed="true"]):hover { color: var(--ink); } }
+.dk-tools { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
+/* In a head row, the page's own buttons before them are pushed right already. */
+:is(.nt-top-in, .talk-head-tools, .dk-web-bar) .dk-tools { margin-left: 0; }
+/* The × is the last of a head's row, after the page's own ···, on every kind of sheet. */
+.nt-top-in > .dk-tools { display: contents; }
+.nt-top-in .dk-close { order: 1; }
+:is(.nt-top-in, .dk-web-bar) > .dk-switch { margin-right: 6px; }
+/* The way to the side, while it is folded away (the overview's too). */
+.dk-chip { flex: 0 1 auto; align-self: center; min-width: 0; max-width: 14rem; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 7px; border-radius: 8px; color: var(--ink); font-size: .8125rem; }
+.dk-chip svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.dk-chip b { min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .dk-chip:hover { background: var(--wash); } }
+.dk > [role="status"] { flex: none; margin: 10px 16px 0; }
+
+/* ── The middle ── */
+.dk-mid { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; gap: 12px; }
+/* A sheet: the page itself, no edge, no lift. Alone it has the whole middle, and a page's words keep the
+   notes' reading column in it; two share the width as the seam between them stands (below). */
+.dk-sheet { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; container: page / inline-size; }
+/* Two side by side share the middle as the seam between them stands (split.ts): `--share` is the left one's
+   part. Neither is let narrower than a page's line still reads (split.ts LEAST_SHEET). */
+.dk-mid[data-n="2"] { gap: 0; }
+.dk-mid[data-n="2"] > .dk-sheet { min-width: 300px; }
+.dk-mid[data-n="2"] > .dk-sheet[data-side="left"] { flex: var(--share, .5) 1 0; }
+.dk-mid[data-n="2"] > .dk-sheet[data-side="right"] { flex: calc(1 - var(--share, .5)) 1 0; }
+/* A hairline between the two, its handle on it; it takes the pointer a little either side of the line. */
+.dk-seam { order: 1; position: relative; z-index: 2; flex: none; width: 1px; display: flex; align-items: center; justify-content: center; background: var(--line); cursor: col-resize; touch-action: none; outline: none; }
+.dk-seam::before { content: ""; position: absolute; inset: 0 -5px; }
+.dk-seam > i { flex: none; width: 5px; height: 32px; border-radius: 3px; background: color-mix(in oklab, var(--muted) 40%, var(--bg)); transition: height 180ms var(--ease), background-color 180ms var(--ease); }
+@media (hover: hover) { .dk-seam:hover > i { height: 56px; background: var(--sel); } }
+.dk-seam:focus-visible > i, .dk-mid[data-sizing] > .dk-seam > i { height: 56px; background: var(--sel); }
+/* While the seam is dragged, nothing in the sheets takes the pointer or is picked as text. */
+.dk-mid[data-sizing] { cursor: col-resize; user-select: none; }
+.dk-mid[data-sizing] > .dk-sheet { pointer-events: none; }
+/* Side by side, both are the same paper: which is in use is said by the ask bar at its foot, not by a lighter shade
+   (that read as two colours: the user, 2026-12-16). */
+/* The page inside is the notes' own, on the desk's dotted paper, not a second grid of its own. Its title stands as
+   high in a sheet of any width (the notes lower it less on a narrow page), so it does not move when a second page
+   comes beside it or goes, and stands where the Home's title does. */
+.dk-sheet > .notes { background: none; }
+.dk-sheet .nt-doc-wrap { padding-top: 28px; }
+.dk-sheet .nt-main { background-image: none; }
+/* A web page in the middle (D4; WebSheet.tsx): a bar over the place the Mac app lays its browser pane on. The place
+   shows the desk's paper while the pane is away (a card open over the page), and a card where there is no pane. */
+.dk-web { flex-direction: column; }
+.dk-web-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.dk-web-at { flex: 1 1 auto; min-width: 0; display: flex; margin: 0 2px; }
+.dk-web-at input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--wash); color: var(--copy); font-size: .8125rem; text-overflow: ellipsis; }
+.dk-web-at input:focus { outline: 2px solid var(--alf); outline-offset: -2px; background: var(--raise); color: var(--ink); }
+.dk-web-at input[data-loading] { color: var(--muted); }
+.dk-web-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 6px; color: var(--ink); font-size: .8125rem; }
+.dk-web-name > svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.dk-web-name b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.dk-web-note { flex: none; margin: 6px 12px 0; }
+.dk-web-place { position: relative; flex: 1; min-height: 0; }
+.dk-web-card { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+.dk-web-card > svg { width: 26px; height: 26px; color: var(--muted); }
+.dk-web-card b { max-width: 100%; overflow: hidden; color: var(--ink); font-size: .9375rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.dk-web-card small { max-width: 100%; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.dk-web-card .nt-btn { margin-top: 6px; }
+.dk-web-card p { margin: 4px 0 0; }
+
+/* The ask bar at the foot of the sheet in use: the app's one bar (shell/AskBar.tsx), drawn here, part
+   of the sheet, at the width of a page's words. A web page's eye is in it, after the field: shut, quiet; open, in Zirma's own colour,
+   so it is plain that Zirma may read this site. Its tip the first time sits over it (the browser pane gives up that
+   strip, shell/browserPlace.ts). */
+.dk-sheet { flex-direction: column; }
+.dk-sheet > .notes { flex: 1 1 0; min-width: 0; }
+/* Every sheet keeps its foot in the page, empty but where the bar is: moved from one sheet to another, the bar leaves
+   a foot still there, so it takes its cursor along (App.tsx). */
+.dk-ask { flex: none; padding: 8px 16px 14px; }
+.dk-ask:empty { display: none; }
+.dk-ask .ask { width: auto; max-width: 720px; margin: 0 auto; }
+/* Under a page of the notes, whose words keep the notes' column from the left (notes.css .nt-doc-wrap), the bar stands
+   under them, a little out to either side, as wide as their column. */
+@container page (min-width: 721px) {
+  .dk-sheet:not(.dk-web, .dk-talk) > .dk-ask { padding-inline: 40px; }
+  .dk-sheet:not(.dk-web, .dk-talk) > .dk-ask .ask { max-width: 712px; margin: 0; }
+}
+.dk-ask .ask::before { display: none; }
+/* What is said at the foot of the page (shell/tell.css) stands over the bar here too, not on it. */
+.page:has(.dk-ask .ask) > .tell-anchor:not([data-at="top"]) .tell { bottom: 78px; }
+.page[data-held] .dk-ask .ask-form:not(:focus-within), .dk-ask .ask-form:not(:focus-within) { border-color: var(--line); box-shadow: none; }
+.dk-eye-wrap { position: relative; flex: none; display: inline-flex; }
+.dk-eye { width: 34px; height: 34px; border-radius: 50%; color: var(--muted); }
+.dk-eye[aria-pressed="true"] { background: var(--alf-soft); color: var(--alf); }
+.dk-eye-tip { position: absolute; z-index: 2; right: -8px; bottom: calc(100% + 12px); display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: .8125rem; white-space: nowrap; box-shadow: var(--shadow); }
+.dk-eye-tip::after { content: ""; position: absolute; right: 19px; bottom: -5px; width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); }
+.dk-eye-tip button { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: inherit; opacity: .75; }
+.dk-eye-tip svg { width: 11px; height: 11px; }
+
+/* A conversation with Zirma (ChatSheet.tsx): every conversation's head and paper (talk-views.md V1),
+   "Keep in notes" and the way out across from its name; its turns at the width of the ask bar under them. */
+.dk-talk { flex-direction: column; }
+/* The desk is among the notes, whose icons are all one size (notes.css); the conversation's paper is none of them. */
+.dk-talk .talk-pattern > svg { width: 100%; height: 100%; stroke: none; stroke-width: 1; }
+.dk-talk .turns { padding-inline: max(16px, calc((100% - 720px) / 2)); }
+.dk-talk-keep { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 8px; color: var(--alf); font-size: .8125rem; white-space: nowrap; }
+.dk-talk-keep svg { flex: none; width: 14px; height: 14px; }
+@media (hover: hover) { .dk-talk-keep:hover { background: var(--alf-soft); } }
+/* A main thread nothing has been said in yet. */
+.dk-talk-blank { flex: 1; min-height: 0; display: grid; place-items: center; align-content: center; padding: 24px; color: var(--muted); font-size: .9375rem; line-height: 1.6; text-align: center; overflow-wrap: anywhere; }
+.dk-talk-blank p { max-width: 30em; margin: 0; }
+.dk-talk-blank b { color: var(--ink); font-weight: 550; }
+/* While something is held over it, the place to let it go says what happens there. */
+.dk-mid[data-dropping] .dk-talk-blank { visibility: hidden; }
+.dk-talk > .conversation { flex: 1; min-height: 0; background: none; }
+@container page (max-width: 420px) { .dk-talk-keep { width: 28px; padding: 0; justify-content: center; } .dk-talk-keep > span { display: none; } }
+
+/* ── Giving way ── */
+/* The app's sidebar folded (a window under 900px starts so; the top bar's button unfolds it): the desk has the whole
+   width, and the folder's pages are a drawer over it, opened from the folder's name in the strip (or on the Home) and
+   gone again when a page is chosen. The same drawer the notes fold into on a narrow page (notes.css), here at any width. */
+.notes[data-part="side"]:not([data-side]) > .nt-side { position: absolute; z-index: 30; inset: 0 auto 0 0; width: min(290px, 86%); box-shadow: var(--shadow); clip-path: inset(0 -40px 0 0);
+  transform: translateX(-100%); visibility: hidden; transition: transform 220ms var(--ease), visibility 0s linear 220ms; }
+.notes[data-part="side"][data-drawer]:not([data-side]) > .nt-side { transform: none; visibility: visible; transition: transform 280ms var(--ease); }
+.notes[data-part="side"]:not([data-side]) > .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); opacity: 0; visibility: hidden; transition: opacity 220ms var(--ease), visibility 0s linear 220ms; }
+.notes[data-part="side"][data-drawer]:not([data-side]) > .nt-scrim { opacity: 1; visibility: visible; transition: opacity 280ms var(--ease); }
+/* A desk too narrow for two (the window is small, or Zirma's panel is open beside it; MiddleSheets.tsx ONE_UNDER): one at a
+   time, the one in use; the other is one press away, its name in the strip. */
+@container desk (max-width: 819.98px) {
+  .dk-mid[data-n="2"] > .dk-sheet:not([data-use]), .dk-mid[data-n="2"] > .dk-seam { display: none; }
+  .dk-mid[data-n="2"] > .dk-sheet[data-side] { flex: 1 1 0; min-width: 0; }
+  .dk-ask { padding: 6px 10px 10px; }
+}
+
+/* ── Laying the desk out by dragging (desk.md §17.4; MiddleSheets.tsx) ── */
+/* While something is held over the middle: where it can go. What letting go does is said there, on a pill. */
+.dk-zones { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.dk-zone { position: absolute; display: grid; place-items: center; padding: 8px; pointer-events: auto; }
+.dk-zone::before { content: ""; position: absolute; inset: 6px; border-radius: 12px; pointer-events: none; }
+.dk-zone > span { position: relative; max-width: 100%; display: flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 999px; background: var(--raise); color: var(--copy); font-size: .875rem; box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); pointer-events: none; }
+.dk-zone > span svg { flex: none; width: 15px; height: 15px; }
+.dk-zone > span b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.dk-zone[data-hot]::before { background: color-mix(in oklab, var(--ink) 6%, transparent); }
+.dk-zone[data-hot] > span { color: var(--ink); box-shadow: 0 0 0 1px var(--line), var(--shadow); }

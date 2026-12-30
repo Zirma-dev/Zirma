@@ -1,6 +1,6 @@
 /** What every part of the notes page does things with: the home node, the notes' own addresses, the bottom line, and a
  * notes op answered with what it did. */
-import type { NoteOp } from "@zirma/module-notes/types";
+import type { HistoryEntry, NoteOp } from "@zirma/module-notes/types";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
@@ -25,7 +25,21 @@ export function useNoteOps() {
     tell.say({ text: t("notes.renameExists") });
     return null;
   };
-  return { api, notes, tell, act, op, nameTaken };
+  /** Puts a page in the trash, and says so with the way to have it back. `gone` once it is there, `back` once it is not. */
+  const toTrash = async (id: string, title: string, gone: () => void, back: () => void) => {
+    await op("note.delete", { id });
+    gone();
+    tell.say({
+      text: t("notes.deleted", { title }),
+      undo: act(async () => {
+        const entries = await api.query<HistoryEntry[]>("note.history", { id });
+        const entry = entries.find((one) => one.kind === "delete" && !one.undone);
+        if (entry) await op("note.undo", { entry: entry.id });
+        back();
+      }),
+    });
+  };
+  return { api, notes, tell, act, op, nameTaken, toTrash };
 }
 
 export type NoteOps = ReturnType<typeof useNoteOps>;

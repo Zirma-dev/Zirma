@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import {
   carryTicket, claimNextRun, closeTicket, CORE_MIGRATIONS, doneTicket, finishRun, getTicket, interruptOrphanedRuns, latestTicket, listEvents, openTicket, openWorld,
-  requestCancel, resumeRun, retryAt, RETRY_MS, RETRY_SLOW_MS, submitRun, tidyWorld, ticketOf, withCoreContext, type World,
+  refusedTicket, requestCancel, resumeRun, retryAt, RETRY_MS, RETRY_SLOW_MS, submitRun, tidyWorld, ticketOf, withCoreContext, type World,
 } from "../src/index.ts";
 
 const DAY = 86_400_000;
@@ -141,6 +141,20 @@ test("a scheduled job tries again 30 minutes after one that did not come off, 6 
   finish(run, "completed");
   assert.equal(retryAt(w, of), null, "the last one came off");
   assert.equal(retryAt(w, { ...of, subject: "Kafka" }), null, "a thing of its own has its own count");
+});
+
+test("a due run refused before it started leaves a ticket that has ended, which counts as a try; a run still going keeps its own", () => {
+  const { w, start, ended, now } = setup();
+  const of = { module: "notes", job: "tidy", subject: "Kafka" };
+  const going = start();
+  const refused = refusedTicket(w, of);
+  assert.deepEqual([refused.state, refused.ended, refused.run, refused.settledAt], ["ended", "failed", "", new Date(now()).toISOString()]);
+  assert.equal(getTicket(w, going.ticket.id)?.state, "open");
+  assert.equal(retryAt(w, of), now() + RETRY_MS);
+  assert.deepEqual(ended(), [{ module: "notes", job: "tidy", subject: "Kafka", run: "", ended: "failed" }], "the module hears of it as of any that did not come off");
+  assert.equal(ticketOf(w, of, ""), null, "it lets nobody write");
+  // The next refused start is one of its own, not the same one again.
+  assert.notEqual(refusedTicket(w, of).id, refused.id);
 });
 
 test("upkeep lets go of tickets long settled, keeps the newest of each job and the newest done of each thing, and ends those whose run is gone", () => {

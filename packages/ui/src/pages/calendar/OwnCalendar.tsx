@@ -1,4 +1,4 @@
-/** Settings → Accounts: the calendar Zirma keeps itself, to take along as a file (docs/design/own-calendar.md §4.8).
+/** Settings → Accounts: the calendar Zirma keeps itself, to take along as a file.
  * Not there while nothing is in it. */
 import { OWN, type CalendarSnapshot } from "@zirma/module-calendar/types";
 import { t } from "../../i18n/index.ts";

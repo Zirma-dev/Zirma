@@ -21,11 +21,11 @@ export { Type, type Static, type TSchema };
 
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
  * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps,
- * what the user said themself in the conversation a run is working in, which run is calling a tool, where a run it
- * started stands, the conversations its things are in (refs.ts: recording what it wrote, following a rename), which
+ * what the user said themself in the conversation a run is working in, how long a run's request may be, which run is
+ * calling a tool, where a run it started stands, the conversations its things are in (refs.ts: recording what it wrote, following a rename), which
  * of the user's long-running things something is part of (parts.ts: a todo hung on a goal, by refs, so no module
- * needs to know another), the user's automations as their page lists them (to read: which there are, when each
- * next runs), what the log says happened to things by their refs since a point in it (events.ts `eventsAbout`: a
+ * needs to know another), the user's automations as their page lists them (which there are, when each
+ * next runs) and turning one off and on again, what the log says happened to things by their refs since a point in it (events.ts `eventsAbout`: a
  * goal keeps up with its todos and pages this way) and the conversations a thing is in, how a tool says what it read
  * of the user's things (`ToolAnswer`, core run-sources.ts), and reading a page on the public web without reaching
  * this machine or a private network (core net.ts). Modules import these from here, never from @zirma/core, and never query the core's tables
@@ -37,18 +37,19 @@ export {
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
-  getProposal, amendProposal, withdrawProposals, refusedSteps, ProposalStateError,
+  getProposal, proposalsOf, amendProposal, withdrawProposals, sameProposal, refusedSteps, ProposalStateError,
   saidHere, whenSaid, plainSaid, type SaidHere,
   carryTicket, closeTicket, doneTicket, getTicket, latestTicket, retryAt, ticketOf, TICKET_KEY, type JobTicket, type TicketEnding,
-  actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
+  MAX_GOAL, actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
-  listAutomations, automationName, type AutomationView,
+  listAutomations, listAutomationRuns, automationName, switchAutomation, type AutomationView,
   eventsAbout, latestEventSeq, conversationsAbout, type CoreEvent, type ThingConversation,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn, defaultMailbox, mailboxNames,
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
   REFUSAL_CODES, type RefusalCode,
 } from "@zirma/core";
+export { most } from "./most.ts";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";
 
 /** How much consent an operation needs (ARCHITECTURE.md §5.2). `external` changes something outside Zirma (the
@@ -96,6 +97,7 @@ export interface JobClock {
 export interface JobRun {
   /** Names this start: asked twice with the same one, the home node starts one run. */
   requestId: string;
+  /** What the run is asked to do. At most `MAX_GOAL` characters: a longer one is refused. */
   goal: string;
   /** The title of the run's conversation, in the user's language. */
   title: string;
@@ -103,7 +105,10 @@ export interface JobRun {
    * of the job for the same thing closes the ticket of the one before. */
   subject?: string | null;
   /** Record the run id and its ticket's id synchronously in the transaction that queues it, with what the module
-   * keeps for the run: a start that fails then leaves nothing behind. Throw to roll back all. */
+   * keeps for the run: a start that fails then leaves nothing behind. Throw to roll back all.
+   * When the home node found the run due (`ModuleJob.due`) and it was refused before it started, this is called once
+   * more, with '' for the run and a ticket that has ended already: what the module keeps then says it did not come off,
+   * as for a run that failed, and the next try is `retryAt`'s to say. */
   started(runId: string, ticket: string): void;
 }
 
@@ -209,6 +214,11 @@ export interface ZirmaModule {
   /** How a run should use this module's tools. Appended to the run's instructions. A function for words that depend
    * on the user's own data (their areas), read again for each run. */
   guidance?: string | ((world: World) => string);
+  /** Words for a run in one conversation the module knows as its own (a long-term thing's main thread,
+   * docs/design/desk.md §4.1 2): what the assistant is doing in that conversation, added after every module's
+   * guidance. Null for any other conversation, which is most. Asked as each run in a conversation starts; the
+   * assistant stays the one assistant, with the same tools. */
+  talkGuidance?(world: World, conversationId: string): string | null;
   /** Work the module has a model do in the background, each under a profile of its own (`<module>-<job>`): what the
    * run is told it is, and the only tools it gets. Nobody is there (unattended), so only `read` and `local` tools are
    * bound; a job's tools are offered to no other run. Started by the home node when the job says it is due
@@ -476,7 +486,7 @@ export interface RouteRequest<B = unknown> {
   changed(): void;
   /** Starts a run of one of this module's jobs now, as the home node does for one that is due: under the job's own
    * profile, in a conversation of its own that is archived from the start. Answers the run's id. If it cannot be
-   * started, `run.failed` is called and the error thrown on. */
+   * started, nothing of it is left and the error is thrown on. */
   startJob(job: string, run: JobRun): string;
   /** Whether the user lets Zirma read the web. */
   web: { on: boolean };
@@ -740,6 +750,13 @@ export function askUserTool(): RunTool {
 /** A module's guidance as a run reads it now. */
 export function moduleGuidance(world: World, modules: readonly ZirmaModule[]): string {
   return modules.map((module) => (typeof module.guidance === "function" ? module.guidance(world) : module.guidance)).filter(Boolean).join("\n\n");
+}
+
+/** What the modules say about one conversation (`ZirmaModule.talkGuidance`): the words of each that knows it. A module
+ * that fails to say is left out, and why goes to the operator's log: the run goes on without its words. */
+export function moduleTalkGuidance(world: World, modules: readonly ZirmaModule[], conversationId: string, log: (message: string) => void = operatorLog): string {
+  return modules.map((module) => (module.talkGuidance ? orElse(`${module.id}: words for a conversation`, () => module.talkGuidance!(world, conversationId), null, log) : null))
+    .filter(Boolean).join("\n\n");
 }
 
 /** Removes one of the user's areas, and moves what every module had in it to `moveTo` or to no area, at once. */

@@ -1,4 +1,4 @@
-/** The open page's ··· menu, top right: a page under it, moving it, its icon, its history, Connect with the pages under it,
+/** The open page's ··· menu, top right: a page under it, moving it (into a goal's folder too), its icon, its history, Connect with the pages under it,
  * printing, showing it in Finder (on the Mac the home node runs on), keeping one of Zirma's pages, the editor's help,
  * deleting it. Its icon and where to move it are chosen in a menu of their own. A press outside it, or Escape, shuts
  * whichever is open. */
@@ -8,19 +8,22 @@ import type { NotePage, PageDetail } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { usePressAway } from "../../shell/useMenu.ts";
+import type { GoalFolder } from "./listed.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 
-export type PageMenuOpen = "more" | "icon" | "move" | null;
+export type PageMenuOpen = "more" | "icon" | "move" | "goal" | null;
 
 /** On the Mac the home node runs on, things can be shown in its Finder. */
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
-export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, order, acts }: {
+export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goals, order, acts }: {
   menu: PageMenuOpen; setMenu(menu: PageMenuOpen): void;
   page: NotePage | null; detail: PageDetail | null;
   /** The user's pages: where this one can be moved. */
   yours: NotePage[];
   historyOpen: boolean;
+  /** The goals this page can be put into (docs/design/workbench.md §3); none for a page that is in one. */
+  goals?: readonly GoalFolder[];
   /** How the pages under this one are put in order, when there are several. Beside them on a wide page; where they are
    * one row to swipe (a phone, a narrow window) the choice is here, at the menu's foot (`.nt-menu-order`). */
   order?: { value: string; options: readonly { value: string; label: string }[]; set(value: string): void };
@@ -29,6 +32,7 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, orde
     icon(name: string | null): void; move(parent: string | null): void; adopt(): void;
     /** Connect this page with the pages under it; none without the bar under the page. */
     connect?(): void;
+    intoGoal(goal: GoalFolder): void;
   };
 }) {
   const [filter, setFilter] = useState("");
@@ -42,6 +46,7 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, orde
       {menu === "more" && <div className="nt-menu" role="menu">
         {mine && <button type="button" role="menuitem" onClick={() => { setMenu(null); acts.newSub(); }}>{t("notes.newSub")}</button>}
         {mine && <button type="button" role="menuitem" onClick={() => { setFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
+        {mine && !!goals?.length && <button type="button" role="menuitem" onClick={() => setMenu("goal")}>{t("notes.thing.into")}</button>}
         {mine?.file && <button type="button" role="menuitem" onClick={() => setMenu("icon")}>{detail?.icon ? t("notes.icon.change") : t("notes.icon.add")}</button>}
         <button type="button" role="menuitem" aria-pressed={historyOpen} onClick={() => { setMenu(null); acts.history(); }}>{t("notes.history")}</button>
         {mine?.file && acts.connect && <button type="button" role="menuitem" onClick={() => { setMenu(null); acts.connect!(); }}>{t("notes.connect.withKids")}</button>}
@@ -63,6 +68,13 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, orde
         <div className="nt-menu nt-icons" role="menu" aria-label={t("notes.icon.change")}>
           {PAGE_ICONS.map((name) => <button type="button" key={name} role="menuitemradio" aria-checked={detail.icon === name} aria-label={name} title={name} onClick={() => acts.icon(name)}><PageGlyph name={name} size={18} /></button>)}
           {detail.icon && <button type="button" className="nt-icons-off" onClick={() => acts.icon(null)}>{t("notes.icon.remove")}</button>}
+        </div>
+      )}
+      {menu === "goal" && goals && (
+        <div className="nt-menu nt-move" role="menu" aria-label={t("notes.thing.into")}>
+          <div className="nt-move-list">
+            {goals.map((one) => <button type="button" key={one.id} role="menuitem" onClick={() => acts.intoGoal(one)}><Icon name="folder" /><span>{one.name}</span></button>)}
+          </div>
         </div>
       )}
       {menu === "move" && page && (

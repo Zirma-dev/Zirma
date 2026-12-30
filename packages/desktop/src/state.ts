@@ -25,8 +25,8 @@ export const state = {
   tray: null as Tray | null,
   /** The app is quitting: closing the main window closes it instead of hiding it. */
   quitting: false,
-  /** Who runs the home node: this app under launchd, someone by hand, or no one. */
-  mode: "stopped" as HomeNodeMode | "stopped",
+  /** Who runs the home node: this app under launchd, someone by hand, or no one; `starting` while it is waited for. */
+  mode: "stopped" as HomeNodeMode | "starting" | "stopped",
   /** This Mac's device id. */
   device: "",
   /** The user's language: their setting on the home node once it is known, the system's until then. */

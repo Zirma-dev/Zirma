@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
+import { createGoalsModule } from "@zirma/module-goals";
 import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
@@ -17,10 +18,13 @@ for (const locale of ["en", "zh"]) {
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "read");
     const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
-    const { home, base, op } = await serve({ modules: [notes] });
+    const { home, base, op } = await serve({ modules: [notes, createGoalsModule({ notes })] });
+    // The language first: the notes' own page about the user is made with the first page once there is one. Saved after
+    // them, that page came two seconds later, a change that made the open page read itself again, Retry or not.
+    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
     await op("note.create", { title: "Trip" });
     await op("note.create", { title: "Recipes" });
-    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+    await op("goal.create", { sentence: "Learn to sail", name: "Learn to sail" });
     const shots = process.env.SHOTS;
 
     const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: locale === "en" ? "en-US" : "zh-CN" });
@@ -28,9 +32,23 @@ for (const locale of ["en", "zh"]) {
     const broke = [];
     page.on("pageerror", (error) => broke.push(error.message));
     const shot = async (name) => { if (shots) await page.screenshot({ path: join(shots, `read-${locale}-${name}.png`) }); };
-    /** This query fails (status, or `abort`: the network is gone) until let go. */
+    /** This query fails (status, or `abort`: the network is gone) until Retry is pressed (`retry`) or it is let go. */
     const failing = (query, how) => page.route(`**/api/queries/${query}`, (route) => how === "abort" ? route.abort("failed") : route.fulfill({ status: how, contentType: "application/json", body: "{}" }));
     const letGo = (query) => page.unroute(`**/api/queries/${query}`);
+    /** Presses Retry and waits for what it reads. The query fails up to the press itself, not only until just before it:
+     * the open page also reads itself again whenever the notes change, and such a read, let through before the press,
+     * would open the page and take Retry away. */
+    const retry = async (scope, query) => {
+      await page.evaluate(() => {
+        window.pressed = false;
+        document.addEventListener("click", () => { window.pressed = true; }, { capture: true, once: true });
+      });
+      // Not pressed yet: on to the route that fails.
+      await page.route(`**/api/queries/${query}`, async (route) => (await page.evaluate(() => window.pressed) ? route.continue() : route.fallback()));
+      await scope.locator(".read-failed button").click();
+      await scope.locator(".read-failed").waitFor({ state: "detached" });
+      await letGo(query);
+    };
     const said = (scope) => scope.locator(".read-failed span").innerText();
     const row = (name) => page.locator(".nt-node .nt-name", { hasText: new RegExp(`^${name}$`) }).first();
 
@@ -45,8 +63,7 @@ for (const locale of ["en", "zh"]) {
     assert.match(await said(page.locator(".nt-doc-wrap")), SAID.read);
     assert.match(await where.locator("button").innerText(), SAID.retry);
     await shot("page");
-    await letGo("note.page");
-    await where.locator("button").click();
+    await retry(page.locator(".nt-doc-wrap"), "note.page");
     await page.locator(".nt-title").waitFor();
     assert.equal(await page.locator(".nt-title").inputValue(), "Trip");
     assert.equal(await where.count(), 0);
@@ -60,9 +77,7 @@ for (const locale of ["en", "zh"]) {
     await panel.locator(".read-failed").waitFor();
     assert.match(await said(panel), SAID.read);
     await shot("history");
-    await letGo("note.history");
-    await panel.locator(".read-failed button").click();
-    await panel.locator(".read-failed").waitFor({ state: "detached" });
+    await retry(panel, "note.history");
     await panel.locator(".nt-history-head .nt-ib").click();
 
     // Not reached at all: "Not connected", and Retry all the same (reading again does no harm).
@@ -71,8 +86,7 @@ for (const locale of ["en", "zh"]) {
     await where.waitFor({ timeout: 8000 });
     assert.match(await said(page.locator(".nt-doc-wrap")), SAID.offline);
     assert.equal(await where.locator("button").count(), 1);
-    await letGo("note.page");
-    await where.locator("button").click();
+    await retry(page.locator(".nt-doc-wrap"), "note.page");
     await page.locator(".nt-title").waitFor();
     assert.equal(await page.locator(".nt-title").inputValue(), "Recipes");
 
@@ -88,6 +102,23 @@ for (const locale of ["en", "zh"]) {
     assert.ok(box.x >= 0 && box.x + box.width <= 390, "inside the screen");
     await shot("phone");
     await letGo("note.page");
+    await page.setViewportSize({ width: 1180, height: 790 });
+
+    // A goal that could not be read: said on its overview, right under its name (desk.md §17.2); Retry reads it again.
+    await failing("goal.detail", 500);
+    await page.goto(base + "/#p=goal.home");
+    await page.getByText("Learn to sail").first().click();
+    const goal = page.locator(".ov .read-failed");
+    await goal.waitFor();
+    assert.match(await goal.locator("span").innerText(), SAID.read);
+    assert.equal(await page.locator(".ov-head + .read-failed").count(), 1, "under the name");
+    assert.equal(await page.locator(".nt-side .read-failed").count(), 0);
+    // (Once the folder has finished opening: the picture is of the Home, not of the way into it.)
+    await page.waitForFunction(() => !document.documentElement.dataset.folder);
+    await shot("goal");
+    await letGo("goal.detail");
+    await goal.locator("button").click();
+    await goal.waitFor({ state: "detached" });
 
     assert.deepEqual(broke, [], "no error in the page");
   });

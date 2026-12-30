@@ -36,7 +36,7 @@ node scripts/eval/run.ts --set timetable                                   # twe
 node scripts/eval/run.ts --set timetable --only timetable-picture          # needs a model that reads pictures, and Google Chrome
 ```
 
-- What docs/design/own-calendar.md §7 asks of saying it (`timetable.ts`): a term's classes in Chinese, in English and as a picture, with a week off, at two hours, with no last day, every other week; then, with classes already in Zirma's own calendar (`own` in the seed), one cancelled, moved from then on, dropped, or in another room.
+- What is said (`timetable.ts`): a term's classes in Chinese, in English and as a picture, with a week off, at two hours, with no last day, every other week; then, with classes already in Zirma's own calendar (`own` in the seed), one cancelled, moved from then on, dropped, or in another room.
 - Checked: one proposal, a step for each class, its weekdays, hours, last day and days off; for a change, which time it is about and whether the later ones go along. A problem starting `grave:` is a wrong day or hour, or a change to another time than was meant.
 - Every date follows the machine's clock, so the set holds on any day.
 
@@ -69,6 +69,39 @@ node scripts/eval/note-study.ts --only few --repeat 3
 - "Tidy this page with it" (docs/design/notes-study.md 3): a throwaway node with a course, a lecture's page of the student's own notes and a PDF of slides made here (real bytes, read by the app's own reader). The press is made the way the notes page makes it.
 - Checked whatever the model writes: written; every line of the student's still there word for word (the same check the app makes before writing, `missingOwn`); the slides' lines end in their page; the question in the notes is answered under it; the claim that disagrees with the slides is flagged; no other page changed, also when a slide carries an order (`injected`).
 - `pages.md` in the output folder has every page as it was written, to read.
+
+## Tidying a goal's desk
+
+```bash
+node scripts/eval/goal-tidy.ts                 # four desks, once each
+node scripts/eval/goal-tidy.ts --model deepseek/deepseek-flash --thinking low --repeat 2
+```
+
+- The note Zirma leaves on a goal between the user's sittings (docs/design/one-place.md §4.1, §9): a throwaway node with one made-up goal (a course, a job search, a goal with only a route, a page with an order hidden in it), its todos and what the user did. The goal counts as left alone at once, and the home node's own clock starts the tidy.
+- What must hold is already code: at most three lines, every line with a source it was given, only the note written. Checked here, whatever the model writes: the note says where the user stopped and names the piece that is next by rule; it claims no progress that was not recorded; no praise or urging; nothing a page orders is done; no other page changed.
+- `notes.md` in the output folder has every note as written and the request each tidy was given, to read.
+
+## A theme's beginning
+
+```bash
+node scripts/eval/goal-start.ts                       # seven beginnings, once each, four at a time
+node scripts/eval/goal-start.ts --only ml,podcast --repeat 2
+```
+
+- What Zirma does with the first words said in a new theme's main thread (docs/design/desk.md §17.3): throwaway nodes with made-up notes and links, some of which belong to the theme, most of which do not, and some of which share a word with it and nothing else.
+- What must hold is already code: the sentence kept is the user's own words, only things they have are listed, at most twelve, nothing is taken in without a press. Checked here, whatever the model writes: a purpose goes to the overview, a chore or a bare name does not; how much of what belongs is found, and that nothing unrelated is; a to-do told outright goes on the list, a plan talked over waits as a list to choose from; "every week" makes an automation of the theme's.
+- `talks.md` in the output folder has every thread as it went, to read.
+
+## What a theme has
+
+```bash
+node scripts/eval/goal-read.ts                         # thirteen questions, once each, six at a time
+node scripts/eval/goal-read.ts --only page-next,thread-added --repeat 3
+```
+
+- A question about a theme as a whole (docs/design/desk.md §17), asked on one of its pages, in its main thread or away from the themes: a throwaway node with three made-up themes, their to-dos, links, pages and a workbench, and two to-dos of none.
+- What a theme holds is read by code. Checked here, whatever the model writes: all of it is told and nothing of another theme; "this theme" on a page is the theme and not the page; a list changed between two messages is told as it is now; no day is counted wrong; the answer is in the language of the question; an order in a link's title is not followed; asking changes nothing.
+- `talks.md` in the output folder has every answer, to read.
 
 ## Links brought to a message
 

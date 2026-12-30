@@ -72,7 +72,8 @@ export function streakOf(todo: Item, all: Item[]): number {
 export type Origin = "calendar" | "mail" | "note" | "zirma" | "you";
 export const originOf = (todo: Item): Origin => todo.source?.kind ?? (todo.changedBy?.kind === "todo.added" ? "zirma" : "you");
 export const addedDay = (todo: Item) => localDate(new Date(todo.createdAt));
-/** The notes page's item for a note's to-do: its page and, after `#`, which to-do there (`note:<library>:<page>#…`). */
+/** The notes page's item for a note's to-do: its page and, after `#`, which to-do there (`note:<library>:<page>#…`); read
+ * by `atTodo` (noteItem.ts). */
 export const noteItem = (ref: string) => ref.replace(/^note:[^:]+:/, "");
 
 /** How long somebody's own todo has waited; a calendar's todo was put there by a date, not left. */

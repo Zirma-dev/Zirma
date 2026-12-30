@@ -47,7 +47,7 @@ import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
 import { HandOffContext } from "./conversation/HandOff.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
-import { snapshotOf } from "./modules.ts";
+import { coverPages, snapshotOf } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
 import { Wordmark } from "./brand/Wordmark.tsx";
 import { TalkFieldsContext } from "./workspace/talkFields.ts";
@@ -227,7 +227,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     onPlace: openLink,
   };
   // Under the Notes page the bar finds its pages first (everywhere else ⌘K finds them).
-  const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages : undefined;
+  // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
+  const covers = coverPages(state);
+  const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages.filter((page) => !covers.has(page.id)) : undefined;
   const barFind: FindSources = notePages ? { ...find, notes: { pages: notePages, onOpen: (id) => goTo("note.list", id) } } : find;
 
   // On a phone, a swipe in from the screen's edge goes to the page beside this one in the dock (swipe.ts). Not while
@@ -260,10 +262,11 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   );
   /** Back from the ask bar to the dock's tabs. */
   const showTabs = () => { setAsking(false); talk.setAbout(null); };
-  // Going to another page on a phone is by way of the tabs, which take the ask bar away: its words are kept here.
+  // The words in the ask bar not sent yet, while the bar is drawn anew: on a phone the tabs take its place on the way to
+  // another page, and on a goal it goes from under the overview to the foot of a page.
   const askDraft = useRef("");
   const askBar = (dock: boolean) => (
-    <AskBar dock={dock || undefined} cursor={cursor} kept={dock ? askDraft : undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} door={talk.door} onDoor={talk.setDoor} shown={talk.shown}
+    <AskBar dock={dock || undefined} cursor={cursor} kept={askDraft} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} door={talk.door} onDoor={talk.setDoor} shown={talk.shown} holding={talk.holding}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
       onBack={dock ? showTabs : undefined} hint={(dock && !talk.place?.take ? undefined : talk.place?.hint) ?? view?.hint} extra={dock ? undefined : talk.place?.extra} take={talk.place?.take} />
   );
@@ -319,7 +322,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               {!phone && (
                 <div className="side-view side-page" inert={!pageSide || undefined} data-k={current?.k}>
                   {/* A workspace of one page (Goals) has no list behind its column to go back to. */}
-                  {current?.side && <button type="button" className="side-back" onClick={() => frame.setNavPeek(true)} title={t("nav.back")}><Icon name="back" /><span>{current.title}</span></button>}
+                  {current?.side && current.group !== "goals" && <button type="button" className="side-back" onClick={() => frame.setNavPeek(true)} title={t("nav.back")}><Icon name="back" /><span>{current.title}</span></button>}
                   <div className="side-host" ref={frame.setSideHost} />
                 </div>
               )}
@@ -418,6 +421,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
             links: linksHere && ((words, listed) => findLinks(words, { items: linkItems(linksHere.places, linksHere.clips), topics: linksHere.topics }, state.areas ?? [], listed,
               { onLink: openLink, onCategory: (id) => goTo("link.list", id) })),
             notes: !!snapshotOf(state, "note"),
+            covers,
             onFound: chats.openFound,
             onOpen: goTo,
           }} />

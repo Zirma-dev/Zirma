@@ -69,6 +69,7 @@ Here is the same proposal on the calendar, dashed until you accept it:
 | <img src="docs/media/icons/automations.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Automations** | Work on a schedule, such as a morning brief. Nobody is watching those runs, so they only read or make changes you can undo; anything else becomes a proposal on Today. |
 | <img src="docs/media/icons/chats.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Chats** | Every conversation, found again by what was said in it, by you and by Zirma. What Zirma knows about you is a page in Notes that you can read and edit. |
 | <img src="docs/media/icons/code.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Code** | A second mode for your projects: sessions with their own git worktree if you want one, a terminal and a browser beside the conversation, and three permission modes (*plan only*, *ask first*, *always allow*). |
+| **Goals** | A third mode for what takes a long while, such as learning a subject or looking for a job. Each has a folder with its notes and links, a main thread to talk about all of it, and any two of its things side by side, kept to come back to. |
 
 And these are yours to change:
 
@@ -136,7 +137,6 @@ One **home node** on your computer keeps your data and does the work. The Mac ap
 - A sandbox for the commands a Code session runs.
 - Mail and calendars from anyone but Google.
 - A desktop app for anything but the Mac.
-- Goal mode, a place of its own for each long-term thing. It is being built on the [`feat/goals`](https://github.com/Zirma-dev/Zirma/tree/feat/goals) branch.
 
 ## Contribute
 

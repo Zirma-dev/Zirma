@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, finishRun, openWorld, submitRun, claimNextRun, getConversation, getRun, getTicket, latestTicket, listConversations, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
+import { CORE_MIGRATIONS, finishRun, openWorld, submitRun, claimNextRun, getConversation, getRun, getTicket, latestTicket, listConversations, listEvents, MAX_GOAL, recordDomainEvent, RETRY_MS, retryAt, withCoreContext, type EnginePort } from "@zirma/core";
 import { assistantTools, moduleMigrations, defineBridge, defineModule, type JobClock, type ZirmaModule } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, taskChanges } from "@zirma/module-notes";
 import { addFromNote, calendarTodoBridge, completeTodo, listTodos, noteTodoBridge, todoModule, updateTodo, type CalendarView } from "@zirma/module-todo";
@@ -133,6 +133,38 @@ test("failed registration leaves no claimable job, even across ticks, and recove
     assert.deepEqual(wakes, [false]);
     assert.equal(claimNextRun(world, "worker")?.id, started.runId);
     assert.equal(claimNextRun(world, "worker"), null);
+  } finally {
+    home.close();
+  }
+});
+
+test("a due run that is refused waits as one that failed does: said once in the log, kept by the module, tried again when its time comes", () => {
+  const of = { module: "demo", job: "tidy", subject: "Kafka" };
+  const noted: Array<[string, string]> = [];
+  let goal = "x".repeat(MAX_GOAL + 1);
+  const demo = defineModule({
+    id: "demo", title: "Demo", migrations: [], ops: [], tools: [],
+    jobs: { tidy: {
+      instructions: "Tidy.", tools: [],
+      due: (world, clock) => clock.now < (retryAt(world, of) ?? 0) || latestTicket(world, of)?.state === "open" ? null
+        : { requestId: `demo-tidy:${clock.now}`, goal, title: "Tidying", subject: of.subject, started: (run, ticket) => noted.push([run, ticket]) },
+    } },
+  });
+  const { home, lines } = open([demo]);
+  try {
+    const t0 = Date.now();
+    for (let at = t0; at < t0 + RETRY_MS; at += 30_000) assert.deepEqual(tickModuleJobs(home, at), []);
+    assert.deepEqual(lines.filter((line) => line.includes("demo-tidy")), [`demo-tidy: Goal must be 1–${MAX_GOAL} characters`], "refused once, and left alone after");
+    const ticket = latestTicket(home.world, of)!;
+    assert.deepEqual([ticket.state, ticket.ended, ticket.run, ticket.settledAt], ["ended", "failed", "", new Date(t0).toISOString()]);
+    assert.deepEqual(noted, [["", ticket.id]], "the module is told once, with the ticket that has ended");
+    assert.equal(claimNextRun(home.world, "worker"), null, "no run is left behind");
+    assert.equal(listEvents(home.world).events.filter((event) => event.kind === "job.ended").length, 1);
+
+    goal = "Tidy up";
+    const [started] = tickModuleJobs({ ...home, kick: () => {} }, t0 + RETRY_MS);
+    assert.equal(getRun(home.world, started.runId).run.goal, "Tidy up");
+    assert.equal(latestTicket(home.world, of)?.run, started.runId);
   } finally {
     home.close();
   }

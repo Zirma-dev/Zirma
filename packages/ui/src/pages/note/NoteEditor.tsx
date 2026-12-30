@@ -37,6 +37,7 @@ import { KeyboardBar } from "./keyboardBar.tsx";
 import { heldEdits } from "./heldEdits.ts";
 import { isTextish, keys, rules, trailing } from "./editorKeys.ts";
 import { ItemView } from "./itemView.ts";
+import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { ELSEWHERE, standingOn, usePageSave, type SaveState } from "./usePageSave.ts";
 import { useSlashMenu } from "./useSlashMenu.ts";
 import { FileChooser, Pickers, putLinks, type FileChooserHandle, type Picking } from "./Pickers.tsx";
@@ -97,6 +98,10 @@ export interface EditorHandle {
   reveal(heading: string): boolean;
   /** Saved links put in where the cursor is (or at the end), each on a line of its own ("From Links" on an empty page). */
   putLinks(links: readonly PickLink[]): void;
+  /** Where the page stands in `scroller`: its top block, and the cursor if it was put in the words (place.ts). */
+  placeIn(scroller: HTMLElement): NotePlace | null;
+  /** Back to where it stood (place.ts `goTo`); false while its block is not drawn yet. */
+  goTo(place: NotePlace, scroller: HTMLElement): boolean;
   /** The cursor where it is, the keyboard given to the words, and nothing scrolled for it. */
   focusQuiet(): void;
 }
@@ -326,6 +331,16 @@ export function NoteEditor(props: NoteEditorProps) {
     putLinks(links) {
       setPicking((was) => (was === "links" ? null : was));
       putLinks(view.current, links);
+    },
+    placeIn(scroller) {
+      const editor = view.current;
+      return editor ? placeOf(editor, scroller, placed.current && !readOnly) : null;
+    },
+    goTo(place, scroller) {
+      const editor = view.current;
+      if (!editor || !goBack(editor, scroller, readOnly ? { top: place.top } : place)) return false;
+      if (place.caret && !readOnly) placed.current = true;
+      return true;
     },
     focusQuiet() {
       const editor = view.current;

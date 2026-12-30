@@ -31,17 +31,23 @@ export interface ToKeep {
   drop(page: string): void;
 }
 
-export function useNewPages({ open, moves, runs, expand }: {
+export function useNewPages({ open, moves, runs, expand, folder = null, fresh: known, recent = true }: {
   open: OpenPage;
   moves: PageMoves;
   /** The turns asked of the assistant: a page one of them is about is kept, written in or not yet. */
   runs: readonly Run[] | undefined;
   /** Opens a page's row in the tree, so the page made under it is seen. */
   expand(page: string): void;
+  /** A goal's folder open here: a page made "at the top" is made in it. */
+  folder?: string | null;
+  /** The pages just made in the same goal, which each of its sheets knows of. */
+  fresh?: Fresh;
+  /** Recent is shown while no page is open: words pasted there become a page. */
+  recent?: boolean;
 }) {
   const { api, notes, tell, act, op } = useNoteOps();
   const { at, editor, saved, openPage } = open;
-  const [fresh] = useState<Fresh>(() => ({ made: new Set(), touched: new Set() }));
+  const [fresh] = useState<Fresh>(() => known ?? { made: new Set(), touched: new Set() });
   const [kept, setKept] = useState<Readonly<Record<string, Material>>>({});
   const keep = (page: string, material: Material) => setKept((was) => ({ ...was, [page]: material }));
   const toKeep: ToKeep = { all: kept, keep, drop: (page) => setKept(({ [page]: _done, ...rest }) => rest) };
@@ -63,7 +69,8 @@ export function useNewPages({ open, moves, runs, expand }: {
    * (Save As), which is the way out of a conflict: it must work even when saving the original cannot. */
   const newPage = act(async (under: string | null, text?: string, name?: string) => {
     if (text === undefined && !await saved()) return;
-    const made = await op("note.create", { parent: under, title: name ?? t("notes.untitled") });
+    const parent = under ?? folder;
+    const made = await op("note.create", { parent, title: name ?? t("notes.untitled") });
     if (!made.id) return;
     if (text === undefined) fresh.made.add(made.id);
     else {
@@ -72,7 +79,7 @@ export function useNewPages({ open, moves, runs, expand }: {
       if (editor.current?.id !== at || editor.current.markdown() !== text) return;
       editor.current.copied();
     }
-    if (under) expand(under);
+    if (parent) expand(parent);
     moves.openNew(made.id);
   });
 
@@ -132,7 +139,7 @@ export function useNewPages({ open, moves, runs, expand }: {
   });
   const pasteOnRecent = useEffectEvent((text: string) => void pasteNew(text));
   useEffect(() => {
-    if (at) return;
+    if (at || !recent) return;
     const onPaste = (event: ClipboardEvent) => {
       if (isEditable(event.target) || event.clipboardData?.files.length) return;
       const text = event.clipboardData?.getData("text/plain")?.trim();
@@ -142,7 +149,7 @@ export function useNewPages({ open, moves, runs, expand }: {
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [at]);
+  }, [at, recent]);
 
   return { fresh, pending, toKeep, newPage, dropNew, importLinks };
 }

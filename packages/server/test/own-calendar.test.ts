@@ -1,5 +1,4 @@
-/** The calendar Zirma keeps itself, with what follows it on the home node: the todo list and the reminders
- * (docs/design/own-calendar.md §7). */
+/** The calendar Zirma keeps itself, with what follows it on the home node: the todo list and the reminders. */
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

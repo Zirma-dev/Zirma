@@ -1,0 +1,214 @@
+/* The place for goals (docs/design/desk.md §17.1): a folder for each, on a shelf that is the whole
+   window under the top bar, and a folder open on its overview. Everything lays out by the page column's width
+   (@container page), not the window's; nothing here may overlap at 320px in Chinese or English. Colours are
+   tokens.css only; a folder's colour is its data-k. */
+.goals { position: relative; flex: 1; min-height: 0; display: flex; background: var(--bg); }
+.gl-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.gl-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.gl-col { width: 100%; max-width: 760px; margin: 0 auto; padding: 24px 32px 96px; display: flex; flex-direction: column; gap: 16px; }
+
+.gl-hint { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* ── The folders ── */
+/* One for each theme: a small folder in its colour with its name under it, in as few shapes as make a folder (the user,
+   2026-12-24: first small and light, then plainer still). From the back: the board with its blank tab at the left, one
+   shape (FolderShape); a sheet of paper, a line of it in sight; and the front, with nothing on it. Under the pointer the
+   front leans and the sheet comes up, which is the way in (below, "Into a folder").
+   The shape is drawn for Zirma. The leaning front and the paper coming up follow React Bits' Folder,
+   https://reactbits.dev/components/folder (MIT + Commons Clause, © 2026 David Haz), as a reference only: nothing here is
+   its code (THIRD-PARTY-NOTICES.md, "Designs followed"). */
+.gl-folders { display: grid; grid-template-columns: repeat(auto-fill, 120px); gap: 30px 36px; }
+/* The colours are the modules' (tokens.css), each by its own hue and lightness: the front one clear light colour, the
+   board behind it deeper (the user, 2026-12-24). Not the colour mixed with paper, which greys it. --f-ink is the ··· on
+   the front, 4:1 or more in all seven, light and dark. The little folders of the colours to pick from are drawn with
+   the same two. */
+.gl-folder, .gl-hue {
+  --f-front: oklch(calc(.84 + (var(--k-sl) - .62) * .5) calc(var(--k-c, .15) * .68) var(--k));
+  --f-back: oklch(calc(var(--k-sl) + .085) calc(var(--k-c, .15) * .9) var(--k));
+  --f-ink: oklch(.42 .1 var(--k));
+  --f-sheet: var(--raise);
+}
+[data-scheme="dark"] :is(.gl-folder, .gl-hue) {
+  --f-front: oklch(calc(.66 + (var(--k-sl) - .62) * .5) .105 var(--k));
+  --f-back: oklch(calc(.51 + (var(--k-sl) - .62) * .5) .098 var(--k));
+  --f-ink: oklch(.2 .04 var(--k));
+  --f-sheet: color-mix(in oklab, var(--ink) 94%, var(--raise));
+}
+.gl-folder { position: relative; min-width: 0; user-select: none; -webkit-user-select: none; }
+.gl-f-open { width: 100%; display: flex; flex-direction: column; gap: 9px; }
+/* The picture, in shares of its own size, its corners too: a phone draws it as wide as its column. */
+.gl-f-art { position: relative; isolation: isolate; display: block; width: 100%; aspect-ratio: 120 / 92; border-radius: 8.33% / 10.87%; }
+.gl-f-open:focus-visible { outline: none; }
+.gl-f-open:focus-visible .gl-f-art { outline: 2px solid var(--k-solid); outline-offset: 3px; }
+.gl-f-art > .gl-f-back { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gl-f-back path { fill: var(--f-back); stroke: none; }
+.gl-f-sheet { position: absolute; inset: 19% 7.5% 12%; border-radius: 4px; background: var(--f-sheet); transition: transform 260ms var(--ease); }
+/* The front leans: a turn about its foot, seen from close by. */
+.gl-f-face { position: absolute; inset: 26% 0 0; }
+.gl-f-front { position: absolute; inset: 0; border-radius: 8.33% / 14.7%; background: var(--f-front); transform-origin: 50% 100%; transition: transform 260ms var(--ease); }
+/* Two lines at most, a little wider than the folder: there is that much room between two. */
+.gl-folder-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin: 0 -10px; overflow: hidden; color: var(--ink); font-size: .84375rem; font-weight: 500; line-height: 1.4; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.gl-folder .gl-f-more { position: absolute; top: 23px; right: -1px; width: 28px; height: 28px; color: var(--f-ink); }
+.gl-f-more svg { width: 16px; height: 16px; }
+.gl-f-more svg[data-icon="more"], .gl-shelf-h svg[data-icon="more"] { stroke-width: 2.6; }
+@media (hover: hover) {
+  .gl-folder .gl-f-more:hover { background: color-mix(in oklab, var(--f-back) 45%, transparent); color: var(--f-ink); }
+  .gl-folder:not(:hover, :focus-within) .gl-f-more:not([aria-expanded="true"]) { opacity: 0; }
+  .gl-folder:hover .gl-f-front { transform: perspective(420px) rotateX(-14deg); }
+  .gl-folder:hover .gl-f-sheet { transform: translateY(-14%); }
+}
+/* Just shut on its paper (`moving`, on the way back): the front wide open, the paper most of the way out, then both
+   go back as the mark goes. */
+.gl-folder[data-moving] .gl-f-front { transform: perspective(420px) rotateX(-28deg); }
+.gl-folder[data-moving] .gl-f-sheet { transform: translateY(-38%); }
+@media (prefers-reduced-motion: reduce) { .gl-f-front, .gl-f-sheet { transition: none; } }
+/* The last place: a new one. Not a folder yet: a folder's outline in a dashed line, its size and shape, with nothing in
+   it but the way to make one (asked for on 2026-12-16). */
+.gl-folder-new { --fn: var(--line); align-self: start; min-width: 0; display: flex; flex-direction: column; gap: 9px; color: var(--muted); transition: color 160ms var(--ease); }
+.gl-folder-new .gl-f-back path { fill: none; stroke: var(--fn); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; transition: stroke 160ms var(--ease); }
+.gl-folder-new svg[data-icon="plus"] { position: absolute; inset: 6% 0 0; width: 20px; height: 20px; margin: auto; }
+.gl-folder-new > span:last-child { font-size: .84375rem; line-height: 1.4; text-align: center; }
+@media (hover: hover) { .gl-folder-new:hover { --fn: var(--muted); color: var(--ink); } }
+/* The rows: the folders in no group, then each group under its name. A drag places the folders by where they are laid out
+   in here (shelfDrag.ts), so nothing between is positioned. */
+.gl-shelf { position: relative; width: 100%; max-width: 1080px; margin: 0 auto; padding: 28px 36px 120px; display: flex; flex-direction: column; gap: 34px; }
+.gl-shelf-h { min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+.gl-shelf-h h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--copy); font-size: .8125rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* A group come to from the side's tree: its name is lit for a moment. */
+.gl-shelf section { scroll-margin: 20px 0 104px; }
+.gl-shelf section[data-flash] h2 { animation: gl-here 1.2s ease-out; }
+@keyframes gl-here { 0%, 35% { color: var(--ink); background: var(--wash); box-shadow: 0 0 0 5px var(--wash); border-radius: 4px; } }
+.gl-shelf-h .nt-ib { flex: none; width: 26px; height: 26px; }
+.gl-shelf-h .nt-ib svg { width: 16px; height: 16px; }
+@media (hover: hover) { .gl-shelf section:not(:hover, :focus-within) > .gl-shelf-h .nt-ib:not([aria-expanded="true"]) { opacity: 0; } }
+/* A group with nothing in it: as high as a folder's name, so there is somewhere to let one go. */
+.gl-folders-none { grid-column: 1 / -1; margin: 0; padding: 20px 16px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); font-size: .8125rem; }
+.gl-shelf-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 32px; margin-left: -8px; }
+.gl-shelf-foot .gl-naming { margin-left: 8px; }
+.gl-quiet { min-height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 8px; border-radius: 8px; color: var(--muted); font-size: .875rem; }
+.gl-quiet svg { flex: none; width: 15px; height: 15px; }
+@media (hover: hover) { .gl-quiet:hover { background: var(--wash); color: var(--ink); } }
+.gl-shelf-back { min-height: 28px; display: flex; align-items: center; gap: 5px; margin: 14px 0 -10px 26px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: .875rem; }
+.gl-shelf-back svg { flex: none; width: 15px; height: 15px; }
+@media (hover: hover) { .gl-shelf-back:hover { color: var(--ink); } }
+
+/* ── Coming to the folders ── */
+/* When the page first opens on them (not when a folder is left: that has its own movement), each folder is standing
+   open and shuts, one after another. Once. */
+@media (prefers-reduced-motion: no-preference) {
+  .gl-folders[data-arriving] .gl-f-front { animation: gl-front-in 460ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 50ms + 40ms); }
+}
+@keyframes gl-front-in { from { transform: perspective(420px) rotateX(-30deg); } }
+
+/* ── A folder dragged about the shelf (shelfDrag.ts) ── */
+/* Its likeness goes with the pointer, a little larger and over everything; where it would land it stands itself, faint, and
+   the others step aside. Let go, the likeness settles there (200ms: shelfDrag.ts SETTLE_MS). */
+.gl-held { grid-template-columns: 100%; position: fixed; z-index: 70; display: block; scale: 1.04; pointer-events: none; transition: scale 160ms var(--ease); }
+.gl-held[data-drop] { scale: 1; transition: translate 200ms var(--ease), scale 200ms var(--ease); }
+.gl-held .gl-f-more, .gl-shelf[data-sorting] .gl-f-more { display: none; }
+.gl-shelf[data-sorting] .gl-folder[data-held] { opacity: .32; }
+.gl-shelf[data-sorting], .gl-shelf[data-sorting] * { cursor: grabbing; }
+.gl-shelf[data-sorting] .gl-folder { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .gl-held, .gl-held[data-drop] { transition: none; } }
+
+/* ── Into a folder and back out (moving.ts) ── */
+/* Opening: the folder's paper, where it is (peeking out under the pointer), and the open folder's page are one thing
+   to the view transition, and the paper grows out of the folder into the page at once, in one motion.
+   Closing is the same backwards: the workbench shrinks to the sheet held out of its folder, which then drops in while
+   the front shuts. The rest of the window fades under it. A larger change: 400ms in, 300ms back, on the one ease
+   (docs/design/style.md §9). */
+html[data-folder] .gl-folder[data-moving] .gl-f-sheet, html[data-folder] .notes[data-scope]:not([data-part="sheet"]) > .nt-main { view-transition-name: gl-desk; }
+/* On the way back the folder's front is a thing of its own, drawn over the sheet, so the sheet ends up behind it.
+   On the way out the sheet is simply in front of everything from the moment it leaves. */
+html[data-folder="close"] .gl-folder[data-moving] .gl-f-face { view-transition-name: gl-front; }
+/* While it is photographed for the way back, the folder is held open at once, not on its way there. */
+html[data-folder="close"] .gl-folder[data-moving] :is(.gl-f-front, .gl-f-sheet) { transition: none; }
+html[data-folder]::view-transition-group(gl-desk) { animation-duration: 400ms; animation-timing-function: var(--ease); }
+html[data-folder="close"]::view-transition-group(gl-desk) { animation-duration: 300ms; }
+/* The moving sheet is paper all the way, with an edge and a shadow while it is off the page. */
+html[data-folder]::view-transition-image-pair(gl-desk) { overflow: clip; border-radius: 7px; background: var(--bg); box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); animation: gl-sheet-lands 400ms var(--ease) both; }
+html[data-folder="close"]::view-transition-image-pair(gl-desk) { animation: gl-sheet-lifts 300ms var(--ease) both; }
+@keyframes gl-sheet-lands { to { border-radius: 0; box-shadow: none; } }
+@keyframes gl-sheet-lifts { from { border-radius: 0; box-shadow: none; } }
+/* Both pictures fill the sheet from its top left corner. The blank sheet is only shown small: gone at once when
+   opening, back at the end when closing. */
+html[data-folder]::view-transition-old(gl-desk), html[data-folder]::view-transition-new(gl-desk) { height: 100%; object-fit: cover; object-position: left top; mix-blend-mode: normal; }
+html[data-folder="open"]::view-transition-old(gl-desk) { animation: gl-fade-out 60ms linear both; }
+html[data-folder="open"]::view-transition-new(gl-desk) { animation: gl-fade-in 120ms linear both; }
+html[data-folder="close"]::view-transition-old(gl-desk) { animation: gl-fade-out 140ms linear both; }
+html[data-folder="close"]::view-transition-new(gl-desk) { animation: gl-fade-in 100ms 130ms linear both; }
+html[data-folder]::view-transition-new(gl-front) { animation: gl-fade-in 120ms 60ms linear both; }
+html[data-folder]::view-transition-old(root), html[data-folder]::view-transition-new(root) { animation-duration: 200ms; }
+@keyframes gl-fade-out { to { opacity: 0; } }
+@keyframes gl-fade-in { from { opacity: 0; } }
+
+/* On a phone an open folder is the notes' page inside it (note/notes.css). Above its pages: the way back to the folders,
+   small; whose folder it is, a small folder in its colour and its name. Elsewhere it has a side of its own (side.css). */
+.gl-fhead { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 8px 10px; }
+.gl-fhead-row { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; }
+.gl-fback { display: inline-flex; align-items: center; gap: 2px; height: 24px; margin-left: 2px; padding: 0 8px 0 2px; border-radius: 6px; color: var(--muted); font-size: .75rem; }
+.gl-fback svg { width: 14px; height: 14px; }
+.gl-fname { width: 100%; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 7px; padding: 5px 8px; border-radius: 8px; text-align: left; }
+.gl-fname > svg { width: 17px; height: 17px; color: var(--k-solid, var(--muted)); }
+.gl-fname b { min-width: 0; overflow: hidden; color: var(--ink); font-size: .9375rem; font-weight: 650; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .gl-fback:hover, .gl-fname:hover:not(:disabled) { background: var(--wash); } .gl-fback:hover { color: var(--ink); } }
+
+.goals .nt-btn:disabled, .gl-card .nt-btn:disabled { opacity: .5; }
+
+/* The goal's card. */
+.gl-card { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; gap: 14px; padding: 20px; font-size: .875rem; }
+.gl-card-title { margin: 0; color: var(--ink); font-size: .9375rem; font-weight: 600; }
+.gl-field textarea, .gl-field input { width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--field); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: .9375rem; line-height: 1.5; resize: vertical; }
+.gl-field textarea:focus, .gl-field input:focus { outline: none; box-shadow: 0 0 0 2px var(--alf); }
+.gl-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gl-field > span { color: var(--muted); font-size: .75rem; font-weight: 600; }
+.gl-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gl-n { min-width: 34px; justify-content: center; padding: 0 8px; }
+.gl-unit { color: var(--muted); font-size: .8125rem; }
+.gl-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+.gl-grow { flex: 1; }
+.gl-ask { flex: 1 1 14em; min-width: 0; color: var(--ink); }
+.gl-card button.gl-remove { color: var(--muted); text-decoration-color: color-mix(in oklch, currentColor 35%, transparent); }
+.nt-btn.gl-bad { color: var(--now); }
+@media (hover: hover) { .gl-card button.gl-remove:hover { color: var(--now); } }
+
+/* A folder's colour: one of the seven. */
+.gl-hue { position: relative; flex: none; width: 28px; height: 26px; border-radius: 6px; }
+.gl-hue::before, .gl-hue::after { content: ""; position: absolute; inset: 8px 3px 4px; border-radius: 3px; background: var(--f-back); }
+.gl-hue::before { top: 4px; clip-path: polygon(0 0, 38% 0, 50% 14%, 100% 14%, 100% 100%, 0 100%); }
+.gl-hue::after { top: 10px; background: var(--f-front); }
+.gl-hue:hover { background: var(--wash); }
+.gl-hue[aria-pressed="true"] { outline: 2px solid var(--k-solid); }
+@container page (max-width: 640px) {
+  .gl-col { padding: 16px 16px 80px; }
+  .gl-folders { gap: 26px 30px; }
+  .gl-shelf { padding: 18px 16px 100px; gap: 26px; }
+  .gl-shelf-back { margin: 10px 0 -8px 8px; }
+}
+/* A phone: three to a row, as wide as that leaves them. */
+@container page (max-width: 466px) {
+  .gl-folders { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 20px; }
+  .gl-folder-name { margin: 0 -6px; font-size: .8125rem; }
+  .gl-folder .gl-f-more { top: 17px; right: -3px; }
+}
+
+.gl-warning { font-size: .8125rem; padding: 8px; color: var(--ink); background: var(--wash); }
+
+.gl-fname::after { content: "⌄"; color: var(--muted); }
+.gl-fname { grid-template-columns: auto minmax(0, 1fr) auto; }
+.gl-finder { width: min(480px, 100%); height: min(440px, 80vh); padding: 8px; }
+.gl-top-find { margin-left: auto; }
+
+/* A theme open: the top bar has its icon and name, then the workbench's while one is open, or the way to keep the two that
+   are out as one (docs/design/desk.md §17.1, §17.4; GoalBar.tsx). */
+.gl-top { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding-left: 4px; }
+.gl-top .topbar-title { flex: 0 1 auto; }
+.gl-top .topbar-title .gl-mark, .gl-top .topbar-title :is(svg, .nt-glyph) { width: 20px; height: 20px; }
+.gl-top-sep { flex: none; color: var(--line); font-style: normal; }
+.gl-top-bench, .gl-top-keep { flex: 0 1 auto; min-width: 0; height: 30px; display: flex; align-items: center; gap: 7px; font-size: .875rem; }
+.gl-top-bench { color: var(--copy); font-weight: 550; }
+.gl-top-keep { margin-left: -4px; padding: 0 9px 0 7px; border-radius: 8px; color: var(--muted); }
+.gl-top-keep svg { flex: none; width: 16px; height: 16px; }
+:is(.gl-top-bench, .gl-top-keep) > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .gl-top-keep:hover { background: var(--wash); color: var(--ink); } }
+.gl-naming { flex: 0 1 220px; width: 100%; min-width: 0; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--field); box-shadow: 0 0 0 1.5px var(--alf); color: var(--ink); font: inherit; font-size: .875rem; outline: none; }

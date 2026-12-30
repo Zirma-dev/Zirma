@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { addProject, offeredTools, startSession, submitRun, trustProject, updateConversation } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
-import { goalsModule } from "@zirma/module-goals";
+import { createGoalsModule } from "@zirma/module-goals";
 import { linksModule } from "@zirma/module-links";
 import { mailModule } from "@zirma/module-mail";
 import { createNotesModule } from "@zirma/module-notes";
@@ -19,21 +19,23 @@ import { ASSISTANT_PROFILE, AUTOMATION_PROFILE, DEVELOPER_PROFILE, profiles } fr
 /** Every built-in module, as the home node runs them (cli.ts), on a throwaway world. */
 function open(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), "zirma-profiles-"));
-  const modules = [todoModule, calendarModule, mailModule, linksModule, createNotesModule({ defaultRoot: join(dataDir, "notes") }), goalsModule];
+  const notes = createNotesModule({ defaultRoot: join(dataDir, "notes") });
+  const modules = [todoModule, calendarModule, mailModule, linksModule, notes, createGoalsModule({ notes })];
   const home = openHome({ dataDir, engine: { submit: async () => ({ reply: "ok" }) }, modules });
   t.after(() => { home.close(); rmSync(dataDir, { recursive: true, force: true }); });
   return profiles(home.world, modules);
 }
 const given = (profile: Parameters<typeof offeredTools>[0]) => offeredTools(profile).map((tool) => tool.name).sort();
 
-/** Asking, the user's automations, areas and preferences, forgetting about them, and handing work to a development
- * session: only the user decides these. */
-const NEEDS_USER = ["area_add", "ask_user", "automation_add", "automation_update", "note_forget", "preference_add", "preference_remove", "session_handoff"];
+/** Asking, the user's automations, areas and preferences, what is settled with them in a goal's
+ * main thread, forgetting about them, and handing work to a development session: only the user decides these. */
+const NEEDS_USER = ["area_add", "ask_user", "automation_add", "automation_update", "goal_draft", "goal_look", "goal_next", "goal_offer", "goal_purpose", "note_forget", "preference_add", "preference_remove", "session_handoff"];
 
 test("an automation's run gets exactly these tools", (t) => {
   const all = open(t);
   assert.deepEqual(given(all[AUTOMATION_PROFILE]!), [
     "area_list", "automation_list", "calendar_list", "chat_read", "chat_search",
+    "goal_attach", "goal_detach", "goal_hands", "goal_list", "goal_read", "goal_tidy", "goal_web",
     "link_list", "link_pin", "link_save", "link_update", "mail_list", "mail_read",
     "note_add", "note_list", "note_offer", "note_put", "note_read", "note_remember", "note_search",
     "propose", "session_list", "show_view",
@@ -46,6 +48,7 @@ test("the modules' background jobs get exactly these tools, each its own", (t) =
   const all = open(t);
   const jobs = Object.fromEntries(Object.entries(all).filter(([name]) => name !== AUTOMATION_PROFILE && all[name]!.unattended).map(([name, profile]) => [name, given(profile)]));
   assert.deepEqual(jobs, {
+    "goal-tidy": ["goal_note", "goal_page"],
     "link-file": ["link_area", "link_file"],
     "note-compile": ["note_about", "note_list", "note_read", "note_search"],
     "note-connect": ["note_connect_write", "note_conversation_read", "note_list", "note_read", "note_search"],

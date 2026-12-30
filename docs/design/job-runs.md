@@ -89,6 +89,7 @@ retryAt(world, { module, job, subject? }): number | null
 - 许可就是 `ticketOf`。整理的 `tidyWrite`、存页的 `connectWrite`、链接的 `fileOne` 都先问它，问不到就不写。1.3 #4 跟着修好。
 - 「运行结束了却没写」只在核心算一次（结单的地方），模块不再自己判断。
 - `JobRun.failed` 不用了：运行没建成时，单子也没开成，在同一个事务里一起回滚。
+  - 【改 2026-12-28】到点自己跑的差事，这样会漏一种情况：运行还没起就被拒（比如请求太长），什么都没留下，`retryAt` 也就不知道有过这一次，主节点每半分钟再试一遍，日志里全是同一行（链接归档就这样写了一万多行）。现在主节点到点起不来时，开一张一开始就结了的单子（`refusedTicket`：没做成，原因 `failed`，没有运行），照样交给模块的 `started`。于是模块的账、页面上的话、下次什么时候再试，都和一次失败的运行一样。你自己按出来的（整理、存页）不变：起不来就当场告诉你，什么都不留。模块连这个也记不下时，和以前一样什么都不留，下一次到点再问。
 
 ### 3.3 模块留下的
 
@@ -140,7 +141,7 @@ retryAt(world, { module, job, subject? }): number | null
 - 下一次到点时，模块看单子结了没有，结了才收尾：放走试过的链接，记事件，页面上那一行。
 - 升级时，正在跑的那次接成开着的单子，那次运行已经顺利结束的直接算做完（`carryTicket` 多了 `completes`）；崩溃留下、没收尾的那次，算没做成。
 - 归档的记录跟着单子清（J1 的规矩）：30 天后删，最新的一次留着。以前一直留着。
-- 模块不再用的接口删了：`JobClock.runState`、`JobRun.failed`；module-kit 不再给模块 `runState`、`isRunUnfinished`。守护测试（`module-types.test.ts`）锁住两件事：`modules/*/src` 里不问运行到哪了，模块的表里不记运行的 id。例外有两种：「这一行是哪次运行写的」（笔记的 `note_history`、`note_marks`），和目标模式的整理（在 `feat/goals` 上改，见 [goals-branch.md](goals-branch.md)）。
+- 模块不再用的接口删了：`JobClock.runState`、`JobRun.failed`；module-kit 不再给模块 `runState`、`isRunUnfinished`。守护测试（`module-types.test.ts`）锁住两件事：`modules/*/src` 里不问运行到哪了，模块的表里不记运行的 id。例外只有一种：「这一行是哪次运行写的」（笔记的 `note_history`、`note_marks`）。
 
 ### 3.5 不变的
 
@@ -186,7 +187,7 @@ retryAt(world, { module, job, subject? }): number | null
 ## 8. 不在本文
 
 - 自动化（automations）的运行和重试。它们有自己的一套（`automation-retries.ts`），是你定的任务，不是模块的差事。以后可以看能不能用同一个 `retryAt`。
-- 目标模式的 `goal_tidy` 表（`modules/goals/src/migrations.ts`），在 `feat/goals` 上，现在没有代码用它。
+- 目标模式的收拾（`modules/goals/src/tidy.ts`）在 `feat/goals` 上，2026-12-24 同步主线时也改成记在差事单上了（迁移 `goal:6`）：`goal_tidy` 不再记运行，每次给了它什么记在 `goal_tidy_given`，跟着单子清；读到日志的哪里，从最新做完的那张单子读。
 - 运行要不要在后台差事里问你：[unattended-rules.md](unattended-rules.md) 已经定了。
 
 ## 9. 本文替你定了的

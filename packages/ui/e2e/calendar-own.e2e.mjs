@@ -1,5 +1,5 @@
 /** Run after npm run build:ui, with Chrome installed: node packages/ui/e2e/calendar-own.e2e.mjs
- * The calendar Zirma keeps itself (docs/design/own-calendar.md), on a real node, in Chinese and English.
+ * The calendar Zirma keeps itself, on a real node, in Chinese and English.
  * - With nothing connected and nothing in it, the page says how to begin, once; an event is added on the grid, is
  *   there without waiting for anyone, and can be undone. Nothing urges the user to connect anything after that.
  * - One time of a repeating event is changed or deleted alone, or with all later ones; a time that is carried moves
