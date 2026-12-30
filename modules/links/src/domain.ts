@@ -780,8 +780,9 @@ export function moveTopicsOutOfArea(world: World, id: string, moveTo: string | n
 /** Writes one part of an import the user confirmed. Each request names its import, so the parts add up to one thing
  * that can be undone. An address already kept is not added again; if it had no category, it takes this one. Sites
  * go into the tree without being pinned; saved things come in as seen, with the title the browser kept. A folder is
- * the user's filing; what was in none waits to be filed, and a folder in no area for one (links-autofile.md §2, §3.1). */
-export function importLinks(world: World, input: { importId: string; entries: readonly ImportEntry[] }): { added: number; filed: number; skipped: number } {
+ * the user's filing; what was in none waits to be filed, and a folder in no area for one (links-autofile.md §2, §3.1).
+ * Sending a part again does no harm. `total`: what the import has added so far, over all its parts. */
+export function importLinks(world: World, input: { importId: string; entries: readonly ImportEntry[] }): { added: number; filed: number; skipped: number; total: number } {
   if (!/^[\w-]{1,64}$/.test(input.importId)) throw new Refused("invalid", "An import needs an id.");
   if (input.entries.length > IMPORT_CHUNK * 2) throw new Refused("invalid", `Send at most ${IMPORT_CHUNK * 2} bookmarks at a time.`);
   return world.tx((db) => {
@@ -789,7 +790,6 @@ export function importLinks(world: World, input: { importId: string; entries: re
     const kept = db.prepare("SELECT * FROM link_imports WHERE id = ?").get(input.importId);
     const itemIds: string[] = kept ? JSON.parse(kept.item_ids as string) : [];
     const topicIds: string[] = kept ? JSON.parse(kept.topic_ids as string) : [];
-    if (itemIds.length + input.entries.length > MAX_IMPORT) throw new Refused("invalid", `One import takes at most ${MAX_IMPORT} bookmarks.`);
     const topics = new Map<string, string | null>();
     const topicFor = (entry: ImportEntry): string | null => {
       const path = (entry.path ?? []).map((name) => text(name, 60)).filter(Boolean).slice(0, MAX_TOPIC_DEPTH);
@@ -835,12 +835,14 @@ export function importLinks(world: World, input: { importId: string; entries: re
       itemIds.push(id);
       added++;
     }
+    // Counted once they are in (the refusal takes this part back out): a part sent again adds nothing.
+    if (itemIds.length > MAX_IMPORT) throw new Refused("invalid", `One import takes at most ${MAX_IMPORT} bookmarks.`);
     db.prepare(`INSERT INTO link_imports (id, at, item_ids, topic_ids) VALUES (?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET item_ids = excluded.item_ids, topic_ids = excluded.topic_ids`).run(input.importId, now, JSON.stringify(itemIds), JSON.stringify(topicIds));
     // Only the last five imports can be undone.
     db.prepare("DELETE FROM link_imports WHERE id NOT IN (SELECT id FROM link_imports ORDER BY at DESC, rowid DESC LIMIT 5)").run();
     recordDomainEvent(world, { kind: "link.imported", subject: `link-import:${input.importId}`, payload: { added, filed, skipped } });
-    return { added, filed, skipped };
+    return { added, filed, skipped, total: itemIds.length };
   });
 }
 

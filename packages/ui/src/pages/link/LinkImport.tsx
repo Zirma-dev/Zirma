@@ -28,6 +28,9 @@ export function ImportBookmarks({ topics, areas, onClose, onDone }: {
   const [problem, setProblem] = useProblem();
   const [sent, setSent] = useState<number | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  /** The import of the file read last, and how many it filed so far. Trying again after a failure goes on with the same
+   * one, from the start (what is in already is skipped), so Undo takes back all of it. */
+  const job = useRef({ importId: "", filed: 0 });
 
   const read = async (chosen: File | undefined) => {
     if (!chosen) return;
@@ -36,6 +39,7 @@ export function ImportBookmarks({ topics, areas, onClose, onDone }: {
     const marks = parseBookmarks(text);
     if (!marks.length) { setProblem(t("links.import.none")); return; }
     const next = proposeImport(marks, topics, areas);
+    job.current = { importId: `imp-${Date.now().toString(36)}`, filed: 0 };
     setProposal(next);
     setPicked(next.nodes[0]?.key ?? "");
   };
@@ -44,18 +48,18 @@ export function ImportBookmarks({ topics, areas, onClose, onDone }: {
   const write = async () => {
     if (!proposal) return;
     const entries = importEntries(proposal, topics);
-    const importId = `imp-${Date.now().toString(36)}`;
-    let added = 0, filed = 0;
+    const { importId } = job.current;
+    let added = 0;
     setSent(0);
     try {
       for (let at = 0; at < entries.length; at += IMPORT_CHUNK) {
         const response = await api.op("link.import", { importId, entries: entries.slice(at, at + IMPORT_CHUNK) });
-        const result = response.result as { added?: number; filed?: number };
-        added += result.added ?? 0;
-        filed += result.filed ?? 0;
+        const result = response.result as { total?: number; filed?: number };
+        added = result.total ?? added;
+        job.current.filed += result.filed ?? 0;
         setSent(Math.min(entries.length, at + IMPORT_CHUNK));
       }
-      onDone({ importId, added, filed });
+      onDone({ importId, added, filed: job.current.filed });
     } catch (reason) {
       setProblem(reason);
       setSent(null);

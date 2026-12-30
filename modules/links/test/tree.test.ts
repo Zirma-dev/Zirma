@@ -9,6 +9,7 @@ import {
   ensureTopic, importEntries, importKind, importLinks, linksModule, listClips, listFolders, listPlaces, listTopics, mergeTopic, parseBookmarks, pinPlace, proposeImport,
   removeTopic, saveClip, topicPath, topicTree, undoImport, updatePlace, updateTopic, groupPlaces, LINK_OPS, tidyTitle,
 } from "../src/index.ts";
+import { IMPORT_CHUNK, MAX_IMPORT } from "../src/bookmarks.ts";
 
 test("every operation has a name the home node routes (module.action, one dot)", () => {
   for (const op of LINK_OPS) assert.match(op, /^[a-z][a-z0-9]*\.[a-z][a-z_]*$/, op);
@@ -166,6 +167,24 @@ test("an import is written in parts, files what is already there, and can be und
   assert.equal(listClips(w).find((clip) => clip.id === already.id)!.topicId, existing.id, "what it filed stays filed");
   assert.deepEqual(listTopics(w).map((topic) => topic.name).sort(), ["Job Hunt", "Practice and learning", "RAG"]);
   assert.throws(() => undoImport(w, "imp-1"), refused("That import can no longer be undone."));
+});
+
+test("an import that broke off goes on from the start under its own id: nothing twice, all of it undone, however large", () => {
+  const w = world();
+  const entries = Array.from({ length: MAX_IMPORT }, (_, n) => ({ url: `https://reading.example.com/notes/item/${n}`, title: `Reference ${n}`, kind: "clip" as const }));
+  const count = () => w.db.prepare("SELECT count(*) AS n FROM link_items WHERE url LIKE 'https://reading.example.com/%'").get()!.n;
+  const send = (from: number, to: number) => {
+    let last = { added: 0, total: 0 };
+    for (let at = from; at < to; at += IMPORT_CHUNK) last = ok(importLinks(w, { importId: "imp-1", entries: entries.slice(at, at + IMPORT_CHUNK) }));
+    return last;
+  };
+  // All but the last part went in; then every part is sent again, as the page does.
+  const broke = Math.floor((MAX_IMPORT - 1) / IMPORT_CHUNK) * IMPORT_CHUNK;
+  assert.equal(send(0, broke).total, broke);
+  assert.deepEqual([send(0, IMPORT_CHUNK).added, send(0, MAX_IMPORT).total], [0, MAX_IMPORT], "what is in is skipped, and counted");
+  assert.throws(() => importLinks(w, { importId: "imp-1", entries: [{ url: "https://reading.example.com/one-more", title: "One more", kind: "clip" }] }), refused(`One import takes at most ${MAX_IMPORT} bookmarks.`));
+  assert.equal(count(), MAX_IMPORT, "the part refused left nothing");
+  assert.deepEqual([ok(undoImport(w, "imp-1")).removed, count()], [MAX_IMPORT, 0]);
 });
 
 test("a title loses what only repeats where it is", () => {
