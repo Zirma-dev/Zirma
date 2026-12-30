@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/media/icon.png" width="128" alt="Zirma's icon: a wireframe cube inside a cube">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mark-dark.svg">
+    <img src="docs/media/mark-light.svg" width="128" alt="Zirma's figure: a wireframe cube inside a cube">
+  </picture>
 </p>
 
 <p align="center">

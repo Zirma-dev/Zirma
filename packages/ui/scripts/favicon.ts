@@ -2,7 +2,8 @@
  * (packages/desktop/src/icon-art.ts): the resting tesseract, far edges paler, on a paper rounded square.
  * At tab size the lines are thicker and the square fills the whole icon.
  *
- *   node packages/ui/scripts/favicon.ts            writes public/favicon.svg, favicon-32.png, apple-touch-icon.png
+ *   node packages/ui/scripts/favicon.ts            writes public/favicon.svg, favicon-32.png, apple-touch-icon.png,
+ *                                                  and the README's bare figure, docs/media/mark-light.svg and mark-dark.svg
  *   node packages/ui/scripts/favicon.ts --preview <dir>   writes a comparison sheet of variants instead
  */
 import { writeFileSync } from "node:fs";
@@ -28,13 +29,20 @@ export interface Design {
   tile: boolean;
   /** Corner radius as a fraction of the tile size (tile only). */
   radius: number;
+  /** Line colour; the light palette's when left out. */
+  ink?: string;
+  /** What the far edges fade toward; the paper when left out. */
+  fade?: string;
 }
 
 export const FAVICON: Design = { mono: false, width: 8.5, fill: 1.06, tile: true, radius: 0.22 };
+/** The figure alone, for a page that is light or dark by itself (the README); dark fades toward GitHub's dark page. */
+export const MARK: Design = { mono: false, width: 8, fill: 1, tile: false, radius: 0 };
+export const MARK_DARK: Design = { ...MARK, ink: PALETTES.dark.ind, fade: "#0d1117" };
 
 /** The mark's lines in a size × size icon, back to front, coloured as on paper. */
 function lines(size: number, design: Design) {
-  const ink = rgb(PALETTES.light.ind), paper = rgb(PAPER);
+  const ink = rgb(design.ink ?? PALETTES.light.ind), paper = rgb(design.fade ?? PAPER);
   const unit = (size * design.fill) / 120, origin = (size - 120 * unit) / 2;
   return markSegments({ mono: design.mono }).sort((a, b) => a[2] - b[2]).map(([a, b, near]) => ({
     ax: origin + a[0] * unit, ay: origin + a[1] * unit, bx: origin + b[0] * unit, by: origin + b[1] * unit,
@@ -88,9 +96,9 @@ export function png(pixels: Uint8ClampedArray, width: number, height = width): B
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-/** The same drawing as an SVG in a 32-unit box (browsers rasterise it at 16 and 32 px). */
-export function svg(design: Design): string {
-  const size = 32, r = design.radius * size;
+/** The same drawing as an SVG, in a 32-unit box unless told otherwise (browsers rasterise the favicon at 16 and 32 px). */
+export function svg(design: Design, size = 32): string {
+  const r = design.radius * size;
   const body = lines(size, design).map((line) =>
     `<line x1="${line.ax.toFixed(2)}" y1="${line.ay.toFixed(2)}" x2="${line.bx.toFixed(2)}" y2="${line.by.toFixed(2)}" stroke="${hex(line.colour)}"/>`).join("");
   const width = ((design.width * size * design.fill) / 120).toFixed(2);
@@ -135,5 +143,8 @@ else {
   writeFileSync(join(out, "favicon-32.png"), png(render(32, FAVICON), 32));
   // iOS draws its own rounded corners and wants no transparency: the paper square, edge to edge.
   writeFileSync(join(out, "apple-touch-icon.png"), png(render(180, { ...FAVICON, fill: 1, radius: 0 }), 180));
-  console.log("wrote public/favicon.svg, favicon-32.png, apple-touch-icon.png");
+  const media = join(import.meta.dirname, "..", "..", "..", "docs", "media");
+  writeFileSync(join(media, "mark-light.svg"), svg(MARK, 120));
+  writeFileSync(join(media, "mark-dark.svg"), svg(MARK_DARK, 120));
+  console.log("wrote public/favicon.svg, favicon-32.png, apple-touch-icon.png; docs/media/mark-light.svg, mark-dark.svg");
 }
