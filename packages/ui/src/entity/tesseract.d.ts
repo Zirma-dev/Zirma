@@ -14,7 +14,7 @@ export interface FigureOptions {
   state?: FigureState;
   /** Stroke width in the 120 × 120 box. Leave it out for the logo's weight (6); only 18 px and under wants more (7). */
   width?: number;
-  /** Menu-bar style: currentColor except notice / done / error, no depth shading. */
+  /** One colour: currentColor except notice / done / error, no depth shading. */
   mono?: boolean;
   /** Drop the tesseract's W edges, for small sizes. */
   small?: boolean;

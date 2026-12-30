@@ -21,8 +21,8 @@
  *
  * A change between two figures is a redraw: the old one's wires shrink back to their middles and fade while the new
  * one draws itself wire by wire, like a pen, turning gently into place. Poses of the same figure glide. Lines further
- * from the viewer are mixed toward the background colour, so the wireframes read as solid space; the menu-bar (mono)
- * version stays flat. Every move is continuous: no value jumps at a phase change or where a loop starts over.
+ * from the viewer are mixed toward the background colour, so the wireframes read as solid space; the one-colour
+ * (mono) version stays flat. Every move is continuous: no value jumps at a phase change or where a loop starts over.
  *
  * Used by the Mac app's presence window and menu-bar icon, and by the prototypes (prototype/figure.js links here).
  * Design record: docs/research/alfred-entity.md §4.4. State sheet: prototype/tesseract.html; the moves, larger:
@@ -314,7 +314,7 @@ const WHOLE = [...BODY, ...SPIN];
 
 /**
  * The resting mark as plain segments in a 120 × 120 box: [[x1, y1], [x2, y2], nearness 0..1].
- * mono drops the 8 W edges (for 16 px and template images). Pure; safe to call from Node.
+ * mono drops the 8 W edges (for 16 px). Pure; safe to call from Node.
  */
 export function markSegments({ mono = false } = {}) {
   const e = tesseract({}).filter((s) => !(mono && s[2])), ns = e.map(near), lo = Math.min(...ns), hi = Math.max(...ns);
