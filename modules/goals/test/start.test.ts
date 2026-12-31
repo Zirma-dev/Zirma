@@ -1,5 +1,5 @@
-/** How a goal begins in its main thread (docs/design/desk.md §17.3): the user's own words for what it is for, kept as they
- * wrote them; one look through their notes and links, of which nothing is the goal's until they take it; the same look by
+/** How a goal begins in its main thread (docs/design/desk.md §17.3): what it is for, in the user's own words or, when those
+ * are long, in a short line with their words kept under it, and changed later only on their yes; one look through their notes and links, of which nothing is the goal's until they take it; the same look by
  * the letter, for when no model answers; the to-dos that came of the talk, theirs only once they say yes; and what the
  * goal's automations came back with. Everything is made up, in a temporary folder. */
 import { test } from "node:test";
@@ -7,12 +7,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptProposal, CORE_MIGRATIONS, createAutomation, getProposal, listOpenProposals, listRunReceipts, openWorld, runAutomationNow, submitRun, withCoreContext, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, createAutomation, declineProposal, getProposal, listOpenProposals, listRunReceipts, openWorld, runAutomationNow, submitRun, withCoreContext, type World } from "@zirma/core";
 import { applyStep, invokeOp, moduleTalkGuidance, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
 import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
 import { createGoalsModule, type FoundItem, type GoalDetail, type GoalResult, type LinkLike } from "../src/index.ts";
-import { exactWords } from "../src/purpose.ts";
+import { exactWords, fitsLine } from "../src/purpose.ts";
 
 const LINKS: LinkLike[] = [
   { url: "https://course.example.edu/zero-to-hero", title: "Networks from scratch", state: "unread", note: "the one everybody starts with", topic: "Learning/Machine learning" },
@@ -55,6 +55,7 @@ test("the user's words are copied from their message, whatever the model made of
   const wrote = (...words: string[]) => ({ words: words.map((text) => ({ text, at: "2026-12-01T09:00:00.000Z" })) });
   const said = wrote("前面说过的", "想学机器学习，能自己推一遍，再从零写出来！别的不急。");
   assert.equal(exactWords(said, "能自己推一遍,再从零写出来"), "能自己推一遍，再从零写出来！");
+  assert.equal(exactWords(said, "别的不急"), "别的不急。");
   assert.equal(exactWords(said, "前面说过的"), "前面说过的");
   assert.equal(exactWords(said, "能自己推两遍"), null);
   assert.equal(exactWords(said, "，。"), null);
@@ -71,12 +72,88 @@ test("what a goal is for is kept in the user's own words, only from its main thr
   assert.equal(detail().sentence, "");
   assert.match(await tool(run, "goal_purpose", { words: "to explain attention to a friend by March" }), /^Kept/);
   assert.equal(detail().sentence, "To explain attention to a friend, by March");
-  assert.deepEqual(receipts(run, "goal.worded").map((one) => [one.goal, one.sentence, one.was]), [[id, "To explain attention to a friend, by March", ""]]);
+  assert.deepEqual(receipts(run, "goal.worded").map((one) => [one.goal, one.sentence, one.was]), [[id, "To explain attention to a friend, by March", { sentence: "", words: "" }]]);
+  assert.equal(detail().words, "", "it is theirs: nothing more to keep");
   assert.doesNotMatch(told(run.conversationId), /This is a new goal/);
   // Taken back: as it was.
   op("goal.update", { id, sentence: "" });
   assert.equal(detail().sentence, "");
   assert.match(await tool(say("hello", undefined), "goal_look", { words: ["attention"] }), /Attention in pictures/);
+});
+
+test("a line is as wide as one row of the overview, in Chinese and in English", () => {
+  assert.ok(fitsLine("机".repeat(28)) && !fitsLine("机".repeat(29)));
+  assert.ok(fitsLine("m".repeat(56)) && !fitsLine("m".repeat(57)));
+  assert.ok(fitsLine("") && fitsLine("三月前能讲清楚 attention"));
+});
+
+const LONG = "I want to really understand machine learning: one problem a day on practice.example.com, the maths under it as I go,\nand to have built a small model from scratch by the summer.";
+const ONE = LONG.replace("\n", " ");
+
+test("long words become a short line at the top, and are kept in full with it; taken back, both are", async () => {
+  const { id, detail, say, tool, receipts, op, told, world } = setup();
+  const run = say(LONG);
+  // A long quote without a line, and a line as long, are turned down with what to do; nothing is written.
+  assert.match(await tool(run, "goal_purpose", { words: LONG }), /Give `line` as well/);
+  assert.match(await tool(run, "goal_purpose", { words: LONG, line: "To understand machine learning and to have built a small model by summer" }), /`line` is too long/);
+  assert.match(await tool(run, "goal_purpose", { words: "Machine learning, understood in depth, with one model built", line: "Build a model" }), /not the user's own words/);
+  assert.equal(detail().sentence, "");
+  assert.match(await tool(run, "goal_purpose", { words: LONG, line: "Understand ML and build a small model by summer." }), /^Kept .*with their own words under it/);
+  assert.deepEqual([detail().sentence, detail().words], ["Understand ML and build a small model by summer", ONE]);
+  assert.deepEqual(receipts(run, "goal.worded").map((one) => [one.sentence, one.words, one.was]), [["Understand ML and build a small model by summer", ONE, { sentence: "", words: "" }]]);
+  assert.ok(told(run.conversationId).includes(`The user's own words, which that line was made of: ${ONE}`));
+  assert.deepEqual(listOpenProposals(world), []);
+  // Written over by hand, the line is the user's, and their first words stay.
+  op("goal.update", { id, sentence: "One small model, by summer", base: { sentence: detail().sentence } });
+  assert.deepEqual([detail().sentence, detail().words], ["One small model, by summer", ONE]);
+  op("goal.update", { id, sentence: "", words: "" });
+  assert.deepEqual([detail().sentence, detail().words], ["", ""]);
+});
+
+test("another line, once one stands there, waits for the user's yes; a no is kept, and a line changed since is not written over", async () => {
+  const { id, detail, say, tool, op, world, accept } = setup();
+  const first = say("Explain attention to a friend");
+  await tool(first, "goal_purpose", { words: "Explain attention to a friend" });
+  const run = say("Forget the friend, I now want to pass the exam in June", first.conversationId);
+  assert.match(await tool(run, "goal_purpose", { words: "I now want to pass the exam in June" }), /in place of “Explain attention to a friend” or not\. Nothing has changed, and only their press changes it/);
+  assert.equal(detail().sentence, "Explain attention to a friend");
+  const [offered] = listOpenProposals(world);
+  assert.equal(offered.runId, run.id);
+  // A second takes the first one's place.
+  await tool(run, "goal_purpose", { words: "pass the exam in June" });
+  const [waits, ...rest] = listOpenProposals(world);
+  assert.deepEqual([waits.steps[0].preview, rest.length], ["pass the exam in June", 0]);
+  assert.equal(accept(waits.id).state, "executed");
+  assert.equal(detail().sentence, "pass the exam in June");
+  assert.deepEqual(detail().lined.map(({ id, sentence, was, runId }) => ({ id, sentence, was, runId })), [{ id: waits.id, sentence: "pass the exam in June", was: { sentence: "Explain attention to a friend", words: "" }, runId: run.id }]);
+  // Said no to: not offered again while the same line stands there.
+  const later = say("or maybe only pass the mock exam", first.conversationId);
+  await tool(later, "goal_purpose", { words: "only pass the mock exam" });
+  declineProposal(world, listOpenProposals(world)[0].id);
+  assert.match(await tool(later, "goal_purpose", { words: "only pass the mock exam" }), /already said no/);
+  assert.deepEqual(listOpenProposals(world), []);
+  // The user wrote another meanwhile: theirs stays.
+  await tool(later, "goal_purpose", { words: "pass the mock exam" });
+  op("goal.update", { id, sentence: "Teach it" });
+  assert.equal(accept(listOpenProposals(world)[0].id).state, "stale");
+  assert.equal(detail().sentence, "Teach it");
+});
+
+test("a line too long to be one is offered a short one, once, made of the line itself", async () => {
+  const { id, detail, say, tool, op, told, world, accept } = setup();
+  op("goal.update", { id, sentence: ONE });
+  const run = say("What should I read first?");
+  assert.match(told(run.conversationId), /too long to be read at a glance/);
+  assert.match(await tool(run, "goal_purpose", { words: "I want to really understand machine learning", line: "Understand machine learning" }), /^Shown under your reply/);
+  assert.doesNotMatch(told(run.conversationId), /too long to be read at a glance/, "one is waiting");
+  accept(listOpenProposals(world)[0].id);
+  assert.deepEqual([detail().sentence, detail().words], ["Understand machine learning", ONE], "the whole of what stood there is kept");
+  // Said no to, the long one stays, also when the thread is begun anew.
+  op("goal.update", { id, sentence: ONE, words: "" });
+  const next = say("And then?", run.conversationId);
+  await tool(next, "goal_purpose", { words: ONE, line: "Know ML" });
+  declineProposal(world, listOpenProposals(world)[0].id);
+  assert.doesNotMatch(told(say("Hello again").conversationId), /too long to be read at a glance/);
 });
 
 test("one look through the user's own notes and links: what fits is shown, nothing is put in, and it is not done again", async () => {

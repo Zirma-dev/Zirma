@@ -12,6 +12,10 @@
 .ov-strip ~ .ov-scroll .ov-in { padding-top: 12px; }
 .ov-in > .read-failed { margin-bottom: 24px; }
 
+/* The bar under it is as wide as in the main thread it leads to (middle.css `.dk-ask`), and on the shelf as well: it does
+   not grow on the way in. */
+.page[data-page="goal.home"] > .ask:not([data-dock]) { width: min(720px, calc(100% - 32px)); }
+
 .ov-head { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 30px; }
 .ov-face { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 14px; border-radius: 12px; background: var(--k-fill); color: var(--k-solid); }
 .ov-face :is(svg, .nt-glyph) { width: 23px; height: 23px; color: inherit; }
@@ -21,6 +25,13 @@
 .ov-for[data-none] { color: var(--muted); font-weight: 500; }
 textarea.ov-for { width: calc(100% + 16px); max-width: none; field-sizing: content; resize: none; background: var(--field); box-shadow: 0 0 0 1.5px var(--alf); outline: none; }
 textarea.ov-for::placeholder { color: var(--muted); font-weight: 500; }
+
+/* The words that line was made of, folded: a quiet line under it, which opens them. */
+.ov-words { max-width: 100%; margin-top: var(--s-4); color: var(--muted); font-size: .8125rem; }
+.ov-words > button { height: 26px; display: inline-flex; align-items: center; gap: var(--s-4); margin-left: calc(-1 * var(--s-8)); padding: 0 var(--s-8); border-radius: 7px; color: inherit; font: inherit; }
+.ov-words > button svg { flex: none; width: 12px; height: 12px; transition: transform .15s; }
+.ov-words > button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ov-words > p { max-width: 44rem; margin: var(--s-4) 0 0; color: var(--copy); font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
 
 .ov-h { display: flex; align-items: center; gap: 6px; min-height: 28px; margin: 0 0 8px; color: var(--muted); font-size: .8125rem; font-weight: 550; }
 .ov-h .nt-ib { width: 26px; height: 26px; }
@@ -83,7 +94,7 @@ textarea.ov-for::placeholder { color: var(--muted); font-weight: 500; }
 
 @media (hover: hover) {
   .ov-face:not(:disabled):hover { background: var(--k-line); }
-  .ov-for:not(textarea):hover, button.ov-todo:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); }
+  .ov-for:not(textarea):hover, .ov-words > button:hover, button.ov-todo:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); }
   .ov-more-line:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); color: var(--ink); }
   .ov-card-main:hover .ov-thumb { transform: translateY(-2px); }
   .ov-hand-main:hover > i { transform: translateY(-2px); }

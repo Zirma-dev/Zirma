@@ -15,7 +15,8 @@ export interface GoalSummary {
   page: string;
   /** The page it opens on, which lists what it has (docs/design/desk.md §17.7); null while the folder has none. */
   overview: string | null;
-  /** The goal in the user's own words. Zirma never rewrites it. */
+  /** What it is for, in one line: the user's own words, or a short line Zirma made of them, which the user can take back
+   * or write over (docs/design/desk.md §17.3); their words are then kept in full (`GoalDetail.words`). */
   sentence: string;
   /** `YYYY-MM-DD`, the user's; null while they have not set one. */
   deadline: string | null;
@@ -77,8 +78,9 @@ export type GoalState = "active" | "archived";
 /** What a goal's file says of it. One set down or finished, as a file could say before v0.11, is put away too; the file
  * is not changed for that (docs/design/desk.md §17.8). */
 export const stateOf = (said: string | null): GoalState => (said === "archived" || said === "paused" || said === "done" ? "archived" : "active");
-/** The longest name a group on the shelf may have, and a workbench; and the longest sentence of a goal. */
-export const GROUP_MAX = 60, BENCH_MAX = 200, SENTENCE_MAX = 500;
+/** The longest name a group on the shelf may have, and a workbench; the longest sentence of a goal; and the most kept of
+ * the user's own words under it. */
+export const GROUP_MAX = 60, BENCH_MAX = 200, SENTENCE_MAX = 500, WORDS_MAX = 2000;
 /** In the order a new folder takes them (docs/design/style.md §2.1). */
 export const GOAL_HUES = ["blue", "green", "violet", "orange", "teal", "yellow", "pink"] as const;
 export type GoalHue = (typeof GOAL_HUES)[number];
@@ -103,6 +105,8 @@ export interface GoalPages {
 }
 
 export interface GoalDetail extends GoalSummary {
+  /** What the user said it is for, in full, when the sentence is a short line made of it; empty when it is their own. */
+  words: string;
   /** Why the user wants it: theirs to write, never Zirma's. */
   why: string;
   /** The sites Zirma may read for this goal (docs/design/desk.md §17.6): the user let it, one by one, with
@@ -120,12 +124,18 @@ export interface GoalDetail extends GoalSummary {
   revised: Array<{ runId: string; request: string }>;
   /** The lists of to-dos agreed in its main thread (desk.md §17.3), oldest first, each a line under its turn. */
   listed: GoalListed[];
+  /** The lines for the top of the overview agreed in its main thread (desk.md §17.3), oldest first. */
+  lined: GoalLined[];
 }
 
 /** A draft of the big picture or the method that the user agreed to in the main thread. */
 export interface GoalSettled { id: string; page: "picture" | "route"; runId: string | null; at: string }
 /** A list of to-dos Zirma proposed in the main thread that the user agreed to: how many of them, less what they left out. */
 export interface GoalListed { id: string; n: number; runId: string | null; at: string }
+/** What stands at the top of an overview: the line, and the user's words it was made of (empty when it is their own). */
+export interface GoalLine { sentence: string; words: string }
+/** Another line for the overview that Zirma proposed in the main thread and the user agreed to, and what stood there. */
+export interface GoalLined extends GoalLine { id: string; was: GoalLine; runId: string | null; at: string }
 
 /** One of the user's own notes or saved links, found for a goal (look.ts): a page by its id or a link by its address, what
  * it is called, and where it is (the page it is under, the site it is on). */
@@ -151,7 +161,7 @@ export interface GoalHands {
   doneThisWeek: number;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.todo_add", "goal.next_add", "goal.next_take", "goal.told_take"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.todo_add", "goal.next_add", "goal.next_take", "goal.line", "goal.told_take"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
 /** A web address's site as a goal keeps it for "Let Zirma read this site": its host, lower-cased, without `www.`; null

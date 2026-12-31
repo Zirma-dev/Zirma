@@ -1,6 +1,6 @@
 /** How a goal's own file is read (docs/design/goals.md 4.1): by its shape, never by the words of a heading, so a file
  * written in any language, by hand or in Obsidian, reads the same. It has properties (`zirma-goal`, `created`,
- * `deadline`, `pace`, `state`, `group`, `color`, `reads`, `tidy`), then the goal in one paragraph, then a second-level
+ * `words`, `deadline`, `pace`, `state`, `group`, `color`, `reads`, `tidy`), then the goal in one paragraph, then a second-level
  * heading under which the user says why they want it. Its other pages are pages of the notes, whose words are the
  * user's: nothing is read out of them.
  *
@@ -31,6 +31,9 @@ function bare(lines: readonly string[]): string[] {
 export interface GoalFile {
   id: string | null;
   sentence: string;
+  /** `words:`: what the user said it is for, in full, when the sentence is a short one Zirma made of it (purpose.ts);
+   * empty when the sentence is the user's own. */
+  words: string;
   why: string;
   deadline: string | null;
   pace: number | null;
@@ -112,6 +115,7 @@ export function readGoal(text: string): GoalFile {
   return {
     id: property(lines, bodyAt, "zirma-goal") || null,
     sentence: oneLine(lines.slice(said, saidEnd).join("\n")),
+    words: property(lines, bodyAt, "words") ?? "",
     why: heading === -1 ? "" : tidy(lines.slice(heading + 1, next)),
     deadline: isDate(deadline) ? deadline : null,
     pace: Number.isInteger(pace) && pace >= 1 && pace <= 7 ? pace : null,

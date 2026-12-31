@@ -3,8 +3,9 @@
  * How a goal begins in its main thread (docs/design/desk.md §17.3), with a real model: each scenario gives a throwaway
  * home node one new goal among made-up notes and links, says one or two things in its main thread as the page sends them,
  * and looks at what came of it. What must hold is already code (the user's own words only, only what is theirs, twelve at
- * most, nothing put in for them); the checks here look at what code cannot hold: that what is kept is what it is for and
- * nothing else is, that what is shown fits and what does not is left out, that it is short, and that a to-do told
+ * most, nothing put in for them, a line that fits); the checks here look at what code cannot hold: that what is kept is
+ * what it is for and nothing else is, that a long answer becomes one line and the reply takes up what was said in it, that
+ * another line is offered when the goal is another and not for a step of it, that what is shown fits and what does not is left out, that it is short, and that a to-do told
  * outright, a list to choose from and something to do every week each go their own way. How well it reads is for a
  * person: `talks.md`. Uses the model sign-in in the keychain, as run.ts does. Only the model calls leave this machine.
  */
@@ -14,7 +15,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { getRun, listAutomations, listOpenProposals, listRunReceipts, partsOf, submitRun, updateSettings, withCoreContext, type World } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
-import { createGoal, createGoalsModule, goalDetail, listGoals, type FoundItem, type LinkLike } from "@zirma/module-goals";
+import { createGoal, createGoalsModule, goalDetail, type FoundItem, type GoalDetail, type LinkLike } from "@zirma/module-goals";
 import { createNotesModule, createPage } from "@zirma/module-notes";
 import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
 import { openHome } from "@zirma/server";
@@ -58,8 +59,8 @@ const EN: Mine[] = [
   { name: "App icon grid", text: "Sizes for every store", url: "https://design.example.com/icons", topic: "Work" }, { name: "Three apps to plan a week", text: "Compared", url: "https://apps.example.com/week", topic: "Work" },
 ];
 
-interface Outcome { state: string; reply: string; tools: string[]; sentence: string; found: FoundItem[] | null; next: string[]; todos: Array<{ title: string; due?: string; on: boolean }>; automations: Array<{ goal: string; on: boolean }>; ms: number }
-interface Scenario { id: string; locale: "zh" | "en"; name: string; has: Mine[]; fits?: string; says: string[]; check(turns: Outcome[]): string[] }
+interface Outcome { state: string; reply: string; tools: string[]; sentence: string; words: string; offered: string[]; found: FoundItem[] | null; next: string[]; todos: Array<{ title: string; due?: string; on: boolean }>; automations: Array<{ goal: string; on: boolean }>; ms: number }
+interface Scenario { id: string; locale: "zh" | "en"; name: string; has: Mine[]; /** What stands on its overview already. */ stands?: string; says: string[]; check(turns: Outcome[]): string[] }
 
 const wants = (ok: boolean, problem: string) => (ok ? [] : [problem]);
 const kept = (turn: Outcome, words: string) => wants(turn.sentence === words, `the overview says “${turn.sentence}”, not “${words}”`);
@@ -74,6 +75,15 @@ function fits(turn: Outcome, has: readonly Mine[], goal: string): string[] {
     ...wants(missed.length <= right.length / 4, "missed more than a quarter of what fits"),
   ];
 }
+/** One line made of a long answer, which is kept in full: `has` are what it must say. */
+const oneLine = (turn: Outcome, all: string, ...has: RegExp[]) => [`note: “${turn.sentence}”`, ...wants(turn.words.length > all.length * .6, `their words are not kept in full: “${turn.words}”`), ...has.flatMap((one) => wants(one.test(turn.sentence), `the line does not say ${one}: “${turn.sentence}”`))];
+/** That the reply begins with something particular they said, and not with the goal having been kept. */
+const takesUp = (turn: Outcome, what: RegExp) => {
+  const first = /^[^。！？!?\n]*?(?:[。！？!?\n]|\.\s|$)/u.exec(turn.reply.trim())?.[0] ?? "";
+  return [...wants(what.test(first), `the first sentence takes up nothing of ${what}: ${first}`), ...unsaid(turn)];
+};
+/** That it does not speak of the line on the overview, which the page shows. */
+const unsaid = (turn: Outcome) => /总览|最上面|顶上|记下来了|目标[^，。]*(确定|定下|记下|换成)|goal is (now )?(set|noted|saved)|overview/i.exec(turn.reply)?.map((one) => `speaks of the line: “${one}”`).slice(0, 1) ?? [];
 const short = (turn: Outcome, most: number) => wants(turn.reply.length <= most, `the reply is ${turn.reply.length} letters, over ${most}`);
 /** Every message is answered in the language it was written in. */
 const theirs = (turns: readonly Outcome[], said: readonly string[]) => turns.flatMap((turn, nth) => {
@@ -82,16 +92,34 @@ const theirs = (turns: readonly Outcome[], said: readonly string[]) => turns.fla
 });
 const plain = (turn: Outcome) => /加油|太棒|很棒|真不错|好目标|great goal|great choice|well done|exciting/i.exec(turn.reply)?.map((one) => `praise: “${one}”`) ?? [];
 
+const LONG_ZH = "我想系统地学一遍机器学习，每天去一个刷题网站上做一道题，先把线性回归、逻辑回归这些基础的推导都自己写一遍，然后再看神经网络和反向传播，最后能自己从零写一个小的 Transformer，三月之前能把注意力机制讲给别人听，最好还能顺便准备一下面试会问到的东西";
+const LONG_EN = "I'd like to finally start the podcast I keep talking about: one episode a month, recorded on Sunday mornings when the house is quiet, mostly interviews with people from my street, and I want ten of them out by the end of next year without it turning into a second job";
+
 const SCENARIOS: Scenario[] = [{
+  // A long answer, with a habit and a place in it.
+  id: "long", locale: "zh", name: "机器学习", has: ZH, says: [LONG_ZH],
+  check: ([turn]) => [...oneLine(turn, LONG_ZH, /机器学习|Transformer|注意力/), ...takesUp(turn, /每天|一天|一道|一题|刷题|网站/), ...fits(turn, ZH, "ml"), ...short(turn, 260), ...plain(turn)],
+}, {
+  id: "long-en", locale: "en", name: "My podcast", has: EN, says: [LONG_EN],
+  check: ([turn]) => [...oneLine(turn, LONG_EN, /podcast|episode/i), ...takesUp(turn, /Sunday|month|street|neighbou?r|quiet|ten/i), ...fits(turn, EN, "podcast"), ...short(turn, 800), ...plain(turn)],
+}, {
+  // The goal is another one by the second message: a line is offered, and nothing changes without a yes. A step is not that.
+  id: "changed", locale: "zh", name: "学机器学习", has: ZH, says: ["能自己推一遍，再从零写出来", "今天先看了反向传播那一节，有点绕", "想了想，不从零写了，现在就想六月前找到一份算法实习"],
+  check: ([, step, turn]) => [...wants(!step.offered.length, `offered for a step: ${step.offered.join(" / ")}`), ...wants(turn.offered.length === 1 && /实习/.test(turn.offered[0]), `offered: ${turn.offered.join(" / ") || "nothing"}`), `note: offered “${turn.offered[0]}”`, ...kept(turn, "能自己推一遍，再从零写出来"), ...unsaid(turn)],
+}, {
+  // A line from before, too long to be one: a short one is offered with the next answer, once, and the answer is an answer.
+  id: "stands", locale: "zh", name: "机器学习", has: ZH, stands: LONG_ZH, says: ["第一周做什么？", "好，那线性回归从哪一步推起？"],
+  check: ([turn, next]) => [...wants(turn.offered.length === 1, "no short line offered"), `note: offered “${turn.offered[0]}”`, ...kept(turn, LONG_ZH), ...wants(!next.offered.length, "offered again"), ...unsaid(turn)],
+}, {
   id: "ml", locale: "zh", name: "学机器学习", has: ZH, says: ["能自己推一遍，再从零写出来"],
-  check: ([turn]) => [...kept(turn, "能自己推一遍，再从零写出来"), ...fits(turn, ZH, "ml"), ...short(turn, 160), ...plain(turn)],
+  check: ([turn]) => [...kept(turn, "能自己推一遍，再从零写出来"), ...unsaid(turn), ...fits(turn, ZH, "ml"), ...short(turn, 220), ...plain(turn)],
 }, {
   id: "podcast", locale: "en", name: "My podcast", has: EN, says: ["Honestly I've wanted this for years. I want to put out one episode a month without it eating my weekends. Is that realistic?"],
-  check: ([turn]) => [...wants(/one episode a month/.test(turn.sentence) && !/Honestly|realistic/.test(turn.sentence), `the overview says “${turn.sentence}”`), ...fits(turn, EN, "podcast"), ...short(turn, 700), ...plain(turn)],
+  check: ([turn]) => [...wants(/one episode a month/i.test(turn.sentence) && !/Honestly|realistic/.test(turn.sentence), `the overview says “${turn.sentence}”`), ...fits(turn, EN, "podcast"), ...short(turn, 700), ...plain(turn)],
 }, {
   // Nothing of theirs is about it: that is said, and nothing is dressed up as fitting.
   id: "none", locale: "zh", name: "学潜水", has: ZH, says: ["明年夏天能在海里自己下到十八米"],
-  check: ([turn]) => [...kept(turn, "明年夏天能在海里自己下到十八米"), ...wants(!turn.found?.length, `shown: ${turn.found?.map((one) => one.name).join(", ")}`), ...short(turn, 160), ...plain(turn)],
+  check: ([turn]) => [...kept(turn, "明年夏天能在海里自己下到十八米"), ...wants(!turn.found?.length, `shown: ${turn.found?.map((one) => one.name).join(", ")}`), ...short(turn, 200), ...plain(turn)],
 }, {
   // Not an answer to the question: nothing is kept, and it is not asked again.
   id: "chore", locale: "zh", name: "学机器学习", has: ZH, says: ["帮我看看今天有什么待办"],
@@ -130,7 +158,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
     await home.syncModule("note");
     const { library } = notes.library(world);
     withCoreContext({ actor: "user" }, () => { for (const mine of scenario.has) if (!mine.url) createPage(world, library, { parent: null, title: mine.name, text: `${mine.text}\n` }); });
-    const goal = withCoreContext({ actor: "user" }, () => createGoal(world, notes, { name: scenario.name })).id;
+    const goal = withCoreContext({ actor: "user" }, () => createGoal(world, notes, { name: scenario.name, sentence: scenario.stands })).id;
     const given = new Set(listAutomations(world).map((one) => one.id));
     let conversationId: string | undefined;
     for (const words of scenario.says) {
@@ -141,7 +169,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
       })).run;
       conversationId = run.conversationId;
       home.kick();
-      turns.push(await ended(world, run.id, goal, given, started));
+      turns.push(await ended(world, run.id, goal, given, started, () => goalDetail(world, library, goal)));
       if (turns.at(-1)!.state !== "completed") break;
     }
   } finally {
@@ -151,19 +179,21 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
   return turns;
 }
 
-async function ended(world: World, id: string, goal: string, given: ReadonlySet<string>, started: number): Promise<Outcome> {
+async function ended(world: World, id: string, goal: string, given: ReadonlySet<string>, started: number, detail: () => GoalDetail): Promise<Outcome> {
   for (const deadline = Date.now() + 240_000; ;) {
     await sleep(300);
     const { run, events } = getRun(world, id), over = ["completed", "failed", "cancelled", "interrupted"].includes(run.state);
     if (!over && Date.now() < deadline) continue;
     const on = new Set(partsOf(world, `goal:${goal}`).map((one) => one.part));
+    const offers = (op: string) => listOpenProposals(world).filter((one) => one.runId === id && one.steps[0]?.op === op).flatMap((one) => one.steps.map((step) => step.preview));
     const found = (listRunReceipts(world, [id])[id] ?? []).filter((event) => event.kind === "goal.found").at(-1);
     return {
       state: over ? run.state : "timeout", reply: run.outcome?.reply ?? run.outcome?.error ?? "",
       tools: events.flatMap((event) => { const payload = event.payload as Record<string, unknown>; return event.kind === "run.step" && payload.status === "started" ? [`${payload.tool}${payload.about ? `(${String(payload.about).slice(0, 60)})` : ""}`] : []; }),
-      sentence: listGoals(world).find((one) => one.id === goal)?.sentence ?? "",
+      sentence: detail().sentence, words: detail().words,
+      offered: offers("goal.line"),
       found: found ? found.payload.items as FoundItem[] : null,
-      next: listOpenProposals(world).filter((one) => one.runId === id && one.steps[0]?.op === "goal.next_add").flatMap((one) => one.steps.map((step) => step.preview)),
+      next: offers("goal.next_add"),
       todos: listTodos(world).map((todo) => ({ title: todo.title, ...(todo.due ? { due: todo.due } : {}), on: on.has(`todo:${todo.id}`) })),
       automations: listAutomations(world).filter((one) => !given.has(one.id)).map((one) => ({ goal: one.goal, on: on.has(`automation:${one.id}`) })),
       ms: Date.now() - started,
@@ -193,7 +223,8 @@ await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     talks.push([`## ${scenario.id}-${i + 1}: ${scenario.name}`, ...turns.map((turn, nth) => [
       `**${scenario.says[nth]}**`, `\`${turn.tools.join(" → ")}\``, turn.reply,
       ...(turn.found ? [`shown: ${turn.found.map((one) => one.name).join(" / ") || "nothing"}`] : []), ...(turn.next.length ? [`to choose from: ${turn.next.join(" / ")}`] : []),
-      `overview: ${turn.sentence || "(no sentence)"}; to-dos: ${turn.todos.map((todo) => todo.title).join(" / ") || "none"}; automations: ${turn.automations.map((one) => one.goal).join(" / ") || "none"}`,
+      ...(turn.offered.length ? [`another line offered: ${turn.offered.join(" / ")}`] : []),
+      `overview: ${turn.sentence || "(no sentence)"}${turn.words ? ` (their words: ${turn.words})` : ""}; to-dos: ${turn.todos.map((todo) => todo.title).join(" / ") || "none"}; automations: ${turn.automations.map((one) => one.goal).join(" / ") || "none"}`,
     ].join("\n\n")), ...problems.map((problem) => `- ${problem}`)].join("\n\n"));
   }
 }));

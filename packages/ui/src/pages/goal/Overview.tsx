@@ -37,8 +37,10 @@ interface Work {
   onLast(): void;
   onBench(bench: Bench): void;
 }
-export function Overview({ opened, refresh, overview, icon, work, near, failed, problem, start, status }: {
+export function Overview({ opened, words, refresh, overview, icon, work, near, failed, problem, start, status }: {
   opened: OpenGoal;
+  /** The user's words that the sentence was made of (types.ts `GoalDetail.words`); empty when it is their own. */
+  words: string;
   refresh(): void;
   /** The page of the overview, whose icon is the goal's; null while the folder has none. */
   overview: string | null; icon: string | null;
@@ -65,7 +67,7 @@ export function Overview({ opened, refresh, overview, icon, work, near, failed, 
       {start && <div className="ov-strip">{start}</div>}
       {status}
       <div className="ov-scroll"><div className="ov-in">
-        <header className="ov-head"><Face hue={goal.hue} overview={overview} icon={icon} refresh={refresh} /><Sentence goal={goal} /></header>
+        <header className="ov-head"><Face hue={goal.hue} overview={overview} icon={icon} refresh={refresh} /><Sentence goal={goal} />{words && <TheirWords words={words} />}</header>
         {problem}
         {work && <PickUp opened={opened} {...work} />}
         <div className="ov-two">
@@ -104,7 +106,7 @@ function Face({ hue, overview, icon, refresh }: { hue: string; overview: string 
   );
 }
 
-/** What the goal is for, in the user's words. Pressed, it is written in place. Words that could not be kept are in the
+/** What the goal is for, in one line. Pressed, it is written in place. Words that could not be kept are in the
  * field again. */
 function Sentence({ goal }: { goal: GoalSummary }) {
   const op = useGoalOp(), act = useAct();
@@ -130,6 +132,17 @@ function Sentence({ goal }: { goal: GoalSummary }) {
 function SentenceField({ starts, done }: { starts: string; done(said: string | null): void }) {
   const field = useInPlace<HTMLTextAreaElement>(done);
   return <textarea {...field} className="ov-for" rows={1} defaultValue={starts} maxLength={SENTENCE_MAX} placeholder={t("over.for")} aria-label={t("over.for")} />;
+}
+
+/** The user's own words in full, where the line over them is a short one Zirma made of them: folded until pressed. */
+function TheirWords({ words }: { words: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="ov-words">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{t("over.words")}<Icon name="down" /></button>
+      {open && <p>{words}</p>}
+    </div>
+  );
 }
 
 /* ── "Pick up" ── */

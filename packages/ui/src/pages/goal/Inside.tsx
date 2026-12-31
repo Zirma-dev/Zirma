@@ -47,6 +47,7 @@ import { hasPanes, usePanesClosed } from "./webPanes.ts";
 const NONE_SETTLED: GoalDetail["settled"] = [];
 const NONE_REVISED: GoalDetail["revised"] = [];
 const NONE_LISTED: GoalDetail["listed"] = [];
+const NONE_LINED: GoalDetail["lined"] = [];
 const NO_PAGES: readonly NotePage[] = [];
 /** How long the words a link pointed at stay marked in the page it opened. */
 const FLASH_MS = 4000;
@@ -65,7 +66,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   goal: GoalSummary;
   /** Its main thread as the goal was last read (goal.detail): the conversation, the drafts and lists agreed and the
    * changes asked in it, and its pages; null until the goal is read. */
-  main: Pick<GoalDetail, "thread" | "settled" | "revised" | "listed" | "pages"> | null;
+  main: Pick<GoalDetail, "words" | "thread" | "settled" | "revised" | "listed" | "lined" | "pages"> | null;
   /** Reads the goal again (its main thread is another, a draft came, went, or was agreed). */
   reread(): void;
   /** That the goal itself could not be read, with the way to try again; null while it could. */
@@ -227,7 +228,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   };
   const pageOf = main?.pages;
   const openKind = useCallback((kind: ThreadPageKind) => { const page = pageOf?.[kind]; if (page) follow(page); }, [pageOf, follow]);
-  const { proposals } = forNotes, listed = main?.listed ?? NONE_LISTED;
+  const { proposals } = forNotes, listed = main?.listed ?? NONE_LISTED, lined = main?.lined ?? NONE_LINED;
   const drafts = useThreadDrafts({ thread, settled: main?.settled ?? NONE_SETTLED, revised: main?.revised ?? NONE_REVISED, proposals, line, reread, open: openKind });
   const results = useResults(goal.id), latest = results.at(-1)?.at ?? "", mainOut = used === THREAD_ITEM || other === THREAD_ITEM;
   useEffect(() => { if (mainOut && latest) seeResults(goal.id, latest); }, [mainOut, latest, goal.id]);
@@ -238,8 +239,8 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
       {goal.sentence ? <p>{t("theme.main.ask", { name: goal.name })}</p> : <p><b>{t("theme.main.first", { name: goal.name })}</b><br />{t("theme.main.first.drop")}</p>}
       <Results results={resultsBetween(results, "", undefined)} open={open} />
     </>,
-    under: (turn) => <><ThreadTurn turn={turn} opened={opened} proposals={proposals} listed={listed} results={results} reread={reread} />{drafts.under(turn.run.id)}</>,
-  }), [thread, drafts, goal.sentence, goal.name, results, open, opened, proposals, listed, reread]);
+    under: (turn) => <><ThreadTurn turn={turn} opened={opened} proposals={proposals} listed={listed} lined={lined} results={results} reread={reread} />{drafts.under(turn.run.id)}</>,
+  }), [thread, drafts, goal.sentence, goal.name, results, open, opened, proposals, listed, lined, reread]);
 
   /* ── The ask bar ── */
   // It is drawn at the foot of the one in use, and says what a question there is about; on a web page the Mac app shows, it
@@ -316,7 +317,7 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
         <div className="nt-scroll">
           <div ref={sized} className="dk">
             {used === null ? (
-              <Overview opened={opened} refresh={refresh} overview={overview} icon={icon} near={all.filter((one) => !isChat(one))} failed={failed}
+              <Overview opened={opened} words={main?.words ?? ""} refresh={refresh} overview={overview} icon={icon} near={all.filter((one) => !isChat(one))} failed={failed}
                 problem={problem} start={lead} status={own.status} work={{ last, benches: rows, acts: benchActs, onLast: () => apply((was) => laid(was, was.last ?? [], there)), onBench: openBench }} />
             ) : <>
               {own.status}

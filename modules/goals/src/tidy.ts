@@ -290,7 +290,7 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
       `Tidy the goal “${goal.name}”.`,
       `Now: ${today} (${WEEKDAYS[new Date(now).getDay()]}) ${stamp(now).slice(11)}, the user's local time. Write the note in ${lang === "zh" ? "Chinese" : "English"}.`,
       `Why now: ${{ asked: "the user asked for it.", first: "this is the first time for this goal.", news: "things were recorded, and the user has left the goal alone for a while.", day: "a new day: what has a date or waits on someone reads differently today." }[why]}`,
-      [`The goal, in the user's own words [goal]: ${clip(detail.sentence, SENTENCE_MAX)}`, detail.why ? `Why they want it: ${clip(detail.why.replace(/\s+/g, " "), 400)}` : "", detail.deadline ? `Deadline: ${detail.deadline}` : ""].filter(Boolean).join("\n"),
+      [`The goal, in the user's own words [goal]: ${clip(detail.words || detail.sentence, SENTENCE_MAX)}`, detail.why ? `Why they want it: ${clip(detail.why.replace(/\s+/g, " "), 400)}` : "", detail.deadline ? `Deadline: ${detail.deadline}` : ""].filter(Boolean).join("\n"),
       note
         ? `Your last note [note]${books.at ? `, written ${stamp(books.at)}` : ""}${changed ? "; the user has changed it since: start from their version" : ""}:\n<note>\n${clip(wordsOf(note.text).trim(), 1200)}\n</note>`
         : "You have left no note for this goal yet.",

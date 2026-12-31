@@ -38,6 +38,6 @@ export function OnPhone({ goal, refresh, pages, covers, info, conversations, pro
   }, [has, goal, shared, cursor, info, onPage]);
   const near = useMemo(() => (pages ?? []).filter((one) => ownPage(one, goal, covers)).sort((a, b) => b.mtime - a.mtime).map((one) => one.id), [pages, goal, covers]);
   const overview = goal.pages.overview;
-  return <Overview opened={opened} refresh={refresh} overview={overview} icon={(overview && info.page(overview)?.icon) || null} work={null} near={near} failed={failed} problem={problem}
+  return <Overview opened={opened} words={goal.words} refresh={refresh} overview={overview} icon={(overview && info.page(overview)?.icon) || null} work={null} near={near} failed={failed} problem={problem}
     start={<button type="button" className="dk-chip" onClick={onCard} title={t("goals.obj.title")}><Icon name="folder" /><b>{goal.name}</b></button>} />;
 }

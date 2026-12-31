@@ -28,6 +28,7 @@
 /* An agreed draft, a list agreed, the words kept, a to-do noted: one line. */
 .th-receipt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin: 0 0 6px; color: var(--muted); font-size: .8125rem; }
 .th-receipt svg { flex: none; width: 15px; height: 15px; color: var(--alf); }
+.th-receipt b { color: var(--copy); font-weight: 550; overflow-wrap: anywhere; }
 .th-receipt button { color: var(--alf); }
 @media (hover: hover) { .th-receipt button:hover, .th-more:hover { text-decoration: underline; } }
 
@@ -50,6 +51,9 @@
 [aria-checked="false"] > .th-tick { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
 [aria-checked="false"] > .th-tick svg { visibility: hidden; }
 .th-next button[aria-checked="false"] > span { color: var(--muted); }
+/* Another line for the overview: the line itself, and the two answers. */
+.th-line > p { margin: 0; padding: var(--s-8) var(--s-8) var(--s-2); color: var(--ink); font-size: .9375rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.th-line > p > small { display: block; margin-bottom: var(--s-2); color: var(--muted); font-size: .75rem; font-weight: 400; }
 .th-next-acts { display: flex; justify-content: flex-end; gap: 6px; padding: 6px 4px 4px; }
 @media (hover: hover) { :is(.th-found-name, .th-found-take, .th-next button[role="checkbox"], .th-result):hover { border-radius: 8px; background: var(--wash); } }
 /* What an automation came back with: one line, which opens it. */

@@ -84,12 +84,12 @@ node scripts/eval/goal-tidy.ts --model deepseek/deepseek-flash --thinking low --
 ## A theme's beginning
 
 ```bash
-node scripts/eval/goal-start.ts                       # seven beginnings, once each, four at a time
+node scripts/eval/goal-start.ts                       # eleven beginnings, once each, four at a time
 node scripts/eval/goal-start.ts --only ml,podcast --repeat 2
 ```
 
 - What Zirma does with the first words said in a new theme's main thread (docs/design/desk.md §17.3): throwaway nodes with made-up notes and links, some of which belong to the theme, most of which do not, and some of which share a word with it and nothing else.
-- What must hold is already code: the sentence kept is the user's own words, only things they have are listed, at most twelve, nothing is taken in without a press. Checked here, whatever the model writes: a purpose goes to the overview, a chore or a bare name does not; how much of what belongs is found, and that nothing unrelated is; a to-do told outright goes on the list, a plan talked over waits as a list to choose from; "every week" makes an automation of the theme's.
+- What must hold is already code: the line kept is the user's own words, or a short one with their words kept in full, and another waits for their yes; only things they have are listed, at most twelve, nothing is taken in without a press. Checked here, whatever the model writes: a purpose goes to the overview, a chore or a bare name does not; a long one becomes one line that says what they want to reach, and the reply takes up what they said before it says what was found; another line is offered when the goal is another, not for a step; how much of what belongs is found, and that nothing unrelated is; a to-do told outright goes on the list, a plan talked over waits as a list to choose from; "every week" makes an automation of the theme's.
 - `talks.md` in the output folder has every thread as it went, to read.
 
 ## What a theme has

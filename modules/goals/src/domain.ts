@@ -8,7 +8,7 @@ import { stopForArchive } from "./archive.ts";
 import { BENCHES_MIGRATIONS, readBenches } from "./bench-page.ts";
 import { isDate, readGoal, tidiedAt, writeGoal } from "./format.ts";
 import { NAMES, OLD_ROOT, pageIds, ROOT, WHY, type Kind } from "./names.ts";
-import { GOAL_HUES, readsOf, stateOf, type GoalBench, type GoalDetail, type GoalListed, type GoalSettled, type GoalHue, type GoalPages, type GoalSummary } from "./types.ts";
+import { GOAL_HUES, readsOf, stateOf, type GoalBench, type GoalDetail, type GoalLine, type GoalLined, type GoalListed, type GoalSettled, type GoalHue, type GoalPages, type GoalSummary } from "./types.ts";
 
 // `goal_steps`, and the columns `parts`, `topics` and `stages`, are from when a goal's plan was read as stages and steps
 // to tick off; `goal_templates` is from when a new folder was made from one. Nothing reads them now, and what the user
@@ -182,6 +182,15 @@ export type ThreadPage = (typeof THREAD_PAGES)[number];
 export const WRITE_OP = "goal.write";
 /** The step of a list of to-dos agreed there (next.ts): one of them, on the todo list and on the goal. */
 export const NEXT_OP = "goal.next_add";
+/** The step of another line for the top of the overview, agreed there (purpose.ts). */
+export const LINE_OP = "goal.line";
+
+/** A short fingerprint of some words, for the key of a proposal: the same one is not made twice. */
+export function hashOf(text: string): string {
+  let hash = 5381;
+  for (let at = 0; at < text.length; at++) hash = ((hash << 5) + hash + text.charCodeAt(at)) | 0;
+  return (hash >>> 0).toString(36);
+}
 
 /** A page's own words: what is left without its properties and its title. Empty for a page as a new folder has it. */
 export function pageWords(text: string): string {
@@ -207,9 +216,9 @@ export function threadOf(world: World, library: Library, goal: string): string |
   return overview ? conversationsAbout(world, "note", overview.id, { hows: ["asked"], containers: goalsHere(world), limit: 1 })[0]?.id ?? null : null;
 }
 
-/** What a main thread shows of its drafts and lists besides the ones waiting: the ones the user agreed to, oldest first,
- * and the turns that asked for a change to a draft, with the user's words. */
-function draftsIn(world: World, thread: string | null): Pick<GoalDetail, "settled" | "revised" | "listed"> {
+/** What a main thread shows of its drafts, lists and lines besides the ones waiting: the ones the user agreed to, oldest
+ * first, and the turns that asked for a change to a draft, with the user's words. */
+function draftsIn(world: World, thread: string | null): Pick<GoalDetail, "settled" | "revised" | "listed" | "lined"> {
   const made = thread ? proposalsOf(world, thread) : [], drafts = made.filter((proposal) => proposal.steps[0]?.op === WRITE_OP);
   const settled = drafts.flatMap((proposal): GoalSettled[] => {
     const page = (proposal.steps[0]?.input as { page?: unknown } | undefined)?.page;
@@ -223,7 +232,11 @@ function draftsIn(world: World, thread: string | null): Pick<GoalDetail, "settle
       const n = undo ? Number(undo.payload.kept) : proposal.steps.filter((step) => !step.dropped).length;
       return n ? [{ id: proposal.id, n, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt }] : [];
     });
-  return { settled, revised: drafts.flatMap((proposal) => (proposal.revisedBy ? [proposal.revisedBy] : [])), listed };
+  const lined = made.filter((proposal) => proposal.steps[0]?.op === LINE_OP && proposal.state === "executed").map((proposal): GoalLined => {
+    const { sentence, words, was } = proposal.steps[0].input as GoalLine & { was: GoalLine };
+    return { id: proposal.id, sentence, words, was, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt };
+  });
+  return { settled, revised: drafts.flatMap((proposal) => (proposal.revisedBy ? [proposal.revisedBy] : [])), listed, lined };
 }
 
 /** The folders that may be goals: the ones directly under the goals' folder, or under the one of before. */
@@ -415,7 +428,7 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   const file = readOwn(library, pages.goal, id);
   const thread = threadOf(world, library, id);
   return {
-    library: row.library as string, id, name: row.name as string, folder: pages.folder, page: pages.goal, overview: pages.overview, sentence: file.sentence, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
+    library: row.library as string, id, name: row.name as string, folder: pages.folder, page: pages.goal, overview: pages.overview, sentence: file.sentence, words: file.words, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
     state: stateOf(file.state), hue: isHue(file.color) ? file.color : hueOf(id), group: file.group,
     benches: benchesIn(row),
     pages,
@@ -462,7 +475,7 @@ export function createGoal(world: World, notes: NotesPages, input: { sentence?: 
   return { id };
 }
 
-export interface GoalPatch { name?: string; sentence?: string; why?: string; deadline?: string | null; pace?: number | null; hue?: GoalHue; reads?: string[] }
+export interface GoalPatch { name?: string; sentence?: string; words?: string; why?: string; deadline?: string | null; pace?: number | null; hue?: GoalHue; reads?: string[] }
 
 /** A page of a goal's changed by `change`, over what it says now; tried again on what it says then when another app wrote
  * it in between. What is indexed of it is read again by the caller (`indexGoals`). */
@@ -492,7 +505,7 @@ function sitesNow(now: readonly string[], said: readonly string[], base: readonl
 }
 
 /** The user changes their goal: its sentence, why they want it, its deadline, its pace, its folder's name, its colour, or
- * the sites Zirma may read for it. */
+ * the sites Zirma may read for it. A sentence taken away takes the words it was made of with it. */
 export function updateGoal(world: World, notes: NotesPages, id: string, patch: GoalPatch, base?: GoalPatch, expectedLibrary?: string): { ok: true } {
   const row = rowOf(world, id);
   let pages = checkedPages(world, notes, id, expectedLibrary);
@@ -516,6 +529,8 @@ export function updateGoal(world: World, notes: NotesPages, id: string, patch: G
     }
     let text = was;
     if (patch.sentence !== undefined || patch.why !== undefined) text = writeGoal(text, { sentence: patch.sentence, why: patch.why }, WHY);
+    const words = patch.words ?? (patch.sentence === "" ? "" : undefined);
+    if (words !== undefined) text = setProperty(text, "words", words || null);
     if (patch.deadline !== undefined) text = setProperty(text, "deadline", patch.deadline);
     if (patch.pace !== undefined) text = setProperty(text, "pace", patch.pace === null ? null : String(patch.pace));
     if (patch.hue !== undefined) text = setProperty(text, "color", patch.hue);
