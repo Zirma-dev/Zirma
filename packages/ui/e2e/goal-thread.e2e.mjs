@@ -4,8 +4,8 @@
  * so (with the plan as it stands, the big picture as none); asked again from the overview, or in it, it goes on with the
  * same one. A draft of the big picture comes under the turn that wrote it; "Change it" puts it in the bar and the turn that
  * writes it again shows only what was said; "Agree" writes the page, the draft becomes one line, and the line at the foot
- * takes it back. "Start over", under its name, begins a new one, which is the main thread from then on; the one before is in
- * the same list. In Chinese and English, wide and narrow; nothing overlaps. A real home node on a throwaway world; a
+ * takes it back. "New conversation", in its head, begins another beside it, and the main thread stays the one it was (the
+ * others are goal-chats.e2e.mjs'). In Chinese and English, wide and narrow; nothing overlaps. A real home node on a throwaway world; a
  * stand-in answers for the model, writing drafts with the real tool. Run with Chrome installed and ZIRMA_UI_DIR pointing
  * at a Vite build. */
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ const WORDS = {
     draft1: "想弄明白大模型为什么能工作，不只是会用它。\n\n做到能把注意力讲给别人听，算好。\n\n不追新论文，先把原论文和它背后的基础弄扎实。\n\n每周留两个晚上，一次读一节。",
     change: "加一句：能自己写一个小的", draft2: "想弄明白大模型为什么能工作，不只是会用它。\n\n做到两件事算好：能把注意力讲给别人听；能自己写一个小的。",
     changeSay: "世界观哪里要改？说一句…", revisePrefix: "修改你之前的提议", agreed: "世界观定下了", undo: "撤销",
-    over: "总览", main: "主线", newChat: "重新开始", askNew: "换个话题：先读哪篇？", replyNew: "先读原论文。", askAgain: "那之后呢？", replyAgain: "再写一个小的。",
+    over: "总览", main: "主线", newChat: "新对话", askNew: "换个话题：先读哪篇？", replyNew: "先读原论文。", askAgain: "那之后呢？", replyAgain: "再写一个小的。",
   },
   en: {
     root: "Goals", name: "Transformers", sentence: "Explain attention by March", picture: "Big picture", pictureName: "Big picture", plan: "Plan", planText: "## Basics\n- Linear algebra once over",
@@ -33,7 +33,7 @@ const WORDS = {
     draft1: "I want to see why large models work, not only use them.\n\nGood: I can explain attention to someone.\n\nNo chasing new papers. The original paper and the basics under it first.\n\nTwo evenings a week, one part at a time.",
     change: "Add: I can write a small one", draft2: "I want to see why large models work, not only use them.\n\nGood: I can explain attention, and write a small one.",
     changeSay: "What should change in the big picture? Say it…", revisePrefix: "Change your earlier proposal", agreed: "Big picture agreed", undo: "Undo",
-    over: "Overview", main: "Main thread", newChat: "Start over", askNew: "Another thing: which paper first?", replyNew: "The original paper.", askAgain: "And after that?", replyAgain: "Write a small one.",
+    over: "Overview", main: "Main thread", newChat: "New conversation", askNew: "Another thing: which paper first?", replyNew: "The original paper.", askAgain: "And after that?", replyAgain: "Write a small one.",
   },
 };
 
@@ -144,7 +144,7 @@ async function until(check, message) {
 
 for (const locale of ["zh", "en"]) {
   for (const width of [1180, 760]) {
-    test(`The main thread (${locale}, ${width}px): asked on the overview, gone on with from there; a draft changed, agreed and taken back under its turn; "Start over" begins a new one`, async (t) => {
+    test(`The main thread (${locale}, ${width}px): asked on the overview, gone on with from there; a draft changed, agreed and taken back under its turn; "New conversation" begins another beside it`, async (t) => {
       const world = await open(t, locale, width);
       const { page, base, w, broke, goal, folder, field, chat, chatField, got } = world;
       const tidy = async (message) => assert.deepEqual(await untidy(page), TIDY, message);
@@ -229,31 +229,34 @@ for (const locale of ["zh", "en"]) {
       // The plan the user wrote is as it was.
       assert.ok(world.file(w.plan).includes(w.planText), world.file(w.plan));
 
-      // "Start over", under its name: nothing is said in it yet, and the next question begins a new one, the main thread
-      // from then on. The one before is in the same list, by its first question.
-      await chat.locator(".talk-head-pick").click();
-      await page.locator(".talks-menu").getByRole("menuitem", { name: w.newChat }).click();
+      // "New conversation", in its head: another, which is not the main thread; it is in the side, and Zirma is told where it is.
+      assert.equal(await chat.locator("button.talk-head-pick").count(), 0, "the ways to the others are in the side, not a name to press");
+      await chat.getByRole("button", { name: w.newChat }).click();
       await chat.locator(".dk-talk-blank").waitFor();
-      assert.equal(await chat.locator(".talk-head-title").textContent(), w.main);
+      assert.equal(await chat.locator(".talk-head-title").textContent(), w.newChat);
       await tidy("nothing said in it yet");
       await world.shot("4-anew");
       await chatField.fill(w.askNew);
       await chatField.press("Enter");
       const fourth = await got(4);
       assert.notEqual(fourth.thread, first.thread, "a new conversation");
-      assert.match(fourth.instructions, /main thread/);
+      assert.match(fourth.instructions, /not the goal's main thread/);
+      assert.doesNotMatch(fourth.instructions, /This conversation is the main thread/);
       await chat.locator(".conversation").getByText(w.replyNew).waitFor();
+      assert.equal(await world.item(), `${goal}/t/${fourth.thread}`);
+      // Asked on the overview it is still the first one, with what was agreed in it, and still so after a reload.
       await press(w.over);
       await field.fill(w.askAgain);
       await field.press("Enter");
       const fifth = await got(5);
-      assert.equal(fifth.thread, fourth.thread, "it goes on with the new one");
+      assert.equal(fifth.thread, first.thread, "the main thread goes on");
+      assert.match(fifth.instructions, /This conversation is the main thread/);
       await chat.locator(".conversation").getByText(w.replyAgain).waitFor();
-      await tidy("the new main thread");
-      await chat.locator(".talk-head-pick").click();
-      await page.locator(".talks-menu").getByText(w.ask1).click();
+      assert.equal(await chat.locator(".talk-head-title").textContent(), w.main);
+      await tidy("the main thread again");
+      await page.reload();
       await chat.locator(".conversation").getByText(w.reply1).waitFor();
-      assert.equal(await world.item(), `${goal}/t/${first.thread}`, "the one before, by its own address");
+      assert.equal(await world.item(), `${goal}/t/main`);
       assert.deepEqual(broke, []);
     });
   }

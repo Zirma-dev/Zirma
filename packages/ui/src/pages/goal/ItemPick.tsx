@@ -1,7 +1,8 @@
 /** The one way to choose an item for a goal (docs/design/desk.md §17.2, §17.4): "Add" on the overview, ＋ by a group's
  * name on a workbench's side, "Put beside" in the middle. A small card with a field. Before anything is typed it lists what is
  * nearest (the rest of this goal's items); typed words search all the notes, Links and conversations; an address is
- * saved in Links and taken; words no note has can become one. What is there already is ticked. Enter takes the first. */
+ * saved in Links and taken; words no note has can become one. Where the app has a browser, it can be opened from here, blank
+ * or at a search for the words. What is there already is ticked. Enter takes the first. */
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { Clip } from "@zirma/module-links/types";
 import { parseLinkPaste } from "@zirma/module-links/url";
@@ -12,6 +13,7 @@ import type { PickChat } from "../note/chats.ts";
 import { hasWords } from "../note/pickLinks.ts";
 import { hostOf } from "./where.ts";
 import { Float } from "./Float.tsx";
+import { searchFor } from "./address.ts";
 import type { Making } from "./making.ts";
 import { ItemMark, type ItemKind, type ItemInfo } from "./names.tsx";
 import { chatItem, webItem } from "./middle.ts";
@@ -36,7 +38,7 @@ export function found(pool: Pool, kinds: readonly ItemKind[], query: string, fir
   return [...out.filter((one) => first.has(one)), ...out.filter((one) => !first.has(one))].slice(0, FOUND_MAX);
 }
 
-export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, blank, onPick, onMade, onClose }: {
+export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, blank, onPick, onMade, onWeb, onClose }: {
   by: HTMLElement;
   /** What the card is for. */
   label: string;
@@ -53,6 +55,8 @@ export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, 
   onPick(items: readonly string[]): void;
   /** A page just made. */
   onMade(page: string): void;
+  /** Opens the browser there, at an address or blank; absent where the app has none. */
+  onWeb?(address?: string): void;
   onClose(): void;
 }) {
   const [said, setSaid] = useState("");
@@ -90,11 +94,13 @@ export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, 
       <div className="gl-pick-list">
         {!words && blank && pages && act("write", t("desk.pick.new"), () => make())}
         {!words && pages && act("clip", t("desk.pick.file"), () => files.current?.click())}
+        {!words && onWeb && act("globe", t("browser.title"), () => onWeb())}
         {address && act("link", t("desk.pick.save", { site: hostOf(address) }), save)}
         {!words && !!listed.length && <p>{nearName}</p>}
         {listed.map((one) => row(one, <ItemMark item={one} info={pool.info} />, pool.info.name(one), () => onPick([one]), { about: pool.info.about(one), there: has(one) }))}
         {words && !address && pages && !exact && act("plus", t("desk.pick.make", { name: words }), () => make(words))}
-        {words && !address && !pages && !listed.length && <p>{t("desk.pick.none")}</p>}
+        {words && !address && onWeb && act("search", t("desk.pick.web", { name: words }), () => onWeb(searchFor(words)))}
+        {words && !address && !pages && !onWeb && !listed.length && <p>{t("desk.pick.none")}</p>}
       </div>
       <input ref={files} type="file" multiple hidden onChange={(event) => { put(event.target.files); event.target.value = ""; }} />
     </Float>

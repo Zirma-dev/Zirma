@@ -44,7 +44,7 @@ export {
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
   listAutomations, listAutomationRuns, automationName, switchAutomation, type AutomationView,
-  eventsAbout, latestEventSeq, conversationsAbout, type CoreEvent, type ThingConversation,
+  eventsAbout, latestEventSeq, containerOf, conversationsAbout, type CoreEvent, type ThingConversation,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn, defaultMailbox, mailboxNames,
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
   REFUSAL_CODES, type RefusalCode,

@@ -2,7 +2,7 @@
  * from its side, its overview and its middle. An item pressed fills the middle; put beside, it makes two (middle.ts). What
  * the goal has is on its two lists (benchBook.ts): a page of its folder is its own without being on one. */
 import { useMemo, useRef } from "react";
-import { isOwn, type BenchItem, type GoalSummary, type GoalItems } from "@zirma/module-goals/types";
+import { isOwn, type GoalSummary, type GoalItems, type ItemStood } from "@zirma/module-goals/types";
 import type { Clip } from "@zirma/module-links/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import type { Conversation } from "@zirma/protocol";
@@ -32,6 +32,8 @@ interface OpenGoalActs {
   /** Off one of the lists; said, and it can be taken back, unless it is seen where it was pressed (`quiet`). Off the
    * goal's, it is not at hand either. */
   take(item: string, list: ListOf, quiet?: boolean): void;
+  /** Back on the lists it was taken off, where it stood. */
+  putBack(stood: { kept?: ItemStood | null; hand?: ItemStood | null }): void;
   /** A list in the order the user dragged it to. */
   sort(list: ListOf, items: readonly string[]): void;
 }
@@ -48,6 +50,8 @@ export interface OpenGoal extends OpenGoalActs {
   open(item: string): void;
   /** "Put beside", at the right of the only one out. */
   beside(item: string): void;
+  /** The browser, blank or at an address, beside the only one out or else in its place; the page is not the goal's by that. */
+  browse(address?: string): void;
 }
 
 /** Why a goal's lists could not be read, with the way to try again; null while they could. */
@@ -81,10 +85,11 @@ function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: str
     /** What came to the goal shows in its side. */
     const seen = (items: readonly string[]) => { for (const item of items) if (!isChat(item)) unfoldGroup(id, isWeb(item) ? "web" : "page"); };
     /** Where an item is on a list now, to put it back there. */
-    const place = (list: ListOf, item: string): { entry: BenchItem; before?: BenchItem } | null => {
+    const place = (list: ListOf, item: string): ItemStood | null => {
       const all = now.current.lists[list], nth = all.findIndex((one) => isItem(one, item));
-      return nth === -1 ? null : { entry: all[nth], ...(all[nth + 1] ? { before: all[nth + 1] } : {}) };
+      return nth === -1 ? null : { item: all[nth], ...(all[nth + 1] ? { before: all[nth + 1] } : {}) };
     };
+    const putBack: OpenGoalActs["putBack"] = ({ kept, hand }) => doHere(now.current.goal, ...[["kept", kept] as const, ["hand", hand] as const].flatMap(([list, was]) => (was ? [{ op: "goal.list_add" as const, list, items: [was.item], ...(was.before ? { before: was.before } : {}) }] : [])));
     return {
       keep(items, before) {
         doHere(now.current.goal, { op: "goal.list_add", list: "kept", items: entriesOf(items).filter((one) => !isOwn(one, now.current.goal.folder)), ...at(before) });
@@ -103,9 +108,10 @@ function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: str
         doHere(now.current.goal, { op: "goal.list_take", list, items: [entry] });
         if (!quiet) tell.say({
           text: t(list === "kept" ? "theme.taken" : "atHand.taken", { name: now.current.nameOf(item) }),
-          undo: () => doHere(now.current.goal, ...[["kept", kept] as const, ["hand", hand] as const].flatMap(([name, was]) => (was ? [{ op: "goal.list_add" as const, list: name, items: [was.entry], ...(was.before ? { before: was.before } : {}) }] : []))),
+          undo: () => putBack({ kept, hand }),
         });
       },
+      putBack,
       sort: (list, items) => doHere(now.current.goal, { op: "goal.list_sort", list, items: entriesOf(items) }),
     };
   }, [id, tell, shared]);

@@ -11,7 +11,7 @@
  * quietly (`draftPage`): it waits in the thread, under the turn that wrote it, until the user agrees (the proposal's
  * step, `writePage`) or asks for a change (core `proposal.revise`). A draft is not a decision: nothing reads it but
  * the thread, and Zirma never writes the two pages itself. */
-import { conversationsAbout, newId, orElse, proposeChange, Refused, sameProposal, withdrawProposals, type ThingConversation, type World } from "@zirma/module-kit";
+import { containerOf, conversationsAbout, newId, orElse, proposeChange, Refused, sameProposal, withdrawProposals, type ThingConversation, type World } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { parsePage } from "@zirma/module-notes/markdown";
 import { pagesIn } from "./bench-page.ts";
@@ -24,8 +24,8 @@ import { wantsShorter } from "./purpose.ts";
 import { formatResults } from "./results.ts";
 import type { GoalSummary } from "./types.ts";
 
-/** The most of a goal's conversations its main thread's list has. */
-const TALKS_MAX = 40;
+/** The most of a goal's conversations its side lists. */
+const TALKS_MAX = 200;
 
 /** The conversations begun in a goal (docs/design/desk.md §17.3), the latest first: on its overview or its main thread, on
  * the goal's own file (where one about a web page is), or on any page of its folder. */
@@ -100,6 +100,7 @@ export function threadWords(world: World, deps: { library: Library; todos?: Goal
 - When you are asked to change one of your drafts (“change your earlier proposal”), write the whole page again with the change, with goal_draft and the same page, not with propose; the new draft takes the old one's place.
 - When the user says something here that changes a page they settled, you may offer to draft it again with what should change. Never change the pages without their yes.
 - When the talk comes to things to be done, list them with goal_next: short, only what was talked about, and the user puts them on their list. What they tell you outright to note goes on the list at once: todo_add, then goal_attach.
+- When they tell you to put a link or a note here (“add it”, “放进来”), do it at once with goal_attach, one call for each; a link not among their links is saved first, with link_save. The line under your reply says it is in and takes it back, so say it in a word. What only you think fits is shown with goal_offer instead, or named in your reply, and is not put in.
 - Something to be done again and again (“every Monday, look for new explanations”) is an automation: automation_add, then goal_attach. It runs in a conversation of its own and knows nothing of this one, so say in its goal what it is for, and what to look for and leave out.
 - When what they say makes this goal another one than the line at the top of its overview says, offer the line it should be with goal_purpose; it changes only on their yes. A step, a detail or a new date is not that.
 - When you read a page or an earlier conversation to answer, say which one ([[its path]]).
@@ -109,6 +110,19 @@ export function threadWords(world: World, deps: { library: Library; todos?: Goal
     // with only that said, an English one in Chinese.
     "Answer in the language of the user's latest message: a message in English gets a reply in English, one in Chinese a reply in Chinese, whatever language the app, these notes and what your tools say are in. The same goes for what you write for them: a to-do's title, an automation's name and goal.",
   ].join("\n\n");
+}
+
+/** What the assistant is told in a goal's other conversations (desk.md §17.3), as many as the user likes: that it is one of
+ * its own, so the goal is where it is and not what it must be about; and what is only done in the main thread. Null for one
+ * begun in no goal. */
+export function chatWords(world: World, conversationId: string): string | null {
+  const id = containerOf(world, conversationId), goal = id && listGoals(world).find((one) => one.id === id);
+  if (!goal) return null;
+  return [
+    `This conversation was begun in one of the user's long-term goals, “${goal.name}” (goal id ${goal.id})${goal.sentence ? `: ${goal.sentence}` : ""}. It is one of many there, each about something of its own, and not the goal's main thread. Answer what they bring to it, whatever that is; do not lead it back to the goal, and do not interview them about it.`,
+    "When what they ask has to do with the goal, read it first with goal_read. When they tell you to put a link, a note or a to-do on it, do so with goal_attach.",
+    "goal_draft, goal_purpose, goal_look, goal_offer and goal_next work only in the main thread. If they want the goal's own line, its big picture or its plan changed, help with the words here and tell them it is agreed in the main thread.",
+  ].join("\n");
 }
 
 const TITLES: Record<Lang, Record<ThreadPage, string>> = {

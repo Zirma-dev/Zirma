@@ -100,20 +100,27 @@ export function followRefs(world: World, module: string, move: { from: string; t
 
 const RANK: Record<RefHow, number> = { wrote: 0, asked: 1, cited: 2 };
 
+/** What held the thing a conversation (`c`) first said it was asked with, as SQL. */
+const BEGAN_IN = `(SELECT json_extract(began.context, '$.open.containerId') FROM core_runs began
+  WHERE began.conversation_id = c.id AND json_extract(began.context, '$.open.id') IS NOT NULL ORDER BY began.created_at, began.rowid LIMIT 1)`;
+/** What a conversation was begun in (`open.containerId`: a goal), wherever it is gone on with; null when it does not say. */
+export const containerOf = (world: World, conversationId: string): string | null =>
+  (world.db.prepare(`SELECT ${BEGAN_IN} AS container FROM core_conversations c WHERE c.id = ?`).get(conversationId)?.container as string | null | undefined) ?? null;
+
 /** A thing's conversations, the most recent first: every way they are about it, or only the ways in `hows` (the
  * page's own list is those `asked` there, the ones that began on it). `containers`: only those begun
- * in one of these (`open.containerId`: a goal), or that do not say in what. Archived conversations and development
- * sessions are left out. */
-export function conversationsAbout(world: World, module: string, id: string, options: { limit?: number; hows?: readonly RefHow[]; containers?: readonly string[] } = {}): ThingConversation[] {
+ * in one of these (`open.containerId`: a goal), or that do not say in what. `by: "asked"`: in the order they were last
+ * asked there, whatever was said in them from anywhere else since. Archived conversations and development sessions are
+ * left out. */
+export function conversationsAbout(world: World, module: string, id: string, options: { limit?: number; hows?: readonly RefHow[]; containers?: readonly string[]; by?: "asked" } = {}): ThingConversation[] {
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50), 1), 200);
   const hows = (options.hows ?? REF_HOWS).filter((how) => REF_HOWS.includes(how));
   if (!hows.length) return [];
   const rows = world.db.prepare(`SELECT c.id, c.title, c.updated_at, group_concat(r.how) AS hows
     FROM core_conversation_refs r JOIN core_conversations c ON c.id = r.conversation_id
     WHERE r.ref = ? AND r.how IN (${hows.map(() => "?").join(", ")}) AND c.archived_at IS NULL AND c.project_id IS NULL
-      ${options.containers ? `AND COALESCE((SELECT json_extract(began.context, '$.open.containerId') FROM core_runs began
-        WHERE began.conversation_id = c.id AND json_extract(began.context, '$.open.id') IS NOT NULL ORDER BY began.created_at, began.rowid LIMIT 1), '') IN (SELECT value FROM json_each(?))` : ""}
-    GROUP BY c.id ORDER BY c.updated_at DESC, c.rowid DESC LIMIT ?`).all(refOf(module, id), ...hows, ...(options.containers ? [JSON.stringify(["", ...options.containers])] : []), limit);
+      ${options.containers ? `AND COALESCE(${BEGAN_IN}, '') IN (SELECT value FROM json_each(?))` : ""}
+    GROUP BY c.id ORDER BY ${options.by === "asked" ? "max(r.at) DESC, " : ""}c.updated_at DESC, c.rowid DESC LIMIT ?`).all(refOf(module, id), ...hows, ...(options.containers ? [JSON.stringify(["", ...options.containers])] : []), limit);
   return rows.map((row) => ({
     id: row.id as string, title: row.title as string, updatedAt: row.updated_at as string,
     how: (String(row.hows).split(",") as RefHow[]).sort((a, b) => RANK[a] - RANK[b])[0],

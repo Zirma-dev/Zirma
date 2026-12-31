@@ -38,6 +38,11 @@ const LONG = {
   en: { say: "I want to go through machine learning from the start, one problem a day on a site I like, every derivation by hand, and to have written a small model from scratch by March", line: "Write a small model from scratch by March", theirs: "In your words", turn: "Never mind the model: I want an internship by June", another: "I want an internship by June", now: "At the top of the overview: ", offer: "At the top of the overview, instead", put: "Use it" },
 };
 const COURSE = "https://course.example.edu/ml";
+/** A link the user tells Zirma to put here, and to take off. */
+const PUT = {
+  zh: { say: "把那个入门课加到这里", in: "放进了链接：", off: "把它拿掉吧", out: "从这个主题拿掉了：" },
+  en: { say: "Put that course here", in: "In its links: ", off: "Take it off again", out: "Taken out of this folder: " },
+};
 const TIDY = { overlaps: [], outside: [], sideways: false };
 
 async function until(check, message) {
@@ -75,6 +80,8 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
       await use("goal_attach", { goal: w.name, part: `todo:${id}` });
       return { reply: w.reply };
     }
+    if (request.goal === PUT[locale].say) { await use("goal_attach", { goal: w.name, part: COURSE }); return { reply: w.reply }; }
+    if (request.goal === PUT[locale].off) { await use("goal_detach", { part: COURSE }); return { reply: w.reply }; }
     if (request.goal === w.ask) { await use("goal_next", { todos: w.list.map((title) => ({ title })) }); return { reply: w.reply }; }
     return { reply: `## ${w.came}\n\n- x` };
   } } });
@@ -186,6 +193,29 @@ for (const { locale, width, colorScheme } of [{ locale: "zh", width: 1180 }, { l
     await world.tidy("changed since, kept");
     await op("todo.delete", { id: lecture });
     await told.waitFor({ state: "detached" });
+
+    // A link told to be taken off is off at once, said in one line, and put back from there; told to be put here, it is
+    // the goal's at once. Nothing waits for a yes.
+    const given = PUT[locale], line = (words) => chat.locator(".th-receipt", { hasText: words + w.link });
+    // (What was said at the foot a moment ago stands over the last line until it goes.)
+    await page.locator(".tell").waitFor({ state: "detached", timeout: 15_000 });
+    await world.say(given.off);
+    await line(given.out).waitFor();
+    assert.deepEqual(await world.kept(id), []);
+    await world.tidy("a link taken off");
+    await line(given.out).getByRole("button", { name: w.undo }).click();
+    await until(async () => (await world.kept(id)).length === 1, "put back");
+    await line(given.out).waitFor({ state: "detached" });
+    await op("goal.list_take", { id, list: "kept", items: await world.kept(id) });
+    await until(async () => (await world.kept(id)).length === 0, "taken off by hand");
+    await world.say(given.say);
+    await line(given.in).waitFor();
+    assert.equal((await world.kept(id)).length, 1);
+    assert.equal(await chat.locator(".receipts li").count(), 0, "said under the turn, not listed as well");
+    await world.tidy("a link put in");
+    await line(given.in).getByRole("button", { name: w.undo }).click();
+    await until(async () => (await world.kept(id)).length === 0, "taken back");
+    await line(given.in).waitFor({ state: "detached" });
 
     // A list to choose from: nothing on it is the user's until they say yes, without what they unticked.
     await world.say(w.ask);

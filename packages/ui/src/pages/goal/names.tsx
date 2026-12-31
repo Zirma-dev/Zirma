@@ -13,7 +13,7 @@ import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { PageGlyph } from "../note/pageIcons.tsx";
 import { hostOf } from "./where.ts";
-import { isChat, isPage, isWeb, THREAD_ITEM, chatOf, type MiddleState } from "./middle.ts";
+import { BLANK_WEB, isChat, isPage, isWeb, NEW_CHAT, THREAD_ITEM, chatOf, type MiddleState } from "./middle.ts";
 import type { View } from "./recent.ts";
 
 /** A conversation's name: its title as the list of conversations has it (its first question, until it is given a better
@@ -44,8 +44,8 @@ const lastOf = (page: string) => page.slice(page.lastIndexOf("/") + 1);
 export interface ItemInfo {
   page(id: string): NotePage | undefined;
   clip(url: string): Clip | undefined;
-  /** An item by its name; a web page by its title as last seen in the middle, when `web` has it, else as Links has it, else
-   * by its site. */
+  /** An item by its name; a web page by the name it was saved in Links with, wherever it was browsed to since, else by its
+   * title as last seen in the middle, when `web` has it, else by its site. */
   name(item: string, web?: MiddleState["web"]): string;
   /** A few words after the name: a page's first ones, or a file's kind; a web page's site. Empty when they would only say
    * the name again (`as`: the one it is shown by, where a list has its own for it). */
@@ -61,11 +61,13 @@ export function itemInfo(pages: readonly NotePage[], clips: readonly Clip[], cha
     page: (id) => byId.get(id),
     clip,
     name(item, web) {
+      if (item === NEW_CHAT) return t("conv.new");
       const chat = chatOf(item);
       if (chat !== null) return chatName(chat);
+      if (item === BLANK_WEB) return t("browser.title");
       if (!isWeb(item)) return byId.get(item)?.title ?? lastOf(item);
       const saved = clip(item);
-      return web?.[item]?.title || (saved && saved.titleSource !== "url" ? saved.title : "") || hostOf(web?.[item]?.url ?? item);
+      return (saved && saved.titleSource !== "url" ? saved.title : "") || web?.[item]?.title || hostOf(web?.[item]?.url ?? item);
     },
     about(item, as) {
       if (isChat(item)) return "";
@@ -89,7 +91,7 @@ export const benchName = (row: { name: string } | undefined): string => row?.nam
 /** An item's icon, in the colour its place in the app has. */
 export function ItemMark({ item, info }: { item: string; info: ItemInfo }) {
   if (isChat(item)) return <span className="gl-mark" data-k="zirma"><Icon name={item === THREAD_ITEM ? "zirma" : "chat"} /></span>;
-  if (isWeb(item)) return <span className="gl-mark"><SiteIcon icon={info.clip(item)?.icon} /></span>;
+  if (isWeb(item) || item === BLANK_WEB) return <span className="gl-mark"><SiteIcon icon={info.clip(item)?.icon} /></span>;
   const page = info.page(item), file = page && fileIcon(page);
   return <span className="gl-mark" data-k="yellow">{file ? <Icon name={file} /> : <PageGlyph name={page?.icon} />}</span>;
 }

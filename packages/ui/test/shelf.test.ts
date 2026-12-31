@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { GoalBench, GoalSummary } from "@zirma/module-goals/types";
 import { ARCHIVED, goalPlace } from "../src/modules.ts";
 import { visited } from "../src/pages/goal/benches.ts";
-import { THREAD_ITEM } from "../src/pages/goal/middle.ts";
+import { NEW_CHAT, THREAD_ITEM } from "../src/pages/goal/middle.ts";
 import { recentViews } from "../src/pages/goal/recent.ts";
 import { groupOf, orderOf, rowsOf, sameRows, withMoved } from "../src/pages/goal/shelfRows.ts";
 
@@ -65,5 +65,7 @@ test("“Recent”: a workbench by its name, and what is open in a goal with non
   assert.deepEqual(seen().map(([id, name]) => [id, name]), [["a", null], ["a", "Proofs"]]);
   put("zirma.desk.b/now", { left: THREAD_ITEM, right: null, use: "left", last: null });
   assert.deepEqual(seen().at(-1), ["b", null, [THREAD_ITEM], "b/d"], "the main thread is a view too");
+  put("zirma.desk.b/now", { left: NEW_CHAT, right: null, use: "left", last: ["C", null] });
+  assert.deepEqual(seen().at(-1), ["b", null, ["C"], "b/d"], "a conversation not begun is none: what was open last is");
   assert.equal(recentViews([a, b, c], has, 1).length, 1);
 });

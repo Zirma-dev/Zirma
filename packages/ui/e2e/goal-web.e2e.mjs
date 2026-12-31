@@ -1,11 +1,12 @@
 /** A web page in an open goal (docs/design/desk.md §17.4–§17.6; dev-terminal-browser.md §5). In the Mac app a link pressed
  * in the side fills the middle, in the app's browser pane, laid over the place the sheet keeps for it, with a bar over it:
  * back, the address, reload and "Open in your browser"; put beside a page, it has the bigger share. In use, the ask bar at its
- * foot has its eye. Where it was browsed to is kept on the device; the side names it by its title as last seen, and
+ * foot has its eye. Where it was browsed to is kept on the device; the side goes on naming it as the user saved it, and
  * pressed there it comes back where it was browsed to; the goal opens there again. The page beside it closed, it fills the
  * middle; its own × puts it away. The eye, opened, keeps the site in the goal's file; the first time, a tip over it says
  * so, and the pane gives up that strip. A card over the page sends the pane away. Without the pane a link goes to the
- * user's browser, and a web page that was out is a card.
+ * user's browser, and a web page that was out is a card. "Browser", in "Put beside", opens a blank page beside the thread with
+ * the cursor in its address: an address opens, words are searched for, and only ＋ makes the page that shows the goal's.
  * In Chinese and English, wide and narrow; no words overlap.
  * The Mac app's pane is stood in for by a bridge of this test's own (it says what it was told and where it was laid);
  * a real home node on a throwaway world; nothing asks a model, and no site is reached.
@@ -24,6 +25,10 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 const WORDS = {
   zh: { root: "Goals", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", cards: ["题库", "数据结构课"], see: /^点一下，让 Zirma 读 problems\.example\.com/, seeing: /^Zirma 能读 problems\.example\.com/, hint: "问这个网页…", tip: "点眼睛，让 Zirma 读这个网站，登录后才看得到的也算", out: "在浏览器里打开", beside: "放在旁边", take: "从这个主题拿掉", main: "主线", back: "上一页" },
   en: { root: "Goals", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", cards: ["Problem bank", "Data structures course"], see: /^Press to let Zirma read problems\.example\.com/, seeing: /^Zirma can read problems\.example\.com/, hint: "Ask about this web page…", tip: "Press the eye to let Zirma read this site, also what only you see signed in", out: "Open in your browser", beside: "Put beside", take: "Take out of this folder", main: "Main thread", back: "Previous page" },
+};
+const BROWSER = {
+  zh: { main: "主线", browser: "浏览器", type: "搜索，或输入网址", words: "滑动窗口", keep: "收进这个主题" },
+  en: { main: "Main thread", browser: "Browser", type: "Search, or type an address", words: "sliding window", keep: "Keep in this folder" },
 };
 const SITES = ["https://problems.example.com/lru-cache", "https://course.example.edu/lecture-9"];
 const BROWSED = "https://problems.example.com/p/146";
@@ -166,7 +171,7 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
     assert.ok(await check(), typeof message === "function" ? message() : message);
   };
   return {
-    page, base, w, goal, folder, broke, opened, link, linkRows, showSide, beside, sideLinks, file, until,
+    page, home, base, w, goal, folder, broke, opened, link, linkRows, showSide, beside, sideLinks, file, until,
     /** The pane in sight, or nothing of one; and every pane there is. */
     pane: () => page.evaluate(() => { const { calls, all } = window.__panes(), out = all.find((one) => one.shown); return { calls, shown: !!out, bounds: out?.bounds ?? null, going: all.reduce((sum, one) => sum + one.going, 0) }; }),
     panes: () => page.evaluate(() => window.__panes().all),
@@ -295,9 +300,9 @@ for (const locale of ["zh", "en"]) {
     await world.until(async () => (await page.locator(".dk-web-at input").inputValue()) === BROWSED, "browsed: the bar says where it is now");
     assert.equal(await world.item(), `${world.goal}/w/${SITES[0]}`, "browsing does not change the address");
 
-    // The side names it by the page's title as last seen; the links stay in their order.
+    // The side goes on calling it what the user saved it as, wherever it was browsed to.
     await page.evaluate(() => { window.__paneTakes = 400; });
-    assert.deepEqual(await world.sideLinks(), ["Page at /p/146", w.cards[1]]);
+    assert.deepEqual(await world.sideLinks(), w.cards);
     assert.deepEqual(await untidy(page), TIDY, "browsed");
     await world.shot("1b-browsed");
     // Another link pressed: it fills the middle. The pane is slow to get there.
@@ -376,11 +381,82 @@ for (const locale of ["zh", "en"]) {
     await page.getByRole("button", { name: w.back }).click();
     await world.until(async () => (await page.locator(".dk-sheet").count()) === 2, "the two again");
     await laidOver(world);
-    // Its own ×: the web page is put away, and the pane with it; it stays the goal's, by its own title.
+    // Its own ×: the web page is put away, and the pane with it; it stays the goal's, by the name it was saved with.
     await page.locator(".dk-web .dk-close").click();
     await world.until(async () => !(await world.pane()).shown && !(await page.locator(".dk-web").count()), "put away, the pane goes");
     assert.deepEqual(await world.names(), [w.solution]);
-    assert.deepEqual(await world.sideLinks(), ["Page at /p/146", w.cards[1]]);
+    assert.deepEqual(await world.sideLinks(), w.cards);
+    assert.deepEqual(world.broke, []);
+  });
+}
+
+for (const [locale, width, colorScheme] of [["zh", 1440, "light"], ["en", 1280, "dark"], ["zh", 900, "light"]]) {
+  test(`the browser beside the thread: blank, an address or a search, and the goal's only when kept (${locale}, ${width}px, ${colorScheme})`, async (t) => {
+    const world = await open(t, locale, width, { colorScheme });
+    const { page, w } = world, said = BROWSER[locale];
+    await page.goto(`${world.base}/#p=goal.home&item=${world.goal}/t/main`);
+    await page.locator(".dk-sheet.dk-talk").waitFor();
+    const pick = async (words) => {
+      await page.locator(".dk-sheet.dk-talk").getByRole("button", { name: w.beside }).click();
+      const card = page.locator(".gl-pick");
+      await card.waitFor();
+      if (words) await card.locator("input").first().fill(words);
+      return card;
+    };
+    const address = page.locator(".dk-web-at input"), listed = () => listClips(world.home.world).length, had = listed();
+    const card = await pick();
+    await card.getByRole("button", { name: said.browser, exact: true }).waitFor();
+    assert.deepEqual(await untidy(page), TIDY, "the card");
+    await world.shot("b1-card");
+    await card.getByRole("button", { name: said.browser, exact: true }).click();
+    await page.locator(".dk-web").waitFor();
+    await world.until(() => address.evaluate((el) => el === document.activeElement), "the cursor is in the address");
+    assert.equal(await address.getAttribute("placeholder"), said.type);
+    assert.ok(!(await world.pane()).shown, "no pane over a blank page");
+    assert.deepEqual(await untidy(page), TIDY, "a blank page");
+    await world.shot("b2-blank");
+    // An address without its scheme opens in its place, and nothing is saved or the goal's.
+    await address.fill("problems.example.com/p/146");
+    await address.press("Enter");
+    await world.until(async () => (await world.pane()).calls.some(([what, url]) => what === "go" && url === BROWSED), "the pane goes there");
+    await world.until(async () => (await address.inputValue()) === BROWSED, "the bar says where it is");
+    await hintGone(world);
+    if (await page.locator(".dk-eye-tip").isVisible()) await page.locator(".dk-eye-tip button").click();
+    await laidOver(world);
+    assert.deepEqual(await untidy(page), TIDY, "a page of the web, not the goal's");
+    await world.shot("b3-open");
+    assert.equal(listed(), had, "looked at, not saved");
+    // Words are searched for.
+    await address.fill(said.words);
+    await address.press("Enter");
+    const search = `https://www.google.com/search?q=${encodeURIComponent(said.words)}`;
+    await world.until(async () => (await world.pane()).calls.some(([what, url]) => what === "go" && url === search), "words are searched for");
+    await world.until(async () => (await address.inputValue()) === search, "and the bar says so");
+    // On to a page of the results, and ＋: the page that shows is the goal's, and the ＋ is gone.
+    const FOUND = "https://guides.example.org/patterns";
+    await page.evaluate((url) => window.__browse(url), FOUND);
+    await world.until(async () => (await address.inputValue()) === FOUND, "a result followed");
+    await page.locator(".dk-web").getByRole("button", { name: said.keep }).click();
+    await world.until(() => listed() === had + 1, "saved in Links");
+    await world.until(async () => !(await page.locator(".dk-web").getByRole("button", { name: said.keep }).count()), "kept: nothing left to keep");
+    assert.ok(listClips(world.home.world).some((one) => one.url === FOUND), "the page that showed, not the search");
+    await world.showSide();
+    await world.until(async () => (await world.sideLinks()).join() === [...w.cards, "Page at /patterns"].join(), "in the side by its title");
+    await world.shot("b4-kept");
+    // The ＋ of the links in the side has it too: with the main thread alone, the blank page comes beside it.
+    await page.locator(".gl-nav .gl-row", { hasText: said.main }).locator(".nt-node-main").click();
+    await page.locator(".dk-web").waitFor({ state: "detached" });
+    await world.showSide();
+    await page.locator(".gl-group").nth(1).locator(".gl-group-h .nt-ib").click();
+    const add = page.locator(".gl-pick");
+    await add.getByRole("button", { name: said.browser, exact: true }).waitFor();
+    assert.deepEqual(await untidy(page), TIDY, "the card of the links");
+    await world.shot("b5-links-add");
+    await add.getByRole("button", { name: said.browser, exact: true }).click();
+    await page.locator(".dk-web").waitFor();
+    await world.until(() => address.evaluate((el) => el === document.activeElement), "the cursor is in the address");
+    assert.equal(await page.locator(".dk-sheet").count(), 2);
+    await world.shot("b6-links-browser");
     assert.deepEqual(world.broke, []);
   });
 }
@@ -565,7 +641,7 @@ test("without the Mac app's pane a link goes to the user's browser, and a web pa
   const world = await open(t, "zh", 1440, { pane: false, kept });
   const { page, w } = world;
   await page.locator(".dk-web-card").waitFor();
-  assert.equal(await page.locator(".dk-web-card b").textContent(), "Lecture 9");
+  assert.equal(await page.locator(".dk-web-card b").textContent(), w.cards[1], "by the name it was saved with");
   assert.equal(await page.locator(".dk-web-card a").getAttribute("href"), SITES[1]);
   assert.equal(await page.locator(".dk-web-card a").textContent(), w.out);
   assert.equal(await page.locator(".dk-web-see").count(), 0, "no pane, nothing for Zirma to see");

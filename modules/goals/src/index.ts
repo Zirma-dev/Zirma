@@ -16,6 +16,7 @@ import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, LINE_OP, 
 import { CALLED, NAMES } from "./names.ts";
 import { renameOld } from "./old-names.ts";
 import { ASK_THERE, askedFrom, readingOf, EYE, formatOpen, formatReading, READ_NOW, type MiddleWeb, type MiddleWebs, type GoalBrowser, type GoalLinks, type WebLike } from "./reading.ts";
+import { isItemRef, putItem, takeItem } from "./given.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { lookByLetter, lookFor, offerFound, FOUND_MAX } from "./look.ts";
 import { addNext, proposeNext, takeNext, takeTold, NEXT_MAX, type GoalTodoList } from "./next.ts";
@@ -23,7 +24,7 @@ import { keepPurpose, setLine } from "./purpose.ts";
 import { resultsOf } from "./results.ts";
 import { archiveGoal, listGroups, makeGroup, orderGroups, placeGoals, removeGroup, renameGroup, startReturned, unarchiveGoal } from "./shelf.ts";
 import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
-import { draftPage, chatsIn, threadGoal, threadWords, writePage } from "./thread.ts";
+import { draftPage, chatsIn, chatWords, threadGoal, threadWords, writePage } from "./thread.ts";
 import { BENCH_MAX, GOAL_HUES, isOwn, sameItem, SENTENCE_MAX, siteOf, WORDS_MAX, type BenchItem, type GoalsKept, type GoalsSnapshot, type GoalSummary } from "./types.ts";
 
 export * from "./types.ts";
@@ -376,7 +377,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         run: (world, input) => refusing(() => goalItems(world, notes(world).library, input.id)),
       }),
       defineQuery({
-        // The conversations begun in it, for its main thread's list.
+        // The conversations begun in it, its main thread among them: "Chats" in its side.
         name: "goal.chats",
         input: Type.Object({ id: GoalId }),
         run: (world, input) => refusing(() => chatsIn(world, notes(world).library, input.id)),
@@ -410,6 +411,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       "Goals are the user's long-term things (learning something, finding a job). Each has its own todos and automations: the pieces of its work.",
       CALLED,
       "When the user says a todo or an automation is for one of their goals, make it as usual, then put it on the goal with goal_attach, so it is found under that goal.",
+      "The same with a link they saved or a page of their notes: when they tell you to put it on a goal (“put it here”, “add this one”), do it at once with goal_attach, without asking first; a link they have not saved is saved first, with link_save. goal_detach takes one off.",
       "goal_hands says whose hands a goal's work is in now: the user's, someone they wait on, or yours (automations).",
       "Each goal's folder has a short note you keep (Now): where they left off, what happened since, what is next. It is written again by itself after the goal has been left alone for a few minutes; goal_tidy asks for it now, when the user wants it brought up to date.",
       "Each goal has its own to-dos, notes (the pages of its folder, which are pages of the notes, and some from elsewhere), links, a few items the user keeps at hand, workbenches (a name the user gave two items side by side), and one main thread. When the user asks from the Goals page with a goal open, goal_read, with no goal named, reads what is there and what they have open. Read it before answering what is here, what is next, or where something is, again for each message: what was read for an earlier one is out of date (in the main thread you are told it for every message, and need not). What is next in a goal is first of all its open to-dos: name every one, also those that wait on someone, before you say anything of the page the user has open. Read or change a page itself with the notes' tools. A web page can be open there too (in the Mac app); goal_web reads it, only for a site the user let you read there.",
@@ -526,13 +528,14 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       }),
       defineTool({
         name: "goal_attach", label: "Put on a goal", level: "local",
-        description: "Put one of the user's todos or automations on a goal, when they say it is for that goal. It is on one goal at a time: putting it on another moves it.",
+        description: "Put one of the user's todos or automations, one of their saved links, or a page of their notes from outside the goal's folder on a goal, when they say it is for that goal or tell you to put it there. It is there at once, and they see that and can take it back. A todo or an automation is on one goal at a time: putting it on another moves it. Never for what only you think fits: goal_offer shows that.",
         parameters: Type.Object({
           goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }),
-          part: Type.String({ description: "The todo or automation, as `todo:<id>` or `automation:<id>`" }),
+          part: Type.String({ maxLength: 2100, description: "The todo or automation, as `todo:<id>` or `automation:<id>`; a link, by the address it is saved with (link_save first when it is not); a page, as `page:<path>`" }),
         }),
         describe: (world, params) => said(() => findGoal(world, params.goal).name),
         execute: (world, params) => said(() => {
+          if (isItemRef(params.part)) return putItem(world, options, findGoal(world, params.goal), params.part);
           const put = attachPart(world, options.todos, params.goal, params.part);
           return `Put ${put.part} on ${findGoal(world, put.goal).name}.`;
         }),
@@ -546,14 +549,21 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       }),
       defineTool({
         name: "goal_detach", label: "Take off a goal", level: "local",
-        description: "Take a todo or an automation off the goal it is on, when the user says it is not for that goal after all. The todo or automation itself stays.",
-        parameters: Type.Object({ part: Type.String({ description: "The todo or automation, as `todo:<id>` or `automation:<id>`" }) }),
-        execute: (world, params) => said(() => (detachPart(world, params.part) ? `Took ${params.part} off its goal.` : `${params.part} is on no goal.`)),
+        description: "Take a todo or an automation off the goal it is on, or a link or a page from elsewhere off a goal, when the user says it is not for that goal after all. The todo, automation, link or page itself stays.",
+        parameters: Type.Object({
+          part: Type.String({ maxLength: 2100, description: "The todo or automation, as `todo:<id>` or `automation:<id>`; a link, by its address as the goal lists it; a page, as `page:<path>`" }),
+          goal: Type.Optional(Type.String({ description: "For a link or a page: the goal's id, or a distinctive part of its name" })),
+        }),
+        execute: (world, params) => said(() => {
+          if (!isItemRef(params.part)) return detachPart(world, params.part) ? `Took ${params.part} off its goal.` : `${params.part} is on no goal.`;
+          const goal = params.goal?.trim() ? findGoal(world, params.goal) : askedFrom(world)?.goal;
+          return goal ? takeItem(world, options, goal, params.part) : "Say which goal to take it off.";
+        }),
       }),
     ],
     // A goal's main thread (docs/design/desk.md §4.1 2): what Zirma is doing there, with the goal as its files say it
-    // now. Every other conversation gets nothing from here.
-    talkGuidance: (world, conversationId) => threadWords(world, { library: notes(world).library, todos: options.todos, links: options.links }, lang(world), conversationId),
+    // now. Any other conversation begun in a goal: which one, and what is not done there. Others get nothing from here.
+    talkGuidance: (world, conversationId) => threadWords(world, { library: notes(world).library, todos: options.todos, links: options.links }, lang(world), conversationId) ?? chatWords(world, conversationId),
     jobs: {
       // Keeping each goal ready (docs/design/one-place.md §4.1): the home node asks `due` every half minute.
       tidy: {
