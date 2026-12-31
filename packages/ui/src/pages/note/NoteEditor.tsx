@@ -205,8 +205,9 @@ export interface NoteEditorProps {
   opening?: {
     /** One to-do: `<words key>:<which>`. */
     focus?: string | null;
-    /** Words to find and flash (a line the assistant gathered from here), or a heading a link named. */
-    flash?: string | { heading: string } | null;
+    /** Words to find and flash (a line the assistant gathered from here), a heading a link named, or the page's end, to
+     * write on from there. */
+    flash?: string | { heading: string } | { end: true } | null;
   };
   /** The to-dos of this page already on the todo list (by ref), and how to put one there. */
   tasks?: { listed: ReadonlySet<string>; put(ref: string, words: string): void };
@@ -535,7 +536,13 @@ export function NoteEditor(props: NoteEditorProps) {
       requestAnimationFrame(() => showTask(editor, { library: detail.library, page: detail.id }, key, Number(nth)));
     }
     // Opened from a source number on one of the assistant's pages: the line it came from flashes.
-    if (flash) {
+    if (flash && typeof flash === "object" && "end" in flash) {
+      // Opened to be written in: the cursor is after its last word.
+      if (editable) {
+        editor.focus();
+        editor.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)).scrollIntoView());
+      }
+    } else if (flash) {
       // Or, opened from a link to one of its headings (`[[page#heading]]`), that heading.
       requestAnimationFrame(() => void flashAt(editor, typeof flash === "string" ? likeliestBlock(editor.state.doc, flash) : headingBlock(editor.state.doc, flash.heading)));
     }

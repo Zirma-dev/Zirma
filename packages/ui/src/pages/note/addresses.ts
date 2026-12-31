@@ -14,8 +14,9 @@ export interface FileInfo { path: string; kind: "pdf" | "text" | "table"; state:
 import { ApiError, incomplete, type Client } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 
-/** A page's text saved: the file's new fingerprint. */
-export type SaveAnswer = { ok: true; fp: string };
+/** A page's text saved: the file's new fingerprint. `day`: these were the first words of a day with no page (jots.ts), and
+ * this is its page as it is now: `made` by them, else there by then with words of another device's above them. */
+export type SaveAnswer = { ok: true; fp: string; day?: { text: string; made: boolean } };
 
 /** A page as the file holds it now: what a save refused as `changed` carries (`detail.current`, null when there is no
  * file), for the editor to bring in beside the user's words. */
@@ -45,6 +46,9 @@ export interface NotesAddresses {
    * since (`changedPage` has it as it is now), the notes moved to another library (`state`), or it is Zirma's; any
    * other failure throws too, and `saveRefused` tells them apart. */
   save(body: { library: string; id: string; seen: number; base: string | null; text: string }): Promise<SaveAnswer>;
+  /** The first words written for a day that had no page when they were begun (modules/notes jots.ts `writeDay`): its page
+   * is made with them, or has them at its end. Refused as a save is. */
+  day(body: { library: string; date: string; text: string }): Promise<SaveAnswer>;
   /** Tidies a page as it was when the user pressed (its `fp`). Refused with why (`notesReason`); a failed request
    * throws as well. */
   tidy(body: { library: string; id: string; fp: string; material?: string; pasted?: string }): Promise<Extract<TidyStart, { ok: true }>>;
@@ -79,6 +83,11 @@ export function notesAddresses(api: Pick<Client, "moduleRoute" | "position">): N
       const { body: saved } = await api.moduleRoute<SaveAnswer>("/api/notes/save", body);
       if (saved.ok !== true || typeof saved.fp !== "string" || !saved.fp) throw incomplete();
       return saved;
+    },
+    async day(body) {
+      const { body: saved } = await api.moduleRoute<{ ok: true; made: boolean; text: string; fp: string }>("/api/notes/day", body);
+      if (saved.ok !== true || typeof saved.fp !== "string" || !saved.fp || typeof saved.text !== "string") throw incomplete();
+      return { ok: true, fp: saved.fp, day: { text: saved.text, made: saved.made === true } };
     },
     async tidy(body) {
       return (await api.moduleRoute<Extract<TidyStart, { ok: true }>>("/api/notes/tidy", body)).body;

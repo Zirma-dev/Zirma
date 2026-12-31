@@ -1,9 +1,11 @@
 /** Which pages of the notes a place lists, and which a link can name. A goal's folder has its own place (Goals), so the
  * notes' page leaves its pages out; a goal's lists hold its folder's pages alone. The pages a folder is opened on (its
- * overview, its workbenches: `covers`) are in no list and no link offers them. Every page can still be opened and linked:
- * what is found by its name is looked for among all of them. */
+ * overview, its workbenches: `covers`) are in no list and no link offers them. The jots' days have a list of their own, the
+ * contents on the jots' page (Jots.tsx), and are in no other: a page a day would soon be all there is in Recent. Every
+ * page can still be opened and linked: what is found by its name is looked for among all of them. */
 import { useMemo } from "react";
 import type { NotePage } from "@zirma/module-notes/types";
+import { isDayPage } from "./jots.ts";
 
 /** What the notes' page knows of goals (page.tsx; absent without Goals). */
 export interface NotesGoals {
@@ -27,11 +29,11 @@ export interface Listed {
 }
 
 /** `folder`: only the pages in it; none: every page but the `hidden`. */
-export function useListed(pages: NotePage[], { hidden = NONE, covers = NONE, folder }: { hidden?: ReadonlySet<string>; covers?: ReadonlySet<string>; folder?: string }): Listed {
+export function useListed(pages: NotePage[], { hidden = NONE, covers = NONE, jots = null, folder }: { hidden?: ReadonlySet<string>; covers?: ReadonlySet<string>; jots?: string | null; folder?: string }): Listed {
   const linkable = useMemo(() => (covers.size ? pages.filter((page) => !covers.has(page.id)) : pages), [pages, covers]);
   const shown = useMemo(() => {
     if (folder !== undefined) return linkable.filter((page) => page.id.startsWith(`${folder}/`));
-    return hidden.size ? pages.filter((page) => !hidden.has(page.id)) : pages;
-  }, [pages, linkable, hidden, folder]);
+    return hidden.size || jots !== null ? pages.filter((page) => !hidden.has(page.id) && !isDayPage(jots, page)) : pages;
+  }, [pages, linkable, hidden, jots, folder]);
   return { shown, linkable };
 }
