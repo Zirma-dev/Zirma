@@ -377,6 +377,76 @@ test("a to-do with no words yet is saved: the page reads it back as an empty to-
   assertReadsBack(writeBlocks([box]), [box], "a bullet whose words are `[ ]`");
 });
 
+/** What each list item is, as the editor holds it. */
+const listItem = (list: "bullet" | "ordered" | "task", depth: number, words: string, number = 1): Block =>
+  ({ kind: "item", list, depth, ...(list === "task" ? { checked: false } : {}), ...(list === "ordered" ? { number } : {}), content: words ? [{ t: "text", text: words }] : [] });
+
+/** Saves these blocks over the page, as the editor does, and answers the page's new text. */
+function saveOver(text: string, blocks: readonly Block[], message: string): string {
+  const page = parsePage(text);
+  const out = compose(page, assignSources(page, blocks));
+  assert.ok(out.ok, `${message}: saved`);
+  assertReadsBack(out.text, blocks, message);
+  return out.text;
+}
+
+test("a nested item with no words yet is saved, and its blank line goes once it has some", () => {
+  // Tab on a new bullet under a to-do: `  - ` right under words is the underline of a heading, so the page was refused.
+  const before = "Rename it?\n\n- [ ] Look at the editors\n";
+  const [first, todo] = readBlocks(before);
+  for (const list of ["bullet", "ordered"] as const) {
+    const mark = list === "bullet" ? "-" : "1.";
+    const empty = saveOver(before, [first, todo, listItem(list, 1, "")], `an empty ${list}`);
+    assert.equal(empty, `${before}\n  ${mark} \n`);
+    const typed = saveOver(empty, [first, todo, listItem(list, 1, "One")], `${list} words typed`);
+    assert.equal(typed, `${before}  ${mark} One\n`, "no blank line is left behind");
+    assert.equal(saveOver(typed, [first, todo, listItem(list, 1, "")], `${list} words taken out`), empty);
+  }
+  // A blank line of the user's own, above an item with words, stays.
+  assert.equal(saveOver("- a\n\n  - b\n", [listItem("bullet", 0, "a"), listItem("bullet", 1, "b!")], "a loose list"), "- a\n\n  - b!\n");
+});
+
+test("a nested numbered item that does not start at 1 is saved", () => {
+  // Enter, then Tab, in a numbered list: the new item keeps its 2, which right under words reads as more words.
+  const blocks = [listItem("ordered", 0, "a"), listItem("ordered", 1, "b", 2)];
+  assert.equal(saveOver("1. a\n", blocks, "a nested 2."), "1. a\n\n   2. b\n");
+  assert.equal(saveOver("1. a\n", [blocks[0], listItem("ordered", 1, "", 2)], "an empty nested 2."), "1. a\n\n   2. \n");
+});
+
+test("an item with no words holds a nested list", () => {
+  const blocks = [listItem("bullet", 0, ""), listItem("bullet", 1, "x"), listItem("bullet", 2, "y")];
+  assert.deepEqual(readBlocks("- \n  - x\n    - y\n"), blocks);
+  // Its words taken out, whatever stood between the two: the nested list follows on the next line.
+  assert.equal(saveOver("- a\n\n  - x\n    - y\n", blocks, "a parent without words"), "- \n  - x\n    - y\n");
+  // A list on the marker's own line stays as written.
+  assert.deepEqual(readBlocks("- - a\n"), [{ kind: "raw", text: "- - a" }]);
+});
+
+test("a nested list follows its parent when the parent's marker gets wider or narrower", () => {
+  const nested = [listItem("bullet", 1, "b"), listItem("bullet", 2, "c")];
+  const wide = saveOver("- a\n  - b\n    - c\n", [listItem("ordered", 0, "a"), ...nested], "a bullet made a number");
+  assert.equal(wide, "1. a\n   - b\n     - c\n");
+  saveOver("10. a\n    - b\n      - c\n", [listItem("bullet", 0, "a"), ...nested], "a number made a bullet");
+  // Two lists one after the other, the second a little in: still beside the first, not in it.
+  saveOver("1. a\n  - b\n", [listItem("bullet", 0, "a"), listItem("bullet", 0, "b")], "beside, not in it");
+});
+
+test("every small list is saved: any kinds and depths, with words or without", () => {
+  const lists: Block[][] = [];
+  const grow = (row: Block[]) => {
+    if (row.length) lists.push(row);
+    if (row.length === 3) return;
+    const above = row.at(-1) as { depth: number } | undefined;
+    for (let depth = 0; depth <= (above ? above.depth + 1 : 0); depth++) {
+      for (const list of ["bullet", "ordered", "task"] as const) for (const words of ["", "x"]) for (const number of list === "ordered" ? [1, 2] : [1]) {
+        grow([...row, listItem(list, depth, words, number)]);
+      }
+    }
+  };
+  grow([]);
+  for (const blocks of lists) assertReadsBack(saveOver("", blocks, JSON.stringify(blocks)), blocks, "a new page");
+});
+
 test("empty lines the editor shows are blank lines in the file, and come back as empty lines", () => {
   const text = "A\n\n\n\nB\n\n- one\n\n\n- two\n";
   const page = parsePage(text);
