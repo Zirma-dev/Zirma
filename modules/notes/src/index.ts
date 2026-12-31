@@ -25,6 +25,7 @@ import { CARD_MIGRATIONS, cardFile, lookUpCard } from "./cards.ts";
 import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { REFS_MIGRATIONS } from "./refs.ts";
 import { LEVEL_ORDER_MIGRATIONS, levelOrders } from "./level-orders.ts";
+import { JOTS_MIGRATIONS, jotsState } from "./jots.ts";
 import { NOTE_MODULE } from "./follow.ts";
 import { notesContext, type NotesOptions } from "./context.ts";
 import { notesOps } from "./ops.ts";
@@ -92,6 +93,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
       deleted: deletedPages(world, library).length,
       starters: starters(world, userLocale(world)).list,
       orders: levelOrders(world),
+      jots: jotsState(world),
     };
   };
 
@@ -106,7 +108,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   const module = defineModule({
     id: NOTE_MODULE,
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS, ...CONNECT_TICKET_MIGRATIONS, ...TIDY_TICKET_MIGRATIONS, ...COMPILE_TICKET_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS, ...CONNECT_TICKET_MIGRATIONS, ...TIDY_TICKET_MIGRATIONS, ...COMPILE_TICKET_MIGRATIONS, ...JOTS_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ...notesOps(context),
     tools: tools.chat,

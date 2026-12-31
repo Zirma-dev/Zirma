@@ -114,6 +114,12 @@ const marks: Follow = (world, move) => {
   columns("note_marks", "page")(world, move);
 };
 
+/** The page the jots are under (jots.ts), of the folder that is open alone: the rows of other folders name pages there. */
+export const followJots: Follow = (world, { from, to, under }) => {
+  const old = about("page", from, under);
+  world.db.prepare(`UPDATE note_jots SET page = ? || substr(page, length(?) + 1) WHERE root = (SELECT root FROM note_library WHERE one = 1) AND ${old.sql}`).run(to, from, ...old.values);
+};
+
 /** Every table of the notes module: how it follows a page that moved, or why it does not need to. */
 export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   // The rename entries' `extra` keeps the old and new names: that is the record of the move (connect.ts
@@ -123,6 +129,7 @@ export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   note_added: added,
   note_orders: levelOrders,
   note_marks: marks,
+  note_jots: followJots,
   note_tidy: columns("note_tidy", "page"),
   // A reject's `sources` are the link names written in its words, not paths.
   note_rejects: columns("note_rejects", "page"),

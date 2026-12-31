@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { defineRoute, latestEventSeq, localDate, logFailure, recordDomainEvent, Refused, type RefusalCode, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
 import { createPage, type SaveAnswer, savePage } from "./domain.ts";
-import { type JotAnswer, jotOnPage } from "./jot.ts";
+import { type DayAnswer, writeDay } from "./jots.ts";
 import type { Library } from "./library.ts";
 import { pathSince } from "./history.ts";
 import { refusing } from "./context.ts";
@@ -104,12 +104,12 @@ export function startTidy(world: World, notes: { library: Library; id: string },
 
 type NotDone<T> = Exclude<T, { ok: true }> extends { reason: infer Reason } ? Reason : never;
 /** The notes' own reasons for not doing what an address asked (their answers' `reason`). */
-type RouteNo = NotDone<SaveAnswer | JotAnswer | TidyStart | StartBatch | ConnectAsk> | "not_failed" | "web_off" | "unreadable" | "empty";
+type RouteNo = NotDone<SaveAnswer | DayAnswer | TidyStart | StartBatch | ConnectAsk> | "not_failed" | "web_off" | "unreadable" | "empty";
 /** Each of them, as the reason every module shares (refusals.md §3.1): the notes moved to another library, the page
  * changed since, is Zirma's or is gone, there was nothing to work on or too much, the web is off, a file could not be
  * read or is still being read, the conversation or the page above is not there, a save asked again had not failed. */
 const ROUTE_REFUSAL: Record<RouteNo, RefusalCode> = {
-  library: "state", changed: "changed", zirma: "no_permission", gone: "missing", empty: "invalid", bad_name: "invalid",
+  library: "state", changed: "changed", zirma: "no_permission", gone: "missing", empty: "invalid", date: "invalid",
   web_off: "state", unreadable: "invalid", unread: "busy", too_many: "invalid",
   conversation: "missing", pages: "invalid", parent: "missing", title: "invalid", into: "invalid", not_failed: "state",
 };
@@ -159,8 +159,7 @@ const SaveBody = Type.Object({
   /** The page is the one that had this id at this event (`PageDetail.seen`); left out, the one that has it now. */
   seen: Type.Optional(Type.Integer({ minimum: 0 })),
 });
-/** A quick note is a few lines, not a page. */
-const JotBody = Type.Object({ id: Type.String({ minLength: 1, maxLength: 1000 }), text: Type.String({ minLength: 1, maxLength: 20_000 }) });
+const DayBody = Type.Object({ library: Type.String(), date: Type.String({ maxLength: 10 }), text: Type.String() });
 const RevealBody = Type.Object({ id: Type.Optional(Type.Unknown()) });
 const TidyBody = Type.Object({
   library: Type.String(), id: Type.String({ maxLength: 1000 }), fp: Type.String(),
@@ -195,14 +194,15 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         return done(answer);
       },
     }),
-    /** POST /api/notes/jot {id, text}: a quick note of the user's, put at the end of the page under today's heading
-     * (jot.ts); the page is made if it is not there. 200 with the page, or refused with why not. Like a save, not an
-     * operation: the words are the user's notes, and stay out of the event log. */
-    defineRoute<{ id: string; text: string }>({
-      method: "POST", path: "/api/notes/jot", access: "device", body: { json: JotBody, maxBytes: 64 * 1024 },
+    /** POST /api/notes/day {library, date, text}: the first words written for a day that had no page when they were
+     * begun (jots.ts `writeDay`). 200 {id, made, text, fp}, the page as it is now, for the editor to go on from: with
+     * the words another device wrote that day above these when there were some. Like a save, not an operation: the
+     * words are the user's notes, and stay out of the event log. */
+    defineRoute<{ library: string; date: string; text: string }>({
+      method: "POST", path: "/api/notes/day", access: "device", body: { json: DayBody, maxBytes: MAX_PAGE_BYTES },
       handle({ world, body, changed }) {
         const { library, id } = notes.library(world);
-        const answer = refusing(() => jotOnPage(world, library, id, body));
+        const answer = refusing(() => writeDay(world, library, id, body));
         if (answer.ok) { changed(); announce(world, answer.id); }
         return done(answer);
       },

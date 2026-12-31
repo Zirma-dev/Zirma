@@ -1,0 +1,420 @@
+<!doctype html>
+<!--
+  Zirma: jots in Notes, a page a day, on a phone (2026-12-30). A clickable sketch for
+  docs/design/notes-jots.md.
+  Two phones side by side share one made-up world, so what is written on one shows on the other.
+  1. Notes' first page. On top a sheet for the day: its date, the last words written, and the way on. A tap anywhere on
+     it grows it into the day's page with the cursor at the end: nothing to name, nowhere to choose. Under it Recent, as
+     it is today but with a smaller heading, and without the days' own pages.
+  2. The jots' contents: the page the days are under, opened. Under it each day is a page named by its date
+     (2026-12-30.md). By month, the date first, and two lines of the day's words. (Bruce chose this on 2026-12-30 over a
+     book's contents: a day's first clause, dots, the day.)
+  A day nothing was written on has no page and no line, and nothing says so.
+  The frame (head, dotted page, the dock's two bubbles, the bar over the keyboard) follows the app as it is at f2564e9d;
+  the keyboard is only drawn. Today is fixed at Wednesday 30 December 2026, 21:40. Nothing is stored.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：手机上的小记（原型）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --strip: 44px; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: oklch(.9 0 0); color: var(--ink); font: .9375rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+[data-scheme="dark"] body { background: oklch(.12 0 0); }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--alf); outline-offset: 3px; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+h1, h2, h3, p { margin: 0; }
+
+/* The sketch's own strip and captions. Not part of the app. */
+.strip { position: sticky; top: 0; z-index: 9; min-height: var(--strip); display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: oklch(.22 0 0); color: oklch(.75 0 0); font-size: .8125rem; overflow-x: auto; white-space: nowrap; }
+.seg { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: oklch(.3 0 0); }
+.seg button { height: 26px; padding: 0 10px; border-radius: 6px; color: oklch(.8 0 0); }
+.seg button[aria-pressed="true"] { background: oklch(.95 0 0); color: oklch(.2 0 0); font-weight: 600; }
+.stage { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px 48px; padding: 24px 16px 48px; }
+figure { margin: 0; }
+figcaption { margin-bottom: 12px; text-align: center; color: oklch(.45 0 0); font-size: .8125rem; }
+[data-scheme="dark"] figcaption { color: oklch(.7 0 0); }
+[data-scheme="dark"] .phone { box-shadow: 0 0 0 9px oklch(.32 0 0); }
+
+/* A phone */
+.phone { --w: 390px; --h: 844px; --notch: 59px; position: relative; width: var(--w); height: var(--h); overflow: hidden; border-radius: 48px; background: var(--bg); box-shadow: 0 0 0 9px oklch(.2 0 0), 0 24px 60px oklch(0 0 0 / .25); isolation: isolate; container: page / inline-size; }
+.stage[data-w="320"] .phone { --w: 320px; --h: 640px; --notch: 24px; border-radius: 24px; }
+.clock { position: absolute; z-index: 20; top: 0; left: 0; right: 0; height: var(--notch); display: flex; align-items: center; justify-content: space-between; padding: 0 32px; font-size: .9375rem; font-weight: 600; pointer-events: none; }
+.clock i { width: 24px; height: 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--muted), inset 0 0 0 2.5px var(--bg), inset 0 0 0 9px var(--ink); }
+.stage[data-w="320"] .clock { font-size: .75rem; padding: 0 16px; }
+
+/* A page on it: the head, then the words over the dotted ground */
+.screen { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; background: var(--bg); }
+.page-head { flex: none; display: flex; align-items: center; gap: var(--s-2); padding: calc(var(--s-16) + var(--notch)) var(--s-4) var(--s-4) var(--s-2); }
+.page-head > button { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.page-head h1 { flex: 1; min-width: 0; min-height: 44px; margin-left: var(--s-6); display: flex; align-items: center; gap: var(--s-8); font-size: 1.375rem; line-height: 1.2; font-weight: 650; white-space: nowrap; }
+.page-head h1 svg { width: 22px; height: 22px; color: var(--k-solid); stroke-width: 1.8; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: var(--s-12) var(--s-16) 120px; --dot: color-mix(in oklch, var(--muted) 28%, transparent); background: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px) 11px 11px / 24px 24px; }
+.scroll::-webkit-scrollbar { display: none; }
+
+/* A sheet: the jots' own ground, on the home page and in the contents. No shadow: it is part of the page. */
+.sheet { position: relative; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+
+/* 1. The day, on Notes' first page */
+.day { min-height: 136px; display: flex; flex-direction: column; padding: var(--s-4) var(--s-16) var(--s-16); }
+.day-open { position: absolute; inset: 0; border-radius: inherit; }
+.day-head { display: flex; align-items: center; gap: var(--s-8); min-height: 44px; }
+.day-head h2 { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-8); font-size: 1.375rem; line-height: 1.2; font-weight: 650; }
+.wd { color: var(--muted); font-size: .8125rem; font-weight: 400; }
+.to-book { position: relative; height: 44px; flex: none; display: inline-flex; align-items: center; gap: var(--s-6); margin-right: calc(-1 * var(--s-6)); color: var(--copy); font-size: .8125rem; }
+.to-book svg { width: 16px; height: 16px; color: var(--muted); }
+.to-book svg:last-child { width: 14px; height: 14px; margin-left: calc(-1 * var(--s-4)); }
+/* The last words stay in sight: what does not fit goes out at the top, a whole line at a time (fit()). */
+.last { overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s-8); margin-top: var(--s-2); color: var(--ink); overflow-wrap: anywhere; }
+.last[data-cut] { -webkit-mask-image: linear-gradient(#0004, #000 1.5rem); mask-image: linear-gradient(#0004, #000 1.5rem); }
+.last p { flex: none; white-space: pre-line; }
+.go-on { margin-top: var(--s-8); color: var(--muted); }
+.last + .go-on { margin-top: var(--s-12); }
+.go-on::before { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-right: var(--s-6); vertical-align: -.18em; border-radius: 1px; background: var(--k-solid); }
+
+.recent-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-8); margin-top: var(--s-32); }
+.acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-8); margin-left: auto; }
+.recent-head h2 { flex: none; font-size: 1.0625rem; line-height: 1.3; font-weight: 650; }
+.btn { flex: none; height: 36px; display: inline-flex; align-items: center; gap: var(--s-6); padding: 0 var(--s-12); border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); font-size: .8125rem; white-space: nowrap; }
+.btn svg { width: 15px; height: 15px; }
+.group h3 { margin: var(--s-24) 0 var(--s-2); color: var(--muted); font-size: .75rem; font-weight: 500; }
+.group:first-of-type h3 { margin-top: var(--s-12); }
+.row { width: 100%; min-width: 0; min-height: 36px; display: flex; align-items: center; gap: var(--s-8); }
+.row svg { width: 16px; height: 16px; color: var(--muted); }
+.row b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; font-weight: 400; }
+.row b i { color: var(--muted); font-style: normal; }
+.row time { flex: none; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+
+/* 2. The contents */
+.title-row { display: flex; align-items: center; gap: var(--s-8); min-height: 44px; }
+.title-row svg.glyph { width: 28px; height: 28px; color: var(--copy); stroke-width: 1.5; }
+.title-row h2 { flex: 1; min-width: 0; font-size: 1.625rem; line-height: 1.25; font-weight: 700; }
+.contents { margin-top: var(--s-16); padding: var(--s-16) var(--s-16) var(--s-12); }
+.month + .month { margin-top: var(--s-32); }
+.month h3 { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--s-2); font-size: 1.0625rem; line-height: 1.3; font-weight: 650; }
+.month h3 span { color: var(--muted); font-size: .8125rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* A day: the date first, then two lines of its words */
+.dt { width: 100%; min-width: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--s-8); padding: var(--s-8) 0; align-items: start; }
+.dt time { display: flex; flex-direction: column; font-size: 1.25rem; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dt time small { color: var(--muted); font-size: .75rem; line-height: 1.4; font-weight: 400; }
+.dt b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--copy); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
+.none { color: var(--muted); padding: var(--s-4) 0 var(--s-8); }
+
+/* A day's page: an ordinary page of the notes */
+.crumb { height: 28px; display: inline-flex; align-items: center; gap: var(--s-6); color: var(--muted); font-size: .875rem; }
+.crumb svg { width: 14px; height: 14px; }
+.page-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-8); margin-bottom: var(--s-16); font-size: 1.625rem; line-height: 1.25; font-weight: 700; }
+.page-title .wd { font-size: .9375rem; }
+.words { display: block; width: 100%; min-height: 168px; padding: 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; color: inherit; font: 1rem/1.6 var(--sans); caret-color: var(--k-solid); }
+.words::placeholder { color: var(--muted); }
+.foot { display: flex; justify-content: space-between; gap: var(--s-12); margin-top: var(--s-32); padding-top: var(--s-12); border-top: 1px solid var(--line-soft); color: var(--copy); font-size: .875rem; }
+.foot button { min-height: 44px; display: inline-flex; align-items: center; gap: var(--s-6); }
+.foot svg { width: 14px; height: 14px; }
+.foot svg.turn, .to-book svg.turn { transform: rotate(180deg); }
+
+/* The dock's two bubbles; on an open page the pill is down to its three lines and Zirma's circle is the bar */
+.dock, .kbar { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px 44px; pointer-events: none; }
+.stage[data-w="320"] .dock { padding: 0 8px 10px; gap: 8px; }
+.dock > *, .kbar > * { pointer-events: auto; }
+.pill, .line, .circle { background: var(--raise); box-shadow: 0 1px 2px oklch(0 0 0 / .06), 0 8px 24px oklch(0 0 0 / .14), inset 0 0 0 1px var(--line-soft); }
+.pill { height: 52px; display: flex; align-items: center; gap: 2px; padding: 0 5px; border-radius: 26px; overflow: hidden; }
+.pill button { width: 48px; min-width: 0; height: 44px; display: grid; place-items: center; border-radius: 22px; color: var(--muted); }
+.stage[data-w="320"] .dock[data-tabs] .pill button { width: 37px; }
+.pill button svg { width: 24px; height: 24px; }
+.pill button[data-k] svg { color: var(--k-solid); }
+.pill button[aria-current] { background: var(--wash); }
+.dock:not([data-tabs]) .pill { width: 52px; padding: 0 2px; }
+.dock:not([data-tabs]) .pill button:not(:first-child) { display: none; }
+.line { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; border-radius: 29px; color: var(--muted); }
+.line span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.line > svg:last-child { margin-right: 16px; }
+.dock[data-tabs] .line { flex: none; width: 58px; height: 58px; }
+.dock[data-tabs] .line :is(span, svg:last-child:not(.fig)) { display: none; }
+.dock[data-tabs] .line .fig { margin: 0 9px; }
+.fig { width: 40px; height: 40px; margin: 0 6px; stroke: none; overflow: visible; }
+
+/* The keyboard, drawn, and the app's bar over it */
+.kbd { --kb: 291px; position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: var(--kb); padding: 8px 4px; display: flex; flex-direction: column; gap: 11px; background: oklch(.86 .005 260); transform: translateY(100%); transition: transform 300ms var(--ease); }
+[data-scheme="dark"] .kbd { background: oklch(.27 .005 260); }
+.stage[data-w="320"] .kbd { --kb: 220px; gap: 8px; }
+.kbd div { display: flex; justify-content: center; gap: 6px; }
+.kbd i { flex: 0 1 33px; height: 43px; display: grid; place-items: center; border-radius: 6px; background: oklch(1 0 0); color: oklch(.2 0 0); font-style: normal; font-size: 1.25rem; box-shadow: 0 1px 0 oklch(0 0 0 / .25); }
+.stage[data-w="320"] .kbd i { height: 38px; }
+[data-scheme="dark"] .kbd i { background: oklch(.45 0 0); color: oklch(.98 0 0); }
+.kbd i.wide { flex: 1 1 180px; }
+.kbar { bottom: 291px; padding: 6px 14px 8px; opacity: 0; visibility: hidden; }
+.stage[data-w="320"] .kbar { bottom: 220px; padding-inline: 8px; }
+.circle { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; }
+.phone[data-typing] .kbd { transform: none; }
+.phone[data-typing] .kbar { opacity: 1; visibility: visible; transition: opacity 160ms var(--ease) 160ms; }
+.phone[data-typing] .dock, .phone[data-typing] .foot { display: none; }
+.phone[data-typing] .screen:last-of-type .scroll { margin-bottom: 291px; padding-bottom: 80px; }
+.stage[data-w="320"] .phone[data-typing] .screen:last-of-type .scroll { margin-bottom: 220px; }
+@media (prefers-reduced-motion: reduce) { .kbd, .phone[data-typing] .kbar { transition: none; } }
+</style>
+</head>
+<body>
+<div class="strip" id="strip"></div>
+<main class="stage" id="stage" data-w="390">
+  <figure><figcaption data-cap="0"></figcaption><div class="phone" data-start="home"></div></figure>
+  <figure><figcaption data-cap="1"></figcaption><div class="phone" data-start="book"></div></figure>
+</main>
+
+<script type="module">
+import { createFigure } from "./figure.js";
+
+const TODAY = "2026-12-30";
+/** The app's icons (shell/icons.tsx, pages/note/pageIcons.tsx). */
+const PATHS = {
+  rail: "M3.5 4.5h13v11h-13zM8 4.5v11", up: "M5 12l5-5 5 5", back: "M12 5l-5 5 5 5", more: "M4 10h.45M9.8 10h.45M15.6 10h.45",
+  write: "M9 4.5H4.5v11h11V11M8.4 11.8l.6-2.7 6.2-6.2 2.1 2.1-6.2 6.2-2.7.6z", plus: "M10 4.5v11M4.5 10h11",
+  link: "M8.5 11.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.7.7M11.5 8.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.7-.7",
+  doc: "M5.5 3.5h6l3 3v10h-9zM11.5 3.5v3h3M8 10.5h4M8 13.5h4",
+  book: "M4 4.5h4.5A1.5 1.5 0 0 1 10 6v10a1.5 1.5 0 0 0-1.5-1.5H4zM16 4.5h-4.5A1.5 1.5 0 0 0 10 6v10a1.5 1.5 0 0 1 1.5-1.5H16z",
+  menu: "M4 6h12M4 10h12M4 14h12", home: "M3.5 9.2 10 3.8l6.5 5.4V16h-4.4v-4.2H7.9V16H3.5z", cal: "M4 5.5h12v10.5H4zM4 9h12M7.5 3.5v3.5M12.5 3.5v3.5",
+  todo: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM7 10.2l2 2 4-4.4", mic: "M10 12.5a2.5 2.5 0 0 0 2.5-2.5V5.5a2.5 2.5 0 0 0-5 0V10a2.5 2.5 0 0 0 2.5 2.5zM5.5 9.5a4.5 4.5 0 0 0 9 0M10 14v2.5M7.5 16.5h5",
+  checkbox: "M15 10v2.8a2.2 2.2 0 0 1-2.2 2.2H7.2A2.2 2.2 0 0 1 5 12.8V7.2A2.2 2.2 0 0 1 7.2 5h4.8M8 9.4l2 2 5.6-6",
+  clip: "M14.5 9.5 9.6 14.4a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L8.3 12.9a1 1 0 0 1-1.4-1.4l4.6-4.6",
+  down: "M4.8 4h.01M8.27 4h.01M11.73 4h.01M15.2 4h.01M4.8 7.2h.01M15.2 7.2h.01M8.2 7.2h3.6M7.6 14.2l2.4 2.2 2.4-2.2",
+};
+const icon = (name, kind = "") => `<svg viewBox="0 0 20 20" class="${kind}" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
+const esc = (text) => text.replace(/[&<>"]/g, (one) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[one]);
+
+const WORDS = {
+  zh: {
+    notes: "笔记", jots: "小记", recent: "最近", bring: "从链接导入", make: "新页面", start: "写点什么", on: "接着写", today: "今天", write: "写今天", none: "写下的每一天会列在这里",
+    find: "找一页，或问 Zirma", ask: "问这一页…", groups: ["今天", "这周", "更早"], pages: "所有页", up: "上一级", back: "后退", more: "更多", menu: "菜单", todo: "待办", add: "放进来", hide: "收起键盘",
+    caps: ["① 笔记首页：点那张纸就写今天", "② 小记目录页：点一行看那一天"],
+    strip: { state: [["some", "写过了"], ["none", "还没写"]], w: [["390", "390 宽"], ["320", "320 宽"]] },
+    rows: [["", "周末想试的", "20:12"], ["", "手冲参数", "09:47"], ["京都三天", "第一天", "周一"], ["", "读书摘记", "周日"], ["", "京都三天", "12月18日"], ["", "搬家要量的尺寸", "12月9日"], ["", "租房合同里要问的几件事", "11月27日"]],
+  },
+  en: {
+    notes: "Notes", jots: "Jots", recent: "Recent", bring: "Import from Links", make: "New page", start: "Write something", on: "Go on", today: "Today", write: "Write today", none: "Each day you write is listed here",
+    find: "Find a page, or ask Zirma", ask: "Ask about this page…", groups: ["Today", "This week", "Earlier"], pages: "All pages", up: "One level up", back: "Back", more: "More", menu: "Menu", todo: "To-do", add: "Bring in", hide: "Hide the keyboard",
+    caps: ["① Notes: tap the sheet to write today", "② The contents of Jots: tap a line for that day"],
+    strip: { state: [["some", "Written"], ["none", "Not yet"]], w: [["390", "390 wide"], ["320", "320 wide"]] },
+    rows: [["", "To try this weekend", "20:12"], ["", "Pour-over settings", "09:47"], ["Three days in Kyoto", "Day one", "Mon"], ["", "Reading notes", "Sun"], ["", "Three days in Kyoto", "Dec 18"], ["", "What to measure before moving", "Dec 9"], ["", "Questions about the lease", "Nov 27"]],
+  },
+};
+/** Made-up days, as uneven as real ones: one word, one long breath without a comma, a heading first. */
+const DAYS = {
+  "2026-12-30": ["早上把窗台上的薄荷分了盆，根比想的多，三盆都种满了。\n\n下午想到一个点子：周末的菜单可以按冰箱里先坏的排。", "Split the mint on the windowsill this morning, more roots than I thought, enough for three pots.\n\nAn idea from the afternoon: plan the weekend’s meals by what goes off first in the fridge."],
+  "2026-12-29": ["雨下了一天，把去年的照片理到了六月。", "Rain all day, sorted last year’s photos as far as June."],
+  "2026-12-28": ["那本讲灯塔的书读完了，最后一章翻回去看了两遍。作者没有解释守塔人为什么留下，反而更好。", "Finished the lighthouse book, then read the last chapter twice more. It never says why the keeper stayed, and is better for it."],
+  "2026-12-26": ["跑了五公里，膝盖没事。", "Ran five kilometres, the knee held."],
+  "2026-12-25": ["六个人吃饭，猜谜又输了。", "Dinner for six, lost at riddles again."],
+  "2026-12-22": ["饺子。", "Dumplings."],
+  "2026-12-21": ["想清楚了为什么总是拖着不回信其实不是因为忙而是每一封都想写得很完整，两句话就够了。", "Worked out that I put off answering letters not because I am busy but because I want every one to be complete, when two lines would do."],
+  "2026-12-18": ["# 手冲记录\n\n15 克粉，92 度，两分十秒。比上周的酸少一点。", "# Pour-over log\n\n15 g, 92 °C, two minutes ten. Less sour than last week."],
+  "2026-12-15": ["地铁上听到一句话，记下来：慢一点也是在走。", "Overheard on the train, worth keeping: slow is also moving."],
+  "2026-12-12": ["把旧自行车修好了，花了一下午，刹车线换了新的。", "Fixed the old bike, took all afternoon, new brake cable."],
+  "2026-12-07": ["搬家前要量的东西列了个单子。", "Made a list of what to measure before the move."],
+  "2026-12-03": ["第一场雪。", "First snow."],
+  "2026-11-30": ["这个月走了很多路，鞋底磨平了。", "Walked a lot this month, the soles are worn flat."],
+  "2026-11-24": ["梦见小学的操场，醒来还记得那棵树的位置。", "Dreamt of the schoolyard, and woke still knowing where the tree stood."],
+  "2026-11-16": ["试了新的面包方子，发过头了，还是都吃完了。", "Tried a new bread recipe, overproofed, all eaten anyway."],
+  "2026-11-08": ["在图书馆坐了一天。", "Spent the day in the library."],
+  "2026-11-02": ["换了床单，睡得很好。", "Fresh sheets, slept well."],
+  "2026-10-29": ["银杏黄了，绕路去看。", "The ginkgos have turned, went the long way to see them."],
+  "2026-10-11": ["开始写小记。几个字也算。", "Starting to jot things down here. A few words count."],
+  "2025-12-31": ["一年的最后一天，把桌子收拾干净了。", "Last day of the year, cleared the desk."],
+};
+
+const say = { lang: "zh", scheme: "light", state: "some", w: "390" };
+const w = () => WORDS[say.lang];
+/** What was written here, by day: over the made-up days, in either language. */
+let own = {};
+const wordsOf = (day) => own[day] ?? (day === TODAY && say.state === "none" ? "" : DAYS[day]?.[say.lang === "zh" ? 0 : 1] ?? "");
+const days = () => [...new Set([...Object.keys(DAYS), ...Object.keys(own)])].filter((day) => wordsOf(day).trim()).sort().reverse();
+const at = (day) => new Date(`${day}T12:00:00`);
+const fmt = (day, options) => at(day).toLocaleDateString(say.lang === "zh" ? "zh-CN" : "en-US", options);
+const dateOf = (day) => fmt(day, { month: "long", day: "numeric" }), weekday = (day) => fmt(day, { weekday: "short" });
+/** On the day's sheet the way to the jots stands beside the date: English takes the month's short name there. */
+const shortDate = (day) => say.lang === "zh" ? dateOf(day) : fmt(day, { month: "short", day: "numeric" });
+/** A day's words in the contents, run together. */
+const plain = (text) => text.replace(/^#+\s+/gm, "").replace(/\n+/g, say.lang === "zh" ? "　" : "  ").trim();
+
+/* ── The screens ── */
+const head = (phone, inPage) => `<header class="page-head"><button aria-label="${w().pages}">${icon("rail")}</button>${inPage ? `<button data-do="up" aria-label="${w().up}">${icon("up")}</button>` : ""}
+  <h1 data-k="yellow">${icon("write")}${w().notes}</h1>${phone.past.length ? `<button data-do="back" aria-label="${w().back}">${icon("back")}</button>` : ""}${inPage ? `<button aria-label="${w().more}">${icon("more")}</button>` : ""}</header>`;
+
+function home(phone) {
+  const text = wordsOf(TODAY).trim();
+  const row = ([under, name, when]) => `<button class="row">${icon("doc")}<b>${under ? `<i>${under} / </i>` : ""}${name}</b><time>${when}</time></button>`;
+  const rows = w().rows, groups = [rows.slice(0, 2), rows.slice(2, 4), rows.slice(4)];
+  return `${head(phone, false)}<div class="scroll">
+    <section class="sheet day" data-k="yellow">
+      <button class="day-open" data-do="today" aria-label="${dateOf(TODAY)}, ${text ? w().on : w().start}"></button>
+      <div class="day-head"><h2>${shortDate(TODAY)}<span class="wd">${weekday(TODAY)}</span></h2>
+        <button class="to-book" data-do="book">${icon("book")}${w().jots}${icon("back", "turn")}</button></div>
+      ${text ? `<div class="last">${text.split(/\n{2,}/).map((one) => `<p>${esc(one)}</p>`).join("")}</div>` : ""}
+      <p class="go-on">${text ? w().on : w().start}</p>
+    </section>
+    <div class="recent-head"><h2>${w().recent}</h2><span class="acts"><button class="btn">${icon("link")}${w().bring}</button><button class="btn">${icon("plus")}${w().make}</button></span></div>
+    ${groups.map((group, index) => `<section class="group"><h3>${w().groups[index]}</h3>${group.map(row).join("")}</section>`).join("")}
+  </div>`;
+}
+
+function book(phone) {
+  const months = new Map();
+  for (const day of days()) { const month = day.slice(0, 7); months.set(month, [...months.get(month) ?? [], day]); }
+  let year = "";
+  const line = (day) => `<button class="dt" data-day="${day}"><time datetime="${day}">${Number(day.slice(8))}<small>${day === TODAY ? w().today : weekday(day)}</small></time><b>${esc(plain(wordsOf(day)))}</b></button>`;
+  const chapters = [...months].map(([month, list]) => {
+    const its = month.slice(0, 4), said = its === year ? "" : `<span>${its}</span>`;
+    year = its;
+    return `<section class="month"><h3>${fmt(`${month}-01`, { month: "long" })}${said}</h3>${list.map(line).join("")}</section>`;
+  });
+  return `${head(phone, true)}<div class="scroll">
+    <div class="title-row">${icon("book", "glyph")}<h2>${w().jots}</h2><button class="btn" data-do="today">${icon("write")}${w().write}</button></div>
+    <div class="sheet contents">${chapters.join("") || `<p class="none">${w().none}</p>`}</div>
+  </div>`;
+}
+
+function dayPage(phone, day) {
+  const all = days(), before = all.find((one) => one < day), after = all.filter((one) => one > day).pop();
+  return `${head(phone, true)}<div class="scroll" data-k="yellow">
+    <button class="crumb" data-do="up">${icon("book")}${w().jots}</button>
+    <h2 class="page-title">${dateOf(day)}<span class="wd">${weekday(day)}</span></h2>
+    <textarea class="words" data-day-words="${day}" placeholder="${w().start}" aria-label="${dateOf(day)}">${esc(wordsOf(day))}</textarea>
+    <div class="foot">${before ? `<button data-day="${before}">${icon("back")}${dateOf(before)}</button>` : "<span></span>"}${after ? `<button data-day="${after}">${dateOf(after)}${icon("back", "turn")}</button>` : ""}</div>
+  </div>`;
+}
+const draw = (phone, place) => place.day ? dayPage(phone, place.day) : place.page === "book" ? book(phone) : home(phone);
+
+/* ── A phone ── */
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const TABS = [["home", "zirma"], ["cal", "now"], ["todo", "blue"], ["write", "yellow"], ["link", "pink"]];
+const phones = [...document.querySelectorAll(".phone")].map((el) => ({ el, place: { page: el.dataset.start }, past: [], tabs: false }));
+
+function furnish(phone) {
+  const { el, place, tabs } = phone;
+  el.querySelectorAll(".clock, .dock, .kbar, .kbd").forEach((one) => one.remove());
+  const keys = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+  el.insertAdjacentHTML("beforeend", `<div class="clock"><span>21:40</span><i></i></div>
+    <div class="dock"${tabs ? " data-tabs" : ""}><div class="pill"><button data-do="tabs" aria-label="${w().menu}">${icon("menu")}</button>${TABS.map(([name, k]) => `<button data-k="${k}"${name === "write" ? ` aria-current="page" data-do="home" aria-label="${w().notes}"` : " tabindex=-1 aria-hidden=true"}>${icon(name)}</button>`).join("")}</div>
+      <div class="line"><svg class="fig" viewBox="0 0 120 120" aria-hidden="true"></svg><span>${place.day ? w().ask : w().find}</span>${icon("mic")}</div></div>
+    <div class="kbar"><div class="pill"><button aria-label="${w().todo}">${icon("checkbox")}</button><button aria-label="${w().add}">${icon("clip")}</button><button data-do="hide" aria-label="${w().hide}">${icon("down")}</button></div><div class="circle"><svg class="fig" viewBox="0 0 120 120" aria-hidden="true"></svg></div></div>
+    <div class="kbd" aria-hidden="true">${keys.map((line) => `<div>${[...line].map((key) => `<i>${key}</i>`).join("")}</div>`).join("")}<div><i class="wide"></i></div></div>`);
+  el.querySelectorAll(".fig").forEach((svg) => createFigure(svg, { state: "rest", centered: true, dark: say.scheme === "dark" }));
+}
+/** Five lines of the day at most, counted from its end. */
+function fit(screen) {
+  const last = screen.querySelector(".last");
+  if (!last) return;
+  let room = 5, height = 0;
+  const lineHeight = parseFloat(getComputedStyle(last).lineHeight), paragraphs = [...last.children].reverse();
+  for (const one of paragraphs) {
+    const lines = Math.round(one.offsetHeight / lineHeight), shown = Math.min(lines, room);
+    if (shown) height += shown * lineHeight + (height ? 8 : 0);
+    room -= shown;
+    if (shown < lines) last.setAttribute("data-cut", "");
+  }
+  last.style.maxHeight = `${height}px`;
+}
+function screenOf(phone, place) {
+  const screen = document.createElement("div");
+  screen.className = "screen";
+  screen.innerHTML = draw(phone, place);
+  return screen;
+}
+function show(phone) {
+  phone.el.removeAttribute("data-typing");
+  phone.el.querySelectorAll(".screen").forEach((one) => one.remove());
+  const screen = screenOf(phone, phone.place);
+  phone.el.prepend(screen);
+  furnish(phone);
+  fit(screen);
+}
+/** The clip a page grows out of: the day's sheet, where it is on the screen. */
+function sheetClip(phone, screen) {
+  const sheet = screen.querySelector(".day")?.getBoundingClientRect(), all = phone.el.getBoundingClientRect();
+  if (!sheet) return null;
+  return `inset(${sheet.top - all.top}px ${all.right - sheet.right}px ${all.bottom - sheet.bottom}px ${sheet.left - all.left}px round 14px)`;
+}
+function go(phone, place, { back = false, turn = false, type = false } = {}) {
+  const from = phone.el.querySelector(".screen"), was = phone.place;
+  // Turning to the day before or after is no step of its own: back goes to where the days were opened from.
+  if (!back && !turn) phone.past.push({ ...was, scroll: from.querySelector(".scroll").scrollTop });
+  phone.place = place;
+  phone.el.removeAttribute("data-typing");
+  const to = screenOf(phone, place);
+  // Between Notes' first page and today, the sheet is the page: it grows into it, and goes back into it.
+  const grows = !still() && place.day === TODAY && was.page === "home", shrinks = !still() && back && was.day === TODAY && place.page === "home";
+  if (shrinks) from.before(to); else from.after(to);
+  if (place.scroll) to.querySelector(".scroll").scrollTop = place.scroll;
+  furnish(phone);
+  fit(to);
+  const clip = sheetClip(phone, shrinks ? to : from), whole = "inset(0px 0px 0px 0px round 48px)";
+  if ((grows || shrinks) && clip) {
+    const moving = shrinks ? from : to;
+    moving.style.zIndex = 2;
+    moving.animate({ clipPath: shrinks ? [whole, clip] : [clip, whole], opacity: shrinks ? [1, 1, 0] : [1, 1] }, { duration: shrinks ? 280 : 400, easing: "cubic-bezier(.23, 1, .32, 1)" })
+      .finished.then(() => { from.remove(); to.style.zIndex = ""; }, () => {});
+  } else from.remove();
+  if (type) begin(to);
+}
+/** The cursor at the end of the day, on a line of its own. */
+function begin(screen) {
+  const field = screen.querySelector(".words");
+  if (field.value.trim()) field.value = `${field.value.trimEnd()}\n\n`;
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(field.value.length, field.value.length);
+  const scroll = screen.querySelector(".scroll");
+  requestAnimationFrame(() => { scroll.scrollTop = Math.max(0, field.offsetTop + field.offsetHeight - scroll.clientHeight + 88); });
+}
+
+for (const phone of phones) {
+  phone.el.addEventListener("mousedown", (event) => { if (event.target.closest(".kbar")) event.preventDefault(); });
+  phone.el.addEventListener("click", (event) => {
+    const to = event.target.closest("[data-do], [data-day]");
+    if (!to) return;
+    const act = to.dataset.do;
+    if (to.dataset.day) go(phone, { day: to.dataset.day }, { turn: !!phone.place.day });
+    else if (act === "today") go(phone, { day: TODAY }, { type: true });
+    else if (act === "book") go(phone, { page: "book" });
+    else if (act === "up") go(phone, { page: phone.place.day ? "book" : "home" });
+    else if (act === "home") { if (phone.place.page !== "home") go(phone, { page: "home" }); phone.tabs = false; furnish(phone); }
+    else if (act === "back") go(phone, phone.past.pop(), { back: true });
+    else if (act === "hide") document.activeElement.blur();
+    else if (act === "tabs") { phone.tabs = !phone.tabs; furnish(phone); }
+  });
+  phone.el.addEventListener("focusin", (event) => { if (event.target.matches(".words")) phone.el.setAttribute("data-typing", ""); });
+  phone.el.addEventListener("focusout", (event) => { if (event.target.matches(".words")) phone.el.removeAttribute("data-typing"); });
+  phone.el.addEventListener("input", (event) => {
+    const day = event.target.dataset.dayWords;
+    if (!day) return;
+    own[day] = event.target.value;
+    // Emptied, the day has no page and no line; the other phone shows it as it is written.
+    for (const other of phones) if (other !== phone) { const scroll = other.el.querySelector(".scroll")?.scrollTop ?? 0; show(other); other.el.querySelector(".scroll").scrollTop = scroll; }
+  });
+}
+
+/* ── The strip ── */
+function all() {
+  document.documentElement.lang = say.lang === "zh" ? "zh-CN" : "en";
+  document.documentElement.dataset.scheme = say.scheme;
+  document.querySelector("#stage").dataset.w = say.w;
+  document.querySelectorAll("[data-cap]").forEach((one) => { one.textContent = w().caps[one.dataset.cap]; });
+  const seg = (key, options) => `<span class="seg" role="group">${options.map(([value, label]) => `<button data-set="${key}" data-value="${value}" aria-pressed="${say[key] === value}">${label}</button>`).join("")}</span>`;
+  document.querySelector("#strip").innerHTML = seg("state", w().strip.state) + seg("w", w().strip.w)
+    + seg("lang", [["zh", "中文"], ["en", "English"]]) + seg("scheme", say.lang === "zh" ? [["light", "浅色"], ["dark", "深色"]] : [["light", "Light"], ["dark", "Dark"]]);
+  phones.forEach(show);
+}
+document.querySelector("#strip").addEventListener("click", (event) => {
+  const to = event.target.closest("[data-set]");
+  if (!to) return;
+  say[to.dataset.set] = to.dataset.value;
+  // Another state of the day starts from the made-up words again, each phone at its own page.
+  if (to.dataset.set === "state") { own = {}; for (const phone of phones) { phone.place = { page: phone.el.dataset.start }; phone.past = []; } }
+  all();
+});
+all();
+</script>
+</body>
+</html>

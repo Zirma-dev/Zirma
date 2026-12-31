@@ -2,13 +2,13 @@
  * line, words, links, the addresses it uses, what is put in it), read from the files and read back from here, and the
  * page a name names (notes.md 4.3; notes-seams.md §3.1). The files are the truth: every table here can be dropped and
  * built again from them. */
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import { latestEventSeq, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
 import { isImageName, linkPage, pageRef, parsePage, readableBlock } from "./markdown/index.ts";
 import { bornOf, fingerprint, type Library, LibraryError, parentOf, ZIRMA_DIR, type PageFile } from "./library.ts";
 import type { Material, NotePage, PageDetail } from "./types.ts";
-import { followPage } from "./follow.ts";
+import { followJots, followPage } from "./follow.ts";
 import { marksOf, pruneMarks } from "./marks.ts";
 import { mediaKind, videoOf } from "./media.ts";
 import { refsOf, writeRefs } from "./refs.ts";
@@ -279,6 +279,12 @@ export function indexLibrary(world: World, library: Library, announce = false): 
           // Only this file is known to have moved: pages under it are matched one by one, as they are seen.
           followPage(world, { from: movedFrom, to: file.id, under: false });
           goneByFp.delete(fingerprint(text));
+          // The jots' page has no file of its own as Zirma makes it: moved in another app, it is seen to have moved
+          // only by the days in it. It is gone, and one of them is found, by its name, in a folder not there before.
+          const folder = parentOf(movedFrom), into = parentOf(file.id);
+          if (folder && into && known.get(folder)?.file === 0 && !known.has(into) && movedFrom.slice(folder.length) === file.id.slice(into.length) && !existsSync(library.folder(folder))) {
+            followJots(world, { from: folder, to: into, under: false });
+          }
         }
       }
       writeIndexed(world, file, text);
