@@ -27,6 +27,8 @@ const PAGE = "Course/Lecture 17", UNDER = "Course/Lecture 17/Appendix", NEIGHBOU
 
 /** One row kept by each of these paths, in every table that keeps pages by path. */
 function keep(world: World, pages: readonly string[]) {
+  // One page has the jots under it in each folder of notes (`jotsAt`); another folder's row names a page there.
+  world.db.prepare("INSERT INTO note_jots (root, page) SELECT root, ? FROM note_library UNION ALL SELECT '/elsewhere', ?").run(pages[0], pages[0]);
   pages.forEach((page, i) => {
     world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind) VALUES (?, ?, ?, 'user', 'edit')").run(`h${i}`, page, AT);
     world.db.prepare("INSERT INTO note_order (id, rank) VALUES (?, ?)").run(page, i);
@@ -68,6 +70,9 @@ function where(world: World, i: number) {
     connect: [connect.parent, connect.page, JSON.parse(connect.pages as string)],
   };
 }
+
+/** The jots' page in the folder that is open, and in another. */
+const jotsAt = (world: World) => world.db.prepare("SELECT page FROM note_jots ORDER BY root = '/elsewhere'").all().map((row) => row.page);
 
 /** Every row about `page` at `page`; `below`: where the pages under it are (they stay when only the page moved). */
 const everywhere = (page: string, order: string | null = page, below = page) => ({
@@ -115,6 +120,7 @@ test("a page renamed in only the case of its name takes what is kept by its path
     world.tx(() => followPage(world, { from, to, under: false }));
     world.tx(() => followPage(world, { from: `${from}/Day`, to: `${to}/Day`, under: false }));
     assert.deepEqual(where(world, 0), everywhere(to), `${from} → ${to}`);
+    assert.deepEqual(jotsAt(world), [to, from]);
     assert.deepEqual(where(world, 1), everywhere(`${to}/Day`));
     assert.deepEqual(where(world, 2), everywhere(`${to}/Day/Map`));
     assert.deepEqual(where(world, 3), everywhere(`${from}s`));
@@ -204,6 +210,7 @@ test("a name with an emoji, or any character JavaScript counts as two, moves wha
     }
     world.tx(() => followPage(world, { from, to, under: true }));
     assert.deepEqual(where(world, 0), everywhere(to, from.includes("/") ? null : to), `${from} → ${to}`);
+    assert.deepEqual(jotsAt(world), [to, from]);
     assert.deepEqual(where(world, 1), everywhere(`${to}/Day one 🌧`));
     assert.deepEqual(where(world, 2), everywhere(`${to}/Day one 🌧/Ticket`));
     assert.deepEqual(where(world, 3), everywhere(`${from}s`));

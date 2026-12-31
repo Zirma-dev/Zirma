@@ -5,6 +5,5 @@ export * from "./serialize.ts";
 export * from "./compose.ts";
 export * from "./front.ts";
 export * from "./widget.ts";
-export * from "./jot.ts";
 export { linkPage, splitWikiLink } from "./wikilink.ts";
 export { linkSays, pageAddress, pageOfAddress, pageRef, type PageRef } from "./address.ts";

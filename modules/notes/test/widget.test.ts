@@ -1,16 +1,9 @@
 /** A component on a page (docs/design/workbench.md §4.1, §5.3): how a `zirma` block is read and written back, where
- * a cover's components go, what a door's row says, and how quick notes are kept on a page. The pages are made up;
- * the library is a temporary folder. */
-import { test, type TestContext } from "node:test";
+ * a cover's components go, and what a door's row says. The pages are made up. */
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
-import { createNotesModule, listHistory, safeName } from "../src/index.ts";
-import { jotOnPage } from "../src/jot.ts";
 import {
-  appendJot, arrangeBench, asLinks, benchShape, benchText, doorTo, isBenchName, jotWords, kindNow, lastJot, layoutBench, linksOf, newWidget, parsePage, propOf, readDoor, readLink, readWidget, rowsOf, SMALL_SHOWN, writeLink,
+  arrangeBench, asLinks, benchShape, benchText, doorTo, isBenchName, kindNow, layoutBench, linksOf, newWidget, parsePage, propOf, readDoor, readLink, readWidget, rowsOf, SMALL_SHOWN, writeLink,
   widgetOf, withLink, withProp, withRows, writeDoor, writeWidget, type BenchAct,
 } from "../src/markdown/index.ts";
 
@@ -212,65 +205,6 @@ test("a row from before leads where it led, whatever marks are in it", () => {
   ] as const) assert.deepEqual(readDoor(row)?.to ?? null, to, row);
   // An address that is not one of ours, or says no page, leads nowhere.
   for (const row of ["zirma://page/", "zirma://page/50%", "zirma://pages/a", "[[zirma://nowhere]].md"]) assert.equal(readDoor(row), null, row);
-});
-
-test("quick notes go under their day, at the end of the page; the user's own lines stay", () => {
-  assert.equal(appendJot("", " The chain rule multiplies from the back \n", "2026-12-06"), "## 2026-12-06\n\nThe chain rule multiplies from the back\n");
-  assert.equal(appendJot("---\ncreated: 2026-12-01\n---\n", "one", "2026-12-06"), "---\ncreated: 2026-12-01\n---\n## 2026-12-06\n\none\n");
-  const day = "---\nicon: bulb\n---\nA line I wrote.\n\n## 2026-12-06\n\none\n";
-  assert.equal(appendJot(day, "two\n\n\n\nthree", "2026-12-06"), `${day}\ntwo\n\nthree\n`);
-  assert.equal(appendJot(day, "For tomorrow", "2026-12-07"), `${day}\n## 2026-12-07\n\nFor tomorrow\n`);
-  assert.equal(appendJot(day, "  \n ", "2026-12-06"), null);
-  assert.equal(jotWords("a  \r\n\r\n\r\n\r\nb\n"), "a\n\nb");
-  assert.deepEqual(lastJot(`${day}\ntwo\nthree\n`), { day: "2026-12-06", words: "two\nthree" });
-  assert.deepEqual(lastJot("A page with no date\n"), { day: null, words: "A page with no date" });
-  assert.equal(lastJot("---\ncreated: 2026-12-01\n---\n"), null);
-  assert.equal(lastJot("## 2026-12-06\n\n"), null);
-});
-
-function setup(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "zirma-jot-test-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const module = createNotesModule({ defaultRoot: root });
-  const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
-  t.after(() => world.close());
-  const { library, id } = module.library(world);
-  return { world, library, id, module };
-}
-
-test("the first quick note makes its page; later ones are saves of the user's, never over a page changed elsewhere", (t) => {
-  const { world, library, id } = setup(t);
-  const jot = (page: string, text: string, today = "2026-12-06") => jotOnPage(world, library, id, { id: page, text, today });
-  assert.deepEqual(jot("Goals/Study/Quick notes", "First note"), { ok: true, id: "Goals/Study/Quick notes", made: true });
-  assert.equal(library.read("Goals/Study/Quick notes")!.text, "---\ncreated: 2026-12-06\n---\n## 2026-12-06\n\nFirst note\n");
-  assert.deepEqual(jot("Goals/Study/Quick notes", "Second note"), { ok: true, id: "Goals/Study/Quick notes", made: false });
-  assert.deepEqual(jot("Goals/Study/Quick notes", "Third note", "2026-12-07"), { ok: true, id: "Goals/Study/Quick notes", made: false });
-  assert.equal(library.read("Goals/Study/Quick notes")!.text, "---\ncreated: 2026-12-06\n---\n## 2026-12-06\n\nFirst note\n\nSecond note\n\n## 2026-12-07\n\nThird note\n");
-  // They are the user's own writing: made, then edited, in the page's history.
-  assert.deepEqual(listHistory(world, "Goals/Study/Quick notes").map((entry) => [entry.kind, entry.actor]).reverse().slice(0, 2), [["create", "user"], ["edit", "user"]]);
-  // Nothing to note, one of Zirma's pages, a name no file can have: refused, nothing written.
-  assert.deepEqual(jot("Goals/Study/Quick notes", "  "), { ok: false, reason: "empty" });
-  assert.deepEqual(jot("zirma_notes/x", "words"), { ok: false, reason: "zirma" });
-  assert.deepEqual(jot("Goals//Quick notes", "words"), { ok: false, reason: "bad_name" });
-  // A name is kept as a file can have it, the same each time.
-  assert.deepEqual(jot("a/b: c", "one"), { ok: true, id: `a/${safeName("b: c")}`, made: true });
-  assert.deepEqual(jot("a/b: c", "two"), { ok: true, id: "a/b c", made: false });
-});
-
-test("POST /api/notes/jot keeps a quick note, and refuses with the notes' own reason", async (t) => {
-  const { world, library, module } = setup(t);
-  const route = module.routes!.find((one) => one.path === "/api/notes/jot")!;
-  let told = 0;
-  const call = async (body: unknown) => route.handle({ world, body, query: new URLSearchParams(), changed: () => { told += 1; }, log: () => {}, web: { on: false }, startJob: () => "" } as never);
-  const kept = await call({ id: "Quick notes", text: "A note" }) as { status: number; json: { ok: boolean; id?: string } };
-  assert.equal(kept.status, 200);
-  assert.equal(kept.json.id, "Quick notes");
-  assert.match(library.read("Quick notes")!.text, /\nA note\n$/);
-  assert.equal(told, 1);
-  // A page of Zirma's is not the user's to write: refused, its reason kept for the page to say, nothing written.
-  await assert.rejects(call({ id: "zirma_notes/x", text: "A note" }), { name: "Refused", code: "no_permission", detail: { reason: "zirma" } });
-  assert.equal(library.read("zirma_notes/x"), null);
-  assert.equal(told, 1);
 });
 
 test("a link is a row: a name and an address, a mark after one kept at the top, and why after one Zirma found", () => {

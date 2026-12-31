@@ -49,6 +49,25 @@ export interface NotesSnapshot {
   starters?: string[];
   /** How each device orders each level of pages (level-orders.ts): a device reads its own rows. */
   orders?: LevelOrder[];
+  /** The page the user's jots are under (jots.ts; null: none yet), and whether today's is on the notes' first page. */
+  jots?: { page: string | null; home: boolean };
+}
+
+/** The jots' contents (query `note.days`): the days with a page, the newest first. */
+export interface JotDays {
+  page: string | null;
+  days: JotDay[];
+  /** There are days before the last of these. */
+  more: boolean;
+}
+export interface JotDay {
+  /** `2026-12-30`. */
+  date: string;
+  id: string;
+  /** The day's first words, a line for each of its blocks. */
+  words: string;
+  /** What is put in it besides words (as `NotePage.materials`). */
+  materials?: Material[];
 }
 
 /** How the pages beside each other can be ordered: where the user dragged them, by name, first added first, last
@@ -234,9 +253,9 @@ const BENCH_TITLES: ReadonlySet<string> = new Set(Object.values(BENCH_NAMES).map
 export const isBenchName = (title: string): boolean => BENCH_TITLES.has(title.trim().toLowerCase());
 
 /** The operations a device may ask of the notes module (POST /api/ops/<name>). Saving a page's text is not one of
- * them: it is POST /api/notes/save. */
+ * them: it is POST /api/notes/save, and POST /api/notes/day for a day's first words (jots.ts). */
 export const NOTE_OPS = [
-  "note.create", "note.move", "note.order", "note.sort", "note.delete", "note.discard", "note.icon", "note.undo", "note.library", "note.edit",
+  "note.create", "note.move", "note.order", "note.sort", "note.jots", "note.delete", "note.discard", "note.icon", "note.undo", "note.library", "note.edit",
   "note.reject", "note.adopt", "note.return", "note.suggestion", "note.compile",
   "note.tidy_close", "note.tidy_apply", "note.tidy_undo", "note.rules",
   "note.batch_stop", "note.batch_go", "note.batch_undo", "note.batch_close", "note.batch_retry", "note.files_trash",

@@ -87,10 +87,15 @@ export function bestLine(text: string, words: readonly string[]): string {
 }
 
 /** Words searched for in the titles and words of pages, the best first (`searchText`); within `pages` when given. */
-export function searchPages(world: World, query: string, options: { limit?: number; pages?: ReadonlySet<string>; some?: boolean } = {}): SearchHit[] {
+export function searchPages(world: World, query: string, options: { limit?: number; pages?: ReadonlySet<string>; without?: string | null; some?: boolean } = {}): SearchHit[] {
+  const { pages, without } = options;
+  const where = [
+    ...(pages ? [{ sql: "id IN (SELECT value FROM json_each(?))", params: [JSON.stringify([...pages])] }] : []),
+    ...(without ? [{ sql: "id <> ? AND substr(id, 1, length(?) + 1) <> ? || '/'", params: [without, without, without] }] : []),
+  ];
   const found = searchText(world, PAGE_TEXT, query, {
     select: "id, title, body", limit: options.limit ?? 20, some: options.some,
-    where: options.pages ? { sql: "id IN (SELECT value FROM json_each(?))", params: [JSON.stringify([...options.pages])] } : undefined,
+    where: where.length ? { sql: where.map((one) => one.sql).join(" AND "), params: where.flatMap((one) => one.params) } : undefined,
   });
   if (!found) return [];
   return found.rows.map((row) => ({

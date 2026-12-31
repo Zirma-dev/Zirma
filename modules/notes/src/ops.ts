@@ -25,6 +25,7 @@ import { appendToPage, type PutAnswer, putIntoPage } from "./put.ts";
 import { BRING_INPUT, bringToPage } from "./offer.ts";
 import { usedIn } from "./refs.ts";
 import { setLevelOrder } from "./level-orders.ts";
+import { jotDays, setJots } from "./jots.ts";
 import { aboutWhenLocale, type NotesContext, refusing } from "./context.ts";
 
 const SAY = {
@@ -115,6 +116,13 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
           order: Type.Union(PAGE_ORDERS.map((order) => Type.Literal(order))),
         }),
         run: (world, input) => { ready(world); return setLevelOrder(world, input); },
+      }),
+      defineOp({
+        // Which page the days are written under (null: the one Zirma makes), and whether today's jot is on the notes'
+        // first page (jots.ts). No page changes.
+        name: "note.jots",
+        input: Type.Object({ page: Type.Optional(Type.Union([PageId, Type.Null()])), home: Type.Optional(Type.Boolean()) }),
+        run: (world, input) => { ready(world); return setJots(world, input); },
       }),
       defineOp({
         // "Put on this page" under an answer (notes-agent.md §3.4): the answer's words into the page open, after the block
@@ -362,6 +370,13 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         name: "note.deleted",
         input: Type.Object({}),
         run: (world) => deletedPages(world, ready(world).library),
+      }),
+      defineQuery({
+        // The days that have a jot, with their first words (jots.ts). What is written in one is no operation: it is
+        // POST /api/notes/day (routes.ts), as a save is.
+        name: "note.days",
+        input: Type.Object({ before: Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 400 })) }),
+        run: (world, input) => { ready(world); return jotDays(world, { before: input.before, limit: input.limit ?? 120 }); },
       }),
       defineQuery({
         name: "note.history",

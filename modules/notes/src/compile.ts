@@ -9,6 +9,7 @@
  * so its pages are the next pass's too, and the next is tried a while later (`retryAt`), not a week on. */
 import { latestTicket, retryAt, type JobClock, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { NOTE_MODULE } from "./follow.ts";
+import { inJots, jotsPage } from "./jots.ts";
 import { ABOUT } from "./layer.ts";
 import type { Locale } from "./kept-format.ts";
 
@@ -122,7 +123,10 @@ const linked = (ids: readonly string[]) => ids.map((id) => `[[${id}]]`).join(", 
 export function compileDue(world: World, input: { now: number; locale: Locale }): DuePass | null {
   const state = compileState(world);
   if (!state.enabled || state.running) return null;
-  const rows = world.db.prepare("SELECT id, mtime FROM note_pages WHERE zirma = 0 AND file = 1").all().map((row) => ({ id: row.id as string, mtime: row.mtime as number }));
+  const jots = jotsPage(world);
+  const rows = world.db.prepare("SELECT id, mtime FROM note_pages WHERE zirma = 0 AND file = 1").all().map((row) => ({ id: row.id as string, mtime: row.mtime as number }))
+    // The user's jots are not read for the page about them (jots.ts; its tools cannot read them either, tools.ts).
+    .filter((row) => !inJots(jots, row.id));
   if (!rows.length) return null;
   const lastAt = state.lastAt ? Date.parse(state.lastAt) : null;
   // A day's slack: the slot a week on may fall a little before the moment the last pass began.

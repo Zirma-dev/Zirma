@@ -30,6 +30,7 @@
 | --- | --- |
 | [one-line.html](one-line.html)、[one-line-place.html](one-line-place.html)（那一行放在哪、边打边标）、[one-line-door.html](one-line-door.html)（电脑上每页自己那一行最右边一个按钮，领到那一行或面板的框；手机上那一行自己就是门） | [one-line.md](../docs/design/one-line.md) |
 | [notes-links-chats-sketch.html](notes-links-chats-sketch.html) | [notes-links-chats.md](../docs/design/notes-links-chats.md) |
+| [notes-jots-sketch.html](notes-jots-sketch.html)（手机上的小记：笔记首页的今天，小记目录页） | [notes-jots.md](../docs/design/notes-jots.md) |
 | [today-tidy-sketch.html](today-tidy-sketch.html)、[today-messages-sketch.html](today-messages-sketch.html)、[plan.html](plan.html)（排一下今天） | [today-and-inbox.md](../docs/design/today-and-inbox.md) |
 | [talk-views-sketch.html](talk-views-sketch.html)（图在 `talk-views/`） | [talk-views.md](../docs/design/talk-views.md) |
 | [thinking-sketch.html](thinking-sketch.html) | [thinking.md](../docs/design/thinking.md) |
