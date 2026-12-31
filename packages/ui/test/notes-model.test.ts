@@ -4,7 +4,7 @@ import type { Proposal } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, PageDetail } from "@zirma/module-notes/types";
 import { setLocale } from "@zirma/words/dict";
 import {
-  besideOf, dayOf, dropPlan, historyLine, linkTarget, pageAbove, pagesAbove, pagesNamed, pathOf, proposalOf, proposedEdits, proposedPages, putWhy, undoWhy,
+  besideOf, dayOf, dropPlan, historyLine, linkTarget, pageAbove, pagesAbove, pathOf, proposalOf, proposedEdits, proposedPages, putWhy, undoWhy,
 } from "../src/pages/note/notesModel.ts";
 
 const page = (id: string, extra: Partial<NotePage> = {}): NotePage => ({
@@ -26,13 +26,6 @@ test("the pages beside one, of its own layer, in the order chosen", () => {
   assert.deepEqual(besideOf(pages, pages[2], "place"), { previous: pages[1], next: pages[3] });
   assert.deepEqual(besideOf(pages, pages[1], "place"), { previous: null, next: pages[2] });
   assert.deepEqual(besideOf(pages, pages[0], "place"), { previous: null, next: null }, "Zirma's pages are not beside the user's");
-});
-
-test("\"Search or create\" finds pages by name or path; nothing typed finds nothing", () => {
-  const pages = [page("Recipes"), page("Recipes/Bread"), page("Work/Bread plan")];
-  assert.deepEqual(pagesNamed(pages, " bread ").map((one) => one.id), ["Recipes/Bread", "Work/Bread plan"]);
-  assert.deepEqual(pagesNamed(pages, "recipes").map((one) => one.id), ["Recipes", "Recipes/Bread"]);
-  assert.deepEqual(pagesNamed(pages, "  "), []);
 });
 
 test("Recent's day: today by the hour, the six days before by the day of the week, before that by the date", () => {

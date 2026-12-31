@@ -22,6 +22,8 @@ export interface TopbarProps {
   onMode?: (mode: Mode) => void;
   /** The page in view: its name is the bar's title, its facts the quiet line beside it. Absent when no page is in sight. */
   heading?: { title: string; icon: IconName; k: string; summary?: string };
+  /** Opens the search over the page, as ⌘K does. */
+  onSearch(): void;
   /** What the ··· at the right holds. */
   more: MoreItems;
   /** Zirma's panel beside the page, and the button that opens and closes it. `toggle` is absent on a page that is
@@ -39,16 +41,17 @@ export interface TopbarProps {
  * switch between the daily workspace, Code and Goals at its right end. The switch belongs with the sidebar it changes, so
  * it goes away with it: while the sidebar is folded the lead is only the sidebar button. (A page that has the whole
  * window has no sidebar to fold: there the lead is only the switch, the way to the other workspaces.) The rest is the page's: its name and its facts,
- * so the page under the bar starts with its contents; at the far right, what is useful on any page: a ··· (search,
- * something new, light/dark), then the button for Zirma's panel beside the page. Settings is at the sidebar's foot
+ * so the page under the bar starts with its contents; at the far right, what is useful on any page: the search (⌘K),
+ * the one there is for everything, so no page's side has a field of its own for finding its things; a ··· (something
+ * new, light/dark); then the button for Zirma's panel beside the page. Settings is at the sidebar's foot
  * (Nav.tsx SettingsRow), and in the ··· while the sidebar is folded away.
  * A page with more to show here than its name (a goal's desk: the things out on it, as folder tabs) draws in the
  * bar's own part, after the arrows, and holds the bar while it does (PageProps.bar).
  * The bar drags the window.
  */
-export function Topbar({ pageHistory, navOpen, onNav, mode, modes, onMode, heading, more, zirma, own, held }: TopbarProps) {
+export function Topbar({ pageHistory, navOpen, onNav, mode, modes, onMode, heading, onSearch, more, zirma, own, held }: TopbarProps) {
   const fold = t(navOpen ? "nav.fold" : "nav.unfold");
-  const panel = t(zirma.open ? "cmd.closeZirma" : "cmd.openZirma");
+  const panel = t(zirma.open ? "cmd.closeZirma" : "cmd.openZirma"), search = t("pal.label");
   return (
     <header className="topbar" data-held={held ? "" : undefined}>
       <div className="topbar-lead">
@@ -73,6 +76,9 @@ export function Topbar({ pageHistory, navOpen, onNav, mode, modes, onMode, headi
         {heading && !held && <h1 className="topbar-title" data-k={heading.k}><Icon name={heading.icon} /><span>{heading.title}</span></h1>}
         {heading?.summary && !held && <p className="topbar-sub">{heading.summary}</p>}
         <div className="topbar-room" />
+        <button type="button" className="icon-btn topbar-search" onClick={onSearch} aria-label={search} aria-haspopup="dialog" title={`${search} (${MOD}K)`}>
+          <Icon name="search" />
+        </button>
         <MoreMenu {...more} />
         <button type="button" className="icon-btn" disabled={!zirma.toggle} onClick={zirma.toggle} aria-label={panel} aria-pressed={zirma.open} title={`${panel} (${MOD}.)`}>
           <Icon name="panel" />
@@ -93,7 +99,6 @@ const LOOKS: Array<[Appearance, () => ReactElement]> = [
 ];
 
 export interface MoreItems {
-  onSearch(): void;
   /** Something new, from any page: a conversation, a page of notes, a link. */
   fresh: readonly FindCommand[];
   /** Opens Settings. Only while the sidebar, which has it at its foot, is folded away. */
@@ -101,7 +106,7 @@ export interface MoreItems {
 }
 
 /** The ··· at the right end of the bar: what is useful whatever page is open. A page's own things are in the page. */
-function MoreMenu({ onSearch, fresh, onSettings }: MoreItems) {
+function MoreMenu({ fresh, onSettings }: MoreItems) {
   const { open, at, toggle, shut } = useMenu();
   const appearance = useAppearance();
   const item = (id: string, icon: IconName, label: string, run: () => void, key?: string) => (
@@ -116,8 +121,6 @@ function MoreMenu({ onSearch, fresh, onSettings }: MoreItems) {
       </button>
       {open && (
         <div className="top-menu-card" role="menu" aria-label={t("top.more")}>
-          {item("search", "search", t("pal.label"), onSearch, `${MOD}K`)}
-          <hr />
           {fresh.map((one) => item(one.id, one.icon, one.label, one.run))}
           <hr />
           <div className="top-menu-row">

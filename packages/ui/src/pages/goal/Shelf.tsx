@@ -2,7 +2,7 @@
  * ones in no group come first, then each group under the name the user gave it; a folder is dragged to where it should
  * stand, in its row or in another group. Beside it is its side (ShelfSide.tsx). The folders put away have the same page to
  * themselves, and are put back from there. A folder opens on its goal's overview, in one movement (moving.ts). */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { GROUP_MAX, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
 import { useClient } from "../../client.tsx";
@@ -12,11 +12,11 @@ import { Icon } from "../../shell/icons.tsx";
 import type { PageBar, PageHeadSlots } from "../../shell/page.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import { useArchiving } from "./archiving.ts";
-import type { FindTo, Shelved } from "./Find.tsx";
 import { ActMenu, type Act } from "./Float.tsx";
 import { useGoalOp } from "./goalOp.ts";
 import { useShelfDrag, type ShelfDrag } from "./shelfDrag.ts";
 import { groupOf, orderOf, sameRows, withMoved, type Row } from "./shelfRows.ts";
+import type { Shelved, ShelfTo } from "./shelved.ts";
 import { ShelfSide } from "./ShelfSide.tsx";
 import { Naming } from "./GoalBar.tsx";
 import { useGoalWorld } from "./world.ts";
@@ -26,18 +26,17 @@ let seen = false;
 
 const NO_GROUPS: readonly string[] = [];
 
-export function Shelf({ snapshot, shelved, archived, to, side, bar, head, field, onFind, onAll, onArchived, onNew, children }: {
+export function Shelf({ snapshot, shelved, archived, to, side, bar, head, onSearch, onAll, onArchived, onNew, children }: {
   snapshot: GoalsSnapshot | undefined;
   shelved: Shelved;
   /** The folders put away, not those on the shelf. */
   archived: boolean;
-  to: FindTo;
+  to: ShelfTo;
   side: HTMLElement | null; bar: PageBar | null;
   /** On a phone, which has no top bar: where a page's own buttons go. */
   head: PageHeadSlots | null;
-  field: RefObject<HTMLInputElement | null>;
-  /** The search over the page, where there is no side to have it. */
-  onFind(): void;
+  /** The app's search over the page: on a phone its button is in the page's head. */
+  onSearch(): void;
   onAll(): void; onArchived(): void;
   /** A new folder, in the group its place is in. */
   onNew(group: string | null): void;
@@ -64,19 +63,17 @@ export function Shelf({ snapshot, shelved, archived, to, side, bar, head, field,
           )}
         </div>
       </div>
-      {bar && <ShelfBar bar={bar} name={t(archived ? "shelf.archived" : "page.goals")} onFind={side ? undefined : onFind} />}
-      {head?.end && createPortal(<FindButton onFind={onFind} />, head.end)}
-      {side && createPortal(<ShelfSide shelved={shelved} to={to} field={field} archived={archived} onAll={onAll} onArchived={onArchived}
+      {bar && <ShelfBar bar={bar} name={t(archived ? "shelf.archived" : "page.goals")} />}
+      {head?.end && createPortal(<button type="button" className="nt-ib" onClick={onSearch} aria-label={t("pal.label")} title={t("pal.label")}><Icon name="search" /></button>, head.end)}
+      {side && createPortal(<ShelfSide shelved={shelved} to={to} archived={archived} onAll={onAll} onArchived={onArchived}
         onGroup={(group) => { setCome(group); if (archived) onAll(); }} />, side)}
       {children}
     </section>
   );
 }
 
-const FindButton = ({ onFind }: { onFind(): void }) => <button type="button" className="nt-ib gl-top-find" onClick={onFind} aria-label={t("shelf.find")} title={t("shelf.find")}><Icon name="search" /></button>;
-
-/** The top bar over the shelf: which folders these are, and the search while the side that has it is folded away. */
-function ShelfBar({ bar, name, onFind }: { bar: PageBar; name: string; onFind: (() => void) | undefined }) {
+/** The top bar over the shelf: which folders these are. */
+function ShelfBar({ bar, name }: { bar: PageBar; name: string }) {
   useLayoutEffect(() => {
     bar.hold(true);
     return () => bar.hold(false);
@@ -84,7 +81,6 @@ function ShelfBar({ bar, name, onFind }: { bar: PageBar; name: string; onFind: (
   return createPortal(
     <div className="gl-top">
       <h1 className="topbar-title" data-k="violet"><Icon name="scope" /><span>{name}</span></h1>
-      {onFind && <FindButton onFind={onFind} />}
     </div>, bar.host,
   );
 }

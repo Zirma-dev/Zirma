@@ -111,7 +111,7 @@ export const zh = {
 
   // Command palette
   "pal.label": "搜索",
-  "pal.placeholder": "搜索页面、待办、日程、邮件、链接…",
+  "pal.placeholder": "搜索目标、笔记、待办、日程、邮件、链接…",
   "pal.go": "去「{title}」",
   "pal.conversation": "对话",
   "pal.top": "最佳匹配",
@@ -2281,8 +2281,6 @@ export const zh = {
   "notes.kept.changed": "{assistant} 刚改过",
   "notes.set.folder": "文件夹",
   "notes.set.writing": "开始一页",
-  "notes.find": "搜索或新建",
-  "notes.findNew": "新建「{title}」",
   "notes.kept.look": "看看",
   "notes.kept.adopted": "《{title}》现在是你的了",
   "notes.kept.returned": "还给了 {assistant}，你改的那份在 .trash/.versions 里",
@@ -2597,8 +2595,6 @@ export const zh = {
   "shelf.empty": "一件要做很久的事，放一个文件夹：它的页和它的工作台都在里面。",
   "shelf.new.nameHint": "这件事叫什么",
   "shelf.new.go": "建好",
-  "shelf.find": "搜索",
-  "shelf.findNew": "新的主题「{name}」",
   "shelf.recent": "最近",
   "shelf.unfold": "「{name}」里面的",
   "goals.monthEnd": "{m} 月底",

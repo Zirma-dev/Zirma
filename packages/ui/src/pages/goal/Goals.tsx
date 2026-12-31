@@ -1,8 +1,8 @@
 /** Goals: the folders on the shelf (Shelf.tsx), and one open (Inside.tsx; docs/design/desk.md §17.1), which opens on its
- * overview. A phone has no middle: a folder there is its overview and its pages (PhoneFolder.tsx). The search over the page
- * (⌘K; on a phone, the button in its head) and the cards of a new folder and of a goal are here. */
+ * overview. A phone has no middle: a folder there is its overview and its pages (PhoneFolder.tsx). The cards of a new
+ * folder and of a goal are here. Finding a goal, or something in one, is the app's search (findGoals.tsx). */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { GOAL_HUES, MAIN_THREAD, type GoalDetail, type GoalHue, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
+import { GOAL_HUES, type GoalDetail, type GoalHue, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { PickerPill } from "../../shell/AddBar.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
@@ -26,20 +26,18 @@ import { Inside, type GoalActions } from "./Inside.tsx";
 import type { SheetChat } from "./ChatSheet.tsx";
 import { goalNotes } from "./lists.ts";
 import { useBenchesSent } from "./useBenches.ts";
-import { Finder, type FindTo, type Shelved } from "./Find.tsx";
 import { moving } from "./moving.ts";
-import { overviewIcons, chatTitle, useItemInfo, type ItemInfo } from "./names.tsx";
+import { chatNames, overviewIcons, useItemInfo, type ItemInfo } from "./names.tsx";
 import type { ForNotes } from "./folder.tsx";
-import { isWeb, THREAD_ITEM } from "./middle.ts";
+import { THREAD_ITEM } from "./middle.ts";
 import { OnPhone } from "./OnPhone.tsx";
 import { PhoneFolder } from "./PhoneFolder.tsx";
 import { Shelf } from "./Shelf.tsx";
+import type { Shelved, ShelfTo } from "./shelved.ts";
 import { orderOf, rowsOf } from "./shelfRows.ts";
-import { hasPanes } from "./webPanes.ts";
 import { localDate } from "../../time.ts";
 
 const PAGE = "goal.home";
-const NOTHING_SAID = { name: "", group: null };
 
 /** The last day of the month `months` from now: a deadline is a rough day, not an exact one. */
 const monthEnd = (months: number, now = new Date()) => localDate(new Date(now.getFullYear(), now.getMonth() + months + 1, 0));
@@ -52,7 +50,7 @@ function dateWord(day: string): string {
   return date.toLocaleDateString(intlLocale(), sameYear ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" });
 }
 
-export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, address, go, side, bar, head, chat, ...forNotes }: {
+export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, address, go, side, bar, head, onSearch, chat, ...forNotes }: {
   snapshot: GoalsSnapshot | undefined;
   cursor: number;
   /** Reads everything again after something done here (PageProps.refresh). */
@@ -67,8 +65,10 @@ export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, ad
   side: HTMLElement | null;
   /** The top bar's part that is the page's (PageProps.bar): an open goal's name goes there. */
   bar: PageBar | null;
-  /** On a phone, where the shelf's search goes (PageProps.head). */
+  /** On a phone, where the button for the search goes (PageProps.head). */
   head: PageHeadSlots | null;
+  /** Opens the app's search over the page (PageProps.onSearch). */
+  onSearch(): void;
   /** What a conversation in a goal's middle is drawn with (PageProps.chat). */
   chat: SheetChat;
 } & ForNotes) {
@@ -79,58 +79,28 @@ export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, ad
   const phone = useMedia(PHONE);
   const world = useMemo<GoalWorld>(() => ({ cursor, pages: notes?.pages ?? [], modules }), [cursor, notes?.pages, modules]);
   const actions = useRef<GoalActions | null>(null);
-  const [finding, setFinding] = useState(false);
-  /** The search in the shelf's side, while that is there: ⌘K goes to it, and elsewhere brings the search over the page. */
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (phone) return;
-    const key = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k" || event.isComposing) return;
-      if (!finding && document.querySelector(".ev-pop")) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (field.current) { field.current.focus(); field.current.select(); } else setFinding((was) => !was);
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [phone, finding]);
 
-  /* ── Going somewhere ── */
-  const leaving = (open: () => void) => { if (actions.current) actions.current.leave(open); else open(); };
-  /** To a goal, at an address in it: out of its folder, from the shelf. */
-  const jump = (goal: Pick<GoalSummary, "id">, address: string) => {
-    setFinding(false);
-    const open = () => go(PAGE, address);
-    if (where.goal) leaving(open); else moving("open", goal.id, open);
-  };
-  /** The card for a new folder: the name it starts with, and the group it is made in. */
-  const [starts, setStarts] = useState<{ name: string; group: string | null }>(NOTHING_SAID);
-  const fresh = (name: string, group: string | null) => { setFinding(false); leaving(() => { setStarts({ name, group }); go(PAGE, "new"); }); };
-  const to: FindTo = {
+  /* ── From the shelf ── */
+  /** To a goal, at an address in it, out of its folder. */
+  const jump = (goal: Pick<GoalSummary, "id">, address: string) => moving("open", goal.id, () => go(PAGE, address));
+  /** The group the card for a new folder makes it in. */
+  const [group, setGroup] = useState<string | null>(null);
+  const to: ShelfTo = {
     goal: (goal) => jump(goal, goal.id),
     ...(phone ? {} : {
       view: (goal: GoalSummary, address: string) => jump(goal, address),
       bench: (goal: GoalSummary, bench: string) => jump(goal, itemAddress(goal, null, bench)),
     }),
-    // As pressed in the goal: a web page where the app has no pane for it opens in the user's browser.
-    item: (goal, item) => {
-      if (isWeb(item) && !hasPanes) { setFinding(false); window.open(item, "_blank", "noopener"); }
-      else if (where.goal === goal.id && actions.current) { setFinding(false); actions.current.show(item); }
-      // A phone has the notes' own page for each of them, in its goal or not (usePages.ts).
-      else if (phone) { setFinding(false); go("note.list", item); }
-      else jump(goal, itemAddress(goal, item));
-    },
-    fresh: (name) => fresh(name, null),
   };
 
-  /* ── What there is to find ── */
+  /* ── What the shelf has ── */
   const { pages } = world, { runs, conversations } = forNotes;
-  const chatName = useCallback((id: string) => (id === MAIN_THREAD ? t("theme.main") : chatTitle(id, conversations, runs)), [conversations, runs]);
+  const chatName = useMemo(() => chatNames(conversations, runs), [conversations, runs]);
   const info = useItemInfo(pages, snapshotOf(world, "link")?.clips, chatName);
   const shelved = useMemo<Shelved>(() => {
     const byId = new Map(goals.map((goal) => [goal.id, goal])), rows = rowsOf(goals, snapshot?.groups ?? []);
-    return { goals: [...orderOf(rows).map((id) => byId.get(id)!), ...goals.filter((goal) => goal.state !== "active")], rows, pages, covers: goalPages.covers, icons: overviewIcons(goals, pages), info };
-  }, [goals, snapshot?.groups, pages, goalPages.covers, info]);
+    return { goals: [...orderOf(rows).map((id) => byId.get(id)!), ...goals.filter((goal) => goal.state !== "active")], rows, pages, icons: overviewIcons(goals, pages), info };
+  }, [goals, snapshot?.groups, pages, info]);
 
   const listed = where.goal ? goals.find((goal) => goal.id === where.goal) : undefined;
   // An address that names a goal opens its folder even while the list here does not have it: the list catches up a
@@ -139,17 +109,16 @@ export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, ad
   return (
     <GoalWorldContext value={world}>
       {where.goal
-        ? <GoalOpen actions={actions} refresh={refresh} find={() => setFinding(true)} key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} goalPages={goalPages} side={side} bar={bar} info={info} go={go} phone={phone} chat={chat} forNotes={forNotes} />
+        ? <GoalOpen actions={actions} refresh={refresh} onSearch={onSearch} key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} goalPages={goalPages} side={side} bar={bar} info={info} go={go} phone={phone} chat={chat} forNotes={forNotes} />
         : (
-          <Shelf snapshot={snapshot} shelved={shelved} archived={!!where.archived} to={to} side={side} bar={bar} head={head} field={field} onFind={() => setFinding(true)}
-            onAll={() => go(PAGE)} onArchived={() => go(PAGE, ARCHIVED)} onNew={(group) => fresh("", group)}>
+          <Shelf snapshot={snapshot} shelved={shelved} archived={!!where.archived} to={to} side={side} bar={bar} head={head} onSearch={onSearch}
+            onAll={() => go(PAGE)} onArchived={() => go(PAGE, ARCHIVED)} onNew={(group) => { setGroup(group); go(PAGE, "new"); }}>
             {where.fresh && (
-              <NewCard starts={starts} library={snapshot?.library} onClose={() => { setStarts(NOTHING_SAID); go(PAGE); }}
-                onMade={(id) => { setStarts(NOTHING_SAID); jump({ id }, phone ? id : itemAddress({ id, folder: "" }, THREAD_ITEM)); }} />
+              <NewCard group={group} library={snapshot?.library} onClose={() => { setGroup(null); go(PAGE); }}
+                onMade={(id) => { setGroup(null); jump({ id }, phone ? id : itemAddress({ id, folder: "" }, THREAD_ITEM)); }} />
             )}
           </Shelf>
         )}
-      {finding && <Pop onClose={() => setFinding(false)}><div className="ev-edit gl-card gl-finder"><Finder shelved={shelved} to={to} /></div></Pop>}
     </GoalWorldContext>
   );
 }
@@ -157,16 +126,16 @@ export function Goals({ snapshot, cursor, refresh, notes, goalPages, modules, ad
 /* ── A new folder ── */
 
 /** A new folder: only its name is asked (docs/design/desk.md §17.9). It opens on its main thread, which asks the rest. */
-function NewCard({ starts, library, onClose, onMade }: {
-  /** What the name starts as (typed in the search, or nothing), and the group on the shelf it is made in. */
-  starts: { name: string; group: string | null };
+function NewCard({ group, library, onClose, onMade }: {
+  /** The group on the shelf it is made in. */
+  group: string | null;
   /** The library the shelf is of. */
   library: string | undefined;
   onClose(): void; onMade(id: string): void;
 }) {
   const op = useGoalOp();
   const tell = useTell();
-  const [name, setName] = useState(starts.name);
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -174,7 +143,7 @@ function NewCard({ starts, library, onClose, onMade }: {
     if (!named || busy) return;
     setBusy(true);
     try {
-      const made = await op("goal.create", { name: named, library, ...(starts.group !== null ? { group: starts.group } : {}) });
+      const made = await op("goal.create", { name: named, library, ...(group !== null ? { group } : {}) });
       if (made.id) onMade(made.id);
     } catch (error) { tell.failed(error); } finally { setBusy(false); }
   };
@@ -198,8 +167,8 @@ function NewCard({ starts, library, onClose, onMade }: {
 
 /* ── An open folder ── */
 
-function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages, info, side, bar, go, phone, chat, forNotes }: {
-  actions: { current: GoalActions | null }; refresh(): void; find(): void; id: string; where: GoalPlace;
+function GoalOpen({ actions, refresh, onSearch, id, where, listed, notes, goalPages, info, side, bar, go, phone, chat, forNotes }: {
+  actions: { current: GoalActions | null }; refresh(): void; onSearch(): void; id: string; where: GoalPlace;
   /** The goal as the home node lists it; undefined until the list here has it (a moment after it is made or brought
    * back, here or elsewhere), or once it is gone. */
   listed: GoalSummary | undefined;
@@ -257,15 +226,15 @@ function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages,
     if (actions.current) actions.current.leave(back); else back();
   };
   const settings = <button type="button" className="nt-ib gl-settings" onClick={openCard} disabled={!goal} aria-label={t("goals.obj.title")} title={t("goals.obj.title")}><Icon name="more" /></button>;
-  /** On a phone, over the folder's pages: the way back to the folders, and whose folder it is; its name opens the goal
-   * switcher. */
+  /** On a phone, over the folder's pages: the way back to the folders, and whose folder it is; its name opens the
+   * search, which lists the other goals. */
   const head: ReactNode = (
     <div className="gl-fhead" data-k={shown.hue}>
       <div className="gl-fhead-row">
         <button type="button" className="gl-fback" onClick={all}><Icon name="back" /><span>{t("shelf.all")}</span></button>
         {settings}
       </div>
-      <button type="button" className="gl-fname" onClick={find} title={t("shelf.find")}>
+      <button type="button" className="gl-fname" onClick={onSearch} title={t("pal.label")}>
         <Icon name="folder" /><b>{shown.name}</b>
       </button>
     </div>

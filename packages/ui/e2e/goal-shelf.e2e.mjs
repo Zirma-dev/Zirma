@@ -164,11 +164,12 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(await page.locator(".gl-folder-new .gl-f-back path").evaluate((one) => [getComputedStyle(one).fill, getComputedStyle(one).strokeDasharray]), ["none", "4px, 4px"]);
       // The page has no name of its own for them: the old word is nowhere on it.
       assert.equal(await page.getByText(w.old, { exact: true }).count(), 0);
-      // The sidebar is there, as on every page, and can be folded; the search is in it.
+      // The sidebar is there, as on every page, and can be folded; it has no search of its own.
       const sidebar = () => page.locator(".sidebar[data-visible]").count();
       if (wide) {
         assert.equal(await sidebar(), 1);
-        assert.equal(await page.locator(".gl-nav input").count(), 1);
+        assert.equal(await page.locator(".gl-nav input").count(), 0);
+        assert.equal(await page.locator(".topbar-search").count(), 1);
         assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 1);
       }
       assert.deepEqual(await untidy(page), TIDY);
@@ -272,7 +273,7 @@ for (const locale of ["zh", "en"]) {
         assert.deepEqual(await page.evaluate(() => window.moved), ["open", "close"]);
         assert.equal(await page.locator(".gl-folder[data-moving]").count(), 0);
         assert.deepEqual(address(), ["goal.home", null]);
-        assert.deepEqual([await sidebar(), await page.locator(".gl-nav input").count()], [1, 1], "the shelf's side again");
+        assert.deepEqual([await sidebar(), await page.locator(".gl-nav .nt-node[data-current]").count()], [1, 1], "the shelf's side again");
         await page.goto(`${base}/#p=goal.home&item=${goal}`);
       }
       // Put away, in the goal's card: it leaves the shelf, and its file says so.
@@ -308,12 +309,11 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await title.inputValue(), w.table);
       assert.deepEqual(address(), ["goal.home", `${goal}/p/${w.table}`]);
       await page.keyboard.press("ControlOrMeta+k");
-      await page.locator(wide ? ".gl-finder input" : ".pal input").fill(w.overviewPage);
+      await page.locator(".pal input").fill(w.overviewPage);
       // (What the notes find comes a moment after the words: the goal's other pages would be there by then.)
       await page.waitForTimeout(400);
-      // (A workbench with no name of its own is called that too, and is found as the workbench it is; and with nothing
-      // found, a new goal can be made by that name.)
-      assert.equal(await page.locator(wide ? '.gl-finder .gl-row:not(:has([data-icon="desk"], [data-icon="plus"]))' : ".pal [role=option][data-kind=note]", { hasText: w.overviewPage }).count(), 0);
+      // (A workbench with no name of its own is called that too, and is found as the workbench it is.)
+      assert.equal(await page.locator(".pal [role=option][data-kind=note]", { hasText: w.overviewPage }).count(), 0);
       await page.keyboard.press("Escape");
 
       // A link on a page of the notes to a goal's page still leads there.

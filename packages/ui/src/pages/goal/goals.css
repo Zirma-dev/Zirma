@@ -196,8 +196,6 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 
 .gl-fname::after { content: "⌄"; color: var(--muted); }
 .gl-fname { grid-template-columns: auto minmax(0, 1fr) auto; }
-.gl-finder { width: min(480px, 100%); height: min(440px, 80vh); padding: 8px; }
-.gl-top-find { margin-left: auto; }
 
 /* A theme open: the top bar has its icon and name, then the workbench's while one is open, or the way to keep the two that
    are out as one (docs/design/desk.md §17.1, §17.4; GoalBar.tsx). */

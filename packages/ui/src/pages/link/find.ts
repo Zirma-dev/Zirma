@@ -27,7 +27,7 @@ export function findLinks(query: string, { items, topics }: { items: readonly It
     })),
     ...searchItems(items, words, (item) => pathText(item.topicId))
       .map((item) => ({ item, id: `${item.kind}:${item.id}` })).filter(({ id }) => !there.has(id)).slice(0, LINKS).map(({ item, id }): FindItem => ({
-        kind: "link", id, label: item.title, icon: "link", detail: pathText(item.topicId) || (siteOf(item.url) ?? item.url), loose: !named(item.title), run: () => onLink(item.url),
+        kind: "link", id, same: item.url, label: item.title, icon: "link", detail: pathText(item.topicId) || (siteOf(item.url) ?? item.url), loose: !named(item.title), run: () => onLink(item.url),
       })),
   ];
 }

@@ -112,7 +112,7 @@ export const en: Record<keyof typeof zh, string> = {
 
   // Command palette
   "pal.label": "Search",
-  "pal.placeholder": "Search pages, todos, events, mail, links…",
+  "pal.placeholder": "Search goals, notes, todos, events, mail, links…",
   "pal.go": "Go to {title}",
   "pal.conversation": "Conversation",
   "pal.top": "Top hit",
@@ -2275,8 +2275,6 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.kept.changed": "{assistant} changed it just now",
   "notes.set.folder": "Folder",
   "notes.set.writing": "Starting a page",
-  "notes.find": "Search or create",
-  "notes.findNew": "New page “{title}”",
   "notes.kept.look": "Look",
   "notes.kept.adopted": "“{title}” is yours now",
   "notes.kept.returned": "Given back to {assistant}; your changed copy is in .trash/.versions",
@@ -2591,8 +2589,6 @@ export const en: Record<keyof typeof zh, string> = {
   "shelf.empty": "One folder for each thing that takes a long while: its pages and its workbench are in it.",
   "shelf.new.nameHint": "What it is called",
   "shelf.new.go": "Create",
-  "shelf.find": "Search",
-  "shelf.findNew": "New folder “{name}”",
   "shelf.recent": "Recent",
   "shelf.unfold": "What is in “{name}”",
   "goals.monthEnd": "the end of {month}",

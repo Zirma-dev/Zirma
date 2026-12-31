@@ -210,6 +210,7 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
   .side-views[data-swap] .side-page, .side-views:not([data-swap]) .side-nav { transition: opacity 120ms ease, visibility 0s linear 0s; }
 }
 .nav-top { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-4); padding: var(--s-4) 0 var(--s-8); }
+.nav-top .nav-search { flex: 1; width: auto; min-width: 0; }
 .nav-group { display: flex; flex-direction: column; gap: var(--s-2); }
 /* A group's name belongs to the rows under it (docs/design/style.md §7.2): 24 over it and 4 under, so it is about
    twice as far from the group before as from its own first row, and further than two rows are from each other. One
@@ -346,10 +347,13 @@ button.talk-head-pick[aria-expanded="true"] { background: var(--wash); }
 /* ⌘K */
 .palette { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding-top: 14vh; background: var(--scrim); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .pal { width: min(580px, 92vw); overflow: hidden; border-radius: 16px; background: var(--raise); box-shadow: 0 20px 60px oklch(0 0 0 / .18), inset 0 0 0 1px var(--line-soft); }
-.pal input { width: 100%; height: 56px; padding: 0 20px; border: 0; border-bottom: 1px solid var(--line-soft); background: none; outline: none; font-size: 1rem; }
+.pal input { width: 100%; height: 56px; padding: 0 20px; border: 0; border-bottom: 1px solid var(--line-soft); background: none; outline: none; font-size: 1rem; text-overflow: ellipsis; }
 .pal ul { max-height: 50vh; overflow: auto; padding: 6px; }
 .pal li button { width: 100%; height: 42px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: 10px; color: var(--copy); text-align: left; }
-.pal li button span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A goal's own mark, as wide as the other rows' icons (its style on the goals' pages, side.css, may not be loaded). */
+.pal li button > .gl-mark { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: var(--k-solid, var(--muted)); }
+.pal .gl-mark :is(svg, .nt-glyph) { width: 18px; height: 18px; fill: none; stroke: currentColor; }
+.pal li button span:not(.gl-mark) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pal li button[aria-selected="true"] { background: var(--wash); color: var(--ink); }
 .pal kbd { color: var(--muted); font: .6875rem var(--mono); }
 

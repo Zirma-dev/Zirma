@@ -1,8 +1,9 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/corner-tools.e2e.mjs
  * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). style.md §7: Settings at the
- * sidebar's foot under every sidebar, and in the top bar's ··· while the sidebar is folded; the ··· searches, keeps a
- * note and a link from any page without leaving it; the button beside it opens and closes Zirma's panel, and is dimmed,
- * not gone, on a page with no panel. In zh and en, light and dark, wide and narrow, with nothing overlapping. */
+ * sidebar's foot under every sidebar, and in the top bar's ··· while the sidebar is folded; beside the ··· the search
+ * (one-search.e2e.mjs); the ··· keeps a note and a link from any page without leaving it; the button beside it opens
+ * and closes Zirma's panel, and is dimmed, not gone, on a page with no panel. In zh and en, light and dark, wide and
+ * narrow, with nothing overlapping. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -90,12 +91,13 @@ for (const locale of ["zh", "en"]) for (const width of [1280, 760]) test(`Corner
   assert.equal(home.world.db.prepare("SELECT count(*) AS n FROM link_items WHERE url = 'https://example.com/moving'").get().n, 1);
   assert.equal(await here(), "todo.list");
 
-  await pick(say.search);
+  assert.equal(await page.locator(".topbar-search").getAttribute("aria-label"), say.search);
+  await page.locator(".topbar-search").click();
   await page.locator(".palette").waitFor();
   await page.keyboard.press("Escape");
 
   // Zirma's panel, opened and closed by its button. (A narrow window folds the sidebar to make room.)
-  const panel = page.locator(".topbar-main > button.icon-btn");
+  const panel = page.locator(".topbar-main > button.icon-btn[aria-pressed]");
   await panel.click();
   await page.locator(".zirma").waitFor();
   assert.equal(await panel.getAttribute("aria-pressed"), "true");
@@ -117,7 +119,7 @@ for (const locale of ["zh", "en"]) for (const width of [1280, 760]) test(`Corner
 
   // Chats has no panel: its button is dimmed where it was.
   await page.goto(base + "/#p=core.chat");
-  await page.waitForFunction(() => document.querySelector(".topbar-main > button.icon-btn")?.disabled);
+  await page.waitForFunction(() => document.querySelector(".topbar-main > button.icon-btn[aria-pressed]")?.disabled);
   assert.equal((await more.boundingBox()).x, at, "the ··· did not move");
 
   // Folded away, the sidebar takes its row with it: Settings is in the ···.

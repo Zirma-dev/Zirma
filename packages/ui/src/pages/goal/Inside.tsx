@@ -53,8 +53,6 @@ const FLASH_MS = 4000;
 
 /** What the rest of the goals page asks of the goal that is open. */
 export interface GoalActions {
-  /** Shows an item of it. */
-  show(item: string): void;
   /** Goes elsewhere, once what is open here has its words saved. */
   leave(go: () => void): void;
 }
@@ -151,9 +149,9 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
     apply((was) => filled(was, page));
   }, [goal, rows, openBench, covers, toOverview, go, apply]);
   useEffect(() => {
-    actions.current = { show: (item) => (isPage(item) ? follow(item) : open(item)), leave };
+    actions.current = { leave };
     return () => { actions.current = null; };
-  }, [actions, follow, open, leave]);
+  }, [actions, leave]);
 
   // An address of a workbench, or of what was open last: laid out, and the address then says what is in use.
   const named = middle.named;

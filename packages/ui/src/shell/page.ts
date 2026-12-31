@@ -60,6 +60,8 @@ export interface PageProps<S = unknown> extends NamePreference {
   openConversation(conversationId: string, runId?: string): void;
   /** To another page, and to one thing on it: an Inbox item (`p:…`), a letter (`<account>|<id>`). */
   go(page: string, item?: string): void;
+  /** Opens the app's search over the page, as ⌘K does. */
+  onSearch(): void;
   /** The thing a page was asked to bring up, and how it says it has. Mail's; Today has `focus`. */
   item: string | null;
   onItem(): void;

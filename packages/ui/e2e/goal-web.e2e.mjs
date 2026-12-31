@@ -350,9 +350,9 @@ for (const locale of ["zh", "en"]) {
     await page.getByRole("button", { name: w.back }).click();
     await world.until(async () => (await page.locator(".dk-sheet").count()) === 2, "beside the page again");
 
-    // A card over the page (the search of all the goals): the pane steps aside, and comes back when it closes.
+    // A card over the page (the search): the pane steps aside, and comes back when it closes.
     await page.keyboard.press("ControlOrMeta+k");
-    await page.locator(".gl-finder input").waitFor();
+    await page.locator(".pal input").waitFor();
     await world.until(async () => !(await world.pane()).shown, "the pane is away while the card is open");
     await page.keyboard.press("Escape");
     await world.until(async () => (await world.pane()).shown, "and back when it closes");
