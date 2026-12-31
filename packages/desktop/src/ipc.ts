@@ -2,6 +2,8 @@
  * and the browser panes' only from the main window. */
 import { dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { sameOrigin, say, state } from "./state.ts";
+import { isWindowSize } from "./window-size.ts";
+import { setWindowSize, windowSize } from "./windows.ts";
 
 function fromOurPages(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return sameOrigin(event.senderFrame?.url ?? "");
@@ -30,6 +32,9 @@ export function wireIpc(): void {
   ipcMain.handle("browser-sign-out", async (event, site: unknown) => {
     if (fromMain(event) && (site === null || (typeof site === "string" && site.length <= 253))) await state.browser?.signOut(site);
   });
+  // Settings: the default window size, and another one.
+  ipcMain.handle("window-size", (event) => (fromMain(event) ? windowSize() : null));
+  ipcMain.handle("window-set-size", (event, size: unknown) => { if (fromMain(event) && isWindowSize(size)) setWindowSize(size); });
   // Adding a project: the user picks the folder in the system's own dialog, so the path is one they chose.
   ipcMain.handle("pick-folder", async (event) => {
     const { main } = state;

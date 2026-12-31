@@ -23,6 +23,11 @@ contextBridge.exposeInMainWorld("alfredDesktop", {
   onFullScreen: (listener) => listen("full-screen", (_event, full) => listener(Boolean(full))),
   /** Main window: the system's folder picker; resolves with the chosen folder's path, or null. */
   pickFolder: () => ipcRenderer.invoke("pick-folder"),
+  /** Main window: the size it opens at by default, and another one, which it takes at once. */
+  window: {
+    size: () => ipcRenderer.invoke("window-size"),
+    setSize: (size) => ipcRenderer.invoke("window-set-size", String(size)),
+  },
   /** Main window: the browser panes, each named by an id its page gives and laid over the rectangle that page gives
    * (in the page's own pixels). The id comes last: an app from before there were several takes no notice of it. */
   browser: {

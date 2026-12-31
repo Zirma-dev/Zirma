@@ -1,10 +1,11 @@
 /** The Mac app's window: the main window with its browser panes; showing and hiding it, and answering the home node's requests only this app can answer (what is in a browser pane). */
-import { BrowserWindow, dialog, nativeTheme } from "electron";
+import { app, BrowserWindow, dialog, nativeTheme, screen } from "electron";
 import { itemUrl, pageUrl } from "@zirma/words/notice";
 import { Browser } from "./browser.ts";
 import { askBeforeLeaving } from "./stay.ts";
 import { installTextMenu } from "./text-menu.ts";
 import { client, logged, openExternal, preload, sameOrigin, say, screenLocked, state } from "./state.ts";
+import { fitted, keepWindow, keptWindow, placed, resized, WINDOW_SIZES, type WindowSize } from "./window-size.ts";
 
 const webPreferences = () => ({
   preload, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false,
@@ -24,14 +25,52 @@ const ABORTED = -3;
 /** Whether the main window's page could not be loaded, and nothing was loaded since. */
 let missedPage = false;
 
+/** Where the app keeps its own files, the window's place among them. */
+const ownFiles = () => app.getPath("userData");
+const KEEP_MS = 300;
+
+/** Keeps how the window is left (window-size.ts): a moment after it was last moved or resized, and as it closes. In
+ * full screen, what is kept is the place it goes back to. */
+function keepPlace(window: BrowserWindow): void {
+  let soon: NodeJS.Timeout | undefined;
+  const keep = () => {
+    clearTimeout(soon);
+    if (window.isDestroyed()) return;
+    const full = window.isFullScreen();
+    try {
+      keepWindow(ownFiles(), { left: full ? window.getNormalBounds() : window.getBounds(), full });
+    } catch (error) {
+      console.warn("[zirma] keeping the window's place failed:", error instanceof Error ? error.message : error);
+    }
+  };
+  for (const change of ["move", "resize", "enter-full-screen", "leave-full-screen"] as const) {
+    window.on(change as "move", () => { clearTimeout(soon); soon = setTimeout(keep, KEEP_MS); });
+  }
+  window.on("close", keep);
+}
+
+/** Brings the window to the front, where it stands and as large as it is. With Stage Manager on, macOS moves a window
+ * off the strip of the other ones as it comes on the screen, and narrows one too wide for that; left so, each opening
+ * would change its place. */
+function bringUp(window: BrowserWindow): void {
+  const at = window.isVisible() || window.isFullScreen() ? null : window.getBounds();
+  window.show();
+  if (at) window.setBounds(at);
+  window.focus();
+}
+
 function createMain(path = "/"): BrowserWindow {
+  const { size, left, full } = keptWindow(ownFiles()), { workArea } = screen.getPrimaryDisplay();
   const window = new BrowserWindow({
-    width: 1120, height: 760, minWidth: 720, minHeight: 480, show: false, title: "Zirma",
+    ...(left ? placed(left, screen.getDisplayMatching(left).workArea) : resized(workArea, size, workArea)),
+    minWidth: 720, minHeight: 480, show: false, title: "Zirma",
     titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 19 }, // centred in the 52 px top bar (styles.css --top-h)
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#171613" : "#fcf9f6", // the paper theme's page colour (tokens.css)
     webPreferences: webPreferences(),
   });
   installTextMenu(window, window.webContents);
+  keepPlace(window);
+  if (full) window.once("show", () => setImmediate(() => { if (!window.isDestroyed()) window.setFullScreen(true); }));
   window.on("close", (event) => {
     // Closing the window hides it; Zirma keeps running.
     if (!state.quitting) { event.preventDefault(); window.hide(); }
@@ -41,8 +80,7 @@ function createMain(path = "/"): BrowserWindow {
   askBeforeLeaving(window.webContents, {
     quitting: () => state.quitting,
     ask: (quitting) => {
-      window.show();
-      window.focus();
+      bringUp(window);
       const choice = dialog.showMessageBoxSync(window, {
         type: "warning",
         message: say(quitting ? "mac.unsaved.quitTitle" : "mac.unsaved.leaveTitle"),
@@ -94,13 +132,32 @@ export function showMain(options: { runId?: string; item?: string | null; page?:
   else if (path && state.main.webContents.getURL() !== client.base + path) void state.main.loadURL(client.base + path);
   const window = state.main;
   const reveal = () => {
-    window.show();
-    window.focus();
+    bringUp(window);
     if (options.runId) window.webContents.send("focus-run", options.runId);
     if (options.composer) window.webContents.send("focus-composer");
   };
   if (window.webContents.isLoading()) window.webContents.once("did-finish-load", reveal);
   else reveal();
+}
+
+/** The default window size, as Settings shows it: which one it is, and what it comes to on the window's screen. */
+export function windowSize(): { size: WindowSize; width: number; height: number } {
+  const { size } = keptWindow(ownFiles());
+  const display = state.main && !state.main.isDestroyed() ? screen.getDisplayMatching(state.main.getBounds()) : screen.getPrimaryDisplay();
+  return { size, ...fitted(WINDOW_SIZES[size], display.workArea) };
+}
+
+/** Another default window size: kept, and the window takes it at once (one in full screen, when it leaves that). */
+export function setWindowSize(size: WindowSize): void {
+  keepWindow(ownFiles(), { size });
+  const window = state.main;
+  if (!window || window.isDestroyed()) return;
+  const take = () => {
+    const now = window.getBounds();
+    window.setBounds(resized(now, keptWindow(ownFiles()).size, screen.getDisplayMatching(now).workArea));
+  };
+  if (window.isFullScreen()) window.once("leave-full-screen", take);
+  else take();
 }
 
 export function toggleMain(): void {
