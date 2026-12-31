@@ -6,14 +6,14 @@ import type { GoalSummary } from "@zirma/module-goals/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { benchesNow } from "./benchBook.ts";
-import type { FindTo, Shelved } from "./Find.tsx";
 import { useFolds } from "./folds.ts";
 import { BenchMark, benchName, GoalMark } from "./names.tsx";
+import type { Shelved, ShelfTo } from "./shelved.ts";
 import { SideKids, SideRow } from "./Side.tsx";
 import { useBooksVersion } from "./useBenches.ts";
 
 export function ShelfTree({ shelved: { goals, rows, icons }, to, current, onAll, onGroup }: {
-  shelved: Shelved; to: FindTo;
+  shelved: Shelved; to: ShelfTo;
   /** The shelf is the page beside it. */
   current: boolean;
   onAll(): void;

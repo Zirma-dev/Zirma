@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetState
 import { t, type Key } from "../i18n/index.ts";
 import type { FoundConversation } from "@zirma/protocol";
 import { query as moduleQuery, type Read } from "../reads.ts";
+import { heldCursor } from "./inPlace.ts";
 import { useRead } from "../useRead.ts";
 import { findContent, findItems, findSaid, type ContentSources, type FindItem, type FindSources } from "./find.ts";
 import { Icon } from "./icons.tsx";
@@ -20,10 +21,20 @@ export interface PaletteProps {
   onClose(): void;
 }
 
-/** Where each kind is listed, and under which heading. Places and folders share one. */
-const SECTIONS: ReadonlyArray<{ kinds: readonly Kind[]; title: Key }> = [
+interface Section { kinds: readonly Kind[]; title: Key }
+
+/** The goals' kinds: under the pages, and before everything while the user is among the goals. */
+const GOALS: readonly Section[] = [
+  { kinds: ["view"], title: "shelf.recent" },
+  { kinds: ["goal", "bench"], title: "page.goals" },
+];
+
+/** Where each other kind is listed, and under which heading. Places and folders share one. */
+const PLACES: readonly Section[] = [
   { kinds: ["page"], title: "pal.pages" },
   { kinds: ["command"], title: "pal.commands" },
+];
+const THINGS: readonly Section[] = [
   { kinds: ["todo"], title: "page.todos" },
   { kinds: ["event"], title: "page.calendar" },
   { kinds: ["folder", "place"], title: "links.places" },
@@ -32,6 +43,8 @@ const SECTIONS: ReadonlyArray<{ kinds: readonly Kind[]; title: Key }> = [
   { kinds: ["note"], title: "page.notes" },
   { kinds: ["conversation"], title: "pal.conversations" },
 ];
+
+const SECTIONS = [...PLACES, ...GOALS, ...THINGS], GOALS_FIRST = [...GOALS, ...PLACES, ...THINGS];
 
 /** One letter is in nearly everything said: too little to search the conversations by. (One character of Chinese is a
  * word.) */
@@ -59,16 +72,22 @@ function useSearched<T>(query: string, read: (q: string) => Read<T[]> | null): T
 
 type NoteHit = { id: string; title: string; line: string };
 
-/** ⌘K, anywhere, like Spotlight: one field in the middle of the window that finds a page, a command, a todo, an
- * event, a letter, a site, a saved link or a conversation, and opens it; or, at the foot, says the words to Zirma.
- * What is listed is grouped by kind, with the best match on top. The ask bar under the page is for talking to Zirma
- * (`/`). */
+/** ⌘K, anywhere, like Spotlight: one field in the middle of the window that finds a page, a command, a goal, a todo,
+ * an event, a letter, a site, a saved link, a note or a conversation, and opens it; or, at the foot, says the words to
+ * Zirma. What is listed is grouped by kind, with the best match on top. It is the one search of the app: the top bar's
+ * button and the phone's sheet open it too. The ask bar under the page is for talking to Zirma (`/`). */
 export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  useEffect(() => { input.current?.focus(); }, []);
+  // The cursor goes back where it was once this is put away with nothing chosen.
+  const [giveBack] = useState(heldCursor), chosen = useRef(false);
+  useEffect(() => {
+    input.current?.focus();
+    chosen.current = false;
+    return () => { if (!chosen.current) giveBack(); };
+  }, [giveBack]);
 
   // The words of the notes, and what was said in conversations, are not in the state: they are searched on the home node.
   // The notes' follow the notes; what was said, the conversations.
@@ -77,34 +96,43 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
     key: `core said ${q}`, run: async (api) => (await api.findConversations(q)).conversations, follows: (state) => state.conversations,
   }));
 
+  // What each goal keeps from outside its folder is not in the state either: read once there are words.
+  const { data: kept } = useRead(query.trim() && content.goals ? content.goals.kept : null);
+
   const { top, groups, items } = useMemo(() => {
     const q = query.trim();
-    const named = findItems(query, find);
+    const named = findItems(query, find), sections = content.goals?.here ? GOALS_FIRST : SECTIONS;
+    // What a goal keeps that is in Links or the notes too is one row: the goal's while the user is among the goals, else theirs.
+    const saved = content.links?.(query, named) ?? [], ofGoals = content.goals?.find(query, kept) ?? [];
+    const [first, second] = content.goals?.here ? [ofGoals, saved] : [saved, ofGoals];
+    const there = new Set(first.map((item) => item.same).filter(Boolean));
     const found = [
-      ...named, ...findContent(query, content), ...(content.links?.(query, named) ?? []),
+      ...named, ...findContent(query, content), ...first, ...second.filter((item) => !item.same || !there.has(item.same)),
       // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
-      ...notes.filter((hit) => !content.covers?.has(hit.id)).map((hit): FindItem => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })),
+      ...notes.filter((hit) => !content.covers?.has(hit.id) && !ofGoals.some((item) => item.same === hit.id)).map((hit): FindItem => ({
+        kind: "note", id: `note:${hit.id}`, label: hit.title, detail: [content.goals?.goalOf(hit.id), hit.line].filter(Boolean).join(" · ") || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id),
+      })),
       ...findSaid(query, said, named, content),
     ];
     // The best match: what Enter opens. A page or command named outright, else the first thing found in the order
     // the sections show them; what does not have the words in its name after what does, and a conversation only when
     // nothing else matches, as in the ask bar.
-    const ordered = SECTIONS.flatMap(({ kinds }) => found.filter((item) => kinds.includes(item.kind)));
+    const ordered = sections.flatMap(({ kinds }) => found.filter((item) => kinds.includes(item.kind)));
     const things = ordered.filter((item) => item.kind !== "conversation");
     const best = q ? things.find((item) => !item.loose) ?? things[0] ?? ordered[0] : undefined;
-    const groups = SECTIONS.map(({ kinds, title }) => ({ title, items: ordered.filter((item) => kinds.includes(item.kind) && item !== best) }))
+    const groups = sections.map(({ kinds, title }) => ({ title, items: ordered.filter((item) => kinds.includes(item.kind) && item !== best) }))
       .filter((group) => group.items.length);
     const ask: Item | undefined = q ? { kind: "ask", id: "ask", label: t("pal.ask", { text: q }), icon: "chat", run: () => onAsk(q) } : undefined;
     // Nothing found: the words go to Zirma, the only row.
     const items: Item[] = [...(best ? [best] : []), ...groups.flatMap((group) => group.items), ...(ask ? [ask] : [])];
     return { top: best, groups, items };
-  }, [query, find, content, onAsk, notes, said]);
+  }, [query, find, content, onAsk, notes, said, kept]);
 
   /** New words: the first row is chosen again. */
   const setWords = (next: SetStateAction<string>) => { setQuery(next); setIndex(0); };
   useEffect(() => { list.current?.querySelector(`#pal-${index}`)?.scrollIntoView({ block: "nearest" }); }, [index]);
 
-  const choose = (item: Item | undefined) => { if (!item) return; onClose(); item.run(); };
+  const choose = (item: Item | undefined) => { if (!item) return; chosen.current = true; onClose(); item.run(); };
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown") { event.preventDefault(); setIndex((current) => Math.min(items.length - 1, current + 1)); }
@@ -121,7 +149,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
       <li key={item.id}>
         <button type="button" id={`pal-${at}`} role="option" aria-selected={at === index} data-kind={item.kind}
           onMouseMove={() => setIndex(at)} onClick={() => choose(item)}>
-          <Icon name={item.icon} />
+          {item.mark ?? <Icon name={item.icon} />}
           <span className="pal-label">{item.label}</span>
           {item.detail && <small>{item.detail}</small>}
           {item.unread && <i className="mark" data-k="ok" role="img" aria-label={t("nav.unreadReply")} />}

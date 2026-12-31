@@ -29,12 +29,6 @@ export function besideOf(pages: readonly NotePage[], page: NotePage, order: Page
   return { previous: here > 0 ? beside[here - 1] : null, next: here >= 0 ? beside[here + 1] ?? null : null };
 }
 
-/** "Search or create" (notes-interaction.md §4.2): the pages whose name or path has the words typed, thirty at most. */
-export function pagesNamed(pages: readonly NotePage[], typed: string): NotePage[] {
-  const words = typed.trim().toLowerCase();
-  return words ? pages.filter((one) => one.title.toLowerCase().includes(words) || one.id.toLowerCase().includes(words)).slice(0, 30) : [];
-}
-
 /* ── Recent ── */
 
 /** Recent's groups (notes-interaction.md §4.1): pages changed today, in the six days before, and earlier; and what

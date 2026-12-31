@@ -49,7 +49,7 @@ for (const locale of ["zh", "en"]) for (const width of [320, 390]) for (const mo
       assert.equal(box.y + box.height, height, `the ${name} reaches the foot of the screen`);
     }
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `phone-drawer-${locale}-${width}-${motion}.png`) });
-    const boxes = await drawer.locator(".nt-side-head b, .nt-find, .nt-node").evaluateAll((all) => all.map((one) => { const b = one.getBoundingClientRect(); return { t: one.textContent, x: b.x, y: b.y, width: b.width, height: b.height }; }));
+    const boxes = await drawer.locator(".nt-side-head b, .nt-label, .nt-node").evaluateAll((all) => all.map((one) => { const b = one.getBoundingClientRect(); return { t: one.textContent, x: b.x, y: b.y, width: b.width, height: b.height }; }));
     assert.ok(boxes.length >= 4, `the drawer lists its pages: ${boxes.length}`);
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       assert.ok(apart(boxes[i], boxes[j]), `${boxes[i].t} / ${boxes[j].t}`);

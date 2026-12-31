@@ -6,14 +6,15 @@
 import { useMemo, useState } from "react";
 import type { Clip } from "@zirma/module-links/types";
 import { normalizeUrl } from "@zirma/module-links/url";
-import { rowUrl, type BenchItem, type GoalSummary } from "@zirma/module-goals/types";
+import { MAIN_THREAD, rowUrl, type BenchItem, type GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import type { Run } from "@zirma/protocol";
 import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { PageGlyph } from "../note/pageIcons.tsx";
 import { hostOf } from "./where.ts";
-import { isChat, isWeb, THREAD_ITEM, chatOf, type MiddleState } from "./middle.ts";
+import { isChat, isPage, isWeb, THREAD_ITEM, chatOf, type MiddleState } from "./middle.ts";
+import type { View } from "./recent.ts";
 
 /** A conversation's name: its title as the list of conversations has it (its first question, until it is given a better
  * one), as in "N conversations"; before the list has it, its first question as asked; while neither is known, "Talk to Zirma". */
@@ -25,6 +26,9 @@ export function chatTitle(id: string, conversations: readonly { id: string; titl
   const asked = first?.goal.replace(/\s+/g, " ").trim();
   return asked || t("desk.talk");
 }
+/** Any conversation's name by its id, a goal's main thread as that. */
+export const chatNames = (conversations: readonly { id: string; title: string }[] | undefined, runs: readonly Run[] | undefined) =>
+  (id: string): string => (id === MAIN_THREAD ? t("theme.main") : chatTitle(id, conversations, runs));
 
 /** One address and another, as Links keeps them (one form for two ways of writing the same page). An address Links
  * cannot read is kept as it was written: it is then only the same as itself, which is all a comparison needs. */
@@ -99,6 +103,12 @@ export function overviewIcons(goals: readonly Pick<GoalSummary, "id" | "overview
 export const BenchMark = ({ hue }: { hue: string }) => <span className="gl-mark" data-k={hue}><Icon name="desk" /></span>;
 /** A goal's: the one chosen for its overview, else a folder. */
 export const GoalMark = ({ icon, hue }: { icon: string | null; hue: string }) => <span className="gl-mark" data-k={hue}>{icon ? <PageGlyph name={icon} /> : <Icon name="folder" />}</span>;
+
+/** What a view lately open is called: its workbench's name, or its note's, or what it has. */
+export const viewName = ({ bench, items, web }: View, info: ItemInfo): string => (bench ? benchName(bench) : info.name(items.findLast(isPage) ?? items[0]!, web));
+/** Its icon: a workbench's when it is two items, else that of the one it is. */
+export const ViewMark = ({ view: { goal, bench, items }, info }: { view: View; info: ItemInfo }) =>
+  (bench || items.length > 1 ? <BenchMark hue={goal.hue} /> : <ItemMark item={items[0]!} info={info} />);
 
 /** A link's site, by the icon Links keeps for it; a globe until it has drawn, and for good when there is none or it will
  * not draw. */

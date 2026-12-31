@@ -32,6 +32,8 @@ export interface NavProps {
   onPage(key: string): void;
   /** Shown as a sheet (phone): a button closes it. */
   onClose?: () => void;
+  /** Shown as a sheet: opens the search over everything, in the sheet's place. */
+  onSearch?: () => void;
   /** Switch between Chinese and English. */
   onLanguage(): void;
 }
@@ -87,7 +89,7 @@ export function ViewButtons({ onLanguage }: { onLanguage(): void }) {
   );
 }
 
-export function Nav({ state, pages, page, mode, session, onSession, onNewProjectSession, connection, onArchive, onShowArchive, onPage, onClose, onLanguage }: NavProps) {
+export function Nav({ state, pages, page, mode, session, onSession, onNewProjectSession, connection, onArchive, onShowArchive, onPage, onClose, onSearch, onLanguage }: NavProps) {
   const { archive, archiving, archiveError, asking, dialogs } = useArchive(onArchive);
   const archiveMenu = (
     <details className="archive-menu" onBlur={(event) => {
@@ -131,9 +133,11 @@ export function Nav({ state, pages, page, mode, session, onSession, onNewProject
 
   return (
     <nav className="nav" aria-label={t("nav.label")}>
-      {/* Searching is ⌘K's panel and the ask bar; the sheet on a phone only needs its way out. */}
+      {/* The search over everything is the top bar's button and ⌘K; a phone has neither, so its sheet has the way in,
+          beside its way out. */}
       {onClose && (
         <div className="nav-top">
+          {onSearch && <button type="button" className="nav-item nav-search" onClick={onSearch} aria-haspopup="dialog"><Icon name="search" /><span className="label">{t("pal.label")}</span></button>}
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t("common.close")} title={t("common.close")}><Icon name="close" /></button>
         </div>
       )}

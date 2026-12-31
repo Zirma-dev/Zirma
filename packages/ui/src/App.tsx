@@ -39,6 +39,8 @@ import { pageBeside, useEdgeSwipe } from "./swipe.ts";
 import { useDockShortcuts } from "./prefs.ts";
 import { automationTitle } from "./shell/automationText.ts";
 import { Palette } from "./shell/Palette.tsx";
+import { goalSource } from "./pages/goal/findGoals.tsx";
+import { hasPanes } from "./pages/goal/webPanes.ts";
 import { Pair } from "./access/Pair.tsx";
 import { assistantNameFor, detectLocale, getLocale, nextLocale, setAssistant, setLocale, t, useLocale, type Locale } from "./i18n/index.ts";
 import { getScheme, setAppearance } from "./scheme.ts";
@@ -184,6 +186,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   };
 
   const togglePalette = useCallback(() => setPalette((open) => !open), []);
+  const openPalette = useCallback(() => setPalette(true), []);
   const focusTalk = talk.focus;
   // Talking is the ask bar's: the palette gets out of its way.
   const talkFromKeys = useCallback(() => { setPalette(false); focusTalk(true); }, [focusTalk]);
@@ -309,7 +312,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
         {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined}
           heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: beside } : undefined}
-          more={{ onSearch: togglePalette, fresh: newThings, onSettings: navMode === "full" ? undefined : () => goPage("core.settings") }}
+          onSearch={openPalette} more={{ fresh: newThings, onSettings: navMode === "full" ? undefined : () => goPage("core.settings") }}
           zirma={{ open: panelMode === "open", toggle: solo ? undefined : arrangement.toggleZirma }} own={frame.setBarHost} held={frame.held} />}
         <div className="sidebar" data-visible={navDrawn || undefined} data-leaving={navLeaving || undefined} inert={navLeaving || undefined}>
           {navDrawn && (
@@ -317,7 +320,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
               <div className="side-view side-nav" inert={pageSide || undefined}>
                 <CrashGuard part="side" resetKey={current?.key ?? ""}><Nav state={state} pages={pages.listed} page={current?.key ?? ""} mode={phone ? "all" : pages.mode} session={bare ? route.session : null}
                   onSession={chats.openSession} onNewProjectSession={(projectId) => chats.openSession(null, projectId)} connection={connection} onArchive={chats.archive} onShowArchive={() => setShowArchive(true)}
-                  onPage={(key) => { if (key === current?.key) frame.setNavPeek(false); openPage(key); }} onClose={phone ? () => setSheet(null) : undefined} onLanguage={switchLanguage} /></CrashGuard>
+                  onPage={(key) => { if (key === current?.key) frame.setNavPeek(false); openPage(key); }} onClose={phone ? () => setSheet(null) : undefined} onSearch={phone ? () => { setSheet(null); openPalette(); } : undefined} onLanguage={switchLanguage} /></CrashGuard>
               </div>
               {!phone && (
                 <div className="side-view side-page" inert={!pageSide || undefined} data-k={current?.k}>
@@ -363,7 +366,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                 snapshot: state.modules[moduleOf(current)], fresh, areas: state.areas ?? [], state, name, saveName: opening.saveName,
                 focus: route.item, onFocused: pages.onFocused, openConversation: chats.openConversation, line: talk.line, refresh, told,
                 // The column stays the page's while the user looks at the pages list: it only slides out of view.
-                go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots, bar: frame.bar,
+                go: goTo, onSearch: openPalette, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots, bar: frame.bar,
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },
                 chat: { selected, onSelect: chats.openHere, arriving: chats.arriving, onArrived: chats.arrived, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
               })}</CrashGuard></div>
@@ -421,6 +424,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
             links: linksHere && ((words, listed) => findLinks(words, { items: linkItems(linksHere.places, linksHere.clips), topics: linksHere.topics }, state.areas ?? [], listed,
               { onLink: openLink, onCategory: (id) => goTo("link.list", id) })),
             notes: !!snapshotOf(state, "note"),
+            goals: goalSource(state, { here: current?.group === "goals", phone, panes: hasPanes, onGoal: (address) => goTo("goal.home", address), onLink: openLink }),
             covers,
             onFound: chats.openFound,
             onOpen: goTo,

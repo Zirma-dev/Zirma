@@ -47,8 +47,8 @@ export function PhoneFolder({ goal, notes: snapshot, covers, page, head, home, g
   };
   return (
     <FolderFrame name={goal.name} host={null} drawer={drawer} orders={orders} style={sheetWidth(drawn)}
-      side={<NotesSide pages={listed.shown} yours={yours} kept={NONE_KEPT} at={at} open={unfolded} marked={marked} fresh={null} deleted={0} scope={{ root: goal.folder, head }}
-        connect={folder.connecting} drag={folder.drag} onOpen={(id) => void openPage(id)} onNew={(parent, name) => void makes.newPage(parent, undefined, name)} onToggle={folder.toggle} onDeleted={NOTHING} />}
+      side={<NotesSide yours={yours} kept={NONE_KEPT} at={at} open={unfolded} marked={marked} fresh={null} deleted={0} scope={{ root: goal.folder, head }}
+        connect={folder.connecting} drag={folder.drag} onOpen={(id) => void openPage(id)} onNew={(parent) => void makes.newPage(parent)} onToggle={folder.toggle} onDeleted={NOTHING} />}
       cards={<>{drawn.answer.card}{connect.card}<SheetCards sheet={drawn} /></>}>
       <SheetTop sheet={drawn} lead={<button type="button" className="nt-ib nt-only-narrow" onClick={drawer.show} aria-label={t("notes.pages")}><Icon name="rail" /></button>} />
       <LibraryMissing notes={snapshot} />

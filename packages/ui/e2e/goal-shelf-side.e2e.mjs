@@ -1,5 +1,5 @@
-/** The shelf and its side (docs/design/desk.md §17.1, first half): the search over goals, workbenches, notes and links;
- * every goal, those put away, and the views lately open, gone back to in one press as they were left; the folders in the
+/** The shelf and its side (docs/design/desk.md §17.1, first half): the app's search over goals, workbenches, notes and
+ * links, as it is there (elsewhere: one-search.e2e.mjs); every goal, those put away, and the views lately open, gone back to in one press as they were left; the folders in the
  * groups the user makes, dragged from one to another; a folder put away and put back with all it had. In both languages,
  * wide, narrow and dark, on a real home node over a throwaway world with five goals; no model is asked, no site reached.
  * (What a folder looks like and opens on: goal-shelf.e2e.mjs.)
@@ -18,20 +18,20 @@ import { untidy } from "./goalWorld.mjs";
 
 const WORDS = {
   zh: {
-    root: "Goals", overviewPage: "Overview", goalPage: "Goal", title: "目标", find: "搜索", all: "全部主题", away: "已归档", recent: "最近", settings: "设置", more: "更多", overview: "总览", beside: "放在旁边",
+    root: "Goals", overviewPage: "Overview", goalPage: "Goal", title: "目标", all: "全部主题", away: "已归档", recent: "最近", settings: "设置", more: "更多", overview: "总览", beside: "放在旁边",
     names: ["机器学习", "学数据库", "读《城市与人》", "写一篇随笔", "摄影练习"], groups: ["在学", "在做"], fresh: "以后", again: "慢慢来",
     derive: "反向传播的推导", symbols: "符号表", loss: "损失函数笔记", street: "第二章 街道", bench: "推导逻辑回归", link: "从零写神经网络", auto: "每周找一篇新论文",
     archive: "归档", back: "放回去", archived: "「机器学习」归档了，停了 1 个自动任务", returned: "「机器学习」放回去了，1 个自动任务接着做", none: "还没有归档的。",
     newGroup: "新分组", groupName: "分组的名字", rename: "改名", up: "上移", down: "下移", remove: "去掉分组", noGroup: "不分组", moveTo: "移到", removed: "去掉了分组", empty: "把文件夹拖到这里", taken: "已经有",
-    book: "写一本小书", make: "新的主题「写一本小书」",
+    book: "写一本小书",
   },
   en: {
-    root: "Goals", overviewPage: "Overview", goalPage: "Goal", title: "Goals", find: "Search", all: "All folders", away: "Archived", recent: "Recent", settings: "Settings", more: "More", overview: "Overview", beside: "Put beside",
+    root: "Goals", overviewPage: "Overview", goalPage: "Goal", title: "Goals", all: "All folders", away: "Archived", recent: "Recent", settings: "Settings", more: "More", overview: "Overview", beside: "Put beside",
     names: ["Machine learning", "Databases", "Reading “Cities and people”", "An essay", "Photography"], groups: ["Learning", "Making"], fresh: "Later", again: "No hurry",
     derive: "Deriving backpropagation", symbols: "Symbols", loss: "Notes on loss functions", street: "Chapter two, streets", bench: "Derive logistic regression", link: "Networks from scratch", auto: "A new paper every week",
     archive: "Archive", back: "Put back", archived: "Archived “Machine learning”; 1 automation stopped", returned: "“Machine learning” is back; 1 automation goes on", none: "Nothing archived yet.",
     newGroup: "New group", groupName: "The group's name", rename: "Rename", up: "Move up", down: "Move down", remove: "Remove the group", noGroup: "No group", moveTo: "Move to", removed: "Removed the group", empty: "Drag a folder here", taken: "already",
-    book: "Write a small book", make: "New folder “Write a small book”",
+    book: "Write a small book",
   },
 };
 const SITE = "https://course.example.edu/zero-to-hero";
@@ -98,11 +98,15 @@ async function open(t, { locale, width, height = 820, colorScheme = "light", gro
       stands: (wanted, message) => becomes(one.shelf, wanted, message),
       folder: (name) => tab.locator(".gl-folder").filter({ has: tab.locator(".gl-folder-name", { hasText: only(name) }) }),
       heading: (name) => tab.locator(".gl-shelf-h").filter({ has: tab.locator("h2", { hasText: only(name) }) }),
-      /** The side's rows, or the search's over the page: each name, with the small words after or under it. */
+      /** The side's rows: each name, with the small words after or under it. */
       rows: (at = ".gl-nav") => tab.locator(`${at} .nt-node`).evaluateAll((all) => all.map((row) => {
         const small = row.querySelector(".nt-name small")?.textContent, name = row.querySelector(".nt-name");
         return [name.firstChild.textContent, small, row.hasAttribute("data-current") ? "current" : null].filter(Boolean).join("|");
       })),
+      /** What the search lists: each row's kind, name and small words; the pages and commands left out. */
+      found: () => tab.locator(".pal [role=option]").evaluateAll((all) => all.filter((row) => !["page", "command", "ask"].includes(row.dataset.kind))
+        .map((row) => [row.dataset.kind, row.querySelector(".pal-label").textContent, row.querySelector("small")?.textContent].filter(Boolean).join("|"))),
+      async search(words) { await tab.keyboard.press("ControlOrMeta+k"); const field = tab.locator(".pal input"); await field.waitFor(); if (words) await field.fill(words); return field; },
       recent: () => one.rows(`.gl-group[aria-label="${w.recent}"]`),
       row: (name, at = ".gl-nav") => tab.locator(`${at} .nt-node`).filter({ has: tab.locator(".nt-name", { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }) }).first(),
       press: (name, at) => one.row(name, at).locator(".nt-node-main").click(),
@@ -139,17 +143,17 @@ async function open(t, { locale, width, height = 820, colorScheme = "light", gro
 }
 
 for (const locale of ["zh", "en"]) {
-  test(`The shelf's side (${locale}, 1180px): the search, every folder, those put away, and the views lately open, as they were left`, async (t) => {
+  test(`The shelf's side (${locale}, 1180px): every folder, those put away, and the views lately open, as they were left`, async (t) => {
     const world = await open(t, { locale, width: 1180 }), { w, broke } = world;
     let app = await world.window();
     await app.stands({ "": [w.names[4]], [w.groups[0]]: w.names.slice(0, 3), [w.groups[1]]: [w.names[3]] });
-    // The search on top, then two pages; no "Recent" while nothing was open; the settings at the foot, once.
+    // Two pages; no "Recent" while nothing was open; the settings at the foot, once.
     assert.deepEqual(await app.rows(), [`${w.all}|current`, w.away]);
-    assert.equal(await app.page.locator(".gl-nav input").getAttribute("placeholder"), w.find);
+    assert.equal(await app.page.locator(".gl-nav input").count(), 0, "finding is the app's search");
     assert.equal(await app.page.locator(".sidebar[data-visible]").count(), 1);
     assert.equal(await app.page.locator(".sidebar").getByText(w.settings, { exact: true }).count(), 1);
     assert.deepEqual(await app.page.locator(".gl-top").textContent(), w.title);
-    assert.equal(await app.page.locator(".gl-top button").count(), 0, "the side has the search");
+    assert.equal(await app.page.locator(".gl-top button").count(), 0);
     await app.tidy("the shelf");
     await app.shot("1-shelf");
 
@@ -193,10 +197,9 @@ for (const locale of ["zh", "en"]) {
     const hue = await app.folder(w.names[0]).getAttribute("data-k"), hues = (at) => app.page.locator(`${at} .gl-mark:has([data-icon="desk"], [data-icon="home"])`).evaluateAll((all) => all.map((mark) => mark.dataset.k));
     assert.notEqual(hue, "violet", "not the goals' own colour, which would say nothing");
     assert.deepEqual(await hues(`.gl-group[aria-label="${w.recent}"]`), [hue, hue]);
-    const search = app.page.locator(".nt-find-field input");
-    await search.fill(w.bench);
-    await app.becomes(() => hues(".gl-find"), [hue]);
-    await search.fill("");
+    await app.search(w.bench);
+    await app.becomes(() => hues(".pal"), [hue]);
+    await app.page.keyboard.press("Escape");
     await app.tidy("with Recent");
     await app.shot("2-recent");
 
@@ -276,64 +279,53 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(broke, []);
   });
 
-  test(`The shelf's search (${locale}, 1180px): goals, workbenches, notes and links by name, straight there; a new one by a name nothing has`, async (t) => {
+  test(`The search on the shelf (${locale}, 1180px): goals, workbenches, notes and links by name, straight there`, async (t) => {
     const world = await open(t, { locale, width: 1180 }), { w, ids, broke, op } = world;
     await op("goal.archive", { id: ids[1] });
     const app = await world.window(), { page } = app;
     await page.locator(".gl-folder").first().waitFor();
-    // ⌘K goes to the field; what it finds stands where the rows were.
-    await page.keyboard.press("ControlOrMeta+k");
-    const field = page.locator(".gl-nav input");
-    assert.equal(await field.evaluate((one) => one === document.activeElement), true);
-    assert.equal(await page.locator(".gl-finder").count(), 0);
+    // Before anything is typed, every goal as they stand on the shelf; nothing was open lately.
+    const goals = [w.names[4], w.names[0], w.names[2], w.names[3]].map((name) => `goal|${name}`);
+    const field = await app.search();
+    assert.deepEqual(await app.found(), goals);
     await field.fill(w.names[0]);
-    assert.deepEqual(await app.rows(), [w.names[0]]);
+    await app.becomes(app.found, [`goal|${w.names[0]}`]);
     await field.fill(w.bench);
-    assert.deepEqual(await app.rows(), [`${w.bench}|${w.names[0]}`]);
+    await app.becomes(app.found, [`bench|${w.bench}|${w.names[0]}`]);
     await field.fill(w.link);
-    await app.becomes(app.rows, [`${w.link}|${w.names[0]}`]);
+    await app.becomes(app.found, [`link|${w.link}|${w.names[0]}`]);
+    // By its site too.
+    await field.fill("course.example");
+    await app.becomes(app.found, [`link|${w.link}|${w.names[0]}`]);
     // One put away says so, and is found all the same. Every word typed counts, in any order; the overview's page is no note.
     await field.fill(w.names[1]);
-    assert.deepEqual(await app.rows(), [`${w.names[1]}|${w.away}`]);
+    await app.becomes(app.found, [`goal|${w.names[1]}|${w.away}`]);
     await field.fill(w.overviewPage);
-    assert.ok(!(await app.rows()).some((row) => row.startsWith(w.overviewPage)));
+    await page.waitForTimeout(400);
+    assert.deepEqual((await app.found()).filter((row) => row.startsWith(`note|${w.overviewPage}`)), []);
     await field.fill(locale === "zh" ? "推导" : "deriv");
-    assert.deepEqual(await app.rows(), [`${w.bench}|${w.names[0]}`, `${w.derive}|${w.names[0]}`]);
+    await app.becomes(async () => (await app.found()).map((row) => row.split("|").slice(0, 2).join("|")), [`bench|${w.bench}`, `note|${w.derive}`]);
     await app.tidy("what it found");
     await app.shot("3-search");
-    // ↓ goes through them; Enter in the field is the first.
+    // ↓ goes through them, the cursor still in the field; Enter opens the one chosen.
+    const chosen = () => page.locator(".pal [aria-selected=true] .pal-label").textContent();
     await field.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
-    assert.equal(await page.evaluate(() => document.activeElement.querySelector(".nt-name").firstChild.textContent), w.derive);
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowUp");
+    assert.equal(await chosen(), w.derive);
+    await field.press("ArrowUp");
+    assert.equal(await chosen(), w.bench);
     await field.press("Enter");
     await app.becomes(app.middle, [w.derive, w.symbols], "a workbench opens as it is");
-    // In a goal ⌘K brings the search over the page: what was open lately and every goal, then what is typed.
+    // In a goal the same: what was open lately and every goal, then what is typed.
     await app.still();
-    await page.keyboard.press("ControlOrMeta+k");
-    await page.locator(".gl-finder .nt-node").first().waitFor();
-    assert.deepEqual(await app.rows(".gl-finder"), [`${w.bench}|${w.names[0]}`, w.names[4], w.names[0], w.names[2], w.names[3]], "as they stand on the shelf");
+    await app.search();
+    assert.deepEqual(await app.found(), [`view|${w.bench}|${w.names[0]}`, ...goals]);
     await app.tidy("the search over a goal");
     await app.shot("4-finder");
-    await page.locator(".gl-finder input").fill(w.street);
-    await page.locator(".gl-finder input").press("Enter");
+    await field.fill(w.street);
+    await page.locator(".pal [data-kind=note]").waitFor();
+    await field.press("Enter");
     await app.becomes(app.middle, [w.street]);
     await app.back();
-    // Escape empties it, and the rows are back.
-    await field.fill("zzz");
-    await field.press("Escape");
-    assert.equal(await field.inputValue(), "");
-    assert.equal((await app.rows())[0], `${w.all}|current`);
-
-    // A name nothing has: the one row makes a goal with it.
-    await field.fill(w.book);
-    assert.deepEqual(await app.rows(), [w.make]);
-    await field.press("Enter");
-    const card = page.locator(".gl-card");
-    await card.waitFor();
-    assert.equal(await card.locator("input").first().inputValue(), w.book);
-    await app.tidy("the card for a new one");
     assert.deepEqual(broke, []);
   });
 
@@ -483,7 +475,7 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(broke, []);
   });
 
-  test(`The shelf in a narrow window (${locale}, dark): with its side folded away the search and the way to those put away are on the page`, async (t) => {
+  test(`The shelf in a narrow window (${locale}, dark): with its side folded away the way to those put away is on the page, and the search over it`, async (t) => {
     const world = await open(t, { locale, width: 760, colorScheme: "dark" }), { w, ids, broke, op } = world;
     await op("goal.archive", { id: ids[1] });
     const app = await world.window(), { page } = app;
@@ -491,14 +483,13 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".sidebar[data-visible]").count(), 0, "a window under 900 starts with the sidebar folded");
     await app.tidy("a narrow shelf");
     await app.shot("1-shelf");
-    await page.locator(".gl-top-find").click();
-    await page.locator(".gl-finder input").fill(w.street);
-    assert.deepEqual(await app.rows(".gl-finder"), [`${w.street}|${w.names[2]}`]);
+    await page.locator(".topbar-search").click();
+    await page.locator(".pal input").fill(w.street);
+    await app.becomes(async () => (await app.found()).map((row) => row.split("|").slice(0, 2).join("|")), [`note|${w.street}`]);
     await app.tidy("the search over it");
     await app.shot("2-finder");
     await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    await page.locator(".gl-finder").waitFor({ state: "detached" });
+    await page.locator(".pal").waitFor({ state: "detached" });
     await page.locator(".gl-shelf-foot .gl-quiet", { hasText: w.away }).click();
     await app.becomes(() => page.locator(".gl-folder-name").allTextContents(), [w.names[1]]);
     await app.tidy("those put away, narrow");
@@ -507,8 +498,6 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".gl-shelf-h").first().waitFor();
     // Unfolded, it is as wide windows have it.
     await page.locator(".topbar .icon-btn").first().click();
-    await page.locator(".gl-nav input").waitFor();
-    assert.equal(await page.locator(".gl-top-find").count(), 0);
     await app.row(w.all).locator(".nt-tw").click();
     await app.row(w.names[0]).locator(".nt-tw").click();
     await app.tidy("with its side out, the tree unfolded");

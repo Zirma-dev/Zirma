@@ -8,6 +8,20 @@ export function focusNear(home: HTMLElement, around: ParentNode | null = home.pa
   if (document.activeElement !== home) around?.querySelector<HTMLElement>("button:not(.nt-tw)")?.focus({ preventScroll: true });
 }
 
+/** Where the cursor is now, and the way to put it back there once something over the page has gone: nothing happens when
+ * that place is gone too, or the cursor is already somewhere else. */
+export function heldCursor(): () => void {
+  const home = document.activeElement, chosen = getSelection();
+  const at = chosen?.rangeCount && home?.contains(chosen.anchorNode) ? chosen.getRangeAt(0).cloneRange() : null;
+  return () => {
+    if (!(home instanceof HTMLElement) || !home.isConnected || document.activeElement !== document.body) return;
+    home.focus({ preventScroll: true });
+    // A page being written gets the cursor at its start, and the editor moves it back only a moment later: a key
+    // pressed in between would write there.
+    if (at && home.contains(at.startContainer)) { chosen!.removeAllRanges(); chosen!.addRange(at); }
+  };
+}
+
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
 /** What such a field needs: it has the cursor, its words chosen. Enter, or going elsewhere, gives what it says; Esc gives

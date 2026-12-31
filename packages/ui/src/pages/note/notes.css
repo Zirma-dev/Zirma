@@ -54,14 +54,6 @@
 .nt-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-step svg { flex: none; width: 15px; height: 15px; }
 .nt-next { margin-left: auto; }
-/* "Search or create" at the top of the sidebar, with + beside it (§4.2) */
-.nt-find { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px 6px 8px; }
-.nt-in-app .nt-find { padding: 2px 8px 6px; }
-.nt-find-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; background: var(--wash); color: var(--muted); }
-.nt-find-field svg { flex: none; width: 14px; height: 14px; }
-.nt-find-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); font-size: .8125rem; }
-.nt-find-field:focus-within { box-shadow: 0 0 0 1px var(--line); background: var(--raise); }
-.nt-found-path { flex: none; max-width: 45%; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Zirma changed one of its pages: a quiet word in the corner, not a line over the page's words (§3.4) */
 .nt-whisper { position: absolute; top: 52px; right: 16px; z-index: 16; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 6px 18px oklch(0 0 0 / .08); color: var(--copy); font-size: .8125rem; }
 .nt-whisper-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -118,6 +110,10 @@
    the heading's words, the chosen order's name cut short before it crowds "Yours". */
 .nt-label > span { flex: none; }
 .nt-top-order { margin-left: auto; height: 22px; margin-block: -1px; padding: 0 4px 0 6px; border-radius: 6px; gap: 4px; }
+/* The way to a new page, after it at the same height, over the + each row has; alone while there is no order to choose. */
+.nt-label-new { width: 24px; height: 24px; margin: calc(-1 * var(--s-2)) calc(-1 * var(--s-6)) calc(-1 * var(--s-2)) 0; border-radius: 6px; }
+.nt-label > span + .nt-label-new { margin-left: auto; }
+.nt-label-new svg { width: 15px; height: 15px; }
 .nt-top-order .choice-value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nt-top-order svg:not(.caret) { width: 13px; height: 13px; }
 @media (hover: hover) { .nt-kid:hover { background: var(--wash); color: var(--ink); } }
@@ -332,6 +328,7 @@
  * keeps the compact sizes. */
 @media (max-width: 700px) and (pointer: coarse) {
   .nt-top .nt-ib, .nt-side-head .nt-ib { width: 44px; height: 44px; }
+  .nt-label-new { width: 44px; height: 36px; margin: calc(-1 * var(--s-8)) calc(-1 * var(--s-16)) calc(-1 * var(--s-8)) 0; }
   .nt-doc, .nt-move input, .nt-bar input { font-size: max(16px, 1rem); }
   .nt-recent-head .nt-btn { height: 36px; }
 }

@@ -75,8 +75,8 @@ export const goalPages = [
     },
     panes: panesAt,
     // An open folder shows the notes' own page inside it, so it is handed what that page is.
-    render: ({ snapshot, refresh, item, go, side, bar, head, state, line, chat }) => (
-      <Goals snapshot={snapshot} cursor={state.cursor} refresh={refresh} notes={snapshotOf(state, "note")} goalPages={pagesOfGoals(state)} modules={state.modules} address={item} go={go} side={side} bar={bar} head={head} chat={chat}
+    render: ({ snapshot, refresh, item, go, side, bar, head, onSearch, state, line, chat }) => (
+      <Goals snapshot={snapshot} cursor={state.cursor} refresh={refresh} notes={snapshotOf(state, "note")} goalPages={pagesOfGoals(state)} modules={state.modules} address={item} go={go} side={side} bar={bar} head={head} onSearch={onSearch} chat={chat}
         todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} conversations={state.conversations} receipts={state.receipts} proposals={state.proposals} line={line} />
     ),
   }),

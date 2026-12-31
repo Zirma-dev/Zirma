@@ -128,13 +128,13 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
   const [importing, setImporting] = useState(false);
 
   const sideParts = (
-    <NotesSide pages={shown} yours={yours} kept={kept} at={at} open={unfolded} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
+    <NotesSide yours={yours} kept={kept} at={at} open={unfolded} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // "Look at it with Zirma" on a right-clicked page: the pages being chosen with it, or it alone.
         together: line ? { pages: (id) => (connect.choosing ? [...new Set([...connect.chosen, id])] : [id]), go: connect.start } : undefined,
       }} drag={drag}
-      onOpen={(id) => void openPage(id)} onNew={(parent, name) => void makes.newPage(parent, undefined, name)} onToggle={toggle} onDeleted={() => setDeletedOpen(true)}
+      onOpen={(id) => void openPage(id)} onNew={(parent) => void makes.newPage(parent)} onToggle={toggle} onDeleted={() => setDeletedOpen(true)}
       onLinks={savedLinks ? () => setImporting(true) : undefined} />
   );
   // Connect's bar lives above the tree; where the tree is folded into a drawer (a phone, a narrow window), it is on the page

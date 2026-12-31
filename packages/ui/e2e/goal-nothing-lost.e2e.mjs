@@ -181,7 +181,7 @@ test("By the keyboard (en, 1280px): once a row's menu, a name's field or the sea
 
   await row(w.loss).locator(".nt-node-main").focus();
   await page.keyboard.press("Meta+k");
-  const search = page.locator(".gl-find input");
+  const search = page.locator(".pal input");
   await search.waitFor();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Escape");
