@@ -4,7 +4,7 @@
  *
  * The page has no field of its own to add a todo: a todo is typed in the line under the page, lands at once as
  * typed, and Zirma makes it right where it is (useSaid.ts, docs/design/one-line.md). */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Area, Automation, CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
 import { SAMPLE_OFF_WORDS, type TodoSnapshot } from "@zirma/module-todo/types";
@@ -56,6 +56,8 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
   const now = useNow(60_000);
   const phone = useMedia(PHONE);
   const { today, todos } = snapshot;
+  const latest = useRef(todos);
+  latest.current = todos;
   /** Puts a todo in the line under the page: a day, an hour or "done" changes it at once (shell/say.ts); words that
    * say more go to Zirma with the todo. */
   const say = (todo: Item) => {
@@ -65,11 +67,14 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
       key: `todo:say:${todo.id}`, label: todo.title.length > 24 ? `${todo.title.slice(0, 23)}…` : todo.title, placeholder: t("say.placeholder"),
       chips: [...quickDays(today).map(([, word]) => word), t("say.done")],
       send: async (words) => {
-        const change = todoChange(words, today, todo);
+        // As this window shows it now, which may be later than when it was put in the line: a change it has not heard of
+        // is then refused, not written over, as everywhere else on the page.
+        const asShown = latest.current.find((one) => one.id === todo.id) ?? todo;
+        const change = todoChange(words, today, asShown);
         if (!change) { await line.ask(t("say.goal.todo", { title: todo.title, text: words }), { id: `todo:${todo.id}`, title: todo.title.slice(0, 200) }); return; }
         await ("done" in change
-          ? api.op("todo.complete", { id: todo.id })
-          : api.op("todo.update", { id: todo.id, patch: { ...change.patch, startDate: "" } }));
+          ? api.op("todo.complete", { id: todo.id, revision: asShown.revision })
+          : api.op("todo.update", { id: todo.id, revision: asShown.revision, patch: { ...change.patch, startDate: "" } }));
       },
     });
   };

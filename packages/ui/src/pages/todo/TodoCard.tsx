@@ -16,10 +16,22 @@ import { Icon, KeepDrop, Lead } from "./parts.tsx";
 export function TodoCard({ todo, today, all, areas, now, go, onClose, onError, onSay }: { todo: Item; today: string; all: Item[]; areas: Area[]; now: number; go?(page: string, item?: string): void; onClose(): void; onError: OnError; onSay?: () => void }) {
   const { busy, run } = useRun<TodoOp>(onError);
   const [title, setTitle] = useState(todo.title);
+  /** The title the user is typing over, from their first key until their words are saved; null when they are not. */
+  const [over, setOver] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  if (useChanged(todo.title)) setTitle(todo.title);
+  // Renamed elsewhere (another device, Zirma reading the line it was typed as): the field follows, but never takes away
+  // what is being typed in it.
+  if (useChanged(todo.title) && over === null) setTitle(todo.title);
   const patch = (change: Record<string, unknown>) => void run("todo.update", { id: todo.id, revision: todo.revision, patch: change });
-  const saveTitle = () => { const next = title.trim(); if (next && next !== todo.title) patch({ title: next }); else setTitle(todo.title); };
+  const saveTitle = () => {
+    if (over === null) return;
+    const next = title.trim();
+    const settle = (words: string) => { setOver(null); setTitle(words); };
+    // Nothing of the user's to save: the todo's title as it is now, not the one they began from.
+    if (!next || next === over || next === todo.title) { settle(todo.title); return; }
+    // Refused (it changed in that very moment), the words stay in the field, to be saved again.
+    void run("todo.update", { id: todo.id, revision: todo.revision, patch: { title: next } }, () => settle(next));
+  };
   const area = areas.find((candidate) => candidate.id === todo.area);
   const repeat = todo.source?.repeat;
   const streak = streakOf(todo, all);
@@ -34,7 +46,7 @@ export function TodoCard({ todo, today, all, areas, now, go, onClose, onError, o
         <div className="todo-card-head">
           <Lead todo={todo} today={today} onError={onError} />
           <textarea className="todo-card-title" value={title} rows={1} maxLength={500} aria-label={t("todo.titleOf")} disabled={busy}
-            onChange={(event) => setTitle(event.target.value)} onBlur={saveTitle}
+            onChange={(event) => { setTitle(event.target.value); setOver((was) => was ?? todo.title); }} onBlur={saveTitle}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLTextAreaElement).blur(); } }} />
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t("common.close")}>×</button>
         </div>

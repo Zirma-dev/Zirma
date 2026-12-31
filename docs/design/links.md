@@ -301,7 +301,7 @@ Bruce 觉得手机上「常去」的 Add 太占地方，要整体看一遍视图
 - 去掉 `link_topics_name`，改成 `(coalesce(parent_id, area, ''), lower(name))` 唯一。
 - `link_items`：网站也能有 `topic_id`（原来的表结构已经允许）。再加 `pinned INTEGER NOT NULL DEFAULT 1`：原有的网站都钉着，导入的网站默认不钉。
 - `link_imports`：`id`、`at`、`count`、`item_ids`（JSON），给撤销用，留最近 5 次。
-- 新操作：`link.topic` 加 `parentId`；`link.merge { id, into }`；`link.place { id, topicId?, pinned? }`；`link.import { importId, entries }`（一次最多 300 条，页面每 150 条发一次）；`link.import_undo { importId }`。读书签文件和排提议都在页面上做（`modules/links/src/bookmarks.ts`），主节点只写确认过的。
+- 新操作：`link.topic` 加 `parentId`；`link.merge { id, into }`；`link.place { id, topicId?, pinned? }`；`link.import { importId, entries }`（一次最多 300 条，页面每 150 条发一次；中断后再试用同一个 `importId` 从头发，已经进来的跳过，撤销仍是整批）；`link.import_undo { importId }`。读书签文件和排提议都在页面上做（`modules/links/src/bookmarks.ts`），主节点只写确认过的。
 - 快照：`Topic` 加 `parentId?`。`Place` 加 `topicId?` 和 `pinned`。条数在设备上算，不进快照。
 
 ## 5. 安全和隐私

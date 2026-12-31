@@ -6,7 +6,8 @@ import { randomInt } from "node:crypto";
 import { localDate, ServiceError, type GoogleSession } from "@zirma/module-kit";
 
 const API = "https://www.googleapis.com/calendar/v3";
-const MAX_PAGES = 4;
+/** Far more pages than any calendar has: only so that a list that never ends cannot keep the module's pass for good. */
+const MAX_PAGES = 100;
 
 interface GoogleTime { date?: string; dateTime?: string }
 export interface GoogleEvent {
@@ -122,13 +123,28 @@ export async function readCalendar(session: Pick<GoogleSession, "get">, url: str
   return body;
 }
 
+/** A list of Google's, every page of it. What the mirror does not find in it is gone from the calendar, and a todo made
+ * from it is put away: a list that could not be read to its end is a failed read, never a short list. */
+async function readList<T>(session: Pick<GoogleSession, "get">, url: string, query: Record<string, string>, signal?: AbortSignal): Promise<T[]> {
+  const items: T[] = [];
+  let pageToken: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const body = await readCalendar(session, `${url}?${new URLSearchParams({ ...query, ...(pageToken ? { pageToken } : {}) })}`, signal);
+    for (const item of (body.items as T[] | undefined) ?? []) items.push(item);
+    pageToken = typeof body.nextPageToken === "string" && body.nextPageToken ? body.nextPageToken : undefined;
+    if (!pageToken) return items;
+  }
+  throw new ServiceError("unavailable", "Google Calendar's list did not end");
+}
+
 /** One account's calendars the user shows in Google (primary first) and their events from `from` to `to` (local
  * dates, inclusive). */
 export async function readAccount(
   session: Pick<GoogleSession, "get">, from: string, to: string, signal?: AbortSignal,
 ): Promise<{ calendars: Array<{ id: string; name: string; writable: boolean }>; events: EventRow[] }> {
-  const list = await readCalendar(session, `${API}/users/me/calendarList?${new URLSearchParams({ minAccessRole: "reader", maxResults: "100" })}`, signal);
-  const calendars = ((list.items as Array<{ id?: string; summary?: string; summaryOverride?: string; primary?: boolean; selected?: boolean; hidden?: boolean; accessRole?: string }> | undefined) ?? [])
+  const list = await readList<{ id?: string; summary?: string; summaryOverride?: string; primary?: boolean; selected?: boolean; hidden?: boolean; accessRole?: string }>(
+    session, `${API}/users/me/calendarList`, { minAccessRole: "reader", maxResults: "100" }, signal);
+  const calendars = list
     .filter((item) => item.id && (item.primary || (item.selected && !item.hidden)))
     .sort((a, b) => Number(!!b.primary) - Number(!!a.primary))
     .map((item) => ({ id: item.id!, name: (item.summaryOverride || item.summary || item.id!).slice(0, 120), writable: item.accessRole === "owner" || item.accessRole === "writer" }));
@@ -141,16 +157,9 @@ export async function readAccount(
   };
   const events: EventRow[] = [];
   for (const calendar of calendars) {
-    let pageToken: string | undefined;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const query = new URLSearchParams({ ...window, ...(pageToken ? { pageToken } : {}) });
-      const body = await readCalendar(session, `${API}/calendars/${encodeURIComponent(calendar.id)}/events?${query}`, signal);
-      for (const item of (body.items as GoogleEvent[] | undefined) ?? []) {
-        const row = mapEvent(item, calendar.id, calendar.name);
-        if (row) events.push(row);
-      }
-      pageToken = typeof body.nextPageToken === "string" ? body.nextPageToken : undefined;
-      if (!pageToken) break;
+    for (const item of await readList<GoogleEvent>(session, `${API}/calendars/${encodeURIComponent(calendar.id)}/events`, window, signal)) {
+      const row = mapEvent(item, calendar.id, calendar.name);
+      if (row) events.push(row);
     }
   }
   return { calendars, events };
