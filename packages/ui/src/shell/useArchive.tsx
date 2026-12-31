@@ -19,8 +19,9 @@ export function useArchive(onArchive: ArchiveConversation): {
 } {
   const api = useClient();
   // A session whose worktree holds work not committed: archiving it asks whether to keep that folder or drop it.
-  // `count`: files not committed; `ignored`: what Git ignores there, by name, which goes with the folder too.
-  const [dirty, setDirty] = useState<{ conversation: Conversation; count: number; ignored: readonly string[] } | null>(null);
+  // `count`: files not committed; `ignored`: what Git ignores there, by name, which goes with the folder too;
+  // `commits`: how many are on no branch; `branch`: the one checked out, which may not be the one it began on.
+  const [dirty, setDirty] = useState<{ conversation: Conversation; count: number; ignored: readonly string[]; commits: number; branch: string } | null>(null);
   const [unfinished, setUnfinished] = useState<{ conversation: Conversation; count: number } | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useProblem();
@@ -36,7 +37,7 @@ export function useArchive(onArchive: ArchiveConversation): {
       if (reason instanceof ApiError && reason.code === "git_dirty") {
         setUnfinished(null);
         const ignored = reason.ignored ?? [];
-        setDirty({ conversation, count: reason.count ?? (ignored.length ? 0 : 1), ignored });
+        setDirty({ conversation, count: reason.count ?? (ignored.length ? 0 : 1), ignored, commits: reason.commits ?? 0, branch: reason.branch ?? conversation.branch ?? "" });
       } else if (reason instanceof ApiError && reason.code === "archive_busy") {
         setDirty(null);
         setUnfinished({ conversation, count: reason.count ?? Math.max(1, conversation.busy + conversation.attention) });
@@ -70,24 +71,24 @@ export function useArchive(onArchive: ArchiveConversation): {
           </Pop>
         )}
         {dirty && (() => {
-          // Only what Git ignores (node_modules/, an .env): no work is left uncommitted, but the folder still holds files
-          // that go with it, so they are named and the choice is about the folder.
-          const onlyIgnored = dirty.count === 0;
-          const title = onlyIgnored ? t("archive.ignoredOnly") : t("archive.dirty", { n: dirty.count });
+          // Only what Git ignores (node_modules/, an .env), or commits on no branch: no work is left uncommitted, but the
+          // folder still holds what goes with it, so that is said and the choice is about the folder.
+          const committed = dirty.count === 0;
+          const title = !committed ? t("archive.dirty", { n: dirty.count }) : dirty.commits ? t("archive.loose") : t("archive.ignoredOnly");
           const shown = dirty.ignored.slice(0, IGNORED_SHOWN);
           return (
             <Pop onClose={() => setDirty(null)}>
               <div className="ev-edit archive-ask" role="alertdialog" aria-modal="true" aria-label={title}>
                 <div className="ev-card-head"><b>{title}</b><button type="button" className="icon-btn" onClick={() => setDirty(null)} aria-label={t("common.close")}>×</button></div>
-                {!onlyIgnored && <p>{t("archive.dirtyWhy", { branch: dirty.conversation.branch ?? "" })}</p>}
+                {dirty.commits > 0 ? <p>{t("archive.looseWhy", { n: dirty.commits })}</p> : !committed && <p>{t("archive.dirtyWhy", { branch: dirty.branch })}</p>}
                 {shown.length > 0 && <p className="archive-ignored">{t(dirty.ignored.length > shown.length ? "archive.ignoredMore" : "archive.ignored", {
                   names: shown.join(t("list.sep")), n: dirty.ignored.length,
                 })}</p>}
                 {archiveError && <p className="problem" role="alert">{archiveError}</p>}
                 <div className="ev-foot">
                   <span />
-                  <button type="button" className="danger" disabled={archiving} onClick={() => archive(dirty.conversation, "discard")}>{onlyIgnored ? t("archive.discardFolder") : t("archive.discard")}</button>
-                  <button type="button" disabled={archiving} onClick={() => archive(dirty.conversation, "keep")} autoFocus>{onlyIgnored ? t("archive.keepFolder") : t("archive.keep")}</button>
+                  <button type="button" className="danger" disabled={archiving} onClick={() => archive(dirty.conversation, "discard")}>{committed ? t("archive.discardFolder") : t("archive.discard")}</button>
+                  <button type="button" disabled={archiving} onClick={() => archive(dirty.conversation, "keep")} autoFocus>{committed ? t("archive.keepFolder") : t("archive.keep")}</button>
                 </div>
               </div>
             </Pop>

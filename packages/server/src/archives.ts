@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
-import { ConversationError, findProject, getConversation, inPhase, requestCancel, requireOpenSession, setArchivePlan, updateConversation, withCoreContext, type World } from "@zirma/core";
+import { ConversationError, findProject, getConversation, inPhase, recordBranch, requestCancel, requireOpenSession, setArchivePlan, updateConversation, withCoreContext, type World } from "@zirma/core";
 import type { Processes } from "./processes.ts";
 import type { Terminals } from "./terminals.ts";
-import { refuseLeftovers, removeWorktree } from "./workspace.ts";
+import { checkedOutBranch, refuseLeftovers, removeWorktree } from "./workspace.ts";
 
 /** A run an archived session's stop still has to reach: anything not ended. One already stopping is no harm, since
  * asking it to stop again changes nothing (requestCancel). */
@@ -120,6 +120,11 @@ export class SessionArchives {
     }
     await Promise.all([this.processes.stopSession(id), this.terminals.closeForArchive(id)]);
     if (!this.world.db.isOpen) return;
+    // It comes back on the branch it was left on: the terminal or Zirma may have switched or renamed it since it began.
+    // Read once nothing works there any more, and kept before the folder goes, so a stop in between loses neither.
+    const branch = worktree && existsSync(worktree) ? await checkedOutBranch(worktree) : null;
+    if (!this.world.db.isOpen) return;
+    if (branch) recordBranch(this.world, id, branch);
     if (worktree && project) await removeWorktree(project.path, worktree, folder === "discard");
     if (this.world.db.isOpen) withCoreContext({ actor: "user" }, () => updateConversation(this.world, id, { archived: true }));
   }

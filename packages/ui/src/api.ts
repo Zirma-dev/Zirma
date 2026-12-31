@@ -41,10 +41,13 @@ export class ApiError extends Error {
   readonly count?: number;
   /** `git_dirty`: what Git ignores in the worktree, by name, which goes with the folder too. */
   readonly ignored?: readonly string[];
+  /** `git_dirty`: how many commits in the worktree are on no branch, and the branch that keeps the others. */
+  readonly commits?: number;
+  readonly branch?: string;
   /** What a module's refusal carries for the page to say more (protocol `ErrorResponse.detail`). */
   readonly detail?: Readonly<Record<string, unknown>>;
-  constructor(status: number, message: string, code?: string, more: { count?: number; ignored?: readonly string[]; detail?: Readonly<Record<string, unknown>> } = {}) {
-    super(message); this.status = status; this.code = code; this.count = more.count; this.ignored = more.ignored; this.detail = more.detail;
+  constructor(status: number, message: string, code?: string, more: { count?: number; ignored?: readonly string[]; commits?: number; branch?: string; detail?: Readonly<Record<string, unknown>> } = {}) {
+    super(message); this.status = status; this.code = code; this.count = more.count; this.ignored = more.ignored; this.commits = more.commits; this.branch = more.branch; this.detail = more.detail;
   }
 }
 
@@ -66,11 +69,12 @@ async function answer<T>(response: Response): Promise<T> {
     return {};
   });
   if (!response.ok) {
-    const { error, code, count, ignored, detail } = (body ?? {}) as { error?: string; code?: string; count?: number; ignored?: unknown; detail?: unknown };
+    const { error, code, count, ignored, commits, branch, detail } = (body ?? {}) as { error?: string; code?: string; count?: number; ignored?: unknown; commits?: unknown; branch?: unknown; detail?: unknown };
     if (response.status === 423 && code === "web_locked") window.dispatchEvent(new Event("zirma:web-locked"));
     const names = Array.isArray(ignored) ? ignored.filter((name): name is string => typeof name === "string") : undefined;
     throw new ApiError(response.status, code === "delivery_unknown" ? t("api.uncertain") : error ?? t("api.failed", { status: response.status }), code, {
       ...(typeof count === "number" ? { count } : {}), ...(names ? { ignored: names } : {}),
+      ...(typeof commits === "number" ? { commits } : {}), ...(typeof branch === "string" ? { branch } : {}),
       ...(detail && typeof detail === "object" && !Array.isArray(detail) ? { detail: detail as Record<string, unknown> } : {}),
     });
   }

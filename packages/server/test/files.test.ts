@@ -58,20 +58,21 @@ test("files are uploaded, sent with one message, handed to the engine, and shown
     assert.ok(big === null || big.status === 413, "a file past 20 MB is refused");
 
     // Sent with a message: the run carries them, the engine gets where they are, the conversation shows them.
-    const ids = [image.id, notes.id, long.id, lease.id, scan.id];
+    // Not the order they were uploaded in: the order they are sent in is the user's.
+    const ids = [scan.id, image.id, notes.id, long.id, lease.id];
     const submitted = await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "f-1", goal: "what do these say?", attachments: ids }) });
     assert.equal(submitted.status, 202);
     const { run } = await submitted.json() as SubmitRunResponse;
     await home.idle();
     const got = seen[0].attachments!;
-    assert.deepEqual(got.map((file) => [file.name, file.as, !!file.path]), [["shot.png", "image", true], ["notes.md", "text", true], ["log.txt", "text", true], ["lease.pdf", "text", true], ["scan.pdf", "text", false]]);
-    assert.equal(readFileSync(got[3].path!, "utf8"), "Lease agreement. Rent is due on the first.", "a PDF reaches the model as the text read out of it");
-    assert.match(got[3].note!, /^PDF, 3 pages, the text read out of it/);
-    assert.match(got[4].note!, /no text could be read from it/);
+    assert.deepEqual(got.map((file) => [file.name, file.as, !!file.path]), [["scan.pdf", "text", false], ["shot.png", "image", true], ["notes.md", "text", true], ["log.txt", "text", true], ["lease.pdf", "text", true]]);
+    assert.equal(readFileSync(got[4].path!, "utf8"), "Lease agreement. Rent is due on the first.", "a PDF reaches the model as the text read out of it");
+    assert.match(got[4].note!, /^PDF, 3 pages, the text read out of it/);
+    assert.match(got[0].note!, /no text could be read from it/);
     assert.equal(getFile(home.world, image.id).runId, run.id);
 
     const detail = await (await fetch(`${base}/api/conversations/${run.conversationId}`)).json() as ConversationDetail;
-    assert.deepEqual(detail.files![run.id].map((file) => file.name), ["shot.png", "notes.md", "log.txt", "lease.pdf", "scan.pdf"]);
+    assert.deepEqual(detail.files![run.id].map((file) => file.name), ["scan.pdf", "shot.png", "notes.md", "log.txt", "lease.pdf"]);
 
     // The same request again is the same run; the same file cannot go with another message, nor can one that is gone.
     const again = await fetch(`${base}/api/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "f-1", goal: "what do these say?", attachments: ids }) });

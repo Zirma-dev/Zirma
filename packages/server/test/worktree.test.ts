@@ -108,7 +108,7 @@ test("a session in a worktree: its own folder and branch, committed, archived an
     writeFileSync(join(session.worktree, "late.txt"), "late\n");
     const refused = await post(base, `/api/conversations/${session.id}`, { archived: true });
     assert.equal(refused.status, 409);
-    assert.deepEqual(await refused.json(), { error: "1 file(s) in the worktree are not committed", code: "git_dirty", count: 1 });
+    assert.deepEqual(await refused.json(), { error: "1 file(s) in the worktree are not committed", code: "git_dirty", count: 1, branch: "zirma/add-a-new-file" });
     assert.equal((await post(base, `/api/conversations/${session.id}`, { archived: true, worktree: "discard" })).status, 200);
     assert.ok(!existsSync(session.worktree), "the worktree is gone");
     assert.match(sh("branch", "--list", "zirma/*"), /zirma\/add-a-new-file/, "its branch, with the commit, stays");
@@ -122,6 +122,74 @@ test("a session in a worktree: its own folder and branch, committed, archived an
     server.close();
     home.close();
   }
+});
+
+test("a session comes back on the branch its worktree was on when it was archived, switched or renamed since it began", async () => {
+  const { folder, sh } = repo();
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine: { submit: async () => ({ reply: "ok" }) }, modules: [] });
+  const { server, base } = await start(home);
+  try {
+    const project = await (await post(base, "/api/projects", { path: folder })).json() as { id: string };
+    await post(base, `/api/projects/${project.id}/trust`, {});
+    for (const [title, move] of [["Switched", ["switch", "-qc", "feat/switched"]], ["Renamed", ["branch", "-m", "feat/renamed"]]] as const) {
+      const session = await (await post(base, "/api/conversations", { projectId: project.id, title, worktree: true })).json() as Conversation;
+      const tree = (...args: string[]) => String(execFileSync("git", ["-C", session.worktree!, ...args], { stdio: "pipe" })).trim();
+      const update = (change: object) => post(base, `/api/conversations/${session.id}`, change);
+      tree(...move);
+      writeFileSync(join(session.worktree!, "report.txt"), "written\n");
+      tree("add", ".");
+      tree("commit", "-qm", "Write the report");
+      const tip = tree("rev-parse", "HEAD"), branch = move[move.length - 1];
+      // Asked about work not committed, the question names the branch that work's commits are on.
+      writeFileSync(join(session.worktree!, "late.txt"), "late\n");
+      const refused = await (await update({ archived: true })).json() as { code: string; branch?: string };
+      assert.deepEqual([refused.code, refused.branch], ["git_dirty", branch]);
+      const archived = await (await update({ archived: true, worktree: "discard" })).json() as Conversation;
+      assert.equal(archived.branch, branch);
+      assert.ok(!existsSync(session.worktree!));
+      assert.equal((await update({ archived: false })).status, 200, `${title}: it can be brought back`);
+      assert.deepEqual([tree("branch", "--show-current"), tree("rev-parse", "HEAD"), readFileSync(join(session.worktree!, "report.txt"), "utf8")], [branch, tip, "written\n"]);
+    }
+    assert.match(sh("branch", "--list", "zirma/*"), /zirma\/switched/, "the branch it began on stays");
+  } finally { server.close(); home.close(); }
+});
+
+test("commits on no branch are asked about before the worktree goes: Git forgets them once nothing names them", async () => {
+  const { folder, sh } = repo();
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine: { submit: async () => ({ reply: "ok" }) }, modules: [] });
+  const { server, base } = await start(home);
+  try {
+    const project = await (await post(base, "/api/projects", { path: folder })).json() as { id: string };
+    await post(base, `/api/projects/${project.id}/trust`, {});
+    const session = await (await post(base, "/api/conversations", { projectId: project.id, title: "Loose", worktree: true })).json() as Conversation;
+    const tree = (...args: string[]) => String(execFileSync("git", ["-C", session.worktree!, ...args], { stdio: "pipe" })).trim();
+    const update = (change: object) => post(base, `/api/conversations/${session.id}`, change);
+    // Off its branch, but on a commit a branch has: nothing is lost with the folder, so nothing is asked.
+    tree("switch", "-q", "--detach");
+    assert.equal((await update({ archived: true })).status, 200);
+    assert.equal((await update({ archived: false })).status, 200);
+    assert.equal(tree("branch", "--show-current"), "zirma/loose");
+
+    tree("switch", "-q", "--detach");
+    for (const name of ["one", "two"]) {
+      writeFileSync(join(session.worktree!, `${name}.txt`), `${name}\n`);
+      tree("add", ".");
+      tree("commit", "-qm", name);
+    }
+    const tip = tree("rev-parse", "HEAD");
+    const refused = await update({ archived: true });
+    assert.equal(refused.status, 409);
+    assert.deepEqual(await refused.json(), { error: "2 commit(s) in the worktree are on no branch", code: "git_dirty", count: 0, commits: 2 });
+    assert.equal(tree("rev-parse", "HEAD"), tip, "the folder is as it was");
+    // Kept, the session goes on from there; the user can let them go too.
+    assert.equal((await update({ archived: true, worktree: "keep" })).status, 200);
+    assert.equal((await update({ archived: false })).status, 200);
+    assert.equal(tree("rev-parse", "HEAD"), tip);
+    // Named by a tag they are the user's to find again: no question.
+    sh("tag", "kept", tip);
+    assert.equal((await update({ archived: true })).status, 200);
+    assert.ok(!existsSync(session.worktree!));
+  } finally { server.close(); home.close(); }
 });
 
 test("selecting an existing branch uses its tip, keeps project edits and respects other checkouts", async () => {

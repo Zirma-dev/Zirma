@@ -140,13 +140,26 @@ function merged(written: ChangedFile[]): ChangedFile[] {
 export class WorkspaceError extends Error {
   override readonly name = "WorkspaceError";
   readonly code: "not_git" | "subproject" | "no_commit" | "dirty" | "large_diff" | "changed" | "nothing" | "failed" | "default_branch" | "branch_missing" | "branch_in_use" | "detached" | "no_remote" | "no_gh";
-  /** For `dirty`: how many files are not committed. */
+  /** For `dirty`: what the folder holds that would go with it. */
   readonly count?: number;
-  /** For `dirty`: what Git ignores there, which goes with the folder too (a folder ignored as a whole is one name). */
   readonly ignored?: readonly string[];
-  constructor(code: WorkspaceError["code"], message: string, count?: number, ignored?: readonly string[]) {
-    super(message); this.code = code; this.count = count; this.ignored = ignored;
+  readonly commits?: number;
+  readonly branch?: string;
+  constructor(code: WorkspaceError["code"], message: string, held: Held = {}) {
+    super(message); this.code = code; this.count = held.count; this.ignored = held.ignored; this.commits = held.commits; this.branch = held.branch;
   }
+}
+
+/** What a folder holds that goes when it is removed (`refuseLeftovers`). */
+interface Held {
+  /** How many files are not committed. */
+  count?: number;
+  /** What Git ignores there (a folder ignored as a whole is one name). */
+  ignored?: readonly string[];
+  /** How many commits are on no branch, tag or remote. */
+  commits?: number;
+  /** The branch checked out there, which keeps the rest; none when it is on no branch. */
+  branch?: string;
 }
 
 /** Where git and gh are looked for besides the home node's PATH, which the system may have started bare. */
@@ -263,6 +276,23 @@ export async function releaseNewBranch(project: string, branch: string, createdF
   if (tip.ok && tip.out.trim() === createdFrom) await tool("git", project, ["branch", "-d", "--", branch]);
 }
 
+/** The branch a worktree has checked out; null when it is on none (a commit checked out by itself), or on one that has
+ * no commit yet, which nothing could be checked out from again. */
+export async function checkedOutBranch(root: string): Promise<string | null> {
+  const [head, tip] = await Promise.all([git(root, ["symbolic-ref", "--quiet", "HEAD"]), git(root, ["rev-parse", "--verify", "--quiet", "HEAD"])]);
+  const ref = head.out.replace(/\n$/, "");
+  return head.ok && tip.ok && ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
+}
+
+/** How many of a worktree's commits nothing would name once it is gone: made with no branch checked out, and on no
+ * branch, tag or remote since. Its own log of where it was goes with it, so Git deletes them some weeks later. */
+async function looseCommits(root: string): Promise<number> {
+  if ((await git(root, ["symbolic-ref", "--quiet", "HEAD"])).ok) return 0;
+  const count = await tool("git", root, ["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes"], 10_000);
+  if (!count.ok || !/^\d+\s*$/.test(count.out)) throw new WorkspaceError("failed", "Could not inspect the commits in the worktree");
+  return Number(count.out);
+}
+
 /** What a folder holds that its branch does not, and that goes when the folder is removed: `changed`, how many files
  * are not committed (changed, new or deleted), and `ignored`, what Git ignores, by name. `git worktree remove` takes
  * ignored files with it even from a "clean" worktree, and some are the only copy (a local draft, an .env), so both
@@ -279,12 +309,18 @@ async function leftovers(root: string): Promise<{ changed: number; ignored: stri
 /** How many ignored names a refusal carries: enough to recognise them, never a whole tree. */
 const MAX_IGNORED_NAMES = 50;
 
-/** Refuses (`dirty`) while a folder holds anything its branch does not (`leftovers`). */
+/** Refuses (`dirty`) while a folder holds anything no branch does (`leftovers`, `looseCommits`). */
 export async function refuseLeftovers(root: string): Promise<void> {
-  const { changed, ignored } = await leftovers(root);
-  if (!changed && !ignored.length) return;
-  const said = [changed ? `${changed} file(s) in the worktree are not committed` : "", ignored.length ? `Git ignores ${ignored.length} item(s) there` : ""];
-  throw new WorkspaceError("dirty", said.filter(Boolean).join("; "), changed, ignored.length ? ignored.slice(0, MAX_IGNORED_NAMES) : undefined);
+  const [{ changed, ignored }, commits] = await Promise.all([leftovers(root), looseCommits(root)]);
+  if (!changed && !ignored.length && !commits) return;
+  const said = [
+    changed ? `${changed} file(s) in the worktree are not committed` : "", commits ? `${commits} commit(s) in the worktree are on no branch` : "",
+    ignored.length ? `Git ignores ${ignored.length} item(s) there` : "",
+  ];
+  throw new WorkspaceError("dirty", said.filter(Boolean).join("; "), {
+    count: changed, ...(ignored.length ? { ignored: ignored.slice(0, MAX_IGNORED_NAMES) } : {}), ...(commits ? { commits } : {}),
+    branch: await checkedOutBranch(root) ?? undefined,
+  });
 }
 
 /** Removes a session's worktree. Its branch stays (its commits are the user's). `force`: also when it has

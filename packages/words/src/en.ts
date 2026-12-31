@@ -1341,6 +1341,8 @@ export const en: Record<keyof typeof zh, string> = {
   "archive.stopping": "Stopping…",
   "archive.dirty": "{n} file(s) in the worktree aren't committed",
   "archive.dirtyWhy": "Keep the folder to resume editing when you restore this session. Discarding changes permanently removes uncommitted work. Committed work stays on {branch}.",
+  "archive.loose": "Some commits in the worktree are on no branch",
+  "archive.looseWhy": "{n} {n|commit is|commits are} on no branch and will be lost without this folder. Keep it to carry on from there when you restore this session.",
   "archive.keep": "Keep changes and archive",
   "archive.discard": "Discard changes and archive",
   "archive.ignored": "{names}, ignored by Git, {n|is|are} in this folder too and will be deleted with it.",
