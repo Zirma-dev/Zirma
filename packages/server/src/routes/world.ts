@@ -110,7 +110,8 @@ function events(home: Home, peer: Peer, req: IncomingMessage, res: ServerRespons
     }
   };
   flush();
-  const unsubscribe = home.world.onCommit(() => setImmediate(() => { if (!res.writableEnded) flush(); }));
+  // By the next turn the device may have been answered to the end, or the home node may have closed.
+  const unsubscribe = home.world.onCommit(() => setImmediate(() => { if (!res.writableEnded && home.world.db.isOpen) flush(); }));
   const onLive = (update: LiveUpdate) => {
     if (res.writableEnded || !canStream() || (!open && isSession(home.world, update.conversationId))) return;
     // What the model is doing before its words: sent as it is, and the reply's words are not touched.

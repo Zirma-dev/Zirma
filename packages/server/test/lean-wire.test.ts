@@ -266,3 +266,23 @@ test("an answer to another device is packed the way its browser takes; this mach
     server.close(); server.closeAllConnections();
   }
 });
+
+test("a node that closes right after a commit reads nothing more for the devices still following", async () => {
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine: none, modules: [todoModule] });
+  const { server, base } = await start(home);
+  const thrown: unknown[] = [], keep = (error: unknown) => { thrown.push(error); };
+  process.on("uncaughtException", keep);
+  try {
+    const reader = (await fetch(`${base}/api/events`)).body!.getReader();
+    await reader.read();
+    // What was committed goes out on the next turn, by which time the node has closed.
+    home.world.tx(() => undefined);
+    home.close();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await reader.cancel();
+    assert.deepEqual(thrown, []);
+  } finally {
+    process.off("uncaughtException", keep);
+    server.closeAllConnections(); server.close();
+  }
+});
