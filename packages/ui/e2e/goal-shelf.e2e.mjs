@@ -24,14 +24,14 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    root: "Goals", goalPage: "Goal", overviewPage: "Overview", picture: "Big picture", plan: "Plan", now: "Now", all: "全部主题", groups: ["笔记", "链接"], top: ["总览", "主线"], old: "架子",
+    root: "Goals", goalPage: "Goal", overviewPage: "Overview", picture: "Big picture", plan: "Plan", now: "Now", all: "全部主题", groups: ["笔记", "链接", "对话"], top: ["总览", "主线"], old: "架子",
     sentence: "三月前把 Hot 100 刷完，面试时中等题能手写出来", rest: "学日语", loose: "读书笔记", door: "题库", fresh: "新的事",
     table: "题目表",
     todos: ["刷 5 道滑动窗口", "复盘周赛第三题：为什么超时"], archive: "归档",
     into: "放进一件事…", inGoal: "在「LeetCode」里", put: "放进了「LeetCode」",
   },
   en: {
-    root: "Goals", goalPage: "Goal", overviewPage: "Overview", picture: "Big picture", plan: "Plan", now: "Now", all: "All folders", groups: ["Notes", "Links"], top: ["Overview", "Main thread"], old: "Shelf",
+    root: "Goals", goalPage: "Goal", overviewPage: "Overview", picture: "Big picture", plan: "Plan", now: "Now", all: "All folders", groups: ["Notes", "Links", "Chats"], top: ["Overview", "Main thread"], old: "Shelf",
     sentence: "Finish the Hot 100 by March and write a medium problem by hand in an interview", rest: "Japanese", loose: "Reading notes", door: "Problems site", fresh: "Something new",
     table: "Problems",
     todos: ["Five sliding-window problems", "Go over contest problem three: why it timed out"], archive: "Archive",
@@ -237,7 +237,7 @@ for (const locale of ["zh", "en"]) {
       if (wide) assert.equal(await page.locator(".ov-face").getAttribute("data-k"), await page.locator(".gl-top .topbar-title .gl-mark").getAttribute("data-k"));
       if (wide) {
         // Open, the sidebar has gone into the folder, and no longer lists the goals: the way back, the overview and the
-        // main thread, its notes and its links (desk.md §17.3).
+        // main thread, its notes, its links and its conversations (desk.md §17.3).
         assert.equal(await sidebar(), 1);
         assert.equal(await page.locator(".side-host input").count(), 0);
         assert.deepEqual([await page.locator(".gl-back").textContent(), await page.locator(".gl-group-name").allTextContents(), await page.locator(".gl-row .nt-name").allTextContents()], [w.all, w.groups, [...w.top, w.door]]);

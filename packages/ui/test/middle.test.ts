@@ -4,9 +4,9 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrived, asked, back, benchOut, besideOf, browsed, canReplace, cleared, closed, middleScope, EMPTY, filled, forward, goesOnAt, hasRoom, inUse, isAnswer, isItem, entryOf, entriesOf, storeMiddle, storePlace, storedAs, storedBeside, storedInUse,
-  storedChatAbout, BROWSED_MAX, laid, THREAD_ITEM, movedTo, pairOf, placed, placeOn, placesMoved, readMiddle, remembered, rememberedTo, replaced, restored, setAside, stillThere, itemFrom, turned, using, usingSheet, webAt, type MiddleState,
-  webItem,
+  arrived, asked, back, BLANK_WEB, benchOut, besideOf, browsed, canReplace, cleared, closed, middleScope, EMPTY, filled, forward, goesOnAt, hasRoom, inUse, isAnswer, isItem, entryOf, entriesOf, storeMiddle, storePlace, storedAs, storedBeside, storedInUse,
+  storedChatAbout, BROWSED_MAX, laid, THREAD_ITEM, movedTo, NEW_CHAT, pairOf, placed, placeOn, placesMoved, readMiddle, remembered, rememberedTo, replaced, restored, setAside, stillThere, itemFrom, turned, using, usingSheet, webAt, type MiddleState,
+  namedOf, webItem, wentTo, withBlank,
 } from "../src/pages/goal/middle.ts";
 
 const WEB = "https://leetcode.cn/problems/lru-cache/";
@@ -216,4 +216,53 @@ test("each page is read where it was in this goal, and follows its page", (t) =>
   assert.deepEqual([placeOn("g", "B/One"), placeOn("g", "A/One"), placeOn("h", "B/One")], [at(10), null, null]);
   localStorage.setItem(`zirma.desk.${middleScope("g")}.places`, JSON.stringify([["C", at(42)], ["D", 7], "x"]));
   assert.deepEqual([placeOn("g", "C"), placeOn("g", "D")], [at(42), null], "read with care");
+});
+
+test("a blank page of the browser goes beside the only one out, which stays in use; what is typed there takes its place", () => {
+  const talk = one(THREAD_ITEM), blank = remembered(talk, withBlank(talk, false));
+  assert.deepEqual(shows(blank), [THREAD_ITEM, BLANK_WEB, "left"], "the ask bar stays where it was");
+  assert.equal(withBlank(blank, false), blank, "there is one of it");
+  const typed = remembered(blank, wentTo(blank, blank.right!.key, WEB));
+  assert.deepEqual([shows(typed), typed.right!.key], [[THREAD_ITEM, WEB, "right"], blank.right!.key]);
+  // ‹ goes back to what was there before it, not to a blank page; nor does › go on to one.
+  assert.deepEqual(shows(back(typed)), [THREAD_ITEM, null, "left"]);
+  assert.deepEqual([shows(back(blank)), back(blank).ahead], [[THREAD_ITEM, null, "left"], []]);
+  // An address that is out already is brought into use, and the blank page goes.
+  const web = one(WEB), again = withBlank(web, false);
+  assert.deepEqual(shows(wentTo(again, again.right!.key, WEB)), [WEB, null, "left"]);
+});
+
+test("a blank page is nothing yet: no part of two, not stored, not last time, and nothing is asked of it", (t) => {
+  const from = one("Plan"), blank = withBlank(from, false);
+  assert.deepEqual([pairOf(blank), blank.last, entryOf(BLANK_WEB), entriesOf(["Plan", BLANK_WEB]).length], [null, ["Plan", null], null, 1]);
+  storage(t);
+  storeMiddle("g1", blank);
+  assert.deepEqual(shows(readMiddle("g1")), ["Plan", null, "left"]);
+  // Where only one shows, or none is out, it is in use: the address says the overview, which does not put it away.
+  for (const alone of [withBlank(from, true), withBlank(EMPTY, false), withBlank(two("Plan", "Solutions"), false)]) {
+    assert.deepEqual([inUse(alone), namedOf(alone), goesOnAt(alone)], [BLANK_WEB, null, null]);
+    assert.equal(arrived(alone, null), alone);
+    assert.equal(cleared(alone).left, null, "the overview pressed does");
+  }
+  assert.deepEqual(shows(withBlank(two("Plan", "Solutions"), false)), [BLANK_WEB, null, "left"], "no room beside: it fills the middle");
+  // Asked about the page, the answer takes the blank page's place, and gives nothing back when it is closed.
+  const answer = asked(blank, "c1");
+  assert.deepEqual([shows(answer), shows(close(answer, "talk:c1"))], [["Plan", "talk:c1", "right"], ["Plan", null, "left"]]);
+  assert.deepEqual(stillThere(withBlank(from, false), () => true).right?.page, BLANK_WEB);
+});
+
+test("a conversation not begun yet has an address and is kept through a reload, but is no part of two, nor gone back to; what is asked there takes its place", (t) => {
+  const from = one("Plan"), blank = remembered(from, filled(from, NEW_CHAT));
+  assert.deepEqual([shows(blank), inUse(blank), namedOf(blank)], [[NEW_CHAT, null, "left"], NEW_CHAT, NEW_CHAT]);
+  assert.deepEqual([goesOnAt(blank), pairOf(blank), entryOf(NEW_CHAT)], [null, null, null], "there is nothing to go on with");
+  storage(t);
+  storeMiddle("g1", blank);
+  assert.deepEqual(shows(readMiddle("g1")), [NEW_CHAT, null, "left"]);
+  const begun = remembered(blank, asked(blank, "c1"));
+  assert.deepEqual([shows(begun), begun.left!.key], [["talk:c1", null, "left"], blank.left!.key], "in the sheet it was in");
+  assert.deepEqual(shows(back(begun)), ["Plan", null, "left"], "‹ goes back to what was there before it");
+  assert.deepEqual(back(blank).ahead, []);
+  // From a conversation's own head it turns that sheet; the main thread beside it stays.
+  const pair = two(THREAD_ITEM, "talk:c1"), beside = turned(pair, pair.right!.key, NEW_CHAT);
+  assert.deepEqual(shows(asked(beside, "c2")), [THREAD_ITEM, "talk:c2", "right"]);
 });

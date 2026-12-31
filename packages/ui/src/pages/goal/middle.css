@@ -122,24 +122,25 @@
 .dk-eye-tip svg { width: 11px; height: 11px; }
 
 /* A conversation with Zirma (ChatSheet.tsx): every conversation's head and paper (talk-views.md V1),
-   "Keep in notes" and the way out across from its name; its name, its turns and the ask bar under them share the edges of
-   one column, as on the Chats page (chats.css, talk-views.md §2.2). */
+   "New conversation", "Keep in notes" and the way out across from its name; its name, its turns and the ask bar under them
+   share the edges of one column, as on the Chats page (chats.css, talk-views.md §2.2). */
 .dk-talk { flex-direction: column; --side: max(16px, calc((100% - 720px) / 2)); }
 .dk-talk > .talk-head { padding-left: var(--side); }
 /* The desk is among the notes, whose icons are all one size (notes.css); the conversation's paper is none of them. */
 .dk-talk .talk-pattern > svg { width: 100%; height: 100%; stroke: none; stroke-width: 1; }
 .dk-talk .turns { padding-inline: var(--side); }
-.dk-talk-keep { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 8px; color: var(--alf); font-size: .8125rem; white-space: nowrap; }
-.dk-talk-keep svg { flex: none; width: 14px; height: 14px; }
-@media (hover: hover) { .dk-talk-keep:hover { background: var(--alf-soft); } }
-/* A main thread nothing has been said in yet. */
+/* What can be done with it, each said in a word while there is room. */
+.dk-talk-act { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 8px; color: var(--alf); font-size: .8125rem; white-space: nowrap; }
+.dk-talk-act svg { flex: none; width: 14px; height: 14px; }
+@media (hover: hover) { .dk-talk-act:hover { background: var(--alf-soft); } }
+/* One nothing has been said in yet. */
 .dk-talk-blank { flex: 1; min-height: 0; display: grid; place-items: center; align-content: center; padding: 24px; color: var(--muted); font-size: .9375rem; line-height: 1.6; text-align: center; overflow-wrap: anywhere; }
 .dk-talk-blank p { max-width: 30em; margin: 0; }
 .dk-talk-blank b { color: var(--ink); font-weight: 550; }
 /* While something is held over it, the place to let it go says what happens there. */
 .dk-mid[data-dropping] .dk-talk-blank { visibility: hidden; }
 .dk-talk > .conversation { --read-w: 720px; flex: 1; min-height: 0; background: none; }
-@container page (max-width: 420px) { .dk-talk-keep { width: 28px; padding: 0; justify-content: center; } .dk-talk-keep > span { display: none; } }
+@container page (max-width: 520px) { .dk-talk-act { width: 28px; padding: 0; justify-content: center; } .dk-talk-act > span { display: none; } }
 
 /* ── Giving way ── */
 /* The app's sidebar folded (a window under 900px starts so; the top bar's button unfolds it): the desk has the whole

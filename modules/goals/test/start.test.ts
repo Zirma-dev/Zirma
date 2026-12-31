@@ -11,7 +11,7 @@ import { acceptProposal, CORE_MIGRATIONS, createAutomation, declineProposal, get
 import { applyStep, invokeOp, moduleTalkGuidance, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
 import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
-import { createGoalsModule, type FoundItem, type GoalDetail, type GoalResult, type LinkLike } from "../src/index.ts";
+import { createGoalsModule, type FoundItem, type GoalDetail, type GoalResult, type ItemTaken, type LinkLike } from "../src/index.ts";
 import { exactWords, fitsLine } from "../src/purpose.ts";
 
 const LINKS: LinkLike[] = [
@@ -317,4 +317,34 @@ test("a to-do told outright is taken back only while it is as that turn left it"
   assert.equal(take("Set up the tools"), true, "put on the goal by the same turn, and nothing since");
   assert.ok(!open().includes("Set up the tools"));
   assert.deepEqual(op("goal.told_take", { todo: "gone", run: run.id }), { taken: false });
+});
+
+test("told to put a link or a note on the goal, Zirma does it at once, says so in the turn, and takes one off again saying where it stood", async () => {
+  const { id, detail, page, say, tool, receipts, op, query, told } = setup();
+  const lists = () => query<{ kept: Array<{ url?: string; page?: string }>; hand: unknown[] }>("goal.items", { id }), kept = () => lists().kept.map((one) => one.url ?? one.page);
+  const derive = page("Deriving backpropagation", "The chain rule\n"), own = page("My page", "words\n", detail().folder);
+  const run = say("Put the course and my derivation in here");
+  assert.match(told(run.conversationId), /When they tell you to put a link or a note here .* do it at once with goal_attach/);
+  const attach = (part: string) => tool(run, "goal_attach", { goal: id, part });
+  assert.match(await attach("https://course.example.edu/zero-to-hero"), /^Put “Networks from scratch” on “Machine learning”: it is among its links now/);
+  assert.match(await attach(`page:${derive}`), /^Put “Deriving backpropagation” on .* among its notes now/);
+  // By an address said without its scheme, or by its path in the notes' own brackets.
+  assert.match(await attach("blog.example.org/attention"), /^Put “Attention in pictures”/);
+  assert.match(await attach(`[[${derive}]]`), /has “Deriving backpropagation” already/);
+  assert.deepEqual(kept(), ["https://course.example.edu/zero-to-hero", derive, "https://blog.example.org/attention"]);
+  assert.deepEqual(receipts(run, "goal.item_put").map((one) => [one.goal, one.folder, one.name, one.page]), ["Networks from scratch", "Deriving backpropagation", "Attention in pictures"].map((name) => [id, "Machine learning", name, detail().pages.overview]));
+  // One the user has not saved, a page that is not there, and one of the goal's own: said, and nothing is written.
+  assert.match(await attach("https://nowhere.example.com/"), /not among the user's links\. Save it with link_save/);
+  assert.match(await attach("page:Not there"), /no such page/);
+  assert.match(await attach(`page:${own}`), /in the goal's own folder/);
+  assert.equal(kept().length, 3);
+  // Taken off: off what is at hand too. Where it stood is in the event, and put back by that it stands there again.
+  op("goal.list_add", { id, list: "hand", items: [{ kind: "page", page: derive }, { kind: "web", url: LINKS[1].url }] });
+  assert.match(await tool(run, "goal_detach", { part: `page:${derive}` }), /^Took “Deriving backpropagation” off “Machine learning”\. The page itself stays/, "from the goal it was asked from");
+  assert.deepEqual([kept(), lists().hand.length], [["https://course.example.edu/zero-to-hero", "https://blog.example.org/attention"], 1]);
+  const [taken] = receipts(run, "goal.item_taken") as unknown as ItemTaken[];
+  for (const [list, stood] of [["kept", taken.kept], ["hand", taken.hand!]] as const) op("goal.list_add", { id, list, items: [stood.item], before: stood.before });
+  assert.deepEqual(kept(), ["https://course.example.edu/zero-to-hero", derive, "https://blog.example.org/attention"]);
+  assert.match(await tool(run, "goal_detach", { goal: id, part: "https://nowhere.example.com/" }), /has no such link or page/);
+  assert.match(await tool(say("Take it off", undefined), "goal_detach", { part: `page:${own}` }), /moved elsewhere or deleted in the notes/);
 });

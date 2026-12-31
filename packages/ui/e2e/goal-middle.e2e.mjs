@@ -16,12 +16,12 @@ import { goalWorld } from "./goalWorld.mjs";
 const SAID = {
   zh: {
     all: "全部主题", typed: "先写最简单的版本。", back: "上一页", next: "下一页", beside: "放在旁边", left: "放在左边", right: "放在右边", replace: (name) => `换下《${name}》`, make: "新建一页", take: "从这个主题拿掉", taken: (name) => `拿掉了《${name}》`,
-    keep: "留作工作台", kept: (name) => `留下了《${name}》`, named: "推导和符号", changed: (name) => `《${name}》换成了这两样`, last: "上次", again: "重新开始", blank: (name) => `《${name}》的整件事，都在这里说`,
+    keep: "留作工作台", kept: (name) => `留下了《${name}》`, named: "推导和符号", changed: (name) => `《${name}》换成了这两样`, last: "上次", again: "新对话", chats: "对话", blank: (name) => `《${name}》的整件事，都在这里说`,
     draft: "笔记还没保存，先留在这里。请重试。", missing: "这个工作台不在了，打开了总览", side: "侧栏", shut: "关闭", idea: "一个新念头", addPage: "添加笔记", hint: "问这一页…", tell: "跟主线说…",
   },
   en: {
     all: "All folders", typed: "Start with the simplest version.", back: "Previous page", next: "Next page", beside: "Put beside", left: "Put on the left", right: "Put on the right", replace: (name) => `Replace “${name}”`, make: "New page", take: "Take out of this folder", taken: (name) => `Took out “${name}”`,
-    keep: "Keep as a workbench", kept: (name) => `Kept “${name}”`, named: "Derivation and symbols", changed: (name) => `“${name}” is now these two`, last: "Last time", again: "Start over", blank: (name) => `Talk about “${name}” as a whole here`,
+    keep: "Keep as a workbench", kept: (name) => `Kept “${name}”`, named: "Derivation and symbols", changed: (name) => `“${name}” is now these two`, last: "Last time", again: "New conversation", chats: "Chats", blank: (name) => `Talk about “${name}” as a whole here`,
     draft: "Your note is still unsaved, so this stays open. Try again.", missing: "That workbench is gone; this is the overview", side: "Side", shut: "Close", idea: "A new idea", addPage: "Add a note", hint: "Ask about this page…", tell: "Tell the main thread…",
   },
 };
@@ -41,7 +41,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     const all = await names();
     assert.deepEqual(all.slice(0, 2), [w.overview, w.main]);
     assert.equal(await page.locator(".gl-back").textContent(), said.all);
-    assert.deepEqual(await page.locator(".gl-group-name").allTextContents(), [w.notes, w.linksIn]);
+    assert.deepEqual(await page.locator(".gl-group-name").allTextContents(), [w.notes, w.linksIn, said.chats]);
     assert.deepEqual((await world.group(w.notes)).toSorted(), [w.derive, w.loss, w.outside, w.papers, w.symbols, w.week].toSorted());
     assert.equal((await world.group(w.notes)).at(-1), w.outside, "the one taken from elsewhere is last");
     assert.deepEqual(await world.group(w.linksIn), [w.links[0], w.links[1]]);
@@ -320,26 +320,27 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await field(page).fill(w.ask);
     await field(page).press("Enter");
     assert.equal((await world.question(4)).thread, main.thread);
-    // Under its name: the goal's other conversations, the page's among them; and starting over.
-    await chat.locator(".talk-head-title").click();
-    await page.locator("[role=menu], .talks-menu").first().waitFor();
-    await world.tidy("the goal's conversations");
-    await world.shot("6-chats");
-    await page.getByRole("menuitem", { name: w.ask }).or(page.getByRole("menuitemradio", { name: w.ask })).first().click();
+    // In the side: the goal's other conversations, the page's among them. In its head: a new one, beside which it stays.
+    assert.deepEqual(await world.group(said.chats), [w.ask]);
+    await press(w.ask);
     await shows([`${w.ask}:use`], "another conversation, in its place");
     await press(w.main);
     await shows([`${w.main}:use`]);
-    await chat.locator(".talk-head-title").click();
-    await page.getByText(said.again, { exact: true }).click();
+    await chat.getByRole("button", { name: said.again }).click();
     await page.locator(".dk-talk-blank").waitFor();
     await field(page).fill(w.askMore);
     await field(page).press("Enter");
     const anew = await world.question(5);
-    assert.ok(![main.thread, first.thread].includes(anew.thread), "a new main thread");
+    assert.ok(![main.thread, first.thread].includes(anew.thread), "another conversation");
     await chat.locator(".conversation").getByText(w.reply).waitFor();
+    await shows([`${w.askMore}:use`]);
+    await world.becomes(() => world.group(said.chats), [`${w.askMore}:current`, w.ask]);
+    await world.tidy("the goal's conversations");
+    await world.shot("6-chats");
+    await press(w.main);
     await shows([`${w.main}:use`]);
     await page.reload();
-    await chat.locator(".conversation").getByText(w.askMore).first().waitFor();
+    await chat.locator(".conversation").getByText(w.ask).first().waitFor();
     await shows([`${w.main}:use`], "the same after a reload");
     assert.deepEqual(world.broke, []);
   });

@@ -8,7 +8,7 @@ export type Kind = (typeof KINDS)[number];
 
 /** What the interface calls a goal, which is what the user says. A model that is not told takes "this 主题", asked on a
  * page, for the subject of that page. */
-export const CALLED = "The app calls a goal a folder, in Chinese 主题: “this folder” or “这个主题”, said from the Goals page, is the goal that is open, not the page open in it or what that page is about.";
+export const CALLED = "The app calls a goal a folder, in Chinese 主题: “this folder” or “这个主题”, said from the Goals page, is the goal that is open, not the page open in it or what that page is about. “This workbench” or “这个工作台” said there means the goal too when something is to be put in it: a workbench is only a name for two things the user has side by side.";
 
 /** The folder the goals' folders are in. */
 export const ROOT = "Goals";

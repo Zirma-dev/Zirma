@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  actingTurn, viewContext, withCoreContext, conversationsAbout, CORE_MIGRATIONS, followRefs, openWorld, recordRef, submitRun, updateConversation, type World,
+  actingTurn, containerOf, viewContext, withCoreContext, conversationsAbout, CORE_MIGRATIONS, followRefs, openWorld, recordRef, submitRun, updateConversation, type World,
 } from "../src/index.ts";
 
 const MINUTE = 60_000;
@@ -218,6 +218,22 @@ test("a thing's conversations can be only those begun in one of some containers,
   begun("south", north);
   assert.deepEqual(about(["north"]), [north, plain]);
   assert.deepEqual(about(["south"]), [plain, south]);
+  assert.deepEqual([north, south, plain].map((id) => containerOf(world, id)), ["north", "south", null]);
+  assert.equal(containerOf(world, "none"), null);
+});
+
+test("a thing's conversations can be in the order they were last asked there, whatever was said in them elsewhere since", (t) => {
+  const world = open(t);
+  let now = Date.UTC(2026, 11, 3, 9, 0, 0);
+  const ask = (id: string | null, conversationId?: string) => submitRun(world, { requestId: `by-${++count}`, goal: "What next?", profile: "assistant", now: now += MINUTE, conversationId,
+    ...(id ? { context: { view: "demo.home", things: "note", open: { id } } } : {}) }).run.conversationId;
+  const first = ask("Trip/Overview"), second = ask("Trip/Overview");
+  ask("Trip/Goal", first);
+  ask(null, first);
+  const here = (by?: "asked") => ids(conversationsAbout(world, "note", "Trip/Overview", { hows: ["asked"], by }));
+  assert.deepEqual([here(), here("asked")], [[first, second], [second, first]]);
+  ask("Trip/Overview", first);
+  assert.deepEqual(here("asked"), [first, second]);
 });
 
 test("a view's container is separate from the open item and survives submitting a turn", (t) => {

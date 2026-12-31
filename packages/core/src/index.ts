@@ -39,7 +39,7 @@ export {
   sessionRoot, recordCommit, recordPublished,
   type Conversation, type SessionWorktree,
 } from "./conversations.ts";
-export { actingTurn, conversationsAbout, followRefs, recordRef, refOf } from "./refs.ts";
+export { actingTurn, containerOf, conversationsAbout, followRefs, recordRef, refOf } from "./refs.ts";
 export { setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part } from "./parts.ts";
 export {
   searchChats, readChat, readTurn, recentSessions, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn,

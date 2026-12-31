@@ -32,19 +32,26 @@ export function memoryReceipt(event: CoreEvent): MemoryReceipt | null {
 const WRITE = new Set(["note.edited", "note.created", "note.kept"]);
 
 /** What became of a proposal while the turn ran (an older one withdrawn, one taken over by a new version) is the
- * proposals' bookkeeping: the turn's line is the one about what it proposed. Nor is the list of goals read again work. */
-const BOOKKEEPING = (kind: string) => (kind.startsWith("proposal.") && kind !== "proposal.opened") || kind === "goal.indexed";
+ * proposals' bookkeeping: the turn's line is the one about what it proposed. Nor is the list of goals read again work,
+ * nor that a goal's lists changed: what was put on one or taken off is said by its own line. */
+const BOOKKEEPING = (kind: string) => (kind.startsWith("proposal.") && kind !== "proposal.opened") || kind === "goal.indexed" || kind === "goal.benches";
 
-/** What a goal is for, kept in its own file (modules/goals purpose.ts): one line, not also one for the goal changed and
- * one for its file. */
-const wordedFor = (events: readonly CoreEvent[]) => new Set(events.flatMap((event) => (event.kind === "goal.worded" ? [`goal.updated ${event.subject}`, `note.edited ${event.payload.page}`] : [])));
+/** What was written to say so, where a line says the thing itself: what a goal is for, kept in its own file (modules/goals
+ * purpose.ts), and what was put on a goal or taken off, which its overview's page lists (given.ts). */
+const written = (events: readonly CoreEvent[]) => new Set(events.flatMap((event) => {
+  switch (event.kind) {
+    case "goal.worded": return [`goal.updated ${event.subject}`, `note.edited ${event.payload.page}`];
+    case "goal.item_put": case "goal.item_taken": return [`note.edited ${event.payload.page}`, `note.created ${event.payload.page}`];
+    default: return [];
+  }
+}));
 
 /** A run's receipts as they are listed: without the records that a line about a fact already stands for, and without
  * the proposals' bookkeeping. */
 export function listedReceipts(events: readonly CoreEvent[]): CoreEvent[] {
   const pages = new Set(events.map((event) => memoryReceipt(event)?.page).filter(Boolean));
-  const worded = wordedFor(events);
-  return events.filter((event) => !BOOKKEEPING(event.kind) && !worded.has(`${event.kind} ${event.kind === "note.edited" ? event.payload.page : event.subject}`) && !(WRITE.has(event.kind) && pages.has(String(event.payload.page))));
+  const said = written(events);
+  return events.filter((event) => !BOOKKEEPING(event.kind) && !said.has(`${event.kind} ${WRITE.has(event.kind) ? event.payload.page : event.subject}`) && !(WRITE.has(event.kind) && pages.has(String(event.payload.page))));
 }
 
 /** One line per receipt, from what was recorded, not from the model's words. */
@@ -86,6 +93,8 @@ export function describeReceipt(event: CoreEvent): string {
       const n = Array.isArray(event.payload.items) ? event.payload.items.length : 0;
       return n ? t("rcpt.goal.found", { n }) : t("rcpt.goal.none");
     }
+    case "goal.item_put": return t("rcpt.goal.itemPut", { goal: String(event.payload.folder ?? ""), name: String(event.payload.name ?? "") });
+    case "goal.item_taken": return t("rcpt.goal.itemTaken", { goal: String(event.payload.folder ?? ""), name: String(event.payload.name ?? "") });
     case "part.put": return t("rcpt.goal.put");
     case "file.changed": return t(event.payload.created ? "rcpt.fileNew" : "rcpt.file", { path: String(event.payload.path), added: Number(event.payload.added) || 0, removed: Number(event.payload.removed) || 0 });
     default: return event.kind;

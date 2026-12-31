@@ -140,6 +140,12 @@ export interface GoalLined extends GoalLine { id: string; was: GoalLine; runId: 
 /** One of the user's own notes or saved links, found for a goal (look.ts): a page by its id or a link by its address, what
  * it is called, and where it is (the page it is under, the site it is on). */
 export interface FoundItem { ref: string; name: string; at: string }
+/** What Zirma put on a goal, or took off it, on the user's word (given.ts): the goal and what its folder is called, the page
+ * its lists are written in, and the item with its name. */
+export interface ItemPut { goal: string; folder: string; page: string | null; item: BenchItem; name: string }
+/** Where an item stood on a list: before which one, or last. */
+export interface ItemStood { item: BenchItem; before?: BenchItem }
+export interface ItemTaken extends ItemPut { kept: ItemStood; hand?: ItemStood }
 /** What one of a goal's automations came back with (results.ts): the run, the automation's name, the conversation it is
  * in, when, and the first line of it. */
 export interface GoalResult { id: string; title: string; conversation: string; at: string; failed: boolean; line: string }

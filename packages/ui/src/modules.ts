@@ -9,7 +9,7 @@ import type { CalendarOp, CalendarSnapshot } from "@zirma/module-calendar/types"
 import { MAIN_THREAD, type GoalOp, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
 import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
 import type { MailOp, MailSnapshot } from "@zirma/module-mail/types";
-import type { NoteOp, NotesSnapshot } from "@zirma/module-notes/types";
+import type { NoteOp, NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { TodoOp, TodoSnapshot } from "@zirma/module-todo/types";
 import { atTodo } from "./noteItem.ts";
 
@@ -168,20 +168,25 @@ export function pageAt(goal: { folder: string }, where: GoalPlace): string | nul
   return named ? atTodo(named).page : null;
 }
 
+/** What a goal's main thread is asked about (docs/design/desk.md §17.3): its overview, which is how the home node knows that
+ * one conversation from the goal's others. Only the bar that goes on with it says so (TalkHold.open). Null while the folder
+ * has none. */
+export function mainAbout(goal: Pick<GoalSummary, "overview">, pages: readonly NotePage[]): { id: string; title: string } | null {
+  const overview = pages.find((one) => one.file && one.id === goal.overview);
+  return overview ? { id: overview.id, title: overview.title } : null;
+}
+
 /** What a question at an address of the goals page is asked about (docs/design/desk.md §17.3): the goal, and a page of
- * the notes. That is the page in use, one of its folder's or one from outside it. On the overview and in the main thread
- * it is the overview (null while the folder has none), which makes the question the main thread's. With a web page or any
- * other conversation in use it is the goal's own file, so that what is asked there does not become the main thread; Zirma
- * learns about a web page from the Mac app's pane, not from here. A page made a moment ago, which no list has yet, is
- * named by its path. Null for the folders themselves and for a goal that is not there. */
-export function goalAt(state: AppState, address: string | null): { goal: GoalSummary; page: { id: string; title: string } | null } | null {
+ * the notes. That is the page in use, one of its folder's or one from outside it; with anything else in use, or nothing, it
+ * is the goal's own file, so that a conversation begun there, in the panel too, is one of its own and never takes the main
+ * thread's place (`mainAbout`). Zirma learns about a web page from the Mac app's pane, not from here. A page made a moment
+ * ago, which no list has yet, is named by its path. Null for the folders themselves and for a goal that is not there. */
+export function goalAt(state: AppState, address: string | null): { goal: GoalSummary; page: { id: string; title: string } } | null {
   const where = goalPlace(address);
   const goal = where.goal ? (snapshotOf(state, "goal")?.goals ?? []).find((one) => one.id === where.goal) : undefined;
   if (!goal) return null;
   const pages = snapshotOf(state, "note")?.pages ?? [];
   const id = pageAt(goal, where);
   if (id) return { goal, page: { id, title: pages.find((one) => one.id === id)?.title ?? id.slice(id.lastIndexOf("/") + 1) } };
-  if (where.web || (where.chat && where.chat !== THREAD_ITEM)) return { goal, page: { id: goal.page, title: goal.name } };
-  const overview = pages.find((one) => one.file && one.id === goal.overview);
-  return { goal, page: overview ? { id: overview.id, title: overview.title } : null };
+  return { goal, page: { id: goal.page, title: goal.name } };
 }

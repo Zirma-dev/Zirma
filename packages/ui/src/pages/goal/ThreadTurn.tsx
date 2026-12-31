@@ -7,13 +7,14 @@
  *   opens it.
  * - To-dos told outright are on the list already: a line each, with the way back. Those that came of the chat wait as a
  *   list: what is not wanted is unticked, and "Add to next up" puts the rest on.
+ * - A link or a note Zirma put in, or took off, on their word: a line each, with the way back.
  * - What the goal's automations came back with after the turn, before the next: a line for the latest of each, which opens
  *   the conversation it is in.
  *
  * The first turn also works with no model to answer it: what they have with the same words in it is listed then, and
  * said to be found that way, and their words can be put on the overview by hand. */
 import { useState, type ReactNode } from "react";
-import { SENTENCE_MAX, type FoundItem, type GoalLine, type GoalLined, type GoalListed, type GoalResult, type GoalSummary } from "@zirma/module-goals/types";
+import { SENTENCE_MAX, type FoundItem, type GoalLine, type GoalLined, type GoalListed, type GoalResult, type GoalSummary, type ItemPut, type ItemTaken } from "@zirma/module-goals/types";
 import type { Todo } from "@zirma/module-todo/types";
 import type { CoreEvent, Proposal, StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
@@ -23,23 +24,26 @@ import { snapshotOf } from "../../modules.ts";
 import { ProposalNotExecuted } from "../../proposalResult.ts";
 import { query } from "../../reads.ts";
 import { Icon } from "../../shell/icons.tsx";
+import { describeReceipt } from "../../conversation/receipts.ts";
 import { turnTime } from "../../shell/talkTime.ts";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { useRead } from "../../useRead.ts";
 import { useGoalWorld } from "./world.ts";
 import { dueWord } from "./goalTodos.ts";
 import { ItemMark } from "./names.tsx";
-import { isPage, isWeb, chatItem, webItem } from "./middle.ts";
+import { isPage, isWeb, chatItem, itemFrom, webItem } from "./middle.ts";
 import { isTheirs, type OpenGoal } from "./openGoal.ts";
 import { dayOf } from "./threadDay.ts";
 import "./thread.css";
 
 /* ── What it is drawn from ── */
 
+/** That a turn put something in a goal or took it off, which every conversation of the goal draws itself (`GivenIn`). */
+export const givenHere = (event: CoreEvent): boolean => event.kind === "goal.item_put" || event.kind === "goal.item_taken";
 /** What a turn did that this page draws itself, so the turn does not list it as well: the words kept, what was found, the
- * to-dos, and the proposals that wait here. */
+ * to-dos, the links and notes put in or taken off, and the proposals that wait here. */
 export const drawnHere = (event: CoreEvent): boolean =>
-  event.kind === "goal.worded" || event.kind === "goal.found" || event.kind === "todo.added" || event.kind === "part.put" || (event.kind === "proposal.opened" && event.payload.quiet === true);
+  event.kind === "goal.worded" || event.kind === "goal.found" || event.kind === "todo.added" || event.kind === "part.put" || givenHere(event) || (event.kind === "proposal.opened" && event.payload.quiet === true);
 
 /** A list of to-dos waiting in a thread. */
 export const waitingList = (proposal: Proposal): boolean => proposal.state === "open" && proposal.steps[0]?.op === "goal.next_add";
@@ -98,6 +102,7 @@ export function ThreadTurn({ turn: { run, receipts, next, first }, opened, propo
       {offer && <LineOffer key={offer.id} proposal={offer} line={waitingLine(offer, goal.sentence)!} reread={reread} />}
       {!!found?.length && <Found items={found} opened={opened} />}
       {first && run.state === "failed" && (!goal.sentence || goal.sentence === said) && <ByLetter opened={opened} said={said} reread={reread} />}
+      <GivenIn receipts={receipts} opened={opened} />
       {told.map((todo) => <Told key={todo.id} todo={todo} run={run.id} today={today} />)}
       {agreed.map((one) => <p key={one.id} className="th-receipt"><Icon name="check" /><span>{t("thread.next.set", { n: one.n, date: dayOf(one.at) })}</span></p>)}
       {waiting && !agreed.some((one) => one.id === waiting.id) && <NextList key={waiting.id} proposal={waiting} today={today} reread={reread} />}
@@ -142,6 +147,24 @@ function useAnswer(reread: () => void): { answered: boolean; answer(work: () => 
     } finally { reread(); }
   };
   return { answered, answer };
+}
+
+/** What one turn put in the goal or took off it, a line each. */
+export const GivenIn = ({ receipts, opened }: { receipts: readonly CoreEvent[]; opened: OpenGoal }) =>
+  <>{receipts.filter(givenHere).map((event) => <Given key={event.seq} event={event} opened={opened} />)}</>;
+
+/** A link or a note Zirma put in, or took off, on their word. The line has its way back while the goal has it as that turn
+ * left it; taken back, or changed since, it goes. One of another goal's is only said. */
+function Given({ event, opened }: { event: CoreEvent; opened: OpenGoal }) {
+  const given = event.payload as unknown as ItemPut | ItemTaken, taken = event.kind === "goal.item_taken" ? (given as ItemTaken) : null, item = itemFrom(given.item);
+  if (given.goal !== opened.goal.id) return <p className="th-receipt"><Icon name="check" /><span>{describeReceipt(event)}</span></p>;
+  if (isTheirs(opened, item) === !!taken) return null;
+  return (
+    <p className="th-receipt">
+      <Icon name="check" /><span>{t(taken ? "thread.off" : given.item.kind === "web" ? "thread.in.link" : "thread.in.note")}<b>{given.name}</b></span>
+      <button type="button" onClick={() => (taken ? opened.putBack(taken) : opened.take(item, "kept", true))}>{t("mem.undo")}</button>
+    </p>
+  );
 }
 
 /** What they have that fits, each with the way to make it the goal's; one no longer there is left out. */

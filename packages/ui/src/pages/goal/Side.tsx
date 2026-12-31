@@ -6,6 +6,7 @@
 import type { CSSProperties, DragEventHandler, ReactNode } from "react";
 import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
+import { useInPlace } from "../../shell/inPlace.ts";
 import type { DropProps } from "./drag.ts";
 import type { Fold } from "./folds.ts";
 
@@ -39,8 +40,10 @@ const Twist = () => <Icon name="forward" />;
 
 /** One of the first rows that holds items of one kind: the icon of the module they are from, in that module's colour, its
  * name, which folds them away and out again once there are any, and at the right the way to add one. */
-export function SideGroup({ icon, hue, name, add, onAdd, acts, drop, fold, has, lit, children }: {
+export function SideGroup({ icon, hue, name, add, adds, onAdd, acts, drop, fold, has, lit, children }: {
   icon: IconName; hue: string; name: string; add: string;
+  /** The way to add one opens a card to choose from ("card"), or makes it at once. */
+  adds?: "card";
   onAdd(by: HTMLElement): void;
   acts?: ReactNode; drop?: DropProps;
   fold: Fold;
@@ -58,14 +61,20 @@ export function SideGroup({ icon, hue, name, add, onAdd, acts, drop, fold, has, 
           ? <button type="button" className="gl-group-fold" aria-expanded={fold.open} onClick={fold.onToggle}>{what}<Twist /></button>
           : <span className="gl-group-fold">{what}</span>}
         {has && fold.open && acts}
-        <button type="button" className="nt-ib" aria-haspopup="dialog" onClick={(event) => onAdd(event.currentTarget)} aria-label={add} title={add}><Icon name="plus" /></button>
+        <button type="button" className="nt-ib" aria-haspopup={adds && "dialog"} onClick={(event) => onAdd(event.currentTarget)} aria-label={add} title={add}><Icon name="plus" /></button>
       </div>
       {has && fold.open && <SideKids>{children}</SideKids>}
     </section>
   );
 }
 
-export function SideRow({ mark, name, under, title, depth, open, onToggle, current, lit, gone, onOpen, onDrag, onMenu, end, drop }: {
+/** A row's name written in its place. */
+function RowName({ name, mark, label, done }: { name: string; mark: ReactNode; label: string; done(name: string | null): void }) {
+  const field = useInPlace<HTMLInputElement>(done);
+  return <span className="nt-node-main">{mark}<input {...field} className="nt-node-rename" defaultValue={name} maxLength={120} aria-label={label} /></span>;
+}
+
+export function SideRow({ mark, name, under, title, depth, open, onToggle, current, lit, gone, onOpen, onDrag, onMenu, end, drop, naming }: {
   mark?: ReactNode;
   name: string;
   /** A small line under the name: the goal it is in. */
@@ -90,8 +99,11 @@ export function SideRow({ mark, name, under, title, depth, open, onToggle, curre
   /** After the name. */
   end?: ReactNode;
   drop?: DropProps;
+  /** Its name is being written: what the field is called, and `done` with the new one, or null when it is let be. */
+  naming?: { label: string; done(name: string | null): void };
 }) {
   const twist = onToggle && <button type="button" className="nt-tw" data-open={open || undefined} aria-expanded={!!open} onClick={onToggle} aria-label={t("shelf.unfold", { name })}><Twist /></button>;
+  if (naming) return <div className="nt-node gl-row">{depth !== undefined && <span className="nt-tw-space" />}<RowName name={name} mark={mark} {...naming} /></div>;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right button are more ways to do what its buttons do
     <div className="nt-node gl-row" data-first={depth === undefined || undefined} data-plain={!mark || undefined} data-two={under !== undefined || undefined} data-current={current || undefined} data-lit={lit || undefined} data-gone={gone || undefined} style={depth ? { "--d": depth } as CSSProperties : undefined}

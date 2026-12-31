@@ -14,7 +14,7 @@ import { heldEdits } from "../note/heldEdits.ts";
 import { pageMoves } from "../note/pageMoves.ts";
 import { asMain } from "./benchBook.ts";
 import { isKnown, know, type NotesShared } from "./shared.ts";
-import { arrived, back, everyItem, forward, inUse, storeMiddle, movedTo, nowAt, placesMoved, readMiddle, remembered, rememberedTo, stillThere, webItem, type MiddleState } from "./middle.ts";
+import { arrived, back, everyItem, forward, namedOf, storeMiddle, movedTo, nowAt, placesMoved, readMiddle, remembered, rememberedTo, stillThere, webItem, type MiddleState } from "./middle.ts";
 import { useGoalWorld } from "./world.ts";
 
 const PAGE = "goal.home";
@@ -46,7 +46,7 @@ export interface Middle {
 const withThread = (state: MiddleState, thread: string | null): MiddleState =>
   everyItem(state).reduce((next, one) => { const main = asMain(thread)(one); return main === one ? next : movedTo(next, one, main); }, state);
 /** The address of what is in use. */
-const addressOf = (goal: GoalSummary, state: MiddleState) => { const used = inUse(state); return used === null ? goal.id : itemAddress(goal, used); };
+const addressOf = (goal: GoalSummary, state: MiddleState) => { const used = namedOf(state); return used === null ? goal.id : itemAddress(goal, used); };
 
 export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go }: {
   goal: GoalSummary;
@@ -85,7 +85,7 @@ export function useMiddle({ goal, thread, where, pages, covers, shared, bar, go 
     if (next === was.state) return;
     latest.current = { ...was, state: next };
     setState(next);
-    if (inUse(next) !== was.named) go(PAGE, addressOf(goal, next));
+    if (namedOf(next) !== was.named) go(PAGE, addressOf(goal, next));
   }, [go, goal]);
   const arrive = useCallback((change: Change) => {
     if (left.current) return;

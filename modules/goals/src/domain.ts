@@ -205,15 +205,16 @@ export function pageWords(text: string): string {
 export const goalsHere = (world: World): string[] => world.db.prepare("SELECT id FROM goal_goals").all().map((row) => row.id as string);
 
 /** The goal's main thread (docs/design/desk.md v0.7 §4, §10.1): the one conversation about the whole goal, begun on its
- * page of its own or from the overview and come back to there. Asked from either, a question has the goal's overview
- * page open (core refs.ts); asked anywhere else in the goal it has the page in use, or the goal's own
- * file while a web page is (packages/ui modules.ts `goalAt`). So this is the conversation asked on the overview that was
- * last going on; a new one begun there takes its place. One begun in a goal of another library is not it, though that
- * one's overview had the same path. Null before the first question there, or while the folder has
- * no overview. No file of the user's and no table records which one it is. */
+ * page of its own or from the overview and come back to there. It stays the same one (the user, 2026-12-31): asked from
+ * either, and only from there, a question has the goal's overview page open (core refs.ts) and goes on with it; any other
+ * conversation of the goal is about the page in use, or the goal's own file (packages/ui modules.ts `goalAt`). A goal from
+ * before then may have had several, one begun in the place of another: the one last asked there is it, and stays it
+ * whatever is said in the others now. One begun in a goal of another library is not it, though that one's overview had the
+ * same path. Null before the first question there, or while the folder has no overview. No file of the user's and no table
+ * records which one it is. */
 export function threadOf(world: World, library: Library, goal: string): string | null {
   const overview = findPage(library, goalPages(world, goal), "overview");
-  return overview ? conversationsAbout(world, "note", overview.id, { hows: ["asked"], containers: goalsHere(world), limit: 1 })[0]?.id ?? null : null;
+  return overview ? conversationsAbout(world, "note", overview.id, { hows: ["asked"], containers: goalsHere(world), by: "asked", limit: 1 })[0]?.id ?? null : null;
 }
 
 /** What a main thread shows of its drafts, lists and lines besides the ones waiting: the ones the user agreed to, oldest

@@ -244,7 +244,7 @@ function GoalOpen({ actions, refresh, onSearch, id, where, listed, notes, goalPa
     <>
       {phone
         ? <PhoneFolder goal={shown} notes={notes} covers={covers} page={where.page ? `${shown.folder}/${where.page}` : null} go={within} head={head} forNotes={forNotes}
-          home={goal ? <OnPhone goal={goal} refresh={refresh} pages={notes?.pages} covers={covers} info={info} conversations={conversations} problem={failure} onPage={openPage} onCard={openCard} /> : failure && <div className="gl-col">{failure}</div>} />
+          home={goal ? <OnPhone goal={goal} refresh={refresh} pages={notes?.pages} covers={covers} info={info} conversations={conversations} line={forNotes.line} problem={failure} onPage={openPage} onCard={openCard} /> : failure && <div className="gl-col">{failure}</div>} />
         : <Inside actions={actions} refresh={refresh} goal={shown} main={goal} reread={reload} problem={failure} where={where} notes={notes} covers={covers} info={info} hidden={goalPages.hidden} side={side} bar={bar} go={go} settings={settings} onAll={all} forNotes={forNotes} chat={chat} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads} />}
       {card && goal && (

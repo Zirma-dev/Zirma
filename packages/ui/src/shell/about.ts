@@ -59,6 +59,9 @@ export interface AskPlace {
 export interface TalkHold {
   /** The conversation the next question goes on with; null: a new one. */
   goesOn: string | null;
+  /** What the next question is asked about, where that is not what the page says is open: a goal's main thread is known
+   * by it (modules.ts `mainAbout`). Null: nothing. */
+  open?: { id: string; title: string } | null;
   /** The question went to this conversation: the page puts it out. */
   take(conversationId: string): void;
   /** The conversation the page shows, if any: its turns are the page's to show, one that failed too (the card stays
