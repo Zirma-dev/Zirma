@@ -55,7 +55,7 @@ const MATERIALS: readonly Material[] = ["pdf", "video", "audio", "image"];
 const PICTURED = /^!\[(?:\\.|[^\\\]])*\]\(\s*(?:<([^<>\n]+)>|([^)\s>]+))/;
 
 /** What one embedded thing is: a file of the notes by its name, or an address. Null for a page embedded in a page. */
-function materialOf(name: string): Material | null {
+export function materialOf(name: string): Material | null {
   if (/\.pdf$/i.test(name)) return "pdf";
   if (isImageName(name)) return "image";
   return mediaKind(name);

@@ -10,7 +10,7 @@ import { CORE_MIGRATIONS, listEvents, openWorld, type World } from "@zirma/core"
 import { invokeOp, jobProfiles, type ModuleServices, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, type JotDays, listHistory, type NotesSnapshot, setCompile } from "../src/index.ts";
 import { compileDue } from "../src/compile.ts";
-import { isDay } from "../src/jots.ts";
+import { dayOf, dayPage, isDay } from "../src/day.ts";
 
 type Written = { id: string; made: boolean; text: string; fp: string };
 
@@ -72,6 +72,10 @@ test("a day written from two devices is one page with both their words", async (
   await write("2026-12-29", "Finished");
   await write("2026-12-29", "Finished");
   assert.equal(words((await write("2026-12-29", "Finished the lighthouse book.")).text), "Finished the lighthouse book.\n");
+  // So they are when another device had written above them.
+  await write("2026-12-25", "Dinner for six.");
+  const above = await write("2026-12-25", "Lost at riddles.");
+  assert.equal((await write("2026-12-25", "Lost at riddles.")).text, above.text);
   // A day's file made elsewhere keeps its properties and its line ends; one with only pages under it gets its own page.
   file("Jots/2026-12-28.md", "---\r\nicon: cup\r\n---\r\nFrom the Mac.\r\n");
   file("Jots/2026-12-27/Recipe.md", "Dumplings.\n");
@@ -110,8 +114,11 @@ test("the contents: the days there are, the newest first, with their first words
   assert.deepEqual(all.days.map((day) => day.date), ["2026-12-30", "2026-03-01", "2026-02-28", "2025-01-02"]);
   assert.match(all.days[0].words, /^Pour-over log\n15 g, 92 degrees\.\nMore\. /);
   assert.equal(all.days[0].words.length, 200);
-  assert.deepEqual(all.days[1].materials, ["image"]);
+  assert.deepEqual([all.days[1].words, all.days[1].materials], ["", ["image"]], "a picture's file name is not something written");
   assert.deepEqual(all.days[2], { date: "2026-02-28", id: "Jots/2026-02-28", words: "Ran five kilometres." });
+  file("Jots/2026-03-01.md", "![[Window.png]]\n\nThe new one. ![[Quote.pdf#page=2]]\n\n![[Recipe]]\n");
+  index();
+  assert.equal(days().days[1].words, "The new one. \nRecipe", "the words beside them, and a page shown in it by its name");
   // A long list comes in parts, each before the last day of the one above it.
   const first = days({ limit: 2 });
   assert.deepEqual([first.days.length, first.more], [2, true]);
@@ -160,6 +167,21 @@ test("the jots' page is found wherever it goes, and another page can be it", asy
   assert.deepEqual(jots(), { page: "Log", home: false });
   op("note.jots", { page: null });
   assert.deepEqual(jots(), { page: null, home: false }, "none chosen, and none by the jots' own name");
+});
+
+test("a page known as the jots' by its name alone is still theirs under another", async (t) => {
+  for (const by of ["Zirma", "hand"]) {
+    const { root, days, jots, op, file, index, sync } = setup(t);
+    // Days another Zirma put in this folder: nothing was written here yet, so nothing is kept of it.
+    file("Jots/2026-12-29.md", "Rain.\n");
+    file("Jots/2026-12-28.md", "Finished the lighthouse book.\n");
+    index();
+    assert.equal(jots()!.page, "Jots");
+    if (by === "Zirma") op("note.move", { id: "Jots", title: "Days" });
+    else { renameSync(join(root, "Jots"), join(root, "Days")); await sync(); index(); }
+    assert.equal(jots()!.page, "Days", `renamed by ${by}`);
+    assert.equal(days().days.length, 2);
+  }
 });
 
 test("deleted, the jots' page is made again at the next words; put back, it is it again", async (t) => {
@@ -229,4 +251,11 @@ test("the weekly pass about the user does not read the jots; a chat the user ask
 test("a day is one the calendar has", () => {
   for (const day of ["2026-12-30", "2024-02-29", "0999-01-01"]) assert.ok(isDay(day), day);
   for (const day of ["2026-02-29", "2026-13-01", "2026-00-10", "2026-1-2", "2026-12-30 ", "20261230", ""]) assert.ok(!isDay(day), day);
+});
+
+test("a page is a day's by its place and its name", () => {
+  assert.equal(dayOf("Jots", dayPage("Jots", "2026-12-30")), "2026-12-30");
+  assert.equal(dayOf("Life/Jots", "Life/Jots/2026-12-30"), "2026-12-30");
+  for (const id of ["Jots", "Jots/Recipes", "Jots/2026-02-30", "Jots/2026-12-30/Photos", "2026-12-30", "Jots 2/2026-12-30"]) assert.equal(dayOf("Jots", id), null, id);
+  assert.equal(dayOf(null, "Jots/2026-12-30"), null, "no page for the jots yet");
 });

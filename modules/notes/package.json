@@ -11,6 +11,7 @@
     "./types": "./src/types.ts",
     "./media": "./src/media.ts",
     "./moves": "./src/moves.ts",
+    "./day": "./src/day.ts",
     "./snapshot-patch": "./src/snapshot-patch.ts"
   },
   "dependencies": {

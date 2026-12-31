@@ -5,7 +5,8 @@
 import { actingRun, actingTurn, ASSISTANT_ACTOR, assistantNameOf, defineTool, getSettings, type ModuleSession, type ModuleTool, newId, orElse, saidHere, Type, userLocale, type World } from "@zirma/module-kit";
 import { createPage } from "./domain.ts";
 import { listPages, pageIn } from "./page-index.ts";
-import { filesOutsideJots, inJots, jotsPage } from "./jots.ts";
+import { filesOutsideJots } from "./jots.ts";
+import { inJots, jotsPage } from "./jots-page.ts";
 import { searchPages } from "./search.ts";
 import { aboutOf, forgetFact, keepAbout, rememberSaid, suggestMove } from "./layer.ts";
 import { permitMaterial, tidyWrite } from "./tidy.ts";

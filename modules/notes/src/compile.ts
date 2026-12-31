@@ -9,7 +9,7 @@
  * so its pages are the next pass's too, and the next is tried a while later (`retryAt`), not a week on. */
 import { latestTicket, retryAt, type JobClock, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { NOTE_MODULE } from "./follow.ts";
-import { inJots, jotsPage } from "./jots.ts";
+import { inJots, jotsPage } from "./jots-page.ts";
 import { ABOUT } from "./layer.ts";
 import type { Locale } from "./kept-format.ts";
 
