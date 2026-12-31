@@ -308,7 +308,12 @@ test("Jots: a thousand days are read as they are scrolled to, and the contents o
   await settled(page);
   assert.equal(await page.locator(".nt-scroll").evaluate((scroller) => scroller.scrollTop), 0);
   await page.setViewportSize({ width: 390, height: 844 });
-  // Scrolled by hand to the end: how long each frame took on the way.
+  // Scrolled to the end, a screen's third a frame. What is asked of is the page's own work, in processor time: how long a
+  // frame takes to come is the machine's as well, and one without a graphics card (CI) draws every pixel by itself.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
+  const work = async () => (await cdp.send("Performance.getMetrics")).metrics.find((one) => one.name === "TaskDuration").value * 1000;
+  const before = await work();
   const frames = await page.locator(".nt-scroll").evaluate(async (scroller) => {
     const took = [];
     let last = performance.now(), still = 0;
@@ -323,10 +328,11 @@ test("Jots: a thousand days are read as they are scrolled to, and the contents o
     }
     return took.sort((a, b) => a - b);
   });
+  const each = (await work() - before) / frames.length;
   assert.equal(await lines.count(), 1000);
-  const at = (share) => frames[Math.floor(frames.length * share)];
-  t.diagnostic(`${frames.length} frames: median ${at(0.5).toFixed(1)} ms, 95% ${at(0.95).toFixed(1)} ms, 99% ${at(0.99).toFixed(1)} ms, longest ${frames.at(-1).toFixed(1)} ms`);
-  assert.ok(at(0.95) < 50, `it scrolls smoothly: 95% of the frames in ${at(0.95)} ms`);
+  const at = (share) => frames[Math.floor(frames.length * share)].toFixed(1);
+  t.diagnostic(`${frames.length} frames, ${each.toFixed(1)} ms of work each; they came in ${at(0.5)} ms (half of them), ${at(0.95)} ms (95%), ${frames.at(-1).toFixed(1)} ms (the longest)`);
+  assert.ok(each < 12, `it scrolls smoothly: ${each.toFixed(1)} ms of work a frame, of the 16 there are`);
   assert.equal(new Set(await lines.locator("time").evaluateAll((all) => all.map((one) => one.dateTime))).size, 1000, "every day once");
 
   // A day far down, and back: read as far as it, and in sight.
