@@ -1,6 +1,7 @@
 /** How a goal begins (docs/design/desk.md §17.3). A new one asks only its name and opens on its main thread, where a line
  * the page wrote asks what it is for and the bar has the cursor; something dragged there is taken in and nothing opens.
- * What the user says goes to the top of the overview as they wrote it, and can be taken back from under the turn; under
+ * What the user says goes to the top of the overview as they wrote it, and can be taken back from under the turn; said at
+ * length, a short line does, with their words folded under it, and another line waits there for their yes; under
  * it also what Zirma found in their notes and links, each taken with its ＋; a to-do told outright, and a list to choose
  * from, whose rest goes on the list and comes off it again; and a line for what an automation came back with, with a dot
  * in the side while it is not seen. With no model that answers, the same words go up by hand and what has them in it is
@@ -31,6 +32,11 @@ const WORDS = {
     auto: "New explanations every week", came: "Two new ones this week", failed: "Didn’t work this time", close: "Close", main: "Main thread", over: "Overview", fresh: "New reply",
   },
 };
+/** Said at length, what Zirma makes of it, and the goal become another one. */
+const LONG = {
+  zh: { say: "想把机器学习从头学一遍，每天在一个网站上做一道题，推导都自己写，三月前能从零写出一个小模型，再讲给朋友听", line: "三月前从零写出一个小模型", theirs: "你的原话", turn: "不讲给朋友了，六月前找到一份实习", another: "六月前找到一份实习", now: "总览最上面写的是：", offer: "总览最上面换成", put: "换上" },
+  en: { say: "I want to go through machine learning from the start, one problem a day on a site I like, every derivation by hand, and to have written a small model from scratch by March", line: "Write a small model from scratch by March", theirs: "In your words", turn: "Never mind the model: I want an internship by June", another: "I want an internship by June", now: "At the top of the overview: ", offer: "At the top of the overview, instead", put: "Use it" },
+};
 const COURSE = "https://course.example.edu/ml";
 const TIDY = { overlaps: [], outside: [], sideways: false };
 
@@ -59,6 +65,9 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
       await use("goal_offer", { items: [`page:${w.derive}`, COURSE] });
       return { reply: w.reply };
     }
+    const long = LONG[locale];
+    if (request.goal === long.say) { await use("goal_purpose", { words: long.say, line: long.line }); return { reply: w.reply }; }
+    if (request.goal.startsWith(long.turn)) { await use("goal_purpose", { words: long.another }); return { reply: w.reply }; }
     if (request.goal.startsWith(w.tell)) {
       const made = await use("todo_add", { title: w.lecture });
       const id = listTodos(home.world).find((todo) => todo.title === w.lecture)?.id;
@@ -222,6 +231,57 @@ for (const { locale, width, colorScheme } of [{ locale: "zh", width: 1180 }, { l
     await result.click();
     await until(async () => /\/t\/(?!main$)/.test(await world.item()), "the result opens in its own conversation");
     await chat.getByText(w.came).first().waitFor();
+    assert.deepEqual(world.broke, []);
+  });
+}
+
+for (const { locale, width, colorScheme } of [{ locale: "zh", width: 1180 }, { locale: "en", width: 760, colorScheme: "dark" }]) {
+  test(`Said at length (${locale}, ${width}px): one short line, their words kept under it; another line only on a yes; one column, as wide as the overview's bar`, async (t) => {
+    const world = await open(t, { locale, width, colorScheme }), { page, w, chat } = world, long = LONG[locale];
+    await world.begin();
+    await world.say(long.say);
+    const receipt = chat.locator(".th-receipt", { hasText: long.now });
+    await receipt.waitFor();
+    assert.equal(await receipt.locator("b").textContent(), long.line);
+    assert.equal((await world.goal()).sentence, long.line);
+    // The name, the turns, what is under them and the bar start and end on the same lines.
+    const edges = (selector) => page.locator(selector).last().evaluate((element) => { const { left, right } = element.getBoundingClientRect(); return [Math.round(left), Math.round(right)]; });
+    // While the side is folded, the way to it is before the name.
+    const bar = await edges(".dk-ask .ask-form"), chip = page.locator(".dk-talk .dk-chip");
+    assert.deepEqual([await edges(".dk-talk .turn"), await edges(".dk-talk .turn-under"), (await edges(await chip.count() ? ".dk-talk .dk-chip" : ".dk-talk .talk-head-title"))[0]], [bar, bar, bar[0]]);
+    await world.tidy("a short line");
+
+    // On the overview: the line, the bar as wide as in the thread, and their words once asked for.
+    await world.press(w.over);
+    assert.equal(await page.locator(".ov-head h1").textContent(), long.line);
+    assert.deepEqual(await edges(".page > .ask .ask-form"), bar, "the bar stays as it is on the way in");
+    const theirs = page.locator(".ov-words");
+    assert.equal(await theirs.locator("p").count(), 0);
+    await theirs.getByRole("button", { name: long.theirs }).click();
+    assert.equal(await theirs.locator("p").textContent(), long.say);
+    await world.tidy("their words");
+
+    // The goal is another one: the line waits under the turn. A no leaves it, and a yes puts it there, with the way back.
+    await world.press(w.main);
+    await world.say(long.turn);
+    const offer = chat.getByRole("group", { name: long.offer });
+    await offer.waitFor();
+    assert.ok((await offer.textContent()).includes(long.another));
+    assert.equal((await world.goal()).sentence, long.line, "not without a yes");
+    await world.tidy("another line");
+    await offer.getByRole("button", { name: long.put }).click();
+    await offer.waitFor({ state: "detached" });
+    await receipt.locator("b", { hasText: long.another }).waitFor();
+    assert.equal((await world.goal()).sentence, long.another);
+    await world.press(w.over);
+    await page.locator(".ov-head h1", { hasText: long.another }).waitFor();
+    assert.equal(await theirs.count(), 0, "their own words now: nothing more under them");
+    await world.press(w.main);
+    await receipt.getByRole("button", { name: w.undo }).click();
+    await until(async () => (await world.goal()).sentence === long.line, "the line before is back");
+    await world.press(w.over);
+    await theirs.getByRole("button", { name: long.theirs }).click();
+    assert.equal(await theirs.locator("p").textContent(), long.say, "with their words");
     assert.deepEqual(world.broke, []);
   });
 }

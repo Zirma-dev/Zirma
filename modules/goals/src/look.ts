@@ -98,6 +98,9 @@ export function lookFor(world: World, where: LookIn, goal: GoalSummary, words: r
   ].join("\n");
 }
 
+/** What was found is the last thing read before the answer, which is to what they said. */
+const THEN = "Begin your reply with what the user told you, the most particular thing in it; only after that";
+
 /** Shows the user what fits, under the turn that is running: at most twelve, each really theirs and not the goal's yet.
  * Answers what the model reads back. An empty list says the user has nothing for it, and counts as having looked. */
 export function offerFound(world: World, where: LookIn, goal: GoalSummary, refs: readonly string[], has: (ref: string) => boolean): string {
@@ -112,9 +115,9 @@ export function offerFound(world: World, where: LookIn, goal: GoalSummary, refs:
   const shown = [...items.values()].slice(0, FOUND_MAX);
   if (refs.length && !shown.length) return "None of these is a note or a link of the user's that the goal does not have yet. Offer only what goal_look gave you.";
   world.tx(() => recordDomainEvent(world, { kind: FOUND, subject: foundRef(goal.id), payload: { goal: goal.id, items: shown } }));
-  if (!shown.length) return "Noted: nothing of theirs fits. Say so in a few words.";
+  if (!shown.length) return `Noted: nothing of theirs fits. ${THEN} say so in a few words.`;
   return [
-    `Shown under your reply, ${shown.length}, each with a ＋ the user takes it with. Do not list them again: say in a few words that you found some.`,
+    `Shown under your reply, ${shown.length}, each with a ＋ the user takes it with. Do not list them again. ${THEN} say in a few words that you found some, and what for.`,
     ...(missed.length ? [`Left out (not theirs, or the goal has it): ${missed.slice(0, 12).join(", ")}`] : []),
     ...(items.size > FOUND_MAX ? [`Only the first ${FOUND_MAX} are shown.`] : []),
   ].join("\n");

@@ -14,7 +14,8 @@ const files = (text: string) => text.trim().split(/\s+/);
 
 /** Words the Chinese interface shows, and what a run says or writes when the user's language is Chinese. */
 const WORDS = files(`
-  modules/calendar/src/words.ts modules/goals/src/next.ts modules/goals/src/thread.ts modules/goals/src/tidy.ts
+  modules/calendar/src/words.ts modules/goals/src/next.ts modules/goals/src/purpose.ts modules/goals/src/thread.ts
+  modules/goals/src/tidy.ts
   modules/links/src/filing.ts modules/links/src/index.ts modules/mail/src/archive.ts modules/mail/src/favorites.ts
   modules/mail/src/labels.ts modules/mail/src/write.ts modules/notes/src/batch.ts modules/notes/src/guide.ts
   modules/notes/src/layer.ts modules/notes/src/material.ts modules/notes/src/merge.ts modules/notes/src/ops.ts

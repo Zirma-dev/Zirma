@@ -12,19 +12,19 @@
 import { actingTurn, defineModule, defineOp, defineQuery, defineTool, orElse, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { asRefused, type NotesPages } from "@zirma/module-notes";
 import { addItems, changeBench, goalItems, holdOnBench, makeBench, orderBenches, removeBench, restoreBench, sortItems, takeItems } from "./benches.ts";
-import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, NEXT_OP, notePlace, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
+import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, LINE_OP, listGoals, MIGRATIONS, NEXT_OP, notePlace, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
 import { CALLED, NAMES } from "./names.ts";
 import { renameOld } from "./old-names.ts";
 import { ASK_THERE, askedFrom, readingOf, EYE, formatOpen, formatReading, READ_NOW, type MiddleWeb, type MiddleWebs, type GoalBrowser, type GoalLinks, type WebLike } from "./reading.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { lookByLetter, lookFor, offerFound, FOUND_MAX } from "./look.ts";
 import { addNext, proposeNext, takeNext, takeTold, NEXT_MAX, type GoalTodoList } from "./next.ts";
-import { writePurpose } from "./purpose.ts";
+import { keepPurpose, setLine } from "./purpose.ts";
 import { resultsOf } from "./results.ts";
 import { archiveGoal, listGroups, makeGroup, orderGroups, placeGoals, removeGroup, renameGroup, startReturned, unarchiveGoal } from "./shelf.ts";
 import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
 import { draftPage, chatsIn, threadGoal, threadWords, writePage } from "./thread.ts";
-import { BENCH_MAX, GOAL_HUES, isOwn, sameItem, SENTENCE_MAX, siteOf, type BenchItem, type GoalsKept, type GoalsSnapshot, type GoalSummary } from "./types.ts";
+import { BENCH_MAX, GOAL_HUES, isOwn, sameItem, SENTENCE_MAX, siteOf, WORDS_MAX, type BenchItem, type GoalsKept, type GoalsSnapshot, type GoalSummary } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
@@ -91,6 +91,7 @@ const Shelf = { library: GoalId };
 const GoalFields = {
   name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
   sentence: Type.Optional(Type.String({ maxLength: SENTENCE_MAX })),
+  words: Type.Optional(Type.String({ maxLength: WORDS_MAX })),
   why: Type.Optional(Type.String({ maxLength: 4000 })),
   deadline: Type.Optional(Type.Union([Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }), Type.Null()])),
   pace: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 7 }), Type.Null()])),
@@ -331,6 +332,16 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           return addNext(world, options.todos, options.todoList, { id: input.id, title: input.title });
         }),
       }),
+      defineOp({
+        // Another line for the top of the overview, agreed in a goal's main thread (purpose.ts), in the place of `was`.
+        name: LINE_OP,
+        input: Type.Object({
+          ...Target, sentence: Type.String({ minLength: 1, maxLength: SENTENCE_MAX }), words: Type.String({ maxLength: WORDS_MAX }),
+          // As the goal's file has them, which may have been written by hand, at any length.
+          was: Type.Object({ sentence: Type.String(), words: Type.String() }),
+        }),
+        run: (world, input) => refusing(() => setLine(world, options.notes, input)),
+      }),
       // A list of to-dos agreed in a goal's main thread (next.ts): each a step of its proposal; and the list taken back.
       defineOp({
         name: NEXT_OP,
@@ -429,10 +440,13 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       // keep what the goal is for, show what they already have for it, and list what is to be done.
       defineTool({
         name: "goal_purpose", label: "Keep what a goal is for", level: "local", needsUser: true,
-        description: "In a goal's main thread: put the user's own words for what it is for at the top of its overview. Copy them from their message exactly: one sentence, not reworded, not translated.",
-        parameters: Type.Object({ words: Type.String({ minLength: 1, maxLength: 1000, description: "The part of the user's message that says what this is for, exactly as they wrote it" }) }),
-        describe: (_world, params) => params.words.slice(0, 80),
-        execute: (world, params) => said(() => writePurpose(world, options.notes, mainThread(world), params.words)),
+        description: "In a goal's main thread: keep what it is for, as one short line at the top of its overview. Words of the user's that fit on a line stand there as they are; for longer ones you write the line, and their words are kept in full under it. While nothing is there it is put up at once; otherwise your line waits under your reply for the user to put in its place.",
+        parameters: Type.Object({
+          words: Type.String({ minLength: 1, maxLength: WORDS_MAX, description: "All of what the user's message says this is for, in one piece, copied exactly as they wrote it: not reworded, not translated, not shortened. Whole sentences, from where they begin; only when it all fits on one line, start at the goal itself, not at what leads up to it (“I want to”, “now I just want”)" }),
+          line: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "Only when those words are longer than about 28 Chinese characters or 56 letters: what they want to reach, in one line no longer than that, in their language and their own terms. The end they named, not the steps, sites or habits on the way there; nothing they did not say" })),
+        }),
+        describe: (_world, params) => (params.line ?? params.words).slice(0, 80),
+        execute: (world, params) => said(() => keepPurpose(world, options.notes, lang(world), mainThread(world), params)),
       }),
       defineTool({
         // Nothing to an automation: it is in no main thread.
@@ -462,7 +476,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       }),
       defineTool({
         name: "goal_list", label: "List goals", level: "read",
-        description: "List the user's goals with their ids, which the other goal tools accept, and each goal in the user's own sentence.",
+        description: "List the user's goals with their ids, which the other goal tools accept, and what each is for.",
         parameters: Type.Object({}),
         execute: (world) => listGoals(world).map((goal) => `${goal.id}  ${goal.name}: ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}`).join("\n") || "No goals.",
       }),

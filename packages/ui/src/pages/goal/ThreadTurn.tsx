@@ -1,7 +1,8 @@
 /** What a goal's main thread draws under one of its turns (docs/design/desk.md §17.3), from what that turn did, besides
  * the drafts of its two pages (ThreadDrafts.tsx):
  *
- * - The user's own words went to the top of the overview: a line, with the way back.
+ * - What it is for went to the top of the overview, in the user's words or a short line made of them: said, with the way
+ *   back. Another line in its place waits for their yes.
  * - What Zirma found in their notes and links: a short list, each with a ＋ that makes it the goal's. A press on a name
  *   opens it.
  * - To-dos told outright are on the list already: a line each, with the way back. Those that came of the chat wait as a
@@ -12,7 +13,7 @@
  * The first turn also works with no model to answer it: what they have with the same words in it is listed then, and
  * said to be found that way, and their words can be put on the overview by hand. */
 import { useState, type ReactNode } from "react";
-import { SENTENCE_MAX, type FoundItem, type GoalListed, type GoalResult, type GoalSummary } from "@zirma/module-goals/types";
+import { SENTENCE_MAX, type FoundItem, type GoalLine, type GoalLined, type GoalListed, type GoalResult, type GoalSummary } from "@zirma/module-goals/types";
 import type { Todo } from "@zirma/module-todo/types";
 import type { CoreEvent, Proposal, StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
@@ -42,6 +43,14 @@ export const drawnHere = (event: CoreEvent): boolean =>
 
 /** A list of to-dos waiting in a thread. */
 export const waitingList = (proposal: Proposal): boolean => proposal.state === "open" && proposal.steps[0]?.op === "goal.next_add";
+/** Another line for the overview waiting there, in the place of the one it has now; null for any other proposal, and once
+ * that one has changed. */
+export function waitingLine(proposal: Proposal, now: string): GoalLine | null {
+  const step = proposal.steps[0];
+  if (proposal.state !== "open" || step?.op !== "goal.line") return null;
+  const line = step.input as GoalLine & { was: GoalLine };
+  return line.was.sentence === now ? line : null;
+}
 interface NextStep { title: string; due?: string; mark: string }
 
 const resultsChange = (state: StateResponse) => `${state.revisions?.goal} ${(state.automations ?? []).map((one) => `${one.id} ${one.name} ${one.lastRun?.id} ${one.lastRun?.state}`).join()}`;
@@ -58,12 +67,14 @@ export function resultsBetween(results: readonly GoalResult[], from: string, to:
 
 /* ── Drawn ── */
 
-export function ThreadTurn({ turn: { run, receipts, next, first }, opened, proposals, listed, results, reread }: {
+export function ThreadTurn({ turn: { run, receipts, next, first }, opened, proposals, listed, lined, results, reread }: {
   turn: TurnShown;
   opened: OpenGoal;
   proposals: readonly Proposal[] | undefined;
   /** The lists agreed in this thread. */
   listed: readonly GoalListed[];
+  /** The lines for the overview agreed in it. */
+  lined: readonly GoalLined[];
   results: readonly GoalResult[];
   /** Reads the goal again. */
   reread(): void;
@@ -72,16 +83,21 @@ export function ThreadTurn({ turn: { run, receipts, next, first }, opened, propo
   // The to-dos as they stand, to say of one told here whether it is still there; and the user's own day.
   const list = snapshotOf(useGoalWorld(), "todo"), today = list?.today ?? null;
   const of = (kind: string) => receipts.filter((event) => event.kind === kind);
-  const worded = of("goal.worded").at(-1)?.payload as { sentence: string; was: string } | undefined;
+  const worded = of("goal.worded").at(-1)?.payload as { sentence: string; words?: string; was: GoalLine | string } | undefined;
   const found = of("goal.found").at(-1)?.payload.items as FoundItem[] | undefined;
   const told = of("todo.added").flatMap((event) => list?.todos.find((todo) => `todo:${todo.id}` === event.subject) ?? []);
   const waiting = proposals?.find((one) => one.runId === run.id && waitingList(one)), agreed = listed.filter((one) => one.runId === run.id);
+  const offer = proposals?.find((one) => one.runId === run.id && waitingLine(one, goal.sentence)), changed = lined.filter((one) => one.runId === run.id);
   const said = run.goal.replace(/\s+/g, " ").trim();
   return (
     <>
-      {worded && worded.sentence === goal.sentence && <Worded goal={goal} was={worded.was} />}
+      {worded && worded.sentence === goal.sentence && <Worded goal={goal} line={worded.words ? worded.sentence : undefined} was={typeof worded.was === "string" ? { sentence: worded.was, words: "" } : worded.was} reread={reread} />}
+      {changed.map((one) => (one === lined.at(-1) && one.sentence === goal.sentence
+        ? <Worded key={one.id} goal={goal} line={one.sentence} was={one.was} reread={reread} />
+        : <p key={one.id} className="th-receipt"><Icon name="check" /><span>{t("thread.line.set", { date: dayOf(one.at) })}</span></p>))}
+      {offer && <LineOffer key={offer.id} proposal={offer} line={waitingLine(offer, goal.sentence)!} reread={reread} />}
       {!!found?.length && <Found items={found} opened={opened} />}
-      {first && run.state === "failed" && (!goal.sentence || goal.sentence === said) && <ByLetter opened={opened} said={said} />}
+      {first && run.state === "failed" && (!goal.sentence || goal.sentence === said) && <ByLetter opened={opened} said={said} reread={reread} />}
       {told.map((todo) => <Told key={todo.id} todo={todo} run={run.id} today={today} />)}
       {agreed.map((one) => <p key={one.id} className="th-receipt"><Icon name="check" /><span>{t("thread.next.set", { n: one.n, date: dayOf(one.at) })}</span></p>)}
       {waiting && !agreed.some((one) => one.id === waiting.id) && <NextList key={waiting.id} proposal={waiting} today={today} reread={reread} />}
@@ -91,11 +107,41 @@ export function ThreadTurn({ turn: { run, receipts, next, first }, opened, propo
   );
 }
 
-/** Their own words are at the top of the overview; taken back, what stood there before is. */
-function Worded({ goal, was }: { goal: GoalSummary; was: string }) {
+/** What it is for is at the top of the overview; `line`: the words there, when they are not the user's own as they stand
+ * just above. Taken back, what stood there before is. */
+function Worded({ goal, line, was, reread }: { goal: GoalSummary; line?: string; was: GoalLine; reread(): void }) {
   const api = useClient(), act = useAct();
-  const back = act(async () => { await api.op("goal.update", { id: goal.id, library: goal.library, base: { sentence: goal.sentence }, sentence: was }); });
-  return <p className="th-receipt"><Icon name="check" /><span>{t("thread.worded")}</span><button type="button" onClick={() => void back()}>{t("mem.undo")}</button></p>;
+  const back = act(async () => { await api.op("goal.update", { id: goal.id, library: goal.library, base: { sentence: goal.sentence }, sentence: was.sentence, words: was.words }); reread(); });
+  return <p className="th-receipt"><Icon name="check" /><span>{line ? <>{t("thread.line.now")}<b>{line}</b></> : t("thread.worded")}</span><button type="button" onClick={() => void back()}>{t("mem.undo")}</button></p>;
+}
+
+/** Another line for the top of the overview, which changes only on their yes. */
+function LineOffer({ proposal, line, reread }: { proposal: Proposal; line: GoalLine; reread(): void }) {
+  const api = useClient(), act = useAct(), { answered, answer } = useAnswer(reread);
+  if (answered) return null;
+  return (
+    <div className="th-next th-line" role="group" aria-label={t("thread.line")}>
+      <p><small>{t("thread.line")}</small>{line.sentence}</p>
+      <div className="th-next-acts">
+        <button type="button" className="nt-btn" onClick={() => void act(() => answer(async () => { await api.decline(proposal.id); }))()}>{t("thread.next.none")}</button>
+        <button type="button" className="nt-btn nt-pri" onClick={() => void act(() => answer(async () => { await api.accept(proposal); }))()}>{t("thread.line.put")}</button>
+      </div>
+    </div>
+  );
+}
+
+/** An answer to what waits under a turn: gone at once, before the list of what waits says so, and there again when the
+ * answer did not get through. */
+function useAnswer(reread: () => void): { answered: boolean; answer(work: () => Promise<void>): Promise<void> } {
+  const [answered, setAnswered] = useState(false);
+  const answer = async (work: () => Promise<void>) => {
+    setAnswered(true);
+    try { await work(); } catch (error) {
+      if (!(error instanceof ProposalNotExecuted)) setAnswered(false);
+      throw error;
+    } finally { reread(); }
+  };
+  return { answered, answer };
 }
 
 /** What they have that fits, each with the way to make it the goal's; one no longer there is left out. */
@@ -123,13 +169,13 @@ function Found({ items, opened, note }: { items: readonly FoundItem[]; opened: O
 
 /** With no model: the same list, by the words themselves; and since nothing could judge whether what they said is what
  * it is for, they put it on the overview themselves. */
-function ByLetter({ opened, said }: { opened: OpenGoal; said: string }) {
+function ByLetter({ opened, said, reread }: { opened: OpenGoal; said: string; reread(): void }) {
   const { goal } = opened, api = useClient(), act = useAct();
   const { data } = useRead<FoundItem[]>(query("goal.look", { id: goal.id, said: said.slice(0, 4000) }));
   const put = act(async () => { await api.op("goal.update", { id: goal.id, library: goal.library, base: { sentence: goal.sentence }, sentence: said }); });
   return (
     <>
-      {goal.sentence ? <Worded goal={goal} was="" />
+      {goal.sentence ? <Worded goal={goal} was={{ sentence: "", words: "" }} reread={reread} />
         : said.length <= SENTENCE_MAX && <p className="th-receipt"><Icon name="write" /><button type="button" onClick={() => void put()}>{t("thread.word")}</button></p>}
       {data && <Found items={data} opened={opened} note={t("thread.byLetter")} />}
     </>
@@ -160,17 +206,9 @@ function Told({ todo, run, today }: { todo: Todo; run: string; today: string | n
 function NextList({ proposal, today, reread }: { proposal: Proposal; today: string | null; reread(): void }) {
   const api = useClient(), act = useAct(), tell = useTell();
   const [off, setOff] = useState<ReadonlySet<number>>(() => new Set());
-  /** Answered here: gone at once, before the list of what waits says so. */
-  const [answered, setAnswered] = useState(false);
+  const { answered, answer } = useAnswer(reread);
   const steps = proposal.steps.map((step) => step.input as NextStep), chosen = steps.length - off.size;
   const toggle = (nth: number) => setOff((was) => { const next = new Set(was); if (!next.delete(nth)) next.add(nth); return next; });
-  const answer = async (work: () => Promise<void>) => {
-    setAnswered(true);
-    try { await work(); } catch (error) {
-      if (!(error instanceof ProposalNotExecuted)) setAnswered(false);
-      throw error;
-    } finally { reread(); }
-  };
   const put = act(() => answer(async () => {
     await api.accept(proposal, undefined, [...off]);
     tell.say({ text: t("thread.next.done", { n: chosen }), undo: act(async () => {

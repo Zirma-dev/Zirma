@@ -30,7 +30,7 @@ function setup(locale: "zh" | "en" = "zh") {
 
 test("the goal's file: the sentence, then why; rewriting one leaves the rest as it was", () => {
   const text = "---\nzirma-goal: gabc\ndeadline: \"2027-05-31\"\npace: 3\ntags: [a]\n---\nLearn linear algebra,\nwell enough to read papers\n\n## What I want it for\n\nTo follow the proofs.\n\n## Other\nMy own note.\n";
-  assert.deepEqual(readGoal(text), { id: "gabc", sentence: "Learn linear algebra, well enough to read papers", why: "To follow the proofs.", deadline: "2027-05-31", pace: 3, state: null, color: null, group: null, reads: [], created: null, tidy: true });
+  assert.deepEqual(readGoal(text), { id: "gabc", sentence: "Learn linear algebra, well enough to read papers", words: "", why: "To follow the proofs.", deadline: "2027-05-31", pace: 3, state: null, color: null, group: null, reads: [], created: null, tidy: true });
   // The sites Zirma may read for the goal: each once, by its site, whatever else the line holds.
   assert.deepEqual(readGoal("---\nreads: problems.example.com, Course.example.edu,  , problems.example.com, not a site!\n---\nx\n").reads, ["problems.example.com", "course.example.edu"]);
   // Where the folder stands on the shelf and its colour are two more properties, read as written.
