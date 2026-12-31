@@ -142,6 +142,12 @@ test("the jots' page is found wherever it goes, and another page can be it", asy
   index();
   assert.deepEqual([jots()!.page, days().days.map((day) => day.date)], ["Days", ["2026-12-30"]]);
 
+  // Only the case of its name changed by hand: the disk may find it by the old one as well.
+  renameSync(join(root, "Days"), join(root, "between"));
+  renameSync(join(root, "between"), join(root, "days"));
+  index();
+  assert.deepEqual([jots()!.page, days().days.map((day) => day.id)], ["days", ["days/2026-12-30"]]);
+
   // Days the user already keeps under a page of their own.
   file("Log/2024-05-01.md", "An old day.\n");
   index();
@@ -211,6 +217,9 @@ test("the weekly pass about the user does not read the jots; a chat the user ask
   assert.doesNotMatch(found, /Jots|Worried|Scan/);
   for (const page of ["Jots/2026-12-30", "2026-12-30", "[[2026-12-30]]", "Attachments/Scan.txt", "Scan.txt"]) assert.doesNotMatch(use(pass, "note_read", { page }), /Worried|letter/, page);
   assert.match(use(pass, "note_read", { page: "Tickets.txt" }), /lighthouse tickets/);
+  // A day put in by hand and not read into the index yet, by any spelling of its path the disk takes.
+  file("Jots/2026-12-31.md", "Worried again.\n");
+  for (const page of ["Jots/2026-12-31", "jots/2026-12-31"]) assert.doesNotMatch(use(pass, "note_read", { page }), /Worried/, page);
 
   assert.match(use(chat, "note_search", { query: "lighthouse" }), /Jots\/2026-12-30[\s\S]*Scan\.txt/);
   assert.match(use(chat, "note_read", { page: "Jots/2026-12-30" }), /Worried about the lighthouse/);

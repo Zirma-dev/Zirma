@@ -172,7 +172,9 @@ export function notesTools(context: NotesContext): NotesTools {
       const wantsFile = /\.(pdf|txt|csv)$/i.test(named.replace(/[#|].*$/, "").trim());
       const scope = files && !params.outside ? scopeFor(world, id, actingRun()) : null;
       const file = files && wantsFile ? findMaterial(world, id, named) : null;
-      const page = wantsFile ? null : scope ? scopedPage(world, scope, named) : pageIn(world, named) ?? named;
+      // Without the jots only pages read into the index: one that is not yet cannot be told from a jot by its path (a
+      // disk may read `jots/…` as `Jots/…`).
+      const page = wantsFile ? null : scope ? scopedPage(world, scope, named) : pageIn(world, named) ?? (jots ? named : null);
       if (scope && !page && (!file || !scope.files.has(file.path))) return `${params.page} is not among the pages this conversation is about, or the files in them. Answer from those; use paths from note_list to disambiguate. Read outside them (outside: true) only if the user says yes.`;
       const kept = jots ? null : jotsPage(world);
       if (kept && ((page && inJots(kept, page)) || (file && !filesOutsideJots(world, id, kept).has(file.path)))) return say(world).notFound(params.page);

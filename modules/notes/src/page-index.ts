@@ -280,9 +280,11 @@ export function indexLibrary(world: World, library: Library, announce = false): 
           followPage(world, { from: movedFrom, to: file.id, under: false });
           goneByFp.delete(fingerprint(text));
           // The jots' page has no file of its own as Zirma makes it: moved in another app, it is seen to have moved
-          // only by the days in it. It is gone, and one of them is found, by its name, in a folder not there before.
+          // only by the days in it. It is gone (by its new name alone where only the case changed, as a Mac's disk finds
+          // the old one too), and one of them is found, by its name, in a folder not there before.
           const folder = parentOf(movedFrom), into = parentOf(file.id);
-          if (folder && into && known.get(folder)?.file === 0 && !known.has(into) && movedFrom.slice(folder.length) === file.id.slice(into.length) && !existsSync(library.folder(folder))) {
+          if (folder && into && known.get(folder)?.file === 0 && !known.has(into) && movedFrom.slice(folder.length) === file.id.slice(into.length)
+            && !seen.has(folder) && (folder.toLowerCase() === into.toLowerCase() || !existsSync(library.folder(folder)))) {
             followJots(world, { from: folder, to: into, under: false });
           }
         }
