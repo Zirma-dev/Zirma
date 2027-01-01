@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { Clip } from "@zirma/module-links/types";
-import { parseLinkPaste } from "@zirma/module-links/url";
+import { normalizeUrl, parseLinkPaste } from "@zirma/module-links/url";
 import type { Client } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
@@ -25,6 +25,9 @@ export interface Making {
   /** The address in what was typed, pasted or dragged, saved in Links; `undo` takes that back, when it was not there
    * already. Null when there is no address in it. */
   link(said: string): Promise<{ item: string; undo?(): Promise<void> } | null>;
+  /** The web page that shows, saved in Links by the title it has; only its address when Links cannot keep it (a page of
+   * this computer). */
+  web(url: string, title: string | undefined): Promise<string | null>;
 }
 
 /** `came`: a page was put in the folder. */
@@ -59,8 +62,17 @@ export function making(api: Pick<Client, "op">, notes: Pick<NotesAddresses, "dro
         return { item: webItem(clip.url), ...(existing ? {} : { undo: async () => { await api.op("link.remove", { id: clip.id }); } }) };
       } catch (error) { tell.failed(error); return null; }
     },
+    async web(url, title) {
+      if (!savable(url)) return webItem(url);
+      try {
+        const { clip } = (await api.op("link.save", { url, ...(title ? { title: title.slice(0, 300) } : {}) })).result as { clip: Clip };
+        return webItem(clip.url);
+      } catch (error) { tell.failed(error); return null; }
+    },
   };
 }
+/** Whether Links can keep an address. */
+const savable = (url: string) => { try { return !!normalizeUrl(url); } catch { return false; } };
 export function useMaking({ id, folder }: Pick<GoalSummary, "id" | "folder">, shared: NotesShared): Making {
   const api = useClient(), notes = useNotesAddresses(), tell = useTell();
   return useMemo(() => making(api, notes, tell, folder, shared, () => unfoldGroup(id, "page")), [api, notes, tell, id, folder, shared]);

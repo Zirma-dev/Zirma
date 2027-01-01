@@ -20,7 +20,7 @@ import type { Flash } from "../note/useOpenPage.ts";
 import { dropped } from "./drag.ts";
 import { ItemMark } from "./names.tsx";
 import {
-  browsed, closed, halfOf, inUse, isWeb, THREAD_ITEM, placed, replaced, sameView, chatOf, using, usingSheet, webAt, type Half, type MiddleState, type Sheet,
+  BLANK_WEB, browsed, closed, halfOf, inUse, isWeb, THREAD_ITEM, placed, replaced, sameView, chatOf, using, usingSheet, webAt, webItem, wentTo, type Half, type MiddleState, type Sheet,
 } from "./middle.ts";
 import type { ForNotes } from "./folder.tsx";
 import { ItemPick } from "./ItemPick.tsx";
@@ -29,8 +29,8 @@ import { isTheirs, type OpenGoal } from "./openGoal.ts";
 import { PageSheet } from "./PageSheet.tsx";
 import type { NotesShared } from "./shared.ts";
 import type { Middle } from "./useMiddle.ts";
-import { paneOf } from "./webPanes.ts";
-import { WebSheet } from "./WebSheet.tsx";
+import { hasPanes, paneOf } from "./webPanes.ts";
+import { BlankSheet, WebSheet } from "./WebSheet.tsx";
 import { boxIn, useZones, Zones, type Zone } from "./zones.tsx";
 import type { SheetPlace } from "./sheetFrame.ts";
 import { storeShare, readShare, settle as settleShare, shareFor, STEP } from "./split.ts";
@@ -44,9 +44,10 @@ const ASK_GAP = 6;
 
 /** What a conversation's sheet is drawn with, by the conversation. */
 export interface ChatDrawn {
-  /** What it is, as Zirma has it; null for a main thread not begun yet. */
+  /** What it is, as Zirma has it; null for one not begun yet. */
   id: string | null;
-  chats: Parameters<typeof ChatSheet>[0]["chats"];
+  /** Begins another in its place. */
+  fresh?(): void;
   /** The main thread's own buttons. */
   tools?: ReactNode;
   toNotes: ChatToNotes | null;
@@ -87,7 +88,7 @@ export function MiddleSheets({ opened, middle, shareKey, where, notes, covers, h
   const titleOf = useCallback((item: string) => info.name(item, state.web), [info, state.web]);
   const { left, right } = state, two = !!left && !!right;
   const narrow = width < ONE_UNDER, used = inUse(state);
-  const kind = (one: Sheet | null) => (one && isWeb(one.page) ? "web" : "page");
+  const kind = (one: Sheet | null) => (one && (isWeb(one.page) || one.page === BLANK_WEB) ? "web" : "page");
   const given = shareFor(kind(left), kind(right));
   const [stored, setStored] = useState<{ key: string; share: number | null }>(() => ({ key: shareKey, share: readShare(shareKey) }));
   if (stored.key !== shareKey) setStored({ key: shareKey, share: readShare(shareKey) });
@@ -174,20 +175,25 @@ export function MiddleSheets({ opened, middle, shareKey, where, notes, covers, h
         const end = two ? (
           <div className="dk-tools"><button type="button" className="nt-ib dk-close" onClick={() => apply((was) => closed(was, one.key))} aria-label={t("desk.close", { title: titleOf(one.page) })} title={t("desk.close", { title: titleOf(one.page) })}><Icon name="close" /></button></div>
         ) : <div className="dk-tools">{putWord}</div>;
+        if (one.page === BLANK_WEB) {
+          // Where both show, a press on it leaves the bar with the other: nothing is asked of a blank page.
+          return <BlankSheet key={one.key} sheet={{ key: one.key, at, two, active, onUse: () => undefined }} foot={active ? foot : undefined} start={start} end={end} onGo={(address) => apply((was) => wentTo(was, one.key, webItem(address)))} />;
+        }
         const place: SheetPlace = { key: one.key, at, two, active, onUse: () => apply((was) => usingSheet(was, one.key)) };
         if (isWeb(one.page)) {
-          const webPage = one.page;
+          const webPage = one.page, shown = webAt(state, webPage), saved = info.clip(shown)?.url;
+          const theirs = [webPage, webItem(shown), ...(saved ? [webItem(saved)] : [])].some((item) => isTheirs(opened, item));
           return (
-            <WebSheet key={`${one.key} ${webPage}`} pane={paneOf(goal.id, webPage)} url={webAt(state, webPage)} title={titleOf(webPage)} sheet={place} foot={active ? foot : undefined} start={start} end={end}
-              onKeep={isTheirs(opened, webPage) ? undefined : () => opened.keep([webPage])}
+            <WebSheet key={`${one.key} ${webPage}`} pane={paneOf(goal.id, webPage)} url={shown} title={titleOf(webPage)} sheet={place} foot={active ? foot : undefined} start={start} end={end}
+              onKeep={theirs ? undefined : () => void making.web(shown, state.web?.[webPage]?.title).then((item) => { if (item) opened.keep([item]); })}
               onBrowsed={(url, title) => apply((was) => browsed(was, webPage, url, title), false)} />
           );
         }
         if (chatOf(one.page) !== null) {
-          const drawn = chatOn(one), about = one.page !== THREAD_ITEM && state.chat?.id === drawn.id ? state.chat?.about || null : null;
+          const drawn = chatOn(one), main = one.page === THREAD_ITEM, about = !main && state.chat?.id === chatOf(one.page) ? state.chat?.about || null : null;
           return (
-            <ChatSheet key={one.key} id={drawn.id} title={titleOf(one.page)} foot={active ? foot : undefined} chat={chat} line={forNotes.line} toNotes={drawn.toNotes}
-              place={about ? { icon: isWeb(about) ? "globe" : "page", text: titleOf(about) } : null} chats={drawn.chats}
+            <ChatSheet key={one.key} id={drawn.id} main={main} title={titleOf(one.page)} foot={active ? foot : undefined} chat={chat} line={forNotes.line} toNotes={drawn.toNotes}
+              place={about ? { icon: isWeb(about) ? "globe" : "page", text: titleOf(about) } : null} fresh={drawn.fresh}
               sheet={place} start={start} end={<>{drawn.tools}{end}</>} />
           );
         }
@@ -200,7 +206,8 @@ export function MiddleSheets({ opened, middle, shareKey, where, notes, covers, h
       {two && <Seam share={split} given={given} onMove={setDragged} onSet={(share) => { setDragged(null); setStored({ key: shareKey, share }); storeShare(shareKey, share); }} />}
       {picking && (
         <ItemPick by={picking} label={t("desk.beside")} kinds={ALL_KINDS} near={near} nearName={t("desk.pick.near")} has={(item) => halfOf(state, item) !== null} pool={pool} making={making} blank
-          onPick={([first, ...rest]) => { setPicking(null); opened.keep([first, ...rest].filter((one) => !isTheirs(opened, one))); if (first) opened.beside(first); }} onMade={opened.beside} onClose={() => setPicking(null)} />
+          onPick={([first, ...rest]) => { setPicking(null); opened.keep([first, ...rest].filter((one) => !isTheirs(opened, one))); if (first) opened.beside(first); }} onMade={opened.beside}
+          onWeb={hasPanes && lone?.page !== BLANK_WEB ? (address) => { setPicking(null); opened.browse(address); } : undefined} onClose={() => setPicking(null)} />
       )}
     </section>
   );

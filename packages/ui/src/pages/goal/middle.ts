@@ -9,6 +9,11 @@
  *   closed (`asked`, `closed`).
  * - ‹ › go back to the view before, and forward again (`back`, `forward`): remembered while the goal is open, not stored.
  *
+ * - A blank page of the browser (`BLANK_WEB`) is a place to type an address, not yet an item: it is in no list, is no
+ *   part of two side by side, is not stored, and is no view to go back to. What is typed there takes its place (`wentTo`).
+ * - A conversation nothing has been said in yet (`NEW_CHAT`) is no more an item than that, but it has an address and is
+ *   stored, so that the question typed there is not the main thread's. It is then the conversation that began (`asked`).
+ *
  * A workbench is only a name for two items side by side (§17.4): one is open whenever its two are what is out
  * (`benchOut`), however they came to be. `last` is "Last time": the last two side by side, else the last item open.
  *
@@ -59,13 +64,21 @@ export const EMPTY: MiddleState = { left: null, right: null, use: "left", last: 
 
 let keys = 0;
 const sheet = (page: string): Sheet => ({ key: ++keys, page });
+/** A blank page of the browser: what the middle holds until an address is typed there. */
+export const BLANK_WEB = "web:";
+/** A conversation of the goal's nothing has been said in yet. */
+export const NEW_CHAT = chatItem("new");
+/** Not yet an item: what is typed there makes it one. */
+const isBlank = (item: string): boolean => item === BLANK_WEB || item === NEW_CHAT;
 /** A page of the notes: neither a web page nor a conversation. */
-export const isPage = (item: string): boolean => !isWeb(item) && !isChat(item);
+export const isPage = (item: string): boolean => !isWeb(item) && !isChat(item) && item !== BLANK_WEB;
 const otherHalf = (half: Half): Half => (half === "left" ? "right" : "left");
 const both = (middle: MiddleState) => !!middle.left && !!middle.right;
 
 /** The item in use; null on the overview. */
 export const inUse = (middle: MiddleState): string | null => middle[middle.use]?.page ?? null;
+/** What the address says is in use: a blank page is nothing yet, so it says the overview. */
+export const namedOf = (middle: MiddleState): string | null => { const used = inUse(middle); return used === BLANK_WEB ? null : used; };
 /** The other of the two, when two are out. */
 export const besideOf = (middle: MiddleState): string | null => (both(middle) ? middle[otherHalf(middle.use)]!.page : null);
 /** Where an item is in the middle, if it is there. */
@@ -73,14 +86,17 @@ export const halfOf = (middle: MiddleState, item: string): Half | null => (middl
 /** The half the sheet `key` is. */
 const halfAt = (middle: MiddleState, key: number): Half | null => (middle.left?.key === key ? "left" : middle.right?.key === key ? "right" : null);
 const viewOf = (middle: MiddleState): View => ({ left: middle.left?.page ?? null, right: middle.right?.page ?? null, use: middle.use });
+/** The same as a view to go back to: one with something blank in it is none. */
+const seenOf = (middle: MiddleState): View[] => ([middle.left, middle.right].some((one) => one && isBlank(one.page)) ? [] : [viewOf(middle)]);
 /** Whether both show the same, whichever of the two is in use. */
 export const sameView = (a: MiddleState, b: MiddleState): boolean => a.left?.page === b.left?.page && a.right?.page === b.right?.page;
 
 /** The conversation out beside what it was asked about: a question, not one of two items put side by side (§17.4). */
 export const isAnswer = (middle: MiddleState, item: string): boolean => both(middle) && !!middle.chat && chatOf(item) === middle.chat.id;
-/** The two put side by side, left then right: an answer counts as what gave way for it, or as nothing. */
+/** The two put side by side, left then right: an answer counts as what gave way for it, or as nothing; what is blank as
+ * nothing. */
 function putOf(middle: MiddleState): (string | null)[] {
-  return [middle.left, middle.right].map((one) => (!one ? null : isAnswer(middle, one.page) ? middle.chat!.gave ?? null : one.page));
+  return [middle.left, middle.right].map((one) => (!one ? null : isAnswer(middle, one.page) ? middle.chat!.gave ?? null : isBlank(one.page) ? null : one.page));
 }
 /** The two put side by side; null while there are not two. */
 export function pairOf(middle: MiddleState): readonly [string, string] | null {
@@ -146,6 +162,16 @@ export function placed(middle: MiddleState, item: string, side: Half = "right"):
   return side === "left" ? put(middle, item, there, "left") : put(middle, there, item, "right");
 }
 
+/** A blank page of the browser, beside the only one out where there is room, else filling the middle. What was in use there
+ * stays so, and with it the ask bar: nothing can be asked of a blank page. `alone`: only the one in use shows (a narrow
+ * middle), so it is. */
+export function withBlank(middle: MiddleState, alone: boolean): MiddleState {
+  const next = halfOf(middle, BLANK_WEB) ? middle : placed(middle, BLANK_WEB), half = halfOf(next, BLANK_WEB)!;
+  return using(next, alone ? half : otherHalf(half));
+}
+/** An address typed on the blank page `key`: the web page is there instead. One that is out already is brought into use. */
+export const wentTo = (middle: MiddleState, key: number, item: string): MiddleState => (halfOf(middle, item) ? setAside(middle, key) : turned(middle, key, item));
+
 /** The sheet `key` turned to another of the goal's conversations, chosen in its head: only that sheet changes. An
  * answer's place in the middle stays an answer's. */
 export function turned(middle: MiddleState, key: number, item: string): MiddleState {
@@ -190,29 +216,29 @@ export const webAt = (middle: MiddleState, item: string): string => middle.web?.
 /** The conversation a question asked under the one in use goes on with: the one in use, when it is a conversation; the
  * last one asked about the one in use; null for a new one. */
 export function goesOnAt(middle: MiddleState): string | null {
-  const used = inUse(middle);
-  if (used !== null && isChat(used)) return chatOf(used);
-  return middle.chat && middle.chat.about === used ? middle.chat.id : null;
+  const used = inUse(middle), asked = middle.chat?.about === used ? chatItem(middle.chat!.id) : null;
+  const on = used !== null && isChat(used) ? used : asked;
+  return on === null || on === NEW_CHAT ? null : chatOf(on);
 }
 /** A question asked under the one in use went to the conversation `id` (§6.1): it opens beside what it was asked about,
  * in use, and what gave way for it comes back when it is closed. Asked under a conversation, that one's sheet turns to
  * `id` when it is another one now, and nothing else moves. */
 export function asked(middle: MiddleState, id: string): MiddleState {
   const item = chatItem(id), used = inUse(middle), there = otherHalf(middle.use);
-  if (used === null) return filled(middle, item);
+  if (used === null || used === BLANK_WEB) return arrived(middle, item);
   if (used === item || used === THREAD_ITEM) return middle;
   if (isChat(used)) return turned(middle, middle[middle.use]!.key, item);
   const stood = middle[there]?.page;
-  const gave = !stood || stood === item ? undefined : isAnswer(middle, stood) ? middle.chat!.gave : stood;
+  const gave = !stood || stood === item || isBlank(stood) ? undefined : isAnswer(middle, stood) ? middle.chat!.gave : stood;
   const chat: ChatAsked = { id, about: used, ...(gave ? { gave } : {}) };
   if (stood === item) return using({ ...middle, chat: { ...chat, ...(middle.chat?.gave ? { gave: middle.chat.gave } : {}) } }, there);
   return settled({ ...middle, chat, [there]: stood ? { key: middle[there]!.key, page: item } : sheet(item), use: there });
 }
 
 /** What the address says is in use, or a page gone to from inside another: an item already there is brought into use;
- * anything else fills the middle. */
+ * anything else fills the middle. A blank page in use is what the overview's address says too (`namedOf`), and stays. */
 export function arrived(middle: MiddleState, item: string | null): MiddleState {
-  if (item === null) return cleared(middle);
+  if (item === null) return inUse(middle) === BLANK_WEB ? middle : cleared(middle);
   const half = halfOf(middle, item);
   return half ? using(middle, half) : filled(middle, item);
 }
@@ -228,19 +254,19 @@ export function laid(middle: MiddleState, pair: readonly (string | null)[], has:
 export function back(middle: MiddleState): MiddleState {
   const to = middle.past.at(-1);
   if (!to) return middle;
-  return { ...shown(middle, to), past: middle.past.slice(0, -1), ahead: [viewOf(middle), ...middle.ahead].slice(0, PAST_MAX) };
+  return { ...shown(middle, to), past: middle.past.slice(0, -1), ahead: [...seenOf(middle), ...middle.ahead].slice(0, PAST_MAX) };
 }
 export function forward(middle: MiddleState): MiddleState {
   const to = middle.ahead[0];
   if (!to) return middle;
-  return { ...shown(middle, to), past: [...middle.past, viewOf(middle)].slice(-PAST_MAX), ahead: middle.ahead.slice(1) };
+  return { ...shown(middle, to), past: [...middle.past, ...seenOf(middle)].slice(-PAST_MAX), ahead: middle.ahead.slice(1) };
 }
 /** The middle as `view` has it. */
 const shown = (middle: MiddleState, { left, right, use }: View): MiddleState => (left ? put(middle, left, right, use) : cleared(middle));
 /** `next` after `was`, with the view `was` showed remembered to go back to, when the change showed another (not for ‹ › themselves). */
 export function remembered(was: MiddleState, next: MiddleState): MiddleState {
   if (next === was || next.past !== was.past || sameView(was, next)) return next;
-  return { ...next, past: [...was.past, viewOf(was)].slice(-PAST_MAX), ahead: [] };
+  return { ...next, past: [...was.past, ...seenOf(was)].slice(-PAST_MAX), ahead: [] };
 }
 
 /** A page's id once `from` is `to`: its own, or that of a page under it. */
@@ -300,8 +326,9 @@ export function benchOfPair<Row extends { archived: boolean; items: readonly Ben
 }
 
 /** An item as a list's entry (the home node's lists, and a workbench's page); null for one no page can name (an address
- * with a blank in it). */
+ * with a blank in it), and for what is blank. */
 export function entryOf(item: string): BenchItem | null {
+  if (isBlank(item)) return null;
   const chat = chatOf(item);
   if (chat !== null) return /^[A-Za-z0-9_-]{1,64}$/.test(chat) ? { kind: "chat", id: chat } : null;
   if (isWeb(item)) return /^\S{1,8000}$/.test(item) ? { kind: "web", url: item } : null;
@@ -346,8 +373,9 @@ export function restored(stored: unknown): MiddleState {
     ...(text(said.id) ? { chat: { id: text(said.id), about: text(said.about), ...(text(said.gave) ? { gave: text(said.gave) } : {}) } } : {}),
   });
 }
+const storedPage = (one: Sheet | null) => (one && one.page !== BLANK_WEB ? one.page : null);
 export const storedAs = ({ left, right, use, last, web, chat }: MiddleState) => ({
-  left: left?.page ?? null, right: right?.page ?? null, use, ...(last ? { last } : {}), ...(web && Object.keys(web).length ? { web } : {}), ...(chat ? { talk: chat } : {}),
+  left: storedPage(left), right: storedPage(right), use, ...(last ? { last } : {}), ...(web && Object.keys(web).length ? { web } : {}), ...(chat ? { talk: chat } : {}),
 });
 
 /** A goal's middle, as this device last had it. `folder`: the goal's now; renamed since, its pages have other names. */

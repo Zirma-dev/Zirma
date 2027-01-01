@@ -55,7 +55,7 @@ export const untidy = (page) => page.evaluate(() => {
       }
     }
   }
-  const layer = (el) => el.closest(".gl-float, .ev-pop, .nt-menu")?.className ?? (el.closest(".notes[data-drawer] .nt-side") ? "drawer" : "page");
+  const layer = (el) => el.closest(".gl-float, .ev-pop, .nt-menu, .talks-menu")?.className ?? (el.closest(".notes[data-drawer] .nt-side") ? "drawer" : "page");
   const overlaps = [], outside = [];
   for (let i = 0; i < seen.length; i++) {
     const a = seen[i];

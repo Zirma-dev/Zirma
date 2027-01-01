@@ -30,7 +30,7 @@ interface Known extends FoundItem { title: string; words: string }
 
 /** The user's own pages and links that could be a goal's: not Zirma's pages, not what goals keep their own facts in, and
  * not a page of this goal's folder. */
-function known(world: World, { notes, links }: LookIn, goal: GoalSummary): Map<string, Known> {
+export function known(world: World, { notes, links }: LookIn, goal: GoalSummary): Map<string, Known> {
   const { library } = notes.library(world);
   const own = new Set(listGoals(world).flatMap((one) => [one.page, one.overview, noteIn(library, one.folder)?.id, ...one.benches.map((bench) => bench.page)]));
   const out = new Map<string, Known>();
@@ -43,6 +43,8 @@ function known(world: World, { notes, links }: LookIn, goal: GoalSummary): Map<s
   }
   return out;
 }
+/** A page's path or a link's address out of the ways a model writes one: `page:<path>`, `[page:<path>]`, `[[<path>]]`. */
+export const namedBy = (said: string): string => said.trim().replace(/^\[\[(.*)\]\]$/, "$1").replace(/^\[?page:(.*?)\]?$/, "$1");
 const hostOf = (url: string): string => { try { return new URL(url).host.replace(/^www\./, ""); } catch { return ""; } };
 const wordsOfLink = (link: LinkLike): string => [link.title, link.note, link.description, link.topic, link.site, link.author, link.url].filter(Boolean).join("\n").toLowerCase();
 
@@ -107,7 +109,7 @@ export function offerFound(world: World, where: LookIn, goal: GoalSummary, refs:
   const theirs = known(world, where, goal);
   const all = [...theirs.values()], items = new Map<string, FoundItem>(), missed: string[] = [];
   for (const said of refs) {
-    const ref = said.trim().replace(/^\[\[(.*)\]\]$/, "$1").replace(/^\[?page:(.*?)\]?$/, "$1");
+    const ref = namedBy(said);
     const item = theirs.get(ref) ?? all.find((one) => one.words && sameUrl(one.ref, ref));
     if (!item || has(item.ref)) missed.push(said);
     else items.set(item.ref, { ref: item.ref, name: item.name, at: item.at });

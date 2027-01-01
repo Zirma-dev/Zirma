@@ -6,19 +6,25 @@
  *   npm run package:mac            → dist/mac/Zirma.app and dist/mac/Zirma-<version>-<arch>.dmg (version: the git tag)
  *   npm run package:mac -- --no-dmg
  *   npm run package:mac -- --allow-uncommitted   (a trial build; never the one to use every day)
+ *   npm run package:mac -- --release             (signed and notarized: the disk image to publish)
  *
  * The app is production (core stage.ts), so it is built only from committed code: the commit goes into its
  * Info.plist (ZirmaCommit), and uncommitted changes to what goes inside stop the build.
  *
- * The app is signed ad hoc, not with a Developer ID, and not notarized: on another Mac, the first open is
- * right-click → Open (or System Settings → Privacy & Security → Open Anyway).
+ * Without --release the app is signed ad hoc and not notarized: enough for this Mac, but another one refuses it until
+ * the user allows it in System Settings → Privacy & Security → Open Anyway. With --release it is signed with the
+ * publisher's Developer ID, and the app and the disk image are each notarized by Apple and carry its answer (stapled),
+ * so they open with no network too. That needs the certificate and a stored notary sign-in in the login keychain
+ * (docs/packaging.md §7); nothing of either is in this file.
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { appIconPixels } from "../packages/desktop/src/icon-art.ts";
+import { notaryAnswer, signingOrder } from "../packages/desktop/src/sign-app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: string; homepage?: string; description?: string; license?: string };
@@ -50,6 +56,22 @@ const put = (file: string, key: string, value: string) => {
   try { plist(file, `Set :${key} ${quoted}`); } catch { plist(file, `Add :${key} string ${quoted}`); }
 };
 const step = (text: string) => console.log(`▸ ${text}`);
+const release = process.argv.includes("--release");
+/** What the certificate is found by: the start of its name fits whoever publishes. Someone with several names one. */
+const identity = process.env.ZIRMA_SIGN_IDENTITY || "Developer ID Application";
+/** The name the notary sign-in was stored under (`xcrun notarytool store-credentials zirma-notary`). */
+const notaryProfile = process.env.ZIRMA_NOTARY_PROFILE || "zirma-notary";
+/** Signs one thing with the certificate, under a timestamp from Apple. The key is in the keychain, and macOS asks the
+ * user before codesign may use it: once if they choose Always Allow, for every single piece if they choose Allow. */
+const sign = (path: string, ...options: string[]) => {
+  try {
+    run("/usr/bin/codesign", ["--force", "--sign", identity, "--timestamp", ...options, path]);
+  } catch (error) {
+    if (!/errSecInternalComponent|errSecUserCanceled|user canceled/i.test(String(error))) throw error;
+    console.error("macOS did not let codesign use the certificate's key. Run this again, and when macOS asks, enter your login password and click Always Allow (docs/packaging.md §7).");
+    process.exit(1);
+  }
+};
 
 if (process.platform !== "darwin") throw new Error("Zirma.app is built on a Mac.");
 
@@ -61,7 +83,28 @@ if (uncommitted.length && !process.argv.includes("--allow-uncommitted")) {
   console.error("Commit them (or stash them) first. For a trial build only: npm run package:mac -- --allow-uncommitted");
   process.exit(1);
 }
+if (uncommitted.length && release) {
+  console.error("A release is built only from committed code: --release and --allow-uncommitted do not go together.");
+  process.exit(1);
+}
 const commit = run("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).trim() + (uncommitted.length ? "-uncommitted" : "");
+
+if (release) {
+  // Before the build, not after it: both are found missing in a second.
+  step("Checking the certificate and the notary sign-in");
+  const found = run("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]).split("\n").filter((line) => line.includes(identity));
+  if (found.length !== 1) {
+    console.error(`${found.length ? "More than one certificate matches" : "No valid certificate matches"} "${identity}" in the keychain${found.length ? "; name one with ZIRMA_SIGN_IDENTITY" : ""} (docs/packaging.md §7).`);
+    process.exit(1);
+  }
+  run("/usr/bin/xcrun", ["notarytool", "history", "--keychain-profile", notaryProfile]);
+  // One small file first, so macOS asks for the key now and not half way through the build.
+  step("Trying the certificate (if macOS asks, enter your login password and click Always Allow)");
+  const trial = mkdtempSync(join(tmpdir(), "zirma-sign-"));
+  writeFileSync(join(trial, "trial"), "trial\n");
+  sign(join(trial, "trial"));
+  rmSync(trial, { recursive: true, force: true });
+}
 
 step("Building the interface");
 run("npm", ["run", "build:ui"], { cwd: root });
@@ -93,8 +136,10 @@ for (const [key, value] of Object.entries({
   CFBundleExecutable: name, CFBundleName: name, CFBundleDisplayName: name, CFBundleIdentifier: bundleId,
   CFBundleShortVersionString: bundleVersion, CFBundleVersion: bundleVersion, CFBundleIconFile: `${name}.icns`, ZirmaCommit: commit,
   LSApplicationCategoryType: "public.app-category.productivity",
-  // What macOS shows when Zirma first asks: the microphone is for dictation, and nothing else is used.
+  // What macOS shows when Zirma first asks: the microphone is for dictation.
   NSMicrophoneUsageDescription: "Zirma listens only while you use a microphone button, to turn what you say into text.",
+  // And when a command run in its terminal, or by the assistant, scripts another app.
+  NSAppleEventsUsageDescription: "A command running in Zirma wants to control another app.",
 })) put(info, key, value);
 for (const key of ["ElectronAsarIntegrity", "NSCameraUsageDescription", "NSBluetoothPeripheralUsageDescription", "NSBluetoothAlwaysUsageDescription", "NSAudioCaptureUsageDescription"]) {
   try { plist(info, `Delete :${key}`); } catch { /* already gone */ }
@@ -121,6 +166,13 @@ writeFileSync(join(appDir, "package.json"), JSON.stringify({
   type: "module", main: "packages/desktop/src/main.ts", commit,
 }, null, 2) + "\n");
 for (const file of ["LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md"]) cpSync(join(root, file), join(appDir, file));
+// The licences of what the app carries and whose own package leaves them out: libvips and the libraries built into it
+// (LGPL 3, which adds to the GPL 3; the list is in the package's README), and Electron with Chromium.
+const licences = join(appDir, "licenses");
+cpSync(join(root, "packages", "desktop", "licenses"), licences, { recursive: true });
+const electron = join(root, "node_modules", "electron", "dist");
+cpSync(join(electron, "LICENSE"), join(licences, "Electron.txt"));
+cpSync(join(electron, "LICENSES.chromium.html"), join(licences, "Chromium.html"));
 /** What each workspace package needs at run time: its manifest and sources, never its tests. */
 const RUNTIME: Record<string, string[]> = { "packages/ui": ["dist", "src"], "packages/server": ["src", "voice"] };
 const workspaces = ["packages", "modules"].flatMap((group) => readdirSync(join(root, group)).map((entry) => `${group}/${entry}`))
@@ -165,9 +217,37 @@ for (const top of [...tops].sort()) {
 }
 console.log(`  ${copied} packages`);
 
-step("Signing (ad hoc)");
-run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", appPath]);
+/** Sends a zip or a disk image to Apple and waits for its answer; a refusal stops the build with Apple's reasons. */
+const notarize = (file: string) => {
+  const profile = ["--keychain-profile", notaryProfile];
+  const answer = notaryAnswer(run("/usr/bin/xcrun", ["notarytool", "submit", file, ...profile, "--wait", "--output-format", "json"]));
+  if (!answer.accepted) throw new Error(`Apple did not accept ${basename(file)} (${answer.status}):\n${run("/usr/bin/xcrun", ["notarytool", "log", answer.id, ...profile])}`);
+};
+const staple = (path: string) => run("/usr/bin/xcrun", ["stapler", "staple", path]);
+
+if (release) {
+  const targets = signingOrder(appPath);
+  step(`Signing with the Developer ID (${targets.length} pieces)`);
+  for (const { path, entitlements } of targets) {
+    sign(path, "--options", "runtime", ...(entitlements ? ["--entitlements", join(root, "packages", "desktop", "signing", `${entitlements}.plist`)] : []));
+  }
+} else {
+  step("Signing (ad hoc)");
+  run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", appPath]);
+}
 run("/usr/bin/codesign", ["--verify", "--deep", "--strict", appPath]);
+
+if (release) {
+  step("Having the app notarized (usually a few minutes)");
+  const zip = join(out, `${name}.zip`);
+  rmSync(zip, { force: true });
+  run("/usr/bin/ditto", ["-c", "-k", "--keepParent", appPath, zip]);
+  notarize(zip);
+  rmSync(zip);
+  staple(appPath);
+  // The question another Mac asks when the app is first opened.
+  run("/usr/sbin/spctl", ["--assess", "--type", "execute", appPath]);
+}
 
 const size = run("/usr/bin/du", ["-sh", appPath]).split("\t")[0];
 console.log(`✓ ${relative(root, appPath)} (${size}, ${version}, ${arch}, ${bundleId})`);
@@ -183,5 +263,12 @@ if (!process.argv.includes("--no-dmg")) {
   rmSync(dmg, { force: true });
   run("/usr/bin/hdiutil", ["create", "-volname", name, "-srcfolder", stage, "-format", "UDZO", "-ov", dmg]);
   rmSync(stage, { recursive: true, force: true });
+  if (release) {
+    step("Signing the disk image and having it notarized");
+    sign(dmg);
+    notarize(dmg);
+    staple(dmg);
+    run("/usr/sbin/spctl", ["--assess", "--type", "open", "--context", "context:primary-signature", dmg]);
+  }
   console.log(`✓ ${relative(root, dmg)} (${run("/usr/bin/du", ["-sh", dmg]).split("\t")[0]})`);
 }

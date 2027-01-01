@@ -1,8 +1,9 @@
 /** The open page's ··· menu, top right: a page under it, moving it (into a goal's folder too), its icon, its history, Connect with the pages under it,
  * printing, showing it in Finder (on the Mac the home node runs on), keeping one of Zirma's pages, the editor's help,
- * deleting it. Its icon and where to move it are chosen in a menu of their own. A press outside it, or Escape, shuts
+ * deleting it. In a narrow page its headings come first (Outline.tsx has them beside a wide one). Its icon, where to move it
+ * and the heading to go to are chosen in a menu of their own. A press outside it, or Escape, shuts
  * whichever is open. */
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import type { NotePage, PageDetail } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -10,14 +11,16 @@ import { Icon } from "../../shell/icons.tsx";
 import { usePressAway } from "../../shell/useMenu.ts";
 import { WriteDay } from "./Jots.tsx";
 import type { GoalFolder } from "./listed.ts";
+import { HeadingRows, stepRows, useRowInSight } from "./Outline.tsx";
+import { goToHeading, headingsIn, readingIn, scrollerOf, type Heading } from "./outline.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 
-export type PageMenuOpen = "more" | "icon" | "move" | "goal" | "day" | null;
+export type PageMenuOpen = "more" | "outline" | "icon" | "move" | "goal" | "day" | null;
 
 /** On the Mac the home node runs on, things can be shown in its Finder. */
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
-export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goals, order, acts }: {
+export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goals, order, words, acts }: {
   menu: PageMenuOpen; setMenu(menu: PageMenuOpen): void;
   page: NotePage | null; detail: PageDetail | null;
   /** The user's pages: where this one can be moved. */
@@ -28,6 +31,8 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goal
   /** How the pages under this one are put in order, when there are several. Beside them on a wide page; where they are
    * one row to swipe (a phone, a narrow window) the choice is here, at the menu's foot (`.nt-menu-order`). */
   order?: { value: string; options: readonly { value: string; label: string }[]; set(value: string): void };
+  /** The column the page's words are in: its headings are read from there as the menu opens. */
+  words: RefObject<HTMLElement | null>;
   acts: {
     newSub(): void; history(): void; print(): void; reveal(): void; help(): void; remove(): void;
     icon(name: string | null): void; move(parent: string | null): void; adopt(): void;
@@ -41,13 +46,27 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goal
   const [filter, setFilter] = useState("");
   const wrap = useRef<HTMLDivElement>(null);
   usePressAway(menu !== null, wrap, () => setMenu(null));
+  const [outline, setOutline] = useState<{ headings: Heading[]; now: number }>({ headings: [], now: -1 });
+  const outlineList = useRef<HTMLDivElement>(null);
+  useRowInSight(outlineList, menu === "outline");
+  const openMore = () => {
+    const scroller = scrollerOf(words.current), headings = headingsIn(scroller);
+    setOutline({ headings, now: scroller ? readingIn(scroller, headings) : -1 });
+    setMenu("more");
+  };
+  const goTo = (heading: Heading) => {
+    const scroller = scrollerOf(words.current);
+    setMenu(null);
+    if (scroller) goToHeading(scroller, heading);
+  };
   /** The page when it is the user's own (not one Zirma keeps). */
   const mine = page && !page.zirma ? page : null;
   return (
     <div className="nt-menu-wrap" ref={wrap}>
-      <button type="button" className="nt-ib" onClick={() => setMenu(menu === "more" ? null : "more")} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
+      <button type="button" className="nt-ib" onClick={() => { if (menu === "more") setMenu(null); else openMore(); }} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
       {menu === "more" && <div className="nt-menu" role="menu">
         {acts.writeDay && <button type="button" role="menuitem" onClick={() => setMenu("day")}>{t("notes.jots.other")}</button>}
+        {outline.headings.length > 0 && <button type="button" role="menuitem" className="nt-menu-outline" onClick={() => setMenu("outline")}>{t("notes.outline")}</button>}
         {mine && <button type="button" role="menuitem" onClick={() => { setMenu(null); acts.newSub(); }}>{t("notes.newSub")}</button>}
         {mine && <button type="button" role="menuitem" onClick={() => { setFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
         {mine && !!goals?.length && <button type="button" role="menuitem" onClick={() => setMenu("goal")}>{t("notes.thing.into")}</button>}
@@ -69,6 +88,11 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goal
         </div>}
       </div>}
       {menu === "day" && acts.writeDay && <WriteDay onDay={(date) => { setMenu(null); acts.writeDay!(date); }} />}
+      {menu === "outline" && (
+        <div ref={outlineList} className="nt-menu nt-outline-menu" role="group" aria-label={t("notes.outline")} onKeyDown={stepRows}>
+          <HeadingRows headings={outline.headings} now={outline.now} onGo={goTo} />
+        </div>
+      )}
       {menu === "icon" && detail && (
         <div className="nt-menu nt-icons" role="menu" aria-label={t("notes.icon.change")}>
           {PAGE_ICONS.map((name) => <button type="button" key={name} role="menuitemradio" aria-checked={detail.icon === name} aria-label={name} title={name} onClick={() => acts.icon(name)}><PageGlyph name={name} size={18} /></button>)}

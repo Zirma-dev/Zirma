@@ -37,6 +37,7 @@ import { KeyboardBar } from "./keyboardBar.tsx";
 import { heldEdits } from "./heldEdits.ts";
 import { isTextish, keys, rules, trailing } from "./editorKeys.ts";
 import { ItemView } from "./itemView.ts";
+import { flash } from "./outline.ts";
 import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { ELSEWHERE, standingOn, usePageSave, type SaveState } from "./usePageSave.ts";
 import { useSlashMenu } from "./useSlashMenu.ts";
@@ -111,8 +112,7 @@ function flashAt(editor: EditorView, at: number): boolean {
   const dom = at === -1 ? null : editor.nodeDOM(at) as HTMLElement | null;
   if (!dom?.classList) return false;
   dom.scrollIntoView({ block: "center" });
-  dom.classList.add("nt-flash");
-  window.setTimeout(() => dom.classList.remove("nt-flash"), 2200);
+  flash(dom);
   return true;
 }
 

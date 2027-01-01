@@ -5,7 +5,7 @@ import type { GoalSummary } from "@zirma/module-goals/types";
 import { itemAddress } from "../../modules.ts";
 import { benchesNow, type Bench } from "./benchBook.ts";
 import { recentBenches } from "./benches.ts";
-import { benchOfPair, isPage, readMiddle, itemFrom, type MiddleState } from "./middle.ts";
+import { benchOfPair, isPage, NEW_CHAT, readMiddle, itemFrom, type MiddleState } from "./middle.ts";
 
 /** How many are listed. */
 const RECENT = 5;
@@ -22,9 +22,12 @@ export interface View {
   address: string;
 }
 
-/** What a goal goes back to: what is still open in it, else what was open last. */
-const lastOf = (middle: MiddleState): readonly string[] =>
-  (middle.left ? [middle.left.page, middle.right?.page] : middle.last ?? []).filter((one): one is string => !!one);
+/** What a goal goes back to: what is still open in it, else what was open last. A conversation not begun is neither. */
+function lastOf(middle: MiddleState): readonly string[] {
+  const those = (items: readonly (string | null | undefined)[]) => items.filter((one): one is string => !!one && one !== NEW_CHAT);
+  const out = those([middle.left?.page, middle.right?.page]);
+  return out.length ? out : those(middle.last ?? []);
+}
 
 /** The latest first. `has`: a page of the notes is there; a view with none of its items left is not one. */
 export function recentViews(goals: readonly GoalSummary[], has: (page: string) => boolean, most = RECENT): View[] {

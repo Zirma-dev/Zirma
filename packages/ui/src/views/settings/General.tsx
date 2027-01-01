@@ -1,18 +1,21 @@
 /** Settings → General: the name and language (shared by every device), and what this device prefers:
- * light or dark, text size, send key and the phone dock's shortcuts (after pi-web's Settings › General,
- * github.com/agegr/pi-web, MIT).
+ * light or dark, text size, send key, the Mac app's window size and the phone dock's shortcuts (after
+ * pi-web's Settings › General, github.com/agegr/pi-web, MIT).
  */
 import { useId, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { useClient } from "../../client.tsx";
+import { desktop, WINDOW_SIZES, type DefaultWindowSize } from "../../desktop.ts";
 import { LOCALE_INFO, LOCALES, setLocale, t, useLocale, type Locale } from "../../i18n/index.ts";
 import { SEND_KEYS, setDockShortcut, setSendKey, setTextSize, TEXT_SIZES, useDockShortcuts, useSendKey, useTextSize } from "../../prefs.ts";
+import type { Read } from "../../reads.ts";
 import { origin, setAppearance, useAppearance, type Appearance } from "../../scheme.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import { Select } from "../../shell/Select.tsx";
 import { SHOW_FIRST_RUN } from "../../firstRunEvent.ts";
 import { MOD } from "../../shell/platform.ts";
 import type { NamePreference } from "../../shell/page.ts";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said, useProblem } from "../../shell/Problem.tsx";
+import { useRead } from "../../useRead.ts";
 
 export type { NamePreference };
 export interface GeneralProps extends NamePreference {
@@ -62,6 +65,28 @@ function ChoiceRow<T extends string>({ label, note, options, value, onChoose, cl
         </span>
       </span>
     </div>
+  );
+}
+
+/** Only the Mac app has a window of its own to size. Read again when the window comes back to the front: it may stand on
+ * another screen by then, with room for more or less. */
+const WINDOW: Read<DefaultWindowSize | null> | null = desktop?.window ? { key: "app window-size", run: () => desktop!.window!.size(), looked: true } : null;
+
+/** The size the Mac app's window opens at when nothing is remembered. Choosing one, the chosen one too, makes the window
+ * that size at once. */
+function WindowSizeRow({ onProblem }: { onProblem: (reason: unknown) => void }) {
+  const read = useRead(WINDOW);
+  if (read.failed) return <p className="problem small" role="alert">{said(read.failed)}</p>;
+  if (!read.data) return null;
+  const { size, width, height } = read.data;
+  const choose = async (next: typeof size) => {
+    onProblem(null);
+    try { await desktop?.window?.setSize(next); } catch (reason) { onProblem(reason); }
+    await read.again();
+  };
+  return (
+    <ChoiceRow label={t("settings.windowSize")} note={t("settings.windowSize.note", { width, height })} value={size} onChoose={(next) => void choose(next)}
+      options={WINDOW_SIZES.map((id) => ({ id, label: t(`settings.windowSize.${id}`) }))} />
   );
 }
 
@@ -133,6 +158,7 @@ export function General({ name: savedName, saveName, dockOptions }: GeneralProps
           <ChoiceRow label={t("settings.sendKey")} value={sendKey} onChoose={setSendKey}
             note={t(sendKey === "enter" ? "settings.sendKey.enter.note" : "settings.sendKey.mod.note", { mod: MOD })}
             options={SEND_KEYS.map((id) => ({ id, label: id === "enter" ? "Enter" : `${MOD}Enter` }))} />
+          <WindowSizeRow onProblem={setError} />
           {phone && dockShortcuts.map((shortcut, place) => {
             const id = `dock-shortcut-${place + 1}`, name = t("settings.dockShortcut", { n: place + 1 });
             // What the other place holds is not offered again.

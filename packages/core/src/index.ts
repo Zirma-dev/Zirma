@@ -36,10 +36,10 @@ export {
 } from "./runs.ts";
 export {
   getConversation, setArchivePlan, requireOpenSession, markConversationReplyRead, listConversations, listArchivedConversations, updateConversation, startSession, isSession, runInSession, sessionIds, sessionEvent, titleFrom, untitledExchange, cleanTitle, ConversationError, CONVERSATION_ID, CONVERSATION_MODEL,
-  sessionRoot, recordCommit, recordPublished,
+  sessionRoot, recordBranch, recordCommit, recordPublished,
   type Conversation, type SessionWorktree,
 } from "./conversations.ts";
-export { actingTurn, conversationsAbout, followRefs, recordRef, refOf } from "./refs.ts";
+export { actingTurn, containerOf, conversationsAbout, followRefs, recordRef, refOf } from "./refs.ts";
 export { setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part } from "./parts.ts";
 export {
   searchChats, readChat, readTurn, recentSessions, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn,

@@ -860,6 +860,10 @@ export interface ErrorResponse {
   detail?: Record<string, unknown>;
   /** `git_dirty`: what Git ignores in the worktree, which goes with it too (a folder ignored as a whole is one name). */
   ignored?: string[];
+  /** `git_dirty`: how many commits there are on no branch, and would be lost with it. */
+  commits?: number;
+  /** `git_dirty`: the branch checked out there, which keeps what is committed; none when it is on no branch. */
+  branch?: string;
 }
 
 /** Connected accounts (docs/design/settings-and-connections.md). No secret ever appears here.

@@ -16,6 +16,7 @@ import type { Brought, TalkFields } from "./talkFields.ts";
 import type { Arrangement, Frame } from "./useArrangement.ts";
 import type { Route } from "./usePages.ts";
 import { useTell } from "../shell/Tell.tsx";
+import { scopeNow } from "./scopeNow.ts";
 import { usePageTalks } from "./usePageTalks.ts";
 import { usePagePicking, type PagePicking } from "./usePagePicking.ts";
 
@@ -80,13 +81,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
 
   // A conversation about some pages (Connect) is gone on with only on purpose: in the panel, or from the scope in the bar.
   // A question asked anywhere else starts a new one, so it is not held to those pages without the user seeing it.
-  // Its latest turn that had some: a message can bring other pages (core runs.ts).
-  const scopeOf = useCallback((id: string | null | undefined) => {
-    if (!id) return null;
-    let latest: (typeof runs)[number] | undefined;
-    for (const run of runs) if (run.conversationId === id && run.context?.scope && (!latest || run.createdAt > latest.createdAt)) latest = run;
-    return latest?.context?.scope ?? null;
-  }, [runs]);
+  const scopeOf = useCallback((id: string | null | undefined) => scopeNow(runs, id), [runs]);
   const free = useCallback((id: string | null | undefined) => (id && !scopeOf(id) ? id : null), [scopeOf]);
   const isScoped = useCallback((id: string) => !!scopeOf(id), [scopeOf]);
   const openConversation = useCallback((id: string, runId?: string) => openTurn(id, runId), [openTurn]);
@@ -145,10 +140,12 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     // A message of its own shows at once in the conversation it is meant for.
     const shown = (again ? again.step === "turn" || again.step === "new" : !into) && target ? target : null;
     if (shown) show(shown, null);
+    // A page that shows its conversations may say what this one is about, in the place of what is open on it.
+    const here = asked && held?.open !== undefined ? { ...asked, open: held.open ? { ...asked.open, ...held.open } : undefined } : asked;
     // Asked with one of the user's pages open: where their cursor is in it, for what Zirma puts in.
     const page = putInNow.current;
-    const at = page && asked?.open?.id === page.page ? page.at() : null;
-    const placed = at && asked?.open ? { ...asked, open: { ...asked.open, at } } : asked;
+    const at = page && here?.open?.id === page.page ? page.at() : null;
+    const placed = at && here?.open ? { ...here, open: { ...here.open, at } } : here;
     // Saved links brought to it ("From Links"): this message's only.
     const context = links?.length ? { ...(placed ?? { view: "core.chat" }), links: [...links] } : placed;
     const done = await unsent.deliver(api, box, () => ({ id: newRequestId(), text, conversation: target ?? undefined, context, files: attachments, into })).catch((reason: unknown) => {

@@ -112,10 +112,13 @@ export function runScope(world: World, runId: string): Scope | null {
   return row?.scope ? JSON.parse(row.scope as string) as Scope : null;
 }
 
-/** The pages a conversation is about now, if any: those of its latest run that had some. */
+/** The pages a conversation is about now, if any: those of its latest run that had some, but none from before an
+ * automation's latest firing there, which starts afresh (automations.ts, invariant 5). The interface shows the same
+ * (ui workspace/scopeNow.ts). */
 function conversationScope(db: DatabaseSync, conversationId: string): Scope | null {
-  const row = db.prepare("SELECT json_extract(context, '$.scope') AS scope FROM core_runs WHERE conversation_id = ? AND json_extract(context, '$.scope') IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT 1").get(conversationId);
-  return row ? JSON.parse(row.scope as string) as Scope : null;
+  const row = db.prepare(`SELECT automation_id, json_extract(context, '$.scope') AS scope FROM core_runs
+    WHERE conversation_id = ? AND (automation_id IS NOT NULL OR json_extract(context, '$.scope') IS NOT NULL) ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(conversationId);
+  return row && !row.automation_id ? JSON.parse(row.scope as string) as Scope : null;
 }
 
 /** The longest message a run takes, as the table holds it (schema.ts core_runs.goal). A job that writes its own request
@@ -304,7 +307,8 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
       requireOpenSession(db, conversationId); touchConversation(db, conversationId, now);
       // A message without pages of its own is about the pages the conversation is about, whatever page it comes from
       // (notes-study.md 5.2); one with pages changes them from here on (pages picked in the input, notes-agent.md §3.5).
-      const scope = context?.scope ? null : conversationScope(db, conversationId);
+      // An automation's firing is about what its rule says, never about pages the user picked for a question under one.
+      const scope = context?.scope || input.automationId ? null : conversationScope(db, conversationId);
       if (scope) context = { ...(context ?? { view: "note.list" }), scope };
     } else {
       conversationId = createConversation(db, { title: titleFrom(context?.scope?.title ?? goal), now, ...tuning });

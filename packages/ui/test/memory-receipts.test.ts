@@ -71,3 +71,14 @@ test("a theme's own words kept are one line; the list of goals read again is non
   for (const one of [worded, found, event("goal.found", { goal: "g1", items: [] })])
     assert.notEqual(describeReceipt(one), one.kind, `${one.kind} is said in words`);
 });
+
+test("a link put on a goal is one line, not also one for its overview's page and its lists; so is one taken off", () => {
+  setLocale("en");
+  const given = { goal: "g1", folder: "ML", page: "Goals/ML/Overview", item: { kind: "web", url: "https://course.example.edu/" }, name: "The course" };
+  const records = [event("note.created", { page: given.page }), event("note.edited", { page: given.page }), event("goal.benches", { id: "g1" })], other = event("note.edited", { page: "Goals/ML/Plan" });
+  for (const kind of ["goal.item_put", "goal.item_taken"]) {
+    const line = event(kind, given);
+    assert.deepEqual(listedReceipts([...records, line, other]), [line, other]);
+    assert.match(describeReceipt(line), /“ML”: The course$/);
+  }
+});

@@ -1,8 +1,8 @@
 /** The side of an open goal (docs/design/desk.md §17.1), the same whatever is open: the way back to every goal, its
- * overview, its main thread, its notes, its links. The notes are its folder in the notes' own tree (sideNotes.tsx), and
- * after them the pages taken from elsewhere, which are only pointed to; the links are one line each, in
- * the order the user drags them to. What is open is lit, the one in use the darker of two. A row pressed fills the middle;
- * dragged over the page, it goes beside what is there (MiddleSheets.tsx). */
+ * overview, its main thread, its notes, its links, its other conversations (SideChats.tsx). The notes are its folder in the
+ * notes' own tree (sideNotes.tsx), and after them the pages taken from elsewhere, which are only pointed to; the links are
+ * one line each, in the order the user drags them to. What is open is lit, the one in use the darker of two. A row pressed
+ * fills the middle; dragged over the page, it goes beside what is there (MiddleSheets.tsx). */
 import { useEffect, useEffectEvent, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -16,14 +16,18 @@ import { besideOf, inUse, isWeb, THREAD_ITEM, itemFrom } from "./middle.ts";
 import { Side, SideGroup, SideRow } from "./Side.tsx";
 import { isTheirs, keptActs, nearby, type OpenGoal } from "./openGoal.ts";
 import { ItemPick } from "./ItemPick.tsx";
+import { SideChats, type ChatActs } from "./SideChats.tsx";
 import type { SideNotes } from "./sideNotes.tsx";
+import { hasPanes } from "./webPanes.ts";
 
 const PAGES = ["page"] as const, WEBS = ["web"] as const;
 
-export function GoalSide({ opened, own, tuck, fresh, settings, onOverview, onAll }: {
+export function GoalSide({ opened, own, chats, tuck, fresh, settings, onOverview, onAll }: {
   opened: OpenGoal;
   /** The pages of its own folder. */
   own: SideNotes;
+  /** Its conversations but the main thread, and what is done with one. */
+  chats: ChatActs;
   /** Folds the side away again where it is a drawer, so that what a row of it opened is seen. */
   tuck(): void;
   /** Something new was said in the main thread, not read yet. */
@@ -67,22 +71,24 @@ export function GoalSide({ opened, own, tuck, fresh, settings, onOverview, onAll
   };
   return (
     <Side label={goal.name} back={t("shelf.all")} onBack={onAll} end={settings}>
-      <SideRow mark={<span className="gl-mark" data-k={goal.hue}><Icon name="home" /></span>} name={t("thing.home")} current={used === null} onOpen={() => { onOverview(); tuck(); }} />
+      <SideRow mark={<span className="gl-mark" data-k={goal.hue}><Icon name="home" /></span>} name={t("thing.home")} current={!middle.left} onOpen={() => { onOverview(); tuck(); }} />
       <SideRow mark={<ItemMark item={THREAD_ITEM} info={info} />} name={t("theme.main")} current={used === THREAD_ITEM} lit={beside === THREAD_ITEM} onOpen={() => open(THREAD_ITEM)}
         onDrag={(event) => holdItem(event, THREAD_ITEM, t("theme.main"))} end={fresh && <span className="gl-new" role="img" aria-label={t("theme.main.new")} />} />
-      <SideGroup icon="write" hue="yellow" name={t("desk.notes")} add={t("desk.add.page")} onAdd={add("page")} acts={own.order} fold={notes} has={own.has || lent.length > 0} lit={within === "notes"}
+      <SideGroup icon="write" hue="yellow" name={t("desk.notes")} add={t("desk.add.page")} adds="card" onAdd={add("page")} acts={own.order} fold={notes} has={own.has || lent.length > 0} lit={within === "notes"}
         drop={place("notes", (event) => (carried(event.dataTransfer) === "files" ? "inside" : null), (event) => letGo(event))}>
         <div className="gl-tree" data-k="yellow">{own.tree}</div>
         {lent.map(row)}
       </SideGroup>
-      <SideGroup icon="link" hue="pink" name={t("desk.links")} add={t("desk.add.link")} onAdd={add("web")} fold={webs} has={links.length > 0} lit={within === "links"}
+      <SideGroup icon="link" hue="pink" name={t("desk.links")} add={t("desk.add.link")} adds="card" onAdd={add("web")} fold={webs} has={links.length > 0} lit={within === "links"}
         drop={place("links", (event) => (carried(event.dataTransfer) === "address" ? "inside" : null), (event) => letGo(event))}>
         {links.map(row)}
       </SideGroup>
+      <SideChats opened={opened} chats={chats} tuck={tuck} />
       {adding && (
         <ItemPick key={adding.kind} by={adding.by} label={t(adding.kind === "web" ? "desk.add.link" : "desk.add.page")} kinds={adding.kind === "web" ? WEBS : PAGES}
           near={near} nearName={t(adding.kind === "web" ? "theme.add.fromLinks" : "theme.add.fromNotes")} has={(item) => isTheirs(opened, item)} pool={pool} making={making} blank
-          onPick={(come) => opened.keep(come)} onMade={open} onClose={() => setAdding(null)} />
+          onPick={(come) => opened.keep(come)} onMade={open}
+          onWeb={adding.kind === "web" && hasPanes ? (address) => { setAdding(null); opened.browse(address); tuck(); } : undefined} onClose={() => setAdding(null)} />
       )}
       {menu && <ActMenu key={menu.item} by={menu.by} label={info.name(menu.item)} acts={keptActs(opened, menu.item)} onClose={() => setMenu(null)} />}
     </Side>

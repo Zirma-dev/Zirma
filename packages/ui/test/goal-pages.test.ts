@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
-import { coverPages, itemAddress, pageAt, isWeb, THREAD_ITEM, goalAt, goalOf, pagesOfGoals, goalPlace } from "../src/modules.ts";
+import { coverPages, itemAddress, mainAbout, pageAt, isWeb, THREAD_ITEM, goalAt, goalOf, pagesOfGoals, goalPlace } from "../src/modules.ts";
+import { NEW_CHAT } from "../src/pages/goal/middle.ts";
 import { atTodo } from "../src/noteItem.ts";
 import { hostOf } from "../src/pages/goal/where.ts";
 
@@ -99,20 +100,21 @@ test("an address of the goals page is read back: the folders, a goal's overview,
 test("what a question at an address is about: the goal, and the page of the notes in the middle", () => {
   const pages = [page("Goals/Job", false), page("Goals/Job/Overview"), page("Goals/Job/Plan"), page("Goals/Job/Sources", false), page("Goals/Job/Sources/Workbench"), page("Goals/LeetCode", false), page("Goals/LeetCode/Problems"), page("Coffee/Workbench")];
   const app = state(GOALS, pages);
-  // On its overview, and with nothing in the middle, the page is the overview: the folder's own, not a page
-  // of that name deeper in it.
-  assert.deepEqual(goalAt(app, "g1"), { goal: GOALS[0], page: { id: "Goals/Job/Overview", title: "Overview" } });
-  assert.deepEqual(goalAt(app, "g1/d"), { goal: GOALS[0], page: { id: "Goals/Job/Overview", title: "Overview" } });
+  // On its overview, and with nothing in the middle, it is the goal's own file: what is begun there, in the panel say, is
+  // a conversation of its own. Only the bar that goes on with the main thread says the overview.
+  assert.deepEqual(goalAt(app, "g1"), { goal: GOALS[0], page: { id: "Goals/Job/Goal", title: "Job" } });
+  assert.deepEqual(goalAt(app, "g1/d"), { goal: GOALS[0], page: { id: "Goals/Job/Goal", title: "Job" } });
+  assert.deepEqual(mainAbout(GOALS[0], pages), { id: "Goals/Job/Overview", title: "Overview" });
   // One of its pages, with or without a to-do named on it; a page inside a page.
   assert.deepEqual(goalAt(app, "g1/p/Plan")?.page, { id: "Goals/Job/Plan", title: "Plan" });
   assert.deepEqual(goalAt(app, "g1/p/Plan#3f2a9c01b7d4e5f6:0")?.page, { id: "Goals/Job/Plan", title: "Plan" });
   assert.deepEqual(goalAt(app, "g1/p/Sources/Workbench")?.page, { id: "Goals/Job/Sources/Workbench", title: "Workbench" });
   // A page made a moment ago, which no list has yet, by its path.
   assert.deepEqual(goalAt(app, "g2/p/Just made")?.page, { id: "Goals/LeetCode/Just made", title: "Just made" });
-  // A folder with no overview yet: the goal, and nothing in the middle.
-  assert.deepEqual(goalAt(app, "g2"), { goal: GOALS[1], page: null });
-  // An older address names the goal: what a question there is about is its overview.
-  assert.equal(goalAt(app, "g1/picture")?.page?.id, "Goals/Job/Overview");
+  // A folder with no overview yet has none to tell the main thread by.
+  assert.equal(mainAbout(GOALS[1], pages), null);
+  // An older address names the goal.
+  assert.equal(goalAt(app, "g1/picture")?.page.id, "Goals/Job/Goal");
   // The folders themselves, the card for a new one, a goal that is gone, nothing sent yet.
   for (const none of [null, "new", "g9", "g9/p/Plan"]) assert.equal(goalAt(app, none), null, String(none));
   assert.equal(goalAt(null, "g1"), null);
@@ -154,7 +156,7 @@ test("a web page in use is named by the address it was opened at, whole; what is
   assert.deepEqual(goalAt(app, address)?.page, { id: "Goals/Job/Goal", title: "Job" });
 });
 
-test("a conversation in use is named by its id, and is told as a web page is; the main thread has an address of its own, and is told the overview (desk.md §17.3)", () => {
+test("a conversation in use is named by its id, and is told as a web page is; the main thread and a new one have addresses of their own (desk.md §17.3)", () => {
   const [job] = GOALS;
   const address = itemAddress(job, "talk:c-12");
   assert.equal(address, "g1/t/c-12");
@@ -165,7 +167,8 @@ test("a conversation in use is named by its id, and is told as a web page is; th
   const main = itemAddress(job, THREAD_ITEM);
   assert.equal(main, "g1/t/main");
   assert.equal(goalPlace(main).chat, THREAD_ITEM);
-  assert.equal(goalAt(app, main)?.page?.id, "Goals/Job/Overview");
+  assert.equal(goalAt(app, main)?.page.id, "Goals/Job/Goal");
+  assert.deepEqual([itemAddress(job, NEW_CHAT), goalPlace("g1/t/new").chat, goalAt(app, "g1/t/new")?.page.id], ["g1/t/new", NEW_CHAT, "Goals/Job/Goal"]);
 });
 
 test("a workbench's page is listed nowhere and leads to that workbench; a page the user keeps beside it is a page", () => {
@@ -177,14 +180,13 @@ test("a workbench's page is listed nowhere and leads to that workbench; a page t
   assert.equal(goalOf(now, "Goals/Job/Overview/Jotted")?.address, "g1/p/Overview/Jotted");
 });
 
-test("on a workbench Zirma is told the page in use, whichever way the address names it; an address that names no page, the overview (desk.md §17.3)", () => {
+test("on a workbench Zirma is told the page in use, whichever way the address names it; an address that names no page, the goal's own file (desk.md §17.3)", () => {
   const bench = { id: "b1", name: "Applying", archived: false, items: [], page: "Goals/Job/Overview/Applying" };
   const pages = [page("Goals/Job/Overview"), page("Goals/Job/Overview/Applying"), page("Goals/Job/Plan")];
   const now = state([{ ...goal("g1", "Goals/Job"), benches: [bench] }], pages), told = (address: string) => goalAt(now, address)?.page?.id;
   assert.equal(told("g1/d/b1/p/Plan"), "Goals/Job/Plan");
-  for (const address of ["g1/d/b1/w/https://example.org", "g1/d/b1/t/c-12"]) assert.equal(told(address), "Goals/Job/Goal", address);
-  // (What is in use has not been written into the address yet, or the workbench is not there.)
-  for (const address of ["g1", "g1/d", "g1/d/b1", "g1/d/gone", "g1/d/b1/t/main"]) assert.equal(told(address), "Goals/Job/Overview", address);
+  // (Of the last ones, what is in use has not been written into the address yet, or the workbench is not there.)
+  for (const address of ["g1/d/b1/w/https://example.org", "g1/d/b1/t/c-12", "g1/d/b1/t/main", "g1", "g1/d", "g1/d/b1", "g1/d/gone"]) assert.equal(told(address), "Goals/Job/Goal", address);
 });
 
 test("a site is named by its host", () => {

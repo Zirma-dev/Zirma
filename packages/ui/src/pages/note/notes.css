@@ -84,6 +84,40 @@
 .nt-text > .nt-width.active::after, .nt-width:focus-visible::after { left: 3px; width: 3px; background: var(--alf); }
 @media (hover: hover) { .nt-text > .nt-width:hover::after { left: 3px; width: 3px; background: var(--alf); } }
 
+/* The headings of a long page at its right edge (Outline.tsx): stuck to the top of the page's scroller, taking no
+   height, so what hangs from it is measured from the scrollbar's inner side. --room is the scroller's height. Above the
+   words and the width bar; open, above the fade over the ask bar too (shell/ask.css, 6). */
+.nt-outline { position: sticky; z-index: 5; top: 0; height: 0; }
+.nt-outline[data-open] { z-index: 7; }
+/* The lines, one a heading: in the 18 between a scrollbar that lies over the page and the width bar where the words run
+   as wide as the page, and only as high as they are, so that bar can be held above and below them. */
+.nt-outline-lines { position: absolute; top: calc(var(--room) / 2); right: 10px; width: 18px; max-height: var(--room); overflow: hidden; display: flex; flex-direction: column; align-items: flex-end; padding: var(--s-8) 0; border-radius: 6px; transform: translateY(-50%); opacity: 0; transition: opacity 250ms var(--ease); }
+.nt-outline[data-up] .nt-outline-lines, .nt-outline-lines:focus-visible { opacity: 1; }
+.nt-outline[data-open] .nt-outline-lines { opacity: 0; transition-duration: 100ms; }
+.nt-outline-lines i { flex: none; height: var(--gap); display: flex; align-items: center; }
+.nt-outline-lines i::before { content: ""; width: 16px; height: 2px; border-radius: 1px; background: color-mix(in oklch, var(--muted) 45%, transparent); transition: background-color 150ms; }
+.nt-outline-lines i[data-level="2"]::before { width: 10px; }
+.nt-outline-lines i[data-level="3"]::before { width: 6px; }
+.nt-outline-lines i[data-now]::before { background: var(--alf); }
+/* The list they open into, over the page. */
+.nt-outline-list { position: absolute; top: calc(var(--room) / 2); right: 12px; width: 248px; max-height: calc(var(--room) - 2 * var(--s-12)); overflow-y: auto; overscroll-behavior: contain; padding: var(--s-6); border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); transform: translateY(-50%); animation: nt-outline-in 160ms var(--ease); }
+@keyframes nt-outline-in { from { opacity: 0; transform: translate(8px, -50%); } }
+.nt-outline-row { flex: none; width: 100%; min-width: 0; min-height: 28px; display: block; padding: var(--s-4) var(--s-8); border-radius: 6px; color: var(--copy); font-size: .8125rem; line-height: 1.5; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-outline-row[data-level="1"] { color: var(--ink); }
+.nt-outline-row[data-level="2"] { padding-left: calc(var(--s-8) + var(--s-12)); }
+.nt-outline-row[data-level="3"] { padding-left: calc(var(--s-8) + var(--s-24)); color: var(--muted); }
+.nt-outline-row[aria-current] { color: var(--alf); font-weight: 600; }
+.nt-outline-row:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .nt-outline-row:hover { background: var(--wash); } }
+/* In a narrow page the same list takes the ··· menu's place, from its first row. */
+.nt-menu > .nt-menu-outline { display: none; }
+.nt-menu.nt-outline-menu { width: min(300px, calc(100vw - 2 * var(--s-16))); max-height: min(60vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.nt-menu.nt-outline-menu > .nt-outline-row { display: block; height: auto; min-height: 34px; padding-block: var(--s-6); }
+.nt-menu.nt-outline-menu > .nt-outline-row[data-level="1"] { padding-inline: var(--s-8); }
+/* Lines a finger hits. */
+@media (hover: none) { .nt-outline-list .nt-outline-row, .nt-menu.nt-outline-menu > .nt-outline-row { min-height: 44px; padding-block: var(--s-8); font-size: .9375rem; } }
+@media (prefers-reduced-motion: reduce) { .nt-outline-lines, .nt-outline-lines i::before { transition: none; } .nt-outline-list { animation: none; } }
+
 /* A page's head */
 .nt-head { margin-bottom: 16px; }
 .nt-head-row { display: flex; align-items: center; gap: 8px; }
@@ -273,7 +307,8 @@
   .nt-menu-order { display: flex; }
   .nt-doc-wrap { padding: 18px 20px 120px; }
   .nt-text { max-width: none; }
-  .nt-width { display: none; }
+  .nt-width, .nt-outline { display: none; }
+  .nt-menu > .nt-menu-outline { display: flex; }
   .nt-top-in { padding: 0 14px; }
   .nt-row-first { display: none; }
   .nt-title, .nt-title-static { font-size: 1.625rem; }

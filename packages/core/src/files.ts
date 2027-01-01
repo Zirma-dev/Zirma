@@ -50,7 +50,9 @@ export function getFile(world: World, id: string): FileInfo & { conversationId: 
   return { ...toFile(row), conversationId: (row.conversation_id as string | null) ?? null, runId: (row.run_id as string | null) ?? null };
 }
 
-/** Only inside a world transaction: these files go with this run. Each must exist and not be another run's. */
+/** Only inside a world transaction: these files go with this run, in this order, which is kept with each (`position`):
+ * the user may say "the first one", and files are recorded in the order their uploads ended. Each must exist and not be
+ * another run's. */
 export function attachFiles(db: DatabaseSync, ids: readonly string[], run: { id: string; conversationId: string }): FileInfo[] {
   const unique = [...new Set(ids)];
   if (unique.length > MAX_FILES_PER_RUN) throw new FileError("too_many", `At most ${MAX_FILES_PER_RUN} files go with one message`);
@@ -59,14 +61,16 @@ export function attachFiles(db: DatabaseSync, ids: readonly string[], run: { id:
     const row = typeof id === "string" && FILE_ID.test(id) ? db.prepare("SELECT * FROM core_files WHERE id = ?").get(id) : undefined;
     if (!row) throw new FileError("missing", "One of the files is no longer there; attach it again");
     if (row.run_id && row.run_id !== run.id) throw new FileError("taken", "A file can go with one message only");
-    db.prepare("UPDATE core_files SET run_id = ?, conversation_id = ? WHERE id = ?").run(run.id, run.conversationId, id);
+    const meta = { ...(row.meta ? JSON.parse(row.meta as string) as object : {}), position: files.length };
+    db.prepare("UPDATE core_files SET run_id = ?, conversation_id = ?, meta = ? WHERE id = ?").run(run.id, run.conversationId, JSON.stringify(meta), id);
     files.push(toFile(row));
   }
   return files;
 }
 
-/** The files sent with each of these runs, by run id, in the order they were attached. Another version of a turn
- * (regenerated or edited) goes with the files of the turn's first version. */
+/** The files sent with each of these runs, by run id, in the order they were sent in (one sent before 2026-12-30 has no
+ * position: as they were uploaded). Another version of a turn (regenerated or edited) goes with the files of the turn's
+ * first version. */
 export function listRunFiles(world: World, runIds: readonly string[]): Record<string, FileInfo[]> {
   const out: Record<string, FileInfo[]> = {};
   if (!runIds.length) return out;
@@ -79,7 +83,7 @@ export function listRunFiles(world: World, runIds: readonly string[]): Record<st
   }
   const sources = [...from.keys()];
   if (!sources.length) return out;
-  const rows = world.db.prepare(`SELECT * FROM core_files WHERE run_id IN (${sources.map(() => "?").join(",")}) ORDER BY rowid`).all(...sources);
+  const rows = world.db.prepare(`SELECT * FROM core_files WHERE run_id IN (${sources.map(() => "?").join(",")}) ORDER BY json_extract(meta, '$.position'), rowid`).all(...sources);
   for (const row of rows) for (const runId of from.get(row.run_id as string) ?? []) (out[runId] ??= []).push(toFile(row));
   return out;
 }

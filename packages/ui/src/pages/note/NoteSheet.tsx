@@ -22,6 +22,7 @@ import { NoteEditor } from "./NoteEditor.tsx";
 import { linkTarget } from "./notesModel.ts";
 import { OfferCard } from "./OfferCard.tsx";
 import { useNoteOps } from "./ops.ts";
+import { Outline } from "./Outline.tsx";
 import { PageFoot } from "./PageFoot.tsx";
 import { PageGlyph } from "./pageIcons.tsx";
 import { PageMenu } from "./PageMenu.tsx";
@@ -68,7 +69,7 @@ export function SheetTop({ sheet, head, lead, tools }: { sheet: Sheet; head?: Pa
   const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
   // A day with no page yet has nothing to be done with but to be written.
   const pageMenu = at && !sheet.jots.unmade && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open}
-    goals={sheet.goals} order={ordering} acts={{
+    goals={sheet.goals} order={ordering} words={sheet.textColumn} acts={{
     newSub: () => { if (page) void sheet.makes.newPage(page.id); },
     writeDay: sheet.jots.contents ? sheet.jots.write : undefined,
     history: history.toggle,
@@ -150,7 +151,9 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
   // With the buttons in the page's head there is no room there for the pages above this one or the way down to the
   // talks: they stand on a line of their own above the title, when there are any.
   const pathLine = head && (sheet.crumbs.length > 0 || sheet.talks) ? <div className="nt-path"><Crumbs sheet={sheet} /><TalksJump sheet={sheet} /></div> : null;
-  return (
+  return <>
+    {/* Under the page's history there is no edge to come up at. */}
+    {!open.history.open && <Outline key={`${detail.library}:${open.opening}`} words={sheet.textColumn} />}
     <div className="nt-doc-wrap">
       {pathLine}
       {/* The page's icon stands beside its title (and its name in the tree); a click on it changes it. The pages under
@@ -263,7 +266,7 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
       <PageFoot previous={sheet.previous} next={sheet.next} talks={sheet.talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
       </div>
     </div>
-  );
+  </>;
 }
 
 /** Beside the open page: its history, each change with the way to take it back. */

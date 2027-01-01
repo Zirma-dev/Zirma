@@ -8,10 +8,11 @@
  *  3. Turned off, it never fires; turned on or rescheduled, it starts from the next slot, never one already past.
  *  4. A firing that did not go through and left nothing behind is tried again, a few times (automation-retries.ts);
  *     one that did something is never run twice. A new slot, a change to the rule, or switching it off ends the tries.
- *  5. Every firing starts from a fresh context: the engine is not given the conversation's earlier firings, only,
- *     for a rule that asks for it (`continueLast`), the last firing's result (firingContext). Its runs still share one
- *     conversation, so the page and the history read as one; a follow-up the user writes there goes on from the
- *     firing it follows (docs/design/automations.md §4).
+ *  5. Every firing starts from a fresh context: the engine is not given the conversation's earlier firings, nor the
+ *     pages a follow-up there was about (runs.ts conversationScope), only, for a rule that asks for it
+ *     (`continueLast`), the last firing's result (firingContext). Its runs still share one conversation, so the page and
+ *     the history read as one; a follow-up the user writes there goes on from the firing it follows
+ *     (docs/design/automations.md §4).
  * Times are the home node's local time.
  */
 import type { DatabaseSync } from "node:sqlite";

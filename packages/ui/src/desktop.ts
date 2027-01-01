@@ -12,6 +12,12 @@ export interface DesktopBridge {
   onFullScreen?(listener: (full: boolean) => void): () => void;
   /** Main window: the system's folder picker; the chosen folder's path, or null. Absent in older app builds. */
   pickFolder?(): Promise<string | null>;
+  /** Main window: the size it opens at by default (`null` to any other window), and another one, which it takes at once.
+   * Absent in older app builds. */
+  window?: {
+    size(): Promise<DefaultWindowSize | null>;
+    setSize(size: WindowSize): Promise<void>;
+  };
   /** Main window: the browser panes, real browsers the app lays over rectangles of the page, each named by an id.
    * Absent in older app builds and outside the Mac app. A page takes one with `browserPane` below. */
   browser?: {
@@ -32,6 +38,11 @@ export interface DesktopBridge {
     signOut?(site: string | null): Promise<void>;
   };
 }
+/** The sizes the app offers (packages/desktop/src/window-size.ts). */
+export const WINDOW_SIZES = ["small", "standard", "large"] as const;
+export type WindowSize = (typeof WINDOW_SIZES)[number];
+/** Which one it is, and what it comes to on this screen. */
+export interface DefaultWindowSize { size: WindowSize; width: number; height: number }
 /** In the page's own pixels. */
 export interface Bounds { x: number; y: number; width: number; height: number }
 export interface BrowserPaneState {

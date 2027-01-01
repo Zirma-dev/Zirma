@@ -52,13 +52,15 @@ const untidy = (page) => page.evaluate(() => {
       }
     }
   }
+  // The list of conversations and the side's drawer float over the page by design.
+  const layer = (el) => (el.closest(".talks-menu") ? "menu" : el.closest(".notes[data-drawer] > .nt-side") ? "drawer" : "page");
   const overlaps = [], outside = [];
   for (let i = 0; i < seen.length; i++) {
     const a = seen[i];
     if (a.box.right > innerWidth + 1 || a.box.left < -1) outside.push(a.text);
     for (let j = i + 1; j < seen.length; j++) {
       const b = seen[j];
-      if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el) || !a.el.closest(".talks-menu") !== !b.el.closest(".talks-menu")) continue;
+      if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el) || layer(a.el) !== layer(b.el)) continue;
       if (Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 2 && Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 3) overlaps.push(`${a.text} | ${b.text}`);
     }
   }
@@ -257,21 +259,16 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await chatSheet.getAttribute("data-use"), "true");
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page it was about comes back with it");
       await until(async () => (await item()) === `${goal}/t/${third.thread}`, "the address names the conversation again");
-      // The side lists the page, lit, and no conversation; the head of this one changes to the goal's main thread, and
-      // there back to this one.
+      // The side lists both, the page lit, this one in use; its main thread there fills the middle.
       await side();
       assert.deepEqual(await page.locator(".side-host .nt-node, .notes[data-drawer] .nt-node").evaluateAll((all) => all.filter((one) => one.hasAttribute("data-lit")).map((one) => one.querySelector(".nt-node-main").textContent.trim())), [w.plan]);
-      assert.equal(await page.locator(".gl-nav, .gl-tree, .gl-group").getByText(w.askPage).count(), 0);
-      if (await page.locator(".notes[data-drawer]").count()) await page.locator(".nt-scrim").click({ position: { x: width - 20, y: 300 } });
-      await folded();
-      await chatSheet.locator(".talk-head-pick").click();
-      await page.locator(".talks-menu").getByText(w.askPage).waitFor();
+      assert.equal(await page.locator(".gl-group .gl-row[data-current]", { hasText: w.askPage }).count(), 1);
       assert.deepEqual(await untidy(page), TIDY, "the goal's conversations");
       await shot("chats");
-      await page.locator(".talks-menu").getByText(w.main).click();
+      await page.locator(".gl-nav .gl-row", { hasText: w.main }).locator(".nt-node-main").click();
+      await folded();
       await chatSheet.locator(".talk-head-title", { hasText: w.main }).waitFor();
       await until(async () => (await item()) === `${goal}/t/main`, "the main thread in its place");
-      assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "beside the page still");
       assert.deepEqual(broke, []);
     });
   }

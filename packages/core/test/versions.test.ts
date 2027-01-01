@@ -145,6 +145,24 @@ test("a new version goes with the first version's files; its unread reply moves 
   assert.equal(getConversation(w, run.conversationId).unreadReplyId, again.id);
 });
 
+test("files keep the order they were sent in, whichever was uploaded first, and in the turn's other versions too", async () => {
+  const w = world();
+  const add = (name: string, more = {}) => addFile(w, { name, type: "text/plain", kind: "text", size: 4, sha256: "a".repeat(64), ...more });
+  // Picked first, a PDF is read before it is recorded, so the small file picked after it is there before it.
+  const second = add("2.txt"), third = add("3.txt"), first = add("1.pdf", { kind: "pdf", pages: 12, readable: true });
+  const sent = [first.id, second.id, third.id];
+  const run = submitRun(w, { requestId: "a", goal: "Compare the first to the others", profile: "chat", attachments: sent }).run;
+  const order = (id: string) => listRunFiles(w, [id])[id]?.map((file) => file.id);
+  assert.deepEqual(order(run.id), sent);
+  const { pages, readable } = listRunFiles(w, [run.id])[run.id][0];
+  assert.deepEqual([pages, readable], [12, true], "what is known of a file is kept beside its place");
+  await drain(w);
+  assert.deepEqual(order(againRun(w, run.id, { requestId: "a2" }).run.id), sent);
+  // Sent before places were kept: as they were uploaded, as until then.
+  w.tx((db) => db.exec("UPDATE core_files SET meta = NULL"));
+  assert.deepEqual(order(run.id), [second.id, third.id, first.id]);
+});
+
 test("upgrading: every existing run is a first version, in use", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "zirma-versions-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
