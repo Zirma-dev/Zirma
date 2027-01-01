@@ -17,6 +17,7 @@ import { math } from "micromark-extension-math";
 import type { List, ListItem, Nodes, Paragraph, PhrasingContent, RootContent, Table } from "mdast";
 import { highlightFromMarkdown, highlightSyntax, type HighlightNode } from "./highlight.ts";
 import { isTextColor, normalizeInline, type Align, type Block, type Inline, type ListKind, type Mark, type TextColor } from "./model.ts";
+import { ITEM_MARKER } from "./serialize.ts";
 import { splitWikiLink, wikiLinkFromMarkdown, wikiLinkSyntax, type WikiLinkNode } from "./wikilink.ts";
 
 /** A block as read: what it is, and where its text starts and ends in the body. */
@@ -182,9 +183,14 @@ const EMPTY_TASK = /^\[([ xX])\][ \t]*$/;
 
 function listItems(list: List, depth: number, body: string, out: SourceBlock[]): void {
   list.children.forEach((item: ListItem, i: number) => {
-    const [first, ...rest] = item.children;
-    const simple = (!first || first.type === "paragraph") && rest.every((child) => child.type === "list");
     const start = startOf(item);
+    // An item with no words yet, its nested list on the lines under it (`- ` and then `  - words`): an empty item, not
+    // something kept as written, or a page holding one could not be saved. A list on the marker's own line (`- - a`)
+    // stays as written: its nested item has no line, so no indent, of its own.
+    const bare = item.children[0]?.type === "list" && body.slice(start, startOf(item.children[0])).includes("\n");
+    const first = bare ? undefined : item.children[0];
+    const rest = item.children.slice(first ? 1 : 0);
+    const simple = (!first || first.type === "paragraph") && rest.every((child) => child.type === "list");
     if (!simple) {
       out.push({ block: { kind: "raw", text: body.slice(start, endOf(item)) }, start, end: endOf(item) });
       return;
@@ -194,7 +200,7 @@ function listItems(list: List, depth: number, body: string, out: SourceBlock[]):
     // be saved at all (it would not read back as the editor shows it).
     const box = first && typeof item.checked !== "boolean" ? EMPTY_TASK.exec(body.slice(startOf(first), endOf(first))) : null;
     const kind: ListKind = typeof item.checked === "boolean" || box ? "task" : list.ordered ? "ordered" : "bullet";
-    const end = first ? endOf(first) : endOf(item);
+    const end = first ? endOf(first) : bare ? start + ITEM_MARKER.exec(body.slice(start))![0].length : endOf(item);
     const marker = first && !box ? body.slice(start, startOf(first)) : body.slice(start, end);
     out.push({
       block: {

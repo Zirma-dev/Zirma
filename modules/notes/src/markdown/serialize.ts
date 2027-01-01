@@ -256,11 +256,49 @@ export function itemMarker(block: Extract<Block, { kind: "item" }>, written?: st
   return "- ";
 }
 
-/** How far a nested list under this item is indented, past the item's own indent. */
+/** How far an item's further lines stand in, past the item's own indent. */
 export function contentWidth(marker: string): number {
   const found = MARKER.exec(marker);
   return found ? found[1].length + Math.min(found[2].length, 4) : 2;
 }
+
+/** The column a line's text reaches, a tab going to the next multiple of four, as Markdown counts. */
+const columnAfter = (text: string): number => [...text].reduce((at, ch) => (ch === "\t" ? at + 4 - (at % 4) : at + 1), 0);
+
+/** The column an item's words start in, where its nested list has to stand (or up to three further in). */
+function contentColumn(indent: string, marker: string): number {
+  const found = MARKER.exec(marker);
+  // A marker with nothing after it (`1.` alone on its line) counts as if one space followed.
+  if (!found) return columnAfter(indent + marker) + 1;
+  const after = columnAfter(indent + found[1]), words = columnAfter(indent + found[1] + found[2]);
+  return words - after > 4 ? after + 1 : words;
+}
+
+/** An item's place in a list: its indent and its marker, as written. */
+export interface ItemPlace { indent: string; marker: string }
+
+/** Whether an item indented like this is in the item `parent` (none: at the top) and not in `before`, the item before it
+ * at its own depth: what is around it may have another marker now, with its words further in or further out. */
+export function indentFits(indent: string, parent: ItemPlace | undefined, before: ItemPlace | undefined): boolean {
+  const at = columnAfter(indent), from = parent ? contentColumn(parent.indent, parent.marker) : 0;
+  return at >= from && at < from + 4 && (!before || at < contentColumn(before.indent, before.marker));
+}
+
+/** The indent of a list new under this item. */
+export const nestedIndent = (parent: ItemPlace): string =>
+  parent.indent + " ".repeat(contentColumn(parent.indent, parent.marker) - columnAfter(parent.indent));
+
+/** A list item's marker and the white space after it, a to-do's box left out. */
+export const ITEM_MARKER = /^(?:[-+*]|\d{1,9}[.)])[ \t]*/;
+
+/** Whether an item's text is its marker alone, so its nested list has to start on the very next line: after a blank
+ * line Markdown no longer puts anything in it. */
+export const isBareItem = (text: string): boolean => text.replace(ITEM_MARKER, "") === "";
+
+/** Whether an item's text can start a nested list on the line right under the words of the item it is in. One with
+ * nothing on its first line cannot (`  - ` there is the underline of a heading, `  1. ` is more words), nor can a
+ * number other than 1 (`  2. words` is more words): those need a blank line above them. */
+export const startsUnderWords = (text: string): boolean => /^.*\S/.test(text.replace(ITEM_MARKER, "")) && (!/^\d/.test(text) || /^1[.)]/.test(text));
 
 /** One block as Markdown. `written` is the list item's marker in the file, kept when the item stays that kind. */
 export function blockMarkdown(block: Block, written?: string): string {

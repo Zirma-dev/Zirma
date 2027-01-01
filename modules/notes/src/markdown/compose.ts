@@ -5,7 +5,7 @@
  * saved. */
 import { readBlocks, parsePage, type ParsedPage } from "./parse.ts";
 import { normalizeInline, sameBlock, signature, type Block, type Inline } from "./model.ts";
-import { blockMarkdown, contentWidth, itemMarker, writableInline } from "./serialize.ts";
+import { blockMarkdown, indentFits, isBareItem, itemMarker, nestedIndent, startsUnderWords, writableInline, type ItemPlace } from "./serialize.ts";
 
 /** A block in the editor: `from` is the index of the block it was read from, if it was read from the file. */
 /** A block in the editor: `from` is the index of the block it was read from, if it was read from the file;
@@ -82,25 +82,30 @@ function build(page: ParsedPage, blocks: readonly EditBlock[], rewrite: Readonly
     // A rule moved to the very top is written again (as `***`): `---` there would open properties.
     && !(i === 0 && !front && block.kind === "rule" && block.from !== 0));
   const indents: string[] = [];
-  const markers: string[] = [];
   const toEol = (text: string) => (eol === "\n" ? text : text.replace(/\r?\n/g, "\r\n"));
 
-  // Indentation of each list item: its own when it keeps its depth, else under the item it now sits in.
+  // Indentation of each list item: its own when it keeps its depth and still sits where it did in the list, else the
+  // one of the item before it at its depth, or under the item it now sits in. `open` has the last item of each depth
+  // that is still open there.
+  let open: ItemPlace[] = [];
   blocks.forEach((block, i) => {
+    if (block.kind !== "item") { open = []; indents.push(""); return; }
     const source = block.from !== undefined ? src[block.from] : undefined;
-    if (block.kind !== "item") { indents.push(""); markers.push(""); return; }
-    markers.push(kept[i] ? source!.marker ?? "" : itemMarker(block, source?.marker));
+    const marker = kept[i] ? source!.marker ?? "" : itemMarker(block, source?.marker);
+    const parent = open[block.depth - 1], before = open[block.depth];
     const own = source?.block.kind === "item" && source.block.depth === block.depth ? source.indent : undefined;
-    if (own !== undefined) { indents.push(own); return; }
-    if (block.depth === 0) { indents.push(""); return; }
-    let found: string | undefined;
-    for (let j = i - 1; j >= 0 && found === undefined; j--) {
-      const above = blocks[j];
-      if (above.kind !== "item") break;
-      if (above.depth === block.depth) found = indents[j];
-      else if (above.depth === block.depth - 1) found = indents[j] + " ".repeat(contentWidth(markers[j]));
-    }
-    indents.push(found ?? "  ".repeat(block.depth));
+    const indent = own !== undefined && indentFits(own, parent, before) ? own : before?.indent ?? (parent ? nestedIndent(parent) : "");
+    indents.push(indent);
+    open = [...open.slice(0, block.depth), { indent, marker }];
+  });
+
+  const sourceText = (from: number) => body.slice(src[from].start, src[from].end);
+  const texts = blocks.map((block, i) => {
+    if (kept[i]) return sourceText(block.from!);
+    // A rule at the very top would open properties (`---`): written there as `***`.
+    if (i === 0 && !front && block.kind === "rule") return "***";
+    // An item's further lines stand under its words, wherever the item itself stands.
+    return toEol(blockMarkdown(block, block.from !== undefined ? src[block.from].marker : undefined).replace(/\n/g, block.kind === "item" ? `\n${indents[i]}` : "\n"));
   });
 
   const originalGap = (a: number | undefined, b: number | undefined): string | null => {
@@ -109,20 +114,31 @@ function build(page: ParsedPage, blocks: readonly EditBlock[], rewrite: Readonly
     if (a !== undefined && a + 1 < src.length) return body.slice(src[a].end, src[a + 1].start);
     return null;
   };
+  // The file's own white space before a block, with the indent the block has now, if it is or was a list item.
+  const indented = (gap: string, i: number) => {
+    const { kind, from } = blocks[i];
+    const listed = kind === "item" || (from !== undefined && src[from].block.kind === "item");
+    return listed && /^\s*$/.test(gap) ? gap.replace(/[^\n]*$/, indents[i]) : gap;
+  };
   const gap = (i: number): string => {
     const a = blocks[i - 1], b = blocks[i];
     const want = b.blankBefore;
     const fits = (gap: string) => want === undefined || extraBlankLines(gap) === want;
-    if (kept[i - 1] && kept[i] && b.from === a.from! + 1 && fits(body.slice(src[a.from!].end, src[b.from!].start))) return body.slice(src[a.from!].end, src[b.from!].start);
+    if (kept[i - 1] && kept[i] && b.from === a.from! + 1 && fits(body.slice(src[a.from!].end, src[b.from!].start))) return indented(body.slice(src[a.from!].end, src[b.from!].start), i);
+    const nested = a.kind === "item" && b.kind === "item" && b.depth > a.depth;
+    if (nested && isBareItem(texts[i - 1])) return toEol("\n") + indents[i];
     // Empty lines the editor shows between them: kept as blank lines in the file.
     if (want) return toEol("\n".repeat(2 + want)) + indents[i];
     const was = originalGap(a.from, b.from);
     const sameDepth = b.from !== undefined && src[b.from].block.kind === "item" && (src[b.from].block as { depth: number }).depth === (b as { depth?: number }).depth;
     if (a.kind === "item" && b.kind === "item") {
-      if (was !== null && sameDepth && /^\s*$/.test(was) && fits(was) && b.from !== undefined && a.from !== undefined && b.from === a.from + 1) return was;
-      return toEol("\n") + indents[i];
+      const apart = nested && !startsUnderWords(texts[i]);
+      const own = was !== null && sameDepth && /^\s*$/.test(was) && fits(was) && b.from !== undefined && a.from !== undefined && b.from === a.from + 1;
+      // The blank line an item needed only while it had no words goes once it has some.
+      if (own && (apart ? BLANK.test(was) : !nested || startsUnderWords(sourceText(b.from!)))) return indented(was, i);
+      return toEol(apart ? "\n\n" : "\n") + indents[i];
     }
-    if (was !== null && BLANK.test(was) && /^\s*$/.test(was) && fits(was) && (b.kind !== "item" || sameDepth)) return was;
+    if (was !== null && BLANK.test(was) && /^\s*$/.test(was) && fits(was) && (b.kind !== "item" || sameDepth)) return indented(was, i);
     return toEol("\n\n") + indents[i];
   };
 
@@ -136,11 +152,9 @@ function build(page: ParsedPage, blocks: readonly EditBlock[], rewrite: Readonly
     else out += /^\s*$/.test(leading) && first.from === 0 ? leading : "";
     if (!(kept[0] && first.from === 0)) out += indents[0];
   }
-  blocks.forEach((block, i) => {
+  texts.forEach((text, i) => {
     if (i > 0) out += gap(i);
-    // A rule at the very top would open properties (`---`): written there as `***`.
-    const written = i === 0 && !front && block.kind === "rule" ? "***" : blockMarkdown(block, block.from !== undefined ? src[block.from].marker : undefined);
-    out += kept[i] ? body.slice(src[block.from!].start, src[block.from!].end) : toEol(written);
+    out += text;
   });
   const last = blocks[blocks.length - 1];
   const trailing = src.length ? body.slice(src[src.length - 1].end) : front ? body.slice(frontEnd) : body;
