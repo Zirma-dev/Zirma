@@ -2177,6 +2177,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.expand": "Expand",
   "notes.history": "History",
   "notes.textWidth": "Text width",
+  "notes.outline": "Contents",
   "notes.history.none": "No changes yet.",
   "notes.history.fromTalk": "See the conversation",
   "notes.mark.talk": "Zirma wrote this · see the conversation",

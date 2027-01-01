@@ -2183,6 +2183,7 @@ export const zh = {
   "notes.expand": "展开",
   "notes.history": "历史",
   "notes.textWidth": "正文宽度",
+  "notes.outline": "目录",
   "notes.history.none": "还没有改动。",
   "notes.history.fromTalk": "看对话",
   "notes.mark.talk": "Zirma 写的 · 看是哪段对话",
