@@ -36,13 +36,23 @@ async function notes(t, locale) {
 }
 
 const opacity = (locator) => locator.evaluate((one) => Number(getComputedStyle(one).opacity));
-/** How far a heading stands below the top of the page's words, once the scroll there has ended. */
-const below = (page, words) => page.evaluate(async (words) => {
+/** Where a heading that was gone to should stand: this far below the top of the page's words. */
+const LANDS = 24;
+/** How far a heading stands below the top of the page's words, once it has come to rest where it should, or after five
+ * seconds. (A page that has not moved for a moment may not have begun to: on a slow machine the scroll starts late.) */
+const below = (page, words) => page.evaluate(async ({ words, lands }) => {
   const scroller = document.querySelector(".nt-scroll");
-  for (let last = -1; last !== scroller.scrollTop;) { last = scroller.scrollTop; await new Promise((resolve) => setTimeout(resolve, 120)); }
   const heading = [...document.querySelectorAll(".nt-doc > :is(h2, h3, h4)")].find((one) => one.textContent === words);
-  return Math.round(heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
-}, words);
+  let at = NaN;
+  for (let there = 0, end = performance.now() + 5000; there < 3 && performance.now() < end;) {
+    at = Math.round(heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+    there = at === lands ? there + 1 : 0;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+  return at;
+}, { words, lands: LANDS });
+/** Until the page is at its end. */
+const atEnd = (page) => page.waitForFunction(() => { const one = document.querySelector(".nt-scroll"); return one.scrollTop + one.clientHeight >= one.scrollHeight - 2; });
 /** The words of the blocks lit now. */
 const lit = (page) => page.evaluate(() => [...document.querySelectorAll(".nt-doc > *")].filter((one) => one.getAnimations().some((motion) => motion.id === "flash")).map((one) => one.textContent));
 const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -86,7 +96,7 @@ for (const locale of ["en", "zh"]) {
     await page.locator(".nt-doc p").nth(4).evaluate((one) => { const range = document.createRange(); range.setStart(one.firstChild, 3); document.querySelector(".nt-doc").focus(); getSelection().removeAllRanges(); getSelection().addRange(range); });
     await rows.filter({ hasText: LONG_NAME }).click();
     assert.deepEqual(await lit(page), [LONG_NAME]);
-    assert.equal(await below(page, LONG_NAME), 24);
+    assert.equal(await below(page, LONG_NAME), LANDS);
     assert.equal(await list.locator("[aria-current]").textContent(), LONG_NAME);
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("nt-doc")), true, "the cursor stays in the words");
     await page.mouse.move(words.x + 200, middle);
@@ -95,7 +105,7 @@ for (const locale of ["en", "zh"]) {
     // The last heading cannot come to the top, but it is the one gone to.
     await page.mouse.move(at.x + 9, middle);
     await rows.last().click();
-    await below(page, "Case 8");
+    await atEnd(page);
     assert.equal(await list.locator("[aria-current]").textContent(), "Case 8");
     await page.keyboard.press("Escape");
     await list.waitFor({ state: "detached" });
@@ -109,7 +119,7 @@ for (const locale of ["en", "zh"]) {
     await page.keyboard.press("ArrowDown");
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "Part 1", "around the end");
     await page.keyboard.press("Enter");
-    assert.equal(await below(page, "Part 1"), 24);
+    assert.equal(await below(page, "Part 1"), LANDS);
     await page.keyboard.press("Escape");
     await list.waitFor({ state: "detached" });
     assert.equal(await lines.evaluate((one) => one === document.activeElement), true);
@@ -167,7 +177,7 @@ for (const locale of ["en", "zh"]) {
     assert.ok((await rows.first().boundingBox()).height >= 44, "a row a finger hits");
     await rows.filter({ hasText: LONG_NAME }).tap();
     await list.waitFor({ state: "detached" });
-    assert.equal(await below(page, LONG_NAME), 24);
+    assert.equal(await below(page, LONG_NAME), LANDS);
     await shot(page, "phone-went");
 
     // Opened again it stands at the heading being read; a press beside it shuts it. A short note's menu has no such row.
