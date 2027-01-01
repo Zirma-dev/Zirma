@@ -13,6 +13,7 @@ import type { PageDetail } from "@zirma/module-notes/types";
 import type { ApiError } from "../../api.ts";
 import { blocksToDoc, docToBlocks } from "./schema.ts";
 import { changedPage, notesReason, type SaveAnswer, saveRefused, useNotesAddresses } from "./addresses.ts";
+import { savePage } from "./jots.ts";
 import { changedRuns, mergeBlocks } from "./merge.ts";
 import { heldEdits, type HeldEdit, type Save } from "./heldEdits.ts";
 import { pageMoves } from "./pageMoves.ts";
@@ -133,27 +134,39 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
     // (`saveRefused`).
     let answer: SaveAnswer | { refused: ApiError } | { failed: unknown };
     try {
-      answer = await notes.save({ library: detail.library, id: detail.id, seen: detail.seen, base: current.fp, text: composed.text });
+      answer = await savePage(notes, detail)({ library: detail.library, id: detail.id, seen: detail.seen, base: current.fp, text: composed.text });
     } catch (error) {
       answer = saveRefused(error) ? { refused: error } : { failed: error };
     }
     current.busy = false;
     if (view.current !== editor || page.current !== current) {
       // An unmounted editor must not report a late failure or merge into the next page. What it wrote is still noted:
-      // words of it held after it closed stand on that version (heldEdits.ts).
-      if ("ok" in answer && answer.ok) { current.fp = answer.fp; current.text = composed.text; current.parsed = parsePage(composed.text); }
+      // words of it held after it closed stand on that version (heldEdits.ts). Not on a day's that has another device's
+      // words too, which these were never shown with: they go to the day again, after what it says (`writeDay`).
+      if ("ok" in answer && answer.ok && answer.day?.made !== false) {
+        const text = answer.day?.text ?? composed.text;
+        current.fp = answer.fp; current.text = text; current.parsed = parsePage(text);
+      }
       const saved = "ok" in answer && answer.ok && editor.state.doc === sent;
       for (const resolve of settled.current.splice(0)) resolve(saved);
       return saved;
     }
     if ("failed" in answer) report.current({ kind: "failed", error: answer.failed });
     else if ("ok" in answer) {
-      current.fp = answer.fp;
+      const { fp, day } = answer;
+      current.fp = fp;
       current.text = composed.text;
       current.parsed = parsePage(composed.text);
-      // Typing during a slow save may still be inside the debounce interval when navigation resumes.
-      if (editor.state.doc !== sent) current.again = true;
-      else report.current({ kind: "saved" });
+      if (day && !bringIn(editor, current, { text: day.text, fp })) {
+        // The block being written is the one another device's words came above: the user chooses, as for any page.
+        current.stuck = true;
+        report.current({ kind: "changed", current: { text: day.text, fp } });
+      } else {
+        if (day && !day.made) merged.current?.();
+        // Typing during a slow save may still be inside the debounce interval when navigation resumes.
+        if (editor.state.doc !== sent) current.again = true;
+        else report.current({ kind: "saved" });
+      }
     } else {
       const now = changedPage(answer.refused);
       if (now && bringIn(editor, current, now)) {
@@ -193,7 +206,7 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
       // Held in this window, and saved from there if this last save does not get through (heldEdits.ts).
       const edit: HeldEdit = { page: { ...pageMoves.now(detail), text: current.text, fp: current.fp }, doc: editor.state.doc };
       // A refused save is handed over as such (`Save`): the held edit then waits for the user.
-      const save: Save = (body) => notes.save(body).catch((error: unknown) => {
+      const save: Save = (body) => savePage(notes, detail)(body).catch((error: unknown) => {
         if (!saveRefused(error)) throw error;
         return { refused: error };
       });

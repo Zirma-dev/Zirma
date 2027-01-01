@@ -11,6 +11,7 @@ import { Icon, type IconName } from "../../shell/icons.tsx";
 import { focusNear, useInPlace } from "../../shell/inPlace.ts";
 import { Select } from "../../shell/Select.tsx";
 import { DRAG_PAGE } from "../../shell/pagePick.ts";
+import { jotsName } from "./jots.ts";
 import type { Where } from "./notesModel.ts";
 import { orderChoices, orderOf, pagesUnder, usePageOrders, useSetPageOrder, ZIRMA_TOP, type PageOrder } from "./order.ts";
 import { PageGlyph } from "./pageIcons.tsx";
@@ -42,6 +43,8 @@ interface TreeProps {
   marked?: ReadonlySet<string>;
   /** A page of Zirma's it changed just now, not yet looked at: the same dot (notes-interaction.md §3.4). */
   fresh?: string | null;
+  /** The page the jots' days are under (docs/design/notes-jots.md §3): one row, its contents being its own page. */
+  jots?: string | null;
   /** Pages chosen to talk about together (Connect, Connect.tsx): ⌘-click (Ctrl elsewhere) chooses one. */
   chosen?: ReadonlySet<string>;
   /** Choosing pages to Connect (its row on the left): a click on a page picks it, and each page has a box to tick. */
@@ -55,7 +58,7 @@ interface TreeProps {
 }
 
 function Tree(props: TreeProps): ReactNode {
-  const { pages, under, depth, at, open, lit, naming, marked, fresh, chosen, choosing, onOpen, onChoose, onToggle, onAdd, onMenu, more, drag } = props;
+  const { pages, under, depth, at, open, lit, naming, marked, fresh, jots = null, chosen, choosing, onOpen, onChoose, onToggle, onAdd, onMenu, more, drag } = props;
   // Zirma's pages at the top are a level of their own, apart from the user's (order.ts ZIRMA_TOP).
   const here = pagesUnder(pages, under, orderOf(usePageOrders(), under ?? (pages[0]?.zirma ? ZIRMA_TOP : null)));
   // A finger held on a row: where it went down, the timer, and whether the menu opened (the click that ends it opens nothing).
@@ -119,13 +122,13 @@ function Tree(props: TreeProps): ReactNode {
             // The finger moving (a scroll) or lifted before then is not a hold.
             onPointerMove={onMenu && ((event) => { const from = hold.current.from; if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 10) letGo(); })}
             onPointerUp={onMenu && letGo} onPointerCancel={onMenu && letGo}>
-            <PageGlyph name={page.icon} />
-            <span className="nt-name">{page.title}</span>
+            <PageGlyph name={page.icon ?? (page.id === jots ? "book" : null)} />
+            <span className="nt-name">{page.id === jots ? jotsName(jots) : page.title}</span>
             {marked?.has(page.id) ? <span className="nt-dot" aria-label={t("notes.sug.label")} />
               : fresh === page.id && <span className="nt-dot" aria-label={t("notes.kept.changed")} />}
           </button>}
           {more && onMenu && <button type="button" className="nt-add" aria-haspopup="menu" onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); onMenu(page.id, box.left, box.bottom + 4); }} aria-label={t("notes.more")} title={t("notes.more")}><Icon name="more" /></button>}
-          {onAdd && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
+          {onAdd && page.id !== jots && <button type="button" className="nt-add" onClick={() => onAdd(page.id)} aria-label={t("notes.newSub")} title={t("notes.newSub")}><Icon name="plus" /></button>}
         </div>
         {kids && expanded && <div role="group"><Tree {...props} under={page.id} depth={depth + 1} /></div>}
       </div>
@@ -213,8 +216,10 @@ export function FolderTree({ pages, root, used, beside, open, marked, connect, d
   );
 }
 
-export function NotesSide({ yours, kept, at, open, marked, fresh, deleted, scope, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
+export function NotesSide({ yours, kept, jots = null, at, open, marked, fresh, deleted, scope, connect, drag, onOpen, onNew, onToggle, onDeleted, onLinks }: {
   yours: NotePage[]; kept: NotePage[]; at: string | null; open: ReadonlySet<string>; marked: ReadonlySet<string>;
+  /** The page the jots' days are under, one row: what is under it is on it, and `yours` is without. */
+  jots?: string | null;
   /** One folder's side: `head` at the top, then the tree from `root`. */
   scope?: { root: string; head: ReactNode };
   fresh: string | null;
@@ -246,7 +251,7 @@ export function NotesSide({ yours, kept, at, open, marked, fresh, deleted, scope
         <TopOrder pages={yours} top={scope?.root ?? null} />
         <button type="button" className="nt-ib nt-label-new" onClick={() => onNew(null)} aria-label={t("notes.new")} title={t("notes.new")}><Icon name="plus" /></button>
       </div>
-      {yours.length ? <Tree pages={yours} under={scope?.root ?? null} depth={0} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
+      {yours.length ? <Tree pages={yours} under={scope?.root ?? null} depth={0} jots={jots} at={at} open={open} marked={marked} chosen={connect.chosen} choosing={connect.choosing} onOpen={onOpen} onChoose={connect.choose} onToggle={onToggle} onAdd={(parent) => onNew(parent)}
         onMenu={together && ((id, x, y) => setMenu({ id, x, y }))} drag={drag} />
         : <p className="nt-hint">{t("notes.empty")}</p>}
       {/* Zirma's layer only once it has a page: an empty heading with a line explaining it is not something to read. */}

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { chatOf, runIs, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
 import type { NotePage, NotesSnapshot, PageMark } from "@zirma/module-notes/types";
+import { dayOf, dayPage } from "@zirma/module-notes/day";
 import { videoOf } from "@zirma/module-notes/media";
 import { ApiError } from "../../api.ts";
 import { failureKind } from "../../failure.ts";
@@ -17,6 +18,7 @@ import { useAnswer } from "./answer.tsx";
 import { useBatch } from "./Batch.tsx";
 import { chatReader, pickChats, type NoteChats } from "./chats.ts";
 import type { useConnect } from "./Connect.tsx";
+import { dayName, daysBeside, isDayPage, isUnmade, jotsName } from "./jots.ts";
 import type { Listed, NotesGoals } from "./listed.ts";
 import { besideOf, pageAbove, pagesAbove, proposedEdits, proposedMoves } from "./notesModel.ts";
 import { useNoteOps } from "./ops.ts";
@@ -76,6 +78,23 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
   const { at, detail, editor, saved, history } = open;
   const { fresh, toKeep } = makes;
   const page = at ? pages.find((one) => one.id === at) ?? null : null;
+
+  // The jots (docs/design/notes-jots.md): the open page is the one the days are under, whose contents they are (Jots.tsx),
+  // or one of the days, which goes by its date.
+  const jots = snapshot?.jots?.page ?? null;
+  const contents = at !== null && at === jots, day = at ? dayOf(jots, at) : null;
+  /** What a page is called where its name is said: the jots' page in the user's language, a day by its date. */
+  const nameOf = (id: string) => {
+    const date = dayOf(jots, id);
+    return date ? dayName(date) : id === jots ? jotsName(id) : id.split("/").pop()!;
+  };
+  /** The day open last, until another page is: the contents open where the user left them. */
+  const lastDay = useRef<string | null>(null);
+  useEffect(() => { if (day || !contents) lastDay.current = day; }, [day, contents]);
+  // The jots' page has a place for its own words only when it opened with some: a page Zirma made has none, and an empty
+  // line above the contents would say there was something to write there.
+  const [worded, setWorded] = useState<number | null>(null);
+  if (contents && detail?.id === at && detail.text.trim() && worded !== open.opening) setWorded(open.opening);
 
   // Tidying (docs/design/notes-zirma.md 2.2): the one being done or just done on the open page, and one that was on
   // this page a moment ago and now names another: the page was given its name, and the window follows it there.
@@ -156,7 +175,7 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
   }, [conversations, chatList, readChat, line]);
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (said) => tell.say({ text: said }), failed: (error) => tell.failed(error) });
   // ⌘P, the menu's Print, the Mac app's File → Print: the open page alone (print.ts).
-  usePrintNote(active && detail && detail.id === at ? detail.title : null);
+  usePrintNote(active && detail && detail.id === at ? nameOf(detail.id) : null);
   const study = useStudy({ detail, offer, setNote: tidying.setNote, failed: (error) => tell.failed(error) });
 
   /** Zirma's square on a material was pressed (notes-interaction.md §3.3): the ways to ask open beside it. */
@@ -215,8 +234,8 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
     : undefined;
 
   // An empty page of the user's: ways to start it (notes-agent.md §3.3b), until the first word, or while nothing else is
-  // said at its top (a paste offered for tidying, a tidying under way).
-  const startsHere = !!detail && blank === detail.id && detail.id === at && !detail.zirma && !!line && !offers[detail.id] && !starting && tidy?.state !== "running";
+  // said at its top (a paste offered for tidying, a tidying under way). A day's page only says that words go here.
+  const startsHere = !!detail && !day && blank === detail.id && detail.id === at && !detail.zirma && !!line && !offers[detail.id] && !starting && tidy?.state !== "running";
 
   // The one line at the top of the open page (tidying.ts `topLine` says which).
   const here = detail && detail.id === at ? detail.id : null;
@@ -228,17 +247,21 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
   const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
 
   // Up top, only the pages above this one: the page's own name is its title just below.
-  const crumbs: Crumb[] = at ? pagesAbove(at).map((id) => ({ id, name: id === "zirma_notes" ? t("notes.zirma") : id.split("/").pop()! })) : [];
+  const crumbs: Crumb[] = at ? pagesAbove(at).map((id) => ({ id, name: id === "zirma_notes" ? t("notes.zirma") : nameOf(id) })) : [];
   // One level up: the page this one is in, or Recent from a page at the top.
   const above = at ? pageAbove(at) : null;
-  const backLabel = above ? t("notes.back", { to: above.split("/").pop()! }) : t("notes.backRecent");
+  const backLabel = above ? t("notes.back", { to: nameOf(above) }) : t("notes.backRecent");
   // The pages under this one, in their own order, chosen beside them and in the ··· menu.
   const { orders } = ordersHere;
   const kidsOrder = orderOf(orders, page?.id ?? null);
-  const kids = page ? pagesUnder(inLists, page.id, kidsOrder) : [];
+  const kids = page ? pagesUnder(inLists, page.id, kidsOrder).filter((one) => !isDayPage(jots, one)) : [];
   const ordering = kids.length > 1 && page ? { value: kidsOrder, options: orderChoices(), set: (value: string) => ordersHere.set(page.id, value as PageOrder) } : undefined;
-  // The previous and next page beside this one, at its foot, so a series reads one page after another.
-  const { previous, next } = page ? besideOf(inLists, page, orderOf(orders, levelAbove(page))) : { previous: null, next: null };
+  // The previous and next page beside this one, at its foot, so a series reads one page after another: for a day, the
+  // days written in before and after it. None under the jots' contents, which go on for as long as there are days.
+  const dayStep = (date: string | null) => (date === null ? null : { id: dayPage(jots!, date), title: dayName(date) });
+  const beside = day ? daysBeside(pages, jots!, day) : null;
+  const { previous, next } = beside ? { previous: dayStep(beside.previous), next: dayStep(beside.next) }
+    : page && !contents ? besideOf(inLists, page, orderOf(orders, levelAbove(page))) : { previous: null, next: null };
   // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
   const talks = at && line?.talks.list.length ? line.talks : null;
 
@@ -254,6 +277,16 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
     squareAt, setSquareAt, closeSquare, sayAbout, pickingLinks, setPickingLinks, linksHere,
     pointed, onMark, listed, exists, edits, placings, findRelated,
     atTop, batchHere, crumbs, above, kids, ordering, previous, next, talks,
+    /** The open page is the jots' (`contents`, with whether it has words of its own) or one of the days (`day`, its date;
+     * `unmade` while there is no page for it yet). */
+    jots: {
+      day, contents, own: worded === open.opening, unmade: !!here && isUnmade(detail!),
+      lastDay: lastDay.current,
+      /** A day to write in: today, or another. */
+      write: (date: string): void => { void open.openPage(dayPage(jots!, date), { end: true }); },
+    },
+    nameOf,
+    iconOf: (id: string): string | null => pages.find((one) => one.id === id)?.icon ?? (id === jots ? "book" : null),
     goal: goal && { ...goal, cover: goals!.covers.has(here!) },
     /** The goals this page can be put into. */
     goals: goal ? undefined : goals?.list,

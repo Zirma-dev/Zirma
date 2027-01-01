@@ -20,6 +20,7 @@ import type { PageHeadSlots } from "../../shell/page.ts";
 import { BatchLineOf } from "./Batch.tsx";
 import { useConnect } from "./Connect.tsx";
 import { DeletedCard } from "./Deleted.tsx";
+import { isDayPage, unmadeDay } from "./jots.ts";
 import { useKeptNews } from "./keptNews.ts";
 import { LinkPick } from "./LinkPick.tsx";
 import { useListed, type NotesGoals } from "./listed.ts";
@@ -68,7 +69,9 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
   const { notes, tell, act, op } = useNoteOps();
   // `pages` stays all of them, for what is opened or linked.
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
-  const listed = useListed(pages, { hidden: goals?.hidden, covers: goals?.covers }), { shown } = listed;
+  // The page the jots' days are under: its days are listed on it, and nowhere else.
+  const jots = snapshot?.jots?.page ?? null;
+  const listed = useListed(pages, { hidden: goals?.hidden, covers: goals?.covers, jots }), { shown } = listed;
   const [recent, setRecent] = useState<{ library: string | undefined; count: number }>({ library: undefined, count: RECENT_BATCH });
   const libraryId = snapshot?.library.id;
   const recentLimit = recent.library === libraryId ? recent.count : RECENT_BATCH;
@@ -86,7 +89,7 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
   }, [drawer]);
 
   const moves = usePageMoves({ go, cursor });
-  const open = useOpenPage({ item, snapshot, pages, moves, go, tuck: () => setDrawer(false) });
+  const open = useOpenPage({ item, snapshot, pages, moves, go, tuck: () => setDrawer(false), unmade: (id) => unmadeDay(snapshot, cursor, id) });
   const { at, detail, openPage, reload } = open;
   const recentPages = useMemo(() => at ? [] : shown.filter((page) => page.file).sort(byTime), [at, shown]);
 
@@ -106,6 +109,9 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
   const ordersHere = useLevelOrders(snapshot?.orders, (row) => op("note.sort", row), (error) => tell.failed(error));
   const { drag, yours } = useTreeDrag({ pages, shown, open: openHere(open, moves), orders: ordersHere, expand });
   const kept = pages.filter((one) => one.zirma);
+  // The jots are one row in the tree, lit for whatever under them is open.
+  const inJots = (id: string) => jots !== null && id.startsWith(`${jots}/`);
+  const inTree = jots === null ? yours : yours.filter((one) => !inJots(one.id));
 
   // Zirma changed one of its pages: told once in a corner (keptNews.ts), with Look and Undo.
   const { news: keptNews, dismiss: dismissKept } = useKeptNews(snapshot, at);
@@ -116,7 +122,8 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
     else if (at === changed.page) await reload(changed.page);
   });
 
-  const connect = useConnect({ pages: yours, line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
+  // A day can be asked about with other pages, though it is in no list.
+  const connect = useConnect({ pages: jots === null ? yours : [...yours, ...pages.filter((one) => isDayPage(jots, one))], line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   const makes = useNewPages({ open, moves, runs, expand });
   const sheet = useNoteSheet({ snapshot, pages, listed, yours, goals, open, moves, makes, go, focus, line, runs, receipts, proposals, todos, savedLinks, conversations, orders: ordersHere, connect, expand });
 
@@ -128,7 +135,7 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
   const [importing, setImporting] = useState(false);
 
   const sideParts = (
-    <NotesSide yours={yours} kept={kept} at={at} open={unfolded} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
+    <NotesSide yours={inTree} kept={kept} jots={jots} at={at && inJots(at) ? jots : at} open={unfolded} marked={marked} fresh={keptNews?.page ?? null} deleted={snapshot?.deleted ?? 0}
       connect={{
         bar: connect.bar, chosen: connect.chosen, choosing: connect.choosing, choose: line ? connect.choose : undefined,
         // "Look at it with Zirma" on a right-clicked page: the pages being chosen with it, or it alone.
@@ -166,7 +173,7 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
           <SheetTop sheet={sheet} head={head} lead={drawerButton} />
           {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
           <div className="nt-scroll">
-            {!at && <Recent pages={recentPages} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
+            {!at && <Recent pages={recentPages} jots={jots} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
               compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && <BatchLineOf state={batchRecent} onOpen={(id) => void openPage(id)} />}{connect.status}</>}
               onOpen={(id) => void openPage(id)} onNew={() => void makes.newPage(null)} onDrop={(files) => void makes.dropNew(files)}
               onLinks={savedLinks ? () => setImporting(true) : undefined}

@@ -1,0 +1,40 @@
+/* The jots (docs/design/notes-jots.md §3; Jots.tsx): the contents, a day's title, the ways to write a day. */
+
+/* The contents stand on a sheet of their own, under what the jots' page says. No shadow: it is part of the page. */
+.nt-jots { padding: var(--s-16); border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.nt-jots-none { margin: 0; color: var(--muted); font-size: .875rem; }
+.nt-jots-month { display: flex; align-items: baseline; justify-content: space-between; margin: var(--s-32) 0 var(--s-2); font-size: 1.0625rem; line-height: 1.3; font-weight: 650; }
+.nt-jots-month:first-child { margin-top: 0; }
+.nt-jots-month span { color: var(--muted); font-size: .8125rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* A day: its date, then two lines of its words. */
+.nt-jot { width: calc(100% + 2 * var(--s-8)); min-width: 0; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: var(--s-8); align-items: start; padding: var(--s-8); margin-inline: calc(-1 * var(--s-8)); border-radius: 8px; text-align: left; }
+@media (hover: hover) { .nt-jot:hover { background: var(--wash); } }
+.nt-jot time { display: flex; flex-direction: column; color: var(--ink); font-size: 1.25rem; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nt-jot small { color: var(--muted); font-size: .75rem; line-height: 1.4; font-weight: 400; white-space: nowrap; }
+.nt-jot-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--copy); font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.nt-jot .nt-row-kinds { padding-top: var(--s-4); }
+.nt-jot .nt-row-kinds svg { width: 16px; height: 16px; }
+
+/* What the jots' page says itself is above its contents, as tall as its words. */
+.nt-jots-own .nt-editor, .nt-jots-own .nt-doc { min-height: 0; padding-bottom: 0; }
+.nt-jots-own { margin-bottom: var(--s-24); }
+
+/* The title's row is as wide as the contents under it, so the button stands at their edge. */
+.nt-head-row:has(.nt-jots-today) { max-width: var(--nt-text, 680px); }
+@container page (max-width: 720px) { .nt-head-row:has(.nt-jots-today) { max-width: none; } }
+.nt-head-row .nt-jots-today { margin-left: auto; }
+.nt-day-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-8); }
+.nt-day-title span { color: var(--muted); font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
+
+.nt-write-day { flex-direction: row; align-items: center; gap: var(--s-8); padding: var(--s-8); }
+.nt-write-day input { flex: 1; min-width: 0; height: 32px; padding: 0 var(--s-8); border: 0; border-radius: 8px; outline: none; background: var(--wash); color: var(--ink); font: inherit; font-size: .875rem; }
+.nt-write-day input:focus-visible { box-shadow: inset 0 0 0 1.5px var(--k-solid); }
+.nt-write-day .nt-btn { height: 32px; }
+
+/* A finger, not a mouse (notes.css has the same for the notes' other fields and buttons). */
+@media (max-width: 700px) and (pointer: coarse) {
+  .nt-write-day input { height: 44px; font-size: max(16px, 1rem); }
+  .nt-write-day .nt-btn { height: 44px; }
+  .nt-jots-today { height: 36px; }
+}

@@ -164,7 +164,9 @@ export class HeldEdits {
     entry.sentTo = id;
     const sent = save({ library, id, seen, base: fp, text: write })
       .then((answer): SaveAnswer | { refused: unknown } | { failed: unknown } => answer, (error: unknown) => ({ failed: error }));
-    entry.landing = sent.then((answer) => ("ok" in answer ? { text: write, fp: answer.fp } : null));
+    // A day that has another device's words too is not what the editor would stand on: it sends its words again, and
+    // hears of the others then (usePageSave.ts).
+    entry.landing = sent.then((answer) => ("ok" in answer && answer.day?.made !== false ? { text: answer.day?.text ?? write, fp: answer.fp } : null));
     const answer = await sent;
     entry.landing = undefined;
     // Taken back by the page meanwhile: its editor heard how this ended through `landed`.

@@ -7,13 +7,15 @@ import { query } from "../../reads.ts";
 import { useRead } from "../../useRead.ts";
 import { heldEdits } from "./heldEdits.ts";
 import { usePageHistory, type PageHistory } from "./History.tsx";
+import { isUnmade } from "./jots.ts";
 import type { EditorHandle } from "./NoteEditor.tsx";
 import { pageMoves } from "./pageMoves.ts";
 import type { PageMoves } from "./usePageMoves.ts";
 import type { SaveState } from "./usePageSave.ts";
 
-/** Words to bring into view in a page as it opens: some of its words, or one of its headings. */
-export type Flash = { page: string; words: string | { heading: string } };
+/** What to bring into view in a page as it opens: some of its words, one of its headings, or its end, with the cursor
+ * there to write on. */
+export type Flash = { page: string; words: string | { heading: string } | { end: true } };
 
 const hearMoves = (heard: () => void) => pageMoves.onMove(heard);
 
@@ -57,7 +59,7 @@ export interface OpenPage {
   openPage(id: string | null, words?: Flash["words"]): Promise<void>;
 }
 
-export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
+export function useOpenPage({ item, snapshot, pages, moves, go, tuck, unmade }: {
   /** The page the address names. */
   item: string | null;
   snapshot: NotesSnapshot | undefined;
@@ -66,13 +68,16 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   go(page: string, item?: string): void;
   /** Folds the tree away again where it is a drawer: the page opened from it is to be seen. */
   tuck(): void;
+  /** The sheet to open for an address with no page: a day of the jots not written in yet (jots.ts `unmadeDay`). */
+  unmade?(id: string): PageDetail | null;
 }): OpenPage {
   // A page that was open stays open when it vanishes from the library (deleted or renamed elsewhere): its words may
   // not be saved yet, and the page says what happened instead of dropping them. Closed with words not saved, it opens
   // again for as long as they are held (heldEdits.ts).
   const [detail, setDetail] = useState<PageDetail | null>(null);
   const heldOf = (id: string) => (snapshot && !pages.some((page) => page.id === id) ? heldEdits.page(snapshot.library.id, id) : null);
-  const at = item && (pages.some((page) => page.id === item) || !snapshot || detail?.id === item || moves.isKnown(item) || heldOf(item)) ? item : null;
+  const sheetOf = (id: string) => (snapshot && !pages.some((page) => page.id === id) ? unmade?.(id) ?? null : null);
+  const at = item && (pages.some((page) => page.id === item) || !snapshot || detail?.id === item || moves.isKnown(item) || heldOf(item) || sheetOf(item)) ? item : null;
   const [title, setTitle] = useState("");
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -80,15 +85,16 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   const history = usePageHistory(at);
 
   // The open page as the home node has it: read when it opens, and again whenever the notes change, so who mentions it
-  // and what is suggested on it follow. Not read, the page says so where its words would be (errors.md §4.4).
-  const opened = useRead<PageDetail>(at ? query("note.page", { id: at }) : null);
+  // and what is suggested on it follow. Not read, the page says so where its words would be (errors.md §4.4). A day with
+  // no page has nothing to read until its first words made one.
+  const opened = useRead<PageDetail>(at && !sheetOf(at) ? query("note.page", { id: at }) : null);
   const here = !!(at && detail && detail.fp !== null);
   const unlisted = !!(here && snapshot && !pages.some((page) => page.id === at) && !moves.isKnown(at!));
   const fileGone = here && opened.data?.id === at && opened.data.fp === null;
   // In the list under the id this window heard it was given since it was read (pageMoves.ts), whether or not another
   // page has its old one by now.
   const went = useSyncExternalStore(hearMoves, () => (detail && detail.id === at ? pageMoves.now(detail).id : at));
-  const wentTo = snapshot && went !== at && pages.some((page) => page.id === went) ? went : null;
+  const wentTo = snapshot && went !== at && went !== null && (pages.some((page) => page.id === went) || sheetOf(went)) ? went : null;
   const goWith = () => {
     if (!detail) return;
     const now = pageMoves.now(detail);
@@ -102,16 +108,17 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   const opens = useEffectEvent((id: string | null) => {
     // The page that was open, gone on under its new id (`goWith`).
     if (id && detail?.id === id) return;
-    const held = id ? heldOf(id) : null;
-    setDetail(held);
-    if (held) setTitle(held.title);
+    const here = id ? heldOf(id) ?? sheetOf(id) : null;
+    setDetail(here);
+    if (here) setTitle(here.title);
     setOpening((n) => n + 1);
     setSave({ kind: "saved" });
   });
   // A page deleted a moment ago can still be in this window's list as it opens, and is then read in vain. Once the list
-  // is without it, the words held of it are opened.
-  const heldSince = !!(at && !detail && heldOf(at));
-  useEffect(() => opens(at), [at, heldSince]);
+  // is without it, the words held of it are opened. A day opened by its address before the list has come is a sheet
+  // once it has.
+  const hereSince = !!(at && !detail && (heldOf(at) || sheetOf(at)));
+  useEffect(() => opens(at), [at, hereSince]);
   /** Saves of this window's that landed and have not been read past yet: an answer asked before one of them holds the
    * words as they were before it. */
   const writes = useRef(0);
@@ -133,9 +140,13 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   const take = useEffectEvent((found: PageDetail) => {
     const current = editor.current;
     if (!detail || detail.id !== found.id) { setDetail(found); setTitle(found.title); return; }
+    // A day opened with no page has one: its first words here made it, or another device's did. Words waiting here go
+    // to it first, and what is there is taken in once they have (`readPast`).
+    const made = isUnmade(detail) && !isUnmade(found);
+    if (made && (current?.dirty() || writes.current)) return;
     // Another page has this one's name now. This one is still in the list: it was renamed or moved, and the window goes
     // with it as soon as it hears so (`wentTo`). Gone, the other is opened in its place, unless words wait here.
-    if (detail.created !== found.created) {
+    if (!made && detail.created !== found.created) {
       if (!lost || current?.dirty()) return;
       setDetail(found);
       setTitle(found.title);

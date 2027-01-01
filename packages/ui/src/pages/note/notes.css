@@ -768,7 +768,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
    height, so the cursor stays at the line's start and a tap on it is a tap in the line. It has no height to push the
    drop box down with, so it is short ("Write something…"; what can be dropped is said in the drop box) and never wraps.
    (No overflow: hidden here: with no height it would hide the hint.) */
-.nt-study-wrap[data-blank] .nt-doc > :first-child::before { content: var(--nt-hint); float: left; height: 0; white-space: nowrap; color: var(--muted); pointer-events: none; }
+.nt-study-wrap[data-hint] .nt-doc > :first-child::before { content: var(--nt-hint); float: left; height: 0; white-space: nowrap; color: var(--muted); pointer-events: none; }
 .nt-start-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 64px; padding: 10px 14px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: .8125rem; }
 .nt-start-drop > svg { flex: none; width: 16px; height: 16px; }
 .nt-start-drop[data-over] { border-color: color-mix(in oklab, var(--alf) 60%, var(--line)); background: var(--alf-soft); color: var(--ink); }

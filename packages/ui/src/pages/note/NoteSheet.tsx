@@ -15,6 +15,7 @@ import { Select } from "../../shell/Select.tsx";
 import { BatchCard, BatchLineOf } from "./Batch.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { HistoryPanel } from "./History.tsx";
+import { DayTitle, JotsContents, WriteToday } from "./Jots.tsx";
 import { KeptView } from "./KeptView.tsx";
 import { LinkPick } from "./LinkPick.tsx";
 import { NoteEditor } from "./NoteEditor.tsx";
@@ -40,11 +41,11 @@ export const sheetWidth = (sheet: Sheet) => ({ "--nt-text": `${sheet.textWidth ?
 
 /** The pages above the open one, each a step to it: the page's own name is its title just below. */
 function Crumbs({ sheet }: { sheet: Sheet }) {
-  const { crumbs, pages, open } = sheet;
+  const { crumbs, open } = sheet;
   return (
     <div className="nt-crumbs">
       {crumbs.map(({ id, name }, i) => (
-        <span key={id} className="nt-crumb">{i > 0 && <span className="nt-sl">/</span>}<button type="button" onClick={() => void open.openPage(id)}>{id === null ? <Icon name="desk" /> : <PageGlyph name={pages.find((one) => one.id === id)?.icon} size={14} />}<span>{name}</span></button></span>
+        <span key={id} className="nt-crumb">{i > 0 && <span className="nt-sl">/</span>}<button type="button" onClick={() => void open.openPage(id)}>{id === null ? <Icon name="desk" /> : <PageGlyph name={sheet.iconOf(id)} size={14} />}<span>{name}</span></button></span>
       ))}
     </div>
   );
@@ -66,9 +67,11 @@ export function SheetTop({ sheet, head, lead, tools }: { sheet: Sheet; head?: Pa
   const { at, detail, save, history } = open;
   const backButton = at && backLabel !== null && <button type="button" className="nt-ib nt-back" onClick={() => void open.openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
   const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
-  const pageMenu = at && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open}
+  // A day with no page yet has nothing to be done with but to be written.
+  const pageMenu = at && !sheet.jots.unmade && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open}
     goals={sheet.goals} order={ordering} words={sheet.textColumn} acts={{
     newSub: () => { if (page) void sheet.makes.newPage(page.id); },
+    writeDay: sheet.jots.contents ? sheet.jots.write : undefined,
     history: history.toggle,
     connect: line && page && connect ? () => connect.startWith(page.id) : undefined,
     print: () => requestAnimationFrame(() => window.print()),
@@ -140,7 +143,11 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
   const { fresh, pending } = makes;
   if (!at) return null;
   if (!detail || detail.id !== at) return open.readFailed !== null ? <div className="nt-doc-wrap"><ReadFailed error={open.readFailed} retry={() => void open.readAgain()} /></div> : null;
-  const { kids, ordering, choose, startsHere } = sheet;
+  const { kids, ordering, choose, startsHere, jots } = sheet;
+  // The page's icon, and the name its title says: the jots' page goes by its own in the user's language until it is
+  // given another (`nameOf`), which is not a new name for the file.
+  const icon = sheet.iconOf(detail.id) ?? detail.icon, name = sheet.nameOf(detail.id);
+  const hint = startsHere || (jots.day !== null && sheet.blank);
   // With the buttons in the page's head there is no room there for the pages above this one or the way down to the
   // talks: they stand on a line of their own above the title, when there are any.
   const pathLine = head && (sheet.crumbs.length > 0 || sheet.talks) ? <div className="nt-path"><Crumbs sheet={sheet} /><TalksJump sheet={sheet} /></div> : null;
@@ -153,17 +160,18 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
           it follow straight after: part of what the page is, not an appendix at its end. */}
       <div className="nt-head">
         <div className="nt-head-row">
-          {detail.icon && (detail.zirma
-            ? <span className="nt-head-icon"><PageGlyph name={detail.icon} size={26} /></span>
-            : <button type="button" className="nt-head-icon" onClick={() => sheet.setMenu("icon")} aria-label={t("notes.icon.change")} title={t("notes.icon.change")}><PageGlyph name={detail.icon} size={26} /></button>)}
-          {detail.zirma
+          {icon && (detail.zirma || !detail.icon
+            ? <span className="nt-head-icon"><PageGlyph name={icon} size={26} /></span>
+            : <button type="button" className="nt-head-icon" onClick={() => sheet.setMenu("icon")} aria-label={t("notes.icon.change")} title={t("notes.icon.change")}><PageGlyph name={icon} size={26} /></button>)}
+          {jots.day ? <DayTitle date={jots.day} /> : detail.zirma
             ? <h1 className="nt-title-static">{detail.title}</h1>
             // A title is one line of words, but a long one wraps (a phone is narrow) rather than going out of
             // sight: a field of one row that grows with what is in it, as a to-do's title is (TodoCard.tsx).
             // Enter ends it; a line break pasted in is a space.
-            : <textarea ref={sheet.titleField} className="nt-title" value={open.title} rows={1} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
-              onChange={(event) => { fresh.touched.add(detail.id); open.setTitle(event.target.value.replace(/\s*[\r\n]+\s*/g, " ")); }} onBlur={() => void acts.rename()}
+            : <textarea ref={sheet.titleField} className="nt-title" value={open.title === detail.title ? name : open.title} rows={1} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
+              onChange={(event) => { const typed = event.target.value.replace(/\s*[\r\n]+\s*/g, " "); fresh.touched.add(detail.id); open.setTitle(typed === name ? detail.title : typed); }} onBlur={() => void acts.rename()}
               onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLTextAreaElement).blur(); } }} />}
+          {jots.contents && <WriteToday onDay={jots.write} />}
         </div>
         {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
         {sheet.goal && <GoalLine sheet={sheet} goal={sheet.goal} />}
@@ -204,10 +212,10 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
       {detail.zirma && detail.kept ? (
         <KeptView detail={detail} onSource={(id, words) => void openPage(id, words)} onReject={(index, words) => void acts.rejectLine(index, words)}
           onAdopt={() => void acts.adopt()} onReturn={() => void acts.giveBack()} onDecide={(one, accept) => void decisions.decide(one, accept)} />
-      ) : <>
+      ) : (!jots.contents || jots.own) && <>
       {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
-      <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}
-        style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
+      <div className={jots.contents ? "nt-study-wrap nt-jots-own" : "nt-study-wrap"} data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined} data-hint={hint || undefined}
+        style={hint ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
       <NoteEditor key={`${detail.library}:${open.opening}`} detail={detail} readOnly={detail.zirma} handle={editor}
         save={{ onState: open.onSave, onMerged: () => tell.say({ text: t("notes.merged") }) }}
         onEdit={() => { fresh.touched.add(detail.id); answer.edited(); }}
@@ -254,6 +262,7 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
       </div>
       {startsHere && <StartPage starters={sheet.starters} bring={(input) => { fresh.touched.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => sheet.setPickingLinks(true) : undefined} />}
       </>}
+      {jots.contents && <JotsContents from={jots.lastDay} onOpen={(id) => void openPage(id)} />}
       <PageFoot previous={sheet.previous} next={sheet.next} talks={sheet.talks} mentions={detail.mentions} onOpen={(id) => void openPage(id)} />
       </div>
     </div>

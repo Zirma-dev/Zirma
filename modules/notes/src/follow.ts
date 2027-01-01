@@ -6,6 +6,7 @@
  * (docs/design/notes-agent.md 3.10 #2). The test reads the tables a world really has and fails on one that is not
  * listed, so a new table cannot be forgotten. */
 import { followRefs, orElse, type World } from "@zirma/module-kit";
+import { jotsPage, keepJots, keptPage } from "./jots-page.ts";
 import { parentOf } from "./library.ts";
 import { movedPath, type Move } from "./moves.ts";
 
@@ -114,10 +115,14 @@ const marks: Follow = (world, move) => {
   columns("note_marks", "page")(world, move);
 };
 
-/** The page the jots are under (jots.ts), of the folder that is open alone: the rows of other folders name pages there. */
-export const followJots: Follow = (world, { from, to, under }) => {
-  const old = about("page", from, under);
-  world.db.prepare(`UPDATE note_jots SET page = ? || substr(page, length(?) + 1) WHERE root = (SELECT root FROM note_library WHERE one = 1) AND ${old.sql}`).run(to, from, ...old.values);
+/** The page the jots are under (jots-page.ts), of the folder that is open alone: the rows of other folders name pages
+ * there. The one kept, be it in the trash; and one known only by its name until now, with nothing written in it from here
+ * yet: given another name, it would be found no more. */
+export const followJots: Follow = (world, move) => {
+  for (const page of [keptPage(world), jotsPage(world)]) {
+    const to = page === null ? null : movedPath(page, move);
+    if (to !== null) { keepJots(world, { page: to }); return; }
+  }
 };
 
 /** Every table of the notes module: how it follows a page that moved, or why it does not need to. */

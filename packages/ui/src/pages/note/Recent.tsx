@@ -10,18 +10,28 @@ import type { Material, NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { filesOf } from "./Batch.tsx";
+import { jotsName } from "./jots.ts";
 import { DAYS, dayOf, pathOf } from "./notesModel.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 
 /** Each kind's mark. */
 const MARK: Record<Material, IconName> = { pdf: "page", video: "video", audio: "mic", image: "image" };
 
+/** What is put in a page besides words, a small mark for each kind. */
+export const Kinds = ({ of }: { of: readonly Material[] }) => (
+  <span className="nt-row-kinds" role="img" aria-label={of.map((kind) => t(`notes.kind.${kind}`)).join(", ")}>
+    {of.map((kind) => <Icon key={kind} name={MARK[kind]} />)}
+  </span>
+);
+
 /** Whether what is dragged over is files (not words or a link picked on the page). */
 const carriesFiles = (event: DragEvent) => [...event.dataTransfer.types].includes("Files");
 
-export function Recent({ pages, limit, any, side, waiting, firstWaiting, compiling, above, onOpen, onNew, onMore, onDrop, onLinks }: {
-  /** The pages with a file, last written first. */
+export function Recent({ pages, jots, limit, any, side, waiting, firstWaiting, compiling, above, onOpen, onNew, onMore, onDrop, onLinks }: {
+  /** The pages with a file, last written first; the jots' days are not among them (listed.ts). */
   pages: NotePage[];
+  /** The page the jots' days are under. */
+  jots: string | null;
   /** How many are shown; more come a batch at a time. */
   limit: number;
   /** The library has pages at all. */
@@ -78,16 +88,14 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
           return ofDay.length > 0 && <section key={day} className="nt-day" aria-label={t(`notes.day.${day}`)}>
             <h3>{t(`notes.day.${day}`)}</h3>
             {ofDay.map(({ one, at: time }) => {
-              const path = pathOf(one.id);
+              const path = pathOf(one.id).map((part, i, all) => (all.slice(0, i + 1).join("/") === jots ? jotsName(jots) : part));
               return (
                 <button type="button" key={one.id} className="nt-row" onClick={() => onOpen(one.id)}>
                   <PageGlyph name={one.icon} />
-                  <span className="nt-row-name">{path.length > 0 && <span className="nt-row-path">{path.map((part) => <Fragment key={part}>{part}<i>/</i></Fragment>)}</span>}{one.title}</span>
+                  <span className="nt-row-name">{path.length > 0 && <span className="nt-row-path">{path.map((part) => <Fragment key={part}>{part}<i>/</i></Fragment>)}</span>}{one.id === jots ? jotsName(jots) : one.title}</span>
                   {one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}
                   <span className="nt-row-first"><span>{one.first}</span></span>
-                  {one.materials && <span className="nt-row-kinds" role="img" aria-label={one.materials.map((kind) => t(`notes.kind.${kind}`)).join(", ")}>
-                    {one.materials.map((kind) => <Icon key={kind} name={MARK[kind]} />)}
-                  </span>}
+                  {one.materials && <Kinds of={one.materials} />}
                   <span className="nt-row-when">{time}</span>
                 </button>
               );

@@ -289,3 +289,27 @@ test("a move told of after its page's name was read again as another page's move
   held.settle(gone, unsaved(node(notThere).save, { stuck: true }));
   assert.equal(held.take({ ...edit("Plan").page, created: 3 })?.edit, gone);
 });
+
+test("a day's first words, held: opened again while they are on their way, the editor stands on the page they made", async () => {
+  /** What the editor hears that takes the words back while the home node is writing them. */
+  const landing = async (day: NonNullable<SaveAnswer["day"]>) => {
+    const held = new HeldEdits([5]);
+    let answer: (given: SaveAnswer) => void = () => {};
+    const sent = new Promise<void>((asked) => {
+      const words = edit("Jots/2026-12-30", "");
+      words.page = { ...words.page, fp: null };
+      held.hold(words);
+      held.settle(words, { saved: false, text: "", fp: null, write: "mine\n", stuck: false, save: () => { asked(); return new Promise((resolve) => { answer = resolve; }); } });
+    });
+    await sent;
+    const taken = held.take({ ...edit("Jots/2026-12-30", "").page, fp: null });
+    assert.ok(taken);
+    answer({ ok: true, fp: "f1", day });
+    return taken.landed;
+  };
+  const text = "---\ncreated: 2026-12-30\n---\nmine\n";
+  assert.deepEqual(await landing({ text, made: true }), { text, fp: "f1" }, "the file has its properties above the words");
+  // Another device's words are on the page too and were never in this editor: it does not take the page for its own, and
+  // sends its words again, which the home node knows (modules/notes jots.ts).
+  assert.equal(await landing({ text: "theirs\n\nmine\n", made: false }), null);
+});

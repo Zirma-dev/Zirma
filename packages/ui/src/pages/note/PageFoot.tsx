@@ -1,6 +1,6 @@
 /** Under a page's words: the previous and next page beside it, the conversations about it (notes-agent.md §3.1), and
  * the pages that mention it. */
-import type { NotePage, PageDetail } from "@zirma/module-notes/types";
+import type { PageDetail } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -8,14 +8,17 @@ import { TALKS_ID } from "../../shell/pageTalks.ts";
 import { ago } from "../../shell/talkTime.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 
+/** The page before or after this one, and what it is called there. */
+export interface Beside { id: string; title: string }
+
 export function PageFoot({ previous, next, talks, mentions, onOpen }: {
-  previous: NotePage | null; next: NotePage | null;
+  previous: Beside | null; next: Beside | null;
   /** The conversations about this page, when it has any. */
   talks: PageLine["talks"] | null;
   mentions: PageDetail["mentions"];
   onOpen(id: string): void;
 }) {
-  const stepLabel = (to: NotePage, key: "previous" | "next") => t(`notes.${key}To`, { to: to.title });
+  const stepLabel = (to: Beside, key: "previous" | "next") => t(`notes.${key}To`, { to: to.title });
   return <>
     {(previous || next) && <nav className="nt-steps" aria-label={t("notes.steps")}>
       {previous ? <button type="button" className="nt-step nt-prev" onClick={() => onOpen(previous.id)} aria-label={stepLabel(previous, "previous")} title={stepLabel(previous, "previous")}><Icon name="back" /><span>{previous.title}</span></button> : <span />}
