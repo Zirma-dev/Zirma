@@ -12,9 +12,9 @@
  * each may do (no secrets) is `connections.json` in the data directory, and
  * every change is a `connection.*` event in the world.
  *
- * Each capability asks for its own scope, only when it is turned on; Google
- * lets the user untick scopes, so a capability counts as on only when its
- * scope was actually granted.
+ * Each capability asks for its own scopes, only when it is turned on; Google
+ * lets the user untick scopes, so a capability counts as on only when all of
+ * its scopes were actually granted.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -32,13 +32,25 @@ const SCOPE = "https://www.googleapis.com/auth/";
 const IDENTITY = ["openid", "email"];
 const FLOW_TIMEOUT_MS = 10 * 60_000;
 
+/** Which calendars the user has. Events are read and changed calendar by calendar, so both capabilities need it, and
+ * Google does not give it with `calendar.events`. */
+const CALENDAR_LIST = `${SCOPE}calendar.calendarlist.readonly`;
+/** What each capability asks for: the narrowest scopes that do it, since Google's review asks why not a narrower one. */
 export const GOOGLE_CAPABILITIES = {
-  calRead: { scope: `${SCOPE}calendar.readonly` },
-  calWrite: { scope: `${SCOPE}calendar.events` },
-  mailRead: { scope: `${SCOPE}gmail.readonly` },
-  mailModify: { scope: `${SCOPE}gmail.modify` },
-  mailSend: { scope: `${SCOPE}gmail.send` },
-} as const satisfies Record<GoogleCapability, { scope: string }>;
+  calRead: { scopes: [CALENDAR_LIST, `${SCOPE}calendar.events.readonly`] },
+  calWrite: { scopes: [CALENDAR_LIST, `${SCOPE}calendar.events`] },
+  mailRead: { scopes: [`${SCOPE}gmail.readonly`] },
+  mailModify: { scopes: [`${SCOPE}gmail.modify`] },
+  mailSend: { scopes: [`${SCOPE}gmail.send`] },
+} as const satisfies Record<GoogleCapability, { scopes: readonly string[] }>;
+/** Scopes that hold a narrower one: Google may grant the broader alone. `calendar.readonly` is what Zirma asked for
+ * up to v0.1.20, and accounts connected then still have it. */
+const HELD_BY: Readonly<Record<string, readonly string[]>> = {
+  [CALENDAR_LIST]: [`${SCOPE}calendar.readonly`],
+  [`${SCOPE}calendar.events.readonly`]: [`${SCOPE}calendar.readonly`, `${SCOPE}calendar.events`],
+  [`${SCOPE}gmail.readonly`]: [`${SCOPE}gmail.modify`],
+};
+const allows = (granted: readonly string[], scope: string) => [scope, ...(HELD_BY[scope] ?? [])].some((held) => granted.includes(held));
 export const isGoogleCapability = (value: unknown): value is GoogleCapability => typeof value === "string" && Object.hasOwn(GOOGLE_CAPABILITIES, value);
 export type GoogleStatus = ConnectionsResponse["google"];
 type FlowStatus = ConnectFlow;
@@ -177,7 +189,7 @@ export class GoogleConnections {
     const existing = input.account ? this.accounts().find((account) => account.email === input.account) : undefined;
     if (input.account && !existing) throw new GoogleError("unknown_account", `Not connected: ${input.account}`);
     const wanted = [...new Set([...(existing?.capabilities ?? []), ...input.capabilities])];
-    const scopes = [...IDENTITY, ...wanted.map((capability) => GOOGLE_CAPABILITIES[capability].scope)];
+    const scopes = [...new Set([...IDENTITY, ...wanted.flatMap((capability) => GOOGLE_CAPABILITIES[capability].scopes)])];
 
     const id = base64url(randomBytes(9));
     const state = base64url(randomBytes(24));
@@ -275,9 +287,7 @@ export class GoogleConnections {
     };
     await this.options.secrets.set(`google:${email}`, JSON.stringify(token));
 
-    // Gmail may grant the broader modify scope alone. It covers reading when the user also requested it.
-    const capabilities = wanted.filter((capability) => granted.includes(GOOGLE_CAPABILITIES[capability].scope)
-      || (capability === "mailRead" && granted.includes(GOOGLE_CAPABILITIES.mailModify.scope)));
+    const capabilities = wanted.filter((capability) => GOOGLE_CAPABILITIES[capability].scopes.every((scope) => allows(granted, scope)));
     const missing = wanted.filter((capability) => !capabilities.includes(capability));
     const accounts = this.accounts().filter((account) => account.email !== email);
     const before = this.accounts().find((account) => account.email === email);

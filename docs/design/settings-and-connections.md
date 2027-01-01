@@ -70,11 +70,13 @@
 
 | 开关 | 权限 | 级别 |
 |---|---|---|
-| 日历：读 | `calendar.readonly` | 敏感 |
-| 日历：替你加和改日程 | `calendar.events` | 敏感 |
+| 日历：读 | `calendar.calendarlist.readonly`、`calendar.events.readonly` | 敏感 |
+| 日历：替你加和改日程 | `calendar.calendarlist.readonly`、`calendar.events` | 敏感 |
 | Gmail：读 | `gmail.readonly` | 受限 |
 | 同步 Gmail 星标和归档 | `gmail.modify` | 受限 |
 | Gmail：替你发 | `gmail.send`（草稿先存在 Alfred 里，你点头才发） | 敏感 |
+
+日历只要「有哪些日历」和「日程」这两样，不要整个日历的 `calendar.readonly`（2026-12-29 改）：Google 审核时会问为什么不用更小的权限。日程是一个日历一个日历读和改的，而 `calendar.events` 不含日历列表，所以两个开关都要列表那一项。v0.1.20 和更早连上的账号手里是 `calendar.readonly`，它包含这两样，照旧能用，不用重新登录。
 
 用户可以只在 Zirma 收藏。启用「同步 Gmail 星标和归档」后，收藏会同步到 Gmail 的 `STARRED` 标签。点「归档」会移除所选邮件的 `INBOX` 标签，邮件仍保留在 Gmail 中。发信继续由单独的「替你发」开关控制。
 
