@@ -1,6 +1,6 @@
 # 开发流程
 
-v0.7，2026-12-28（v0.6 是 2026-12-19）。v0.7：目标模式合回 `zirma`，长期分支 `feat/goals` 不再用，§1、§6 拿掉了它。v0.5：加了 §2 第 8 步，合完检查本地的工作目录和分支删了没有。写给每一个改这个仓库的人和编码代理，不管用的是什么工具。这里只用到 git、npm，以及 GitHub 上的 pull request（网页或 `gh` 都可以）。`AGENTS.md` 里的规矩照旧（不碰生产、验证、隐私扫描、引用别人的代码），这里只管：分支、提交、合并、版本、发布。
+v0.8，2026-12-29（v0.7 是 2026-12-28）。v0.8：加了 §5.1，把签名并公证过的 DMG 发到 GitHub Releases。v0.7：目标模式合回 `zirma`，长期分支 `feat/goals` 不再用，§1、§6 拿掉了它。v0.5：加了 §2 第 8 步，合完检查本地的工作目录和分支删了没有。写给每一个改这个仓库的人和编码代理，不管用的是什么工具。这里只用到 git、npm，以及 GitHub 上的 pull request（网页或 `gh` 都可以）。`AGENTS.md` 里的规矩照旧（不碰生产、验证、隐私扫描、引用别人的代码），这里只管：分支、提交、合并、版本、发布。
 
 ## 1. 分支
 
@@ -93,6 +93,27 @@ v0.7，2026-12-28（v0.6 是 2026-12-19）。v0.7：目标模式合回 `zirma`�
 2. 安装：`npm run install:mac -- v0.1.<n>`。它会在一个干净的目录里 `npm ci`、跑测试、打包，再替换 `/Applications/Zirma.app`。
 3. 看 `~/Library/Logs/Zirma/zirma.home-node.log` 的最新一行，提交号要对得上。
 4. 不在生产上改文件，也不装没合进 `zirma` 的东西。
+
+### 5.1 发给别人（GitHub Releases）
+
+不是每个版本都要发。先按上面装到自己的 Mac 上用一两天，没问题，再把同一个 tag 打成签名并公证过的 DMG 传上去。证书和公证登录要先准备好（[packaging.md](packaging.md) §7.1）。
+
+1. 在一个干净的目录里打包，不要用 `~/Alfred`（打包会重写开发版正在用的界面）：
+   ```bash
+   cd ~/Alfred && git worktree add --detach ../Zirma-release v0.1.<n>
+   cd ../Zirma-release && npm ci && node node_modules/electron/install.js
+   npm run package:mac -- --release
+   ```
+   最后一条要等 Apple 公证两次，通常几分钟。
+2. 换一台 Mac 打开这个 DMG 试一遍。**不要在自己这台 Mac 上打开里面的 App**：它会接管正在用的主节点。
+3. 先建成草稿，看过说明和文件，再在网页上点发布：
+   ```bash
+   gh release create v0.1.<n> dist/mac/Zirma-0.1.<n>-arm64.dmg --draft --verify-tag --title "Zirma 0.1.<n>" --generate-notes
+   ```
+   自动生成的说明列的是 PR 标题，发布前改成别人看得懂的几句话，并写上：只支持 Apple 芯片，新版要自己下载。
+4. 删掉工作目录：`cd ~/Alfred && git worktree remove ../Zirma-release`。
+
+### 5.2 备份和回退
 
 **数据备份。** `install:mac` 每次换 App 之前，都会把生产的数据库备份到 `~/Library/Application Support/Zirma/backups/`，文件名是 `world-<时间>-<提交号>.sqlite`。提交号是当时在跑的那个版本，所以文件里就是「这个版本最后留下的数据」。只保留最近 10 份。
 
