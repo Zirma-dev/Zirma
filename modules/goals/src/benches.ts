@@ -1,6 +1,6 @@
 /** What the user does to a goal's workbenches (docs/design/desk.md §17.4, §17.7): two things side by side given a name,
  * renamed, one side changed, archived, let go, put in another order. And to the goal's own two lists (`GoalItems`):
- * what it has from outside its folder, and what is at hand. Each is a change to a page of the notes (bench-page.ts),
+ * what it has from outside its folder, and what is at hand, and to the groups its links are in. Each is a change to a page of the notes (bench-page.ts),
  * said by what changes and never as a whole page, so what another device wrote meanwhile stays. Each answers the
  * goal's benches as they are now.
  *
@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import { recordDomainEvent, Refused, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
-import { benchIdIn, benchPageText, holding, itemsOf, nameOf, pagesIn, overviewItems, titleOf, withName, withOrder, withArchived, withoutItems, withItems, withItemsInOrder, type ItemList } from "./bench-page.ts";
+import { benchIdIn, benchPageText, holding, itemsOf, nameOf, pagesIn, overviewItems, titleOf, linkGroupsIn, withName, withOrder, withArchived, withLinkGroup, withLinkGroupNamed, withLinkGroupsInOrder, withoutItems, withoutLinkGroup, withItems, withItemsInOrder, withItemsPlaced, type ItemList, type ItemPlace } from "./bench-page.ts";
 import { checkedPages, ensurePage, findPage, goalOf, goalPages, indexGoals, rewrite } from "./domain.ts";
 import { UNNAMED } from "./names.ts";
 import { isOwn, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalItems } from "./types.ts";
@@ -143,14 +143,44 @@ const changingOverview = (world: World, notes: NotesPages, id: string, change: (
   });
 
 /** More items in a list, after what it holds or before one of them; one it holds already is not put there twice. */
-export const addItems = (world: World, notes: NotesPages, id: string, input: { list: ItemList; items: readonly BenchItem[]; before?: BenchItem }): BenchesAnswer =>
-  changingOverview(world, notes, id, (library, folder, text) => withItems(library, folder, text, input.list, input.items, input.before));
+export const addItems = (world: World, notes: NotesPages, id: string, { list, items, ...place }: { list: ItemList; items: readonly BenchItem[] } & ItemPlace): BenchesAnswer =>
+  changingOverview(world, notes, id, (library, folder, text) => withItems(library, folder, text, list, items, placeSaid(place)));
 /** Items taken off a list. What they lead to stays where it is. */
 export const takeItems = (world: World, notes: NotesPages, id: string, input: { list: ItemList; items: readonly BenchItem[] }): BenchesAnswer =>
   changingOverview(world, notes, id, (library, folder, text) => withoutItems(library, folder, text, input.list, input.items));
 /** Items of a list in the order the user dragged them into, among the places they have there. */
 export const sortItems = (world: World, notes: NotesPages, id: string, input: { list: ItemList; items: readonly BenchItem[] }): BenchesAnswer =>
   changingOverview(world, notes, id, (library, folder, text) => withItemsInOrder(library, folder, text, input.list, input.items));
+
+/* ── The groups its links are in (docs/design/desk.md §17.1) ── */
+
+/** Links dragged to another place among the goal's: before one, or last in a group. */
+export const placeLinks = (world: World, notes: NotesPages, id: string, { items, ...place }: { items: readonly BenchItem[] } & ItemPlace): BenchesAnswer =>
+  changingOverview(world, notes, id, (library, folder, text) => withItemsPlaced(library, folder, text, items, placeSaid(place)));
+
+function groupName(said: string): string {
+  const name = oneLine(said);
+  if (!name) throw new Refused("invalid", "A group needs a name");
+  return name;
+}
+const placeSaid = ({ group, ...place }: ItemPlace): ItemPlace => (group === undefined ? place : { ...place, group: groupName(group) });
+/** A group, after the others or at a place among them, and the links that are in it from the start. One of that name is
+ * that group: asked twice, it is made once. */
+export const makeLinkGroup = (world: World, notes: NotesPages, id: string, input: { name: string; at?: number; items?: readonly BenchItem[] }): BenchesAnswer =>
+  changingOverview(world, notes, id, (library, folder, text) => withLinkGroup(library, folder, text, { ...input, name: groupName(input.name) }));
+/** Another name for a group. One that is gone by now has none to change. */
+export const renameLinkGroup = (world: World, notes: NotesPages, id: string, input: { name: string; to: string }): BenchesAnswer =>
+  changingOverview(world, notes, id, (library, folder, text) => {
+    const to = groupName(input.to);
+    if (to !== input.name && linkGroupsIn(library, folder, text).includes(to)) throw new Refused("invalid", "There is a group of that name already");
+    return withLinkGroupNamed(library, folder, text, input.name, to);
+  });
+/** The groups in this order. */
+export const orderLinkGroups = (world: World, notes: NotesPages, id: string, names: readonly string[]): BenchesAnswer =>
+  changingOverview(world, notes, id, (library, folder, text) => withLinkGroupsInOrder(library, folder, text, names));
+/** A group let go: its links stay the goal's, in no group. */
+export const removeLinkGroup = (world: World, notes: NotesPages, id: string, name: string): BenchesAnswer =>
+  changingOverview(world, notes, id, (library, folder, text) => withoutLinkGroup(library, folder, text, name));
 
 /** What a goal's overview lists; nothing while the folder has none. */
 export function goalItems(world: World, library: Library, id: string): GoalItems {
