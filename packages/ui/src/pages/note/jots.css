@@ -1,4 +1,31 @@
-/* The jots (docs/design/notes-jots.md §3; Jots.tsx): the contents, a day's title, the ways to write a day. */
+/* The jots (docs/design/notes-jots.md §2, §3): today's sheet on the notes' first page (Today.tsx); the contents, a day's
+   title and the ways to write a day (Jots.tsx). */
+
+/* The sheet for today stands over Recent, as wide as a page's words. The same ground as the contents' sheet. */
+.nt-today { position: relative; max-width: var(--nt-text, 680px); box-sizing: border-box; padding: var(--s-4) var(--s-16) var(--s-16); margin-bottom: var(--s-32); border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); transition: box-shadow 160ms var(--ease); }
+.nt-today-open { position: absolute; inset: 0; border-radius: inherit; }
+@media (hover: hover) { .nt-today:has(.nt-today-open:hover) { box-shadow: inset 0 0 0 1px var(--line); } }
+.nt-today-head { display: flex; align-items: center; gap: var(--s-8); min-height: 44px; }
+.nt-today-head h2 { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-8); margin: 0; color: var(--ink); font-size: 1.375rem; line-height: 1.2; font-weight: 650; }
+.nt-today-head h2 span { color: var(--muted); font-size: .8125rem; font-weight: 400; }
+/* The words are read through the button under them: only the way to the contents is over it. */
+.nt-today-head h2, .nt-today-words, .nt-today-on, .nt-today > .nt-row-kinds { pointer-events: none; }
+.nt-today-jots { position: relative; flex: none; height: 44px; display: inline-flex; align-items: center; gap: var(--s-6); margin-right: calc(-1 * var(--s-6)); color: var(--copy); font-size: .8125rem; }
+@media (hover: hover) { .nt-today-jots:hover { color: var(--ink); } }
+.nt-today-jots svg { width: 16px; height: 16px; color: var(--muted); }
+.nt-today-jots svg:last-child { width: 14px; height: 14px; margin-left: calc(-1 * var(--s-4)); }
+/* The last words stay in sight, five lines of them at most: what has no room goes out at the top (Today.tsx `fit`). */
+.nt-today-words { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s-8); margin-top: var(--s-2); overflow: hidden; color: var(--ink); font-size: .9375rem; line-height: 1.6; overflow-wrap: anywhere; }
+.nt-today-words[data-cut] { -webkit-mask-image: linear-gradient(#0004, #000 1.5rem); mask-image: linear-gradient(#0004, #000 1.5rem); }
+.nt-today-words p { flex: none; margin: 0; white-space: pre-line; }
+.nt-today .nt-row-kinds { margin-top: var(--s-2); }
+.nt-today .nt-row-kinds svg { width: 16px; height: 16px; }
+.nt-today-on { margin: var(--s-8) 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.6; }
+.nt-today-words + .nt-today-on, .nt-row-kinds + .nt-today-on { margin-top: var(--s-12); }
+.nt-today-on::before { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-right: var(--s-6); vertical-align: -.18em; border-radius: 1px; background: var(--k-solid); }
+.nt-today + .nt-recent-head .nt-title-static { font-size: 1.0625rem; line-height: 1.3; font-weight: 650; letter-spacing: 0; }
+/* A day on its way back into the sheet: a picture of it over the first page (growing.ts). */
+.nt-going { position: absolute; z-index: 6; overflow: hidden; background: var(--raise); pointer-events: none; }
 
 /* The contents stand on a sheet of their own, under what the jots' page says. No shadow: it is part of the page. */
 .nt-jots { padding: var(--s-16); border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }

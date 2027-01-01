@@ -2,7 +2,7 @@
  * line a day, with the date and the first of its words. Read a part at a time as it is scrolled to, so years of days cost
  * no more than the ones looked at. And the ways to write a day: today, or another one picked by its date. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { JotDay, JotDays } from "@zirma/module-notes/types";
+import type { JotDay, JotDays, NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { query } from "../../reads.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -12,6 +12,7 @@ import { addDays, localDate } from "../../time.ts";
 import { useRead } from "../../useRead.ts";
 import { dayName, monthOf, runTogether, weekdayOf } from "./jots.ts";
 import { Kinds } from "./Recent.tsx";
+import { useDayHeld } from "./useDayHeld.ts";
 import "./jots.css";
 
 /** How far under the page's foot the next days are read already, in pixels. */
@@ -91,18 +92,24 @@ export function DayTitle({ date }: { date: string }) {
   return <h1 className="nt-title-static nt-day-title">{dayName(date)}<span>{weekdayOf(date)}</span></h1>;
 }
 
+/** Where a day is written: the pages there are, the one the days are under, and the way to a day. */
+export interface WriteIn { pages: readonly NotePage[]; under: string; write(date: string): void }
+
 /** Beside the jots' name: today, to write in. */
-export function WriteToday({ onDay }: { onDay(date: string): void }) {
-  return <button type="button" className="nt-btn nt-jots-today" onClick={() => onDay(localDate())}><Icon name="write" />{t("notes.jots.today")}</button>;
+export function WriteToday({ pages, under, write }: WriteIn) {
+  const today = localDate(useNow(60_000));
+  useDayHeld(pages, under, today);
+  return <button type="button" className="nt-btn nt-jots-today" onClick={() => write(today)}><Icon name="write" />{t("notes.jots.today")}</button>;
 }
 
 /** In the page's menu: a day gone by, picked by its date. Opened by its button and not as the date is turned to: a phone's
  * wheel passes through every day on the way. */
-export function WriteDay({ onDay }: { onDay(date: string): void }) {
+export function WriteDay({ pages, under, write }: WriteIn) {
   const today = localDate();
   const [date, setDate] = useState(() => addDays(today, -1));
+  useDayHeld(pages, under, date);
   return (
-    <form className="nt-menu nt-write-day" aria-label={t("notes.jots.other")} onSubmit={(event) => { event.preventDefault(); if (date) onDay(date); }}>
+    <form className="nt-menu nt-write-day" aria-label={t("notes.jots.other")} onSubmit={(event) => { event.preventDefault(); if (date) write(date); }}>
       <input type="date" value={date} max={today} required autoFocus aria-label={t("notes.jots.which")} onChange={(event) => setDate(event.target.value)} />
       <button type="submit" className="nt-btn nt-pri">{t("notes.jots.write")}</button>
     </form>

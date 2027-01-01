@@ -65,13 +65,12 @@ export function SheetTop({ sheet, head, lead, tools }: { sheet: Sheet; head?: Pa
   const { notes, tell } = useNoteOps();
   const { open, page, yours, line, connect, menu, setMenu, acts, ordering, above, backLabel } = sheet;
   const { at, detail, save, history } = open;
-  const backButton = at && backLabel !== null && <button type="button" className="nt-ib nt-back" onClick={() => void open.openPage(above)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
+  const backButton = at && backLabel !== null && <button type="button" className="nt-ib nt-back" onClick={() => void open.openPage(above, undefined, sheet.turnUp)} aria-label={backLabel} title={backLabel}><Icon name="up" /></button>;
   const saving = at && <span className="nt-status" aria-live="polite">{save.kind === "saving" ? t("notes.saving") : ""}</span>;
   // A day with no page yet has nothing to be done with but to be written.
   const pageMenu = at && !sheet.jots.unmade && <PageMenu menu={menu} setMenu={setMenu} page={page} detail={detail} yours={yours} historyOpen={history.open}
-    goals={sheet.goals} order={ordering} words={sheet.textColumn} acts={{
+    goals={sheet.goals} order={ordering} words={sheet.textColumn} days={sheet.jots.contents ? sheet.jots : undefined} acts={{
     newSub: () => { if (page) void sheet.makes.newPage(page.id); },
-    writeDay: sheet.jots.contents ? sheet.jots.write : undefined,
     history: history.toggle,
     connect: line && page && connect ? () => connect.startWith(page.id) : undefined,
     print: () => requestAnimationFrame(() => window.print()),
@@ -171,7 +170,7 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
             : <textarea ref={sheet.titleField} className="nt-title" value={open.title === detail.title ? name : open.title} rows={1} aria-label={t("notes.title")} placeholder={t("notes.untitled")} maxLength={120}
               onChange={(event) => { const typed = event.target.value.replace(/\s*[\r\n]+\s*/g, " "); fresh.touched.add(detail.id); open.setTitle(typed === name ? detail.title : typed); }} onBlur={() => void acts.rename()}
               onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); (event.target as HTMLTextAreaElement).blur(); } }} />}
-          {jots.contents && <WriteToday onDay={jots.write} />}
+          {jots.contents && <WriteToday {...jots} />}
         </div>
         {detail.zirma && !detail.kept && <p className="nt-meta"><Icon name="zirma" />{t("notes.readonly")}</p>}
         {sheet.goal && <GoalLine sheet={sheet} goal={sheet.goal} />}

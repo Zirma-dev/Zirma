@@ -3,6 +3,7 @@
  * own (usePageActs, usePageTidy, usePagePut, usePageDecisions). This puts them together for the page's views
  * (NoteSheet.tsx). */
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { chatOf, runIs, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
 import type { NotePage, NotesSnapshot, PageMark } from "@zirma/module-notes/types";
 import { dayOf, dayPage } from "@zirma/module-notes/day";
@@ -18,6 +19,7 @@ import { useAnswer } from "./answer.tsx";
 import { useBatch } from "./Batch.tsx";
 import { chatReader, pickChats, type NoteChats } from "./chats.ts";
 import type { useConnect } from "./Connect.tsx";
+import { growing, shrinking } from "./growing.ts";
 import { dayName, daysBeside, isDayPage, isUnmade, jotsName } from "./jots.ts";
 import type { Listed, NotesGoals } from "./listed.ts";
 import { besideOf, pageAbove, pagesAbove, proposedEdits, proposedMoves } from "./notesModel.ts";
@@ -31,7 +33,7 @@ import { useStudy } from "./Study.tsx";
 import { useTextWidth } from "./TextWidth.tsx";
 import { askedOfNotes, topLine, useMadeFromNotes, useTidying } from "./tidying.ts";
 import type { useNewPages } from "./useNewPages.ts";
-import type { Flash, OpenPage } from "./useOpenPage.ts";
+import type { Flash, OpenPage, Turn } from "./useOpenPage.ts";
 import { usePageActs } from "./usePageActs.ts";
 import { usePageDecisions } from "./usePageDecisions.ts";
 import type { PageMoves } from "./usePageMoves.ts";
@@ -81,13 +83,17 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
 
   // The jots (docs/design/notes-jots.md): the open page is the one the days are under, whose contents they are (Jots.tsx),
   // or one of the days, which goes by its date.
-  const jots = snapshot?.jots?.page ?? null;
-  const contents = at !== null && at === jots, day = at ? dayOf(jots, at) : null;
+  const jots = snapshot?.jots?.page ?? null, under = snapshot?.jots?.under ?? null;
+  const contents = at !== null && at === jots, day = at ? dayOf(under, at) : null;
   /** What a page is called where its name is said: the jots' page in the user's language, a day by its date. */
   const nameOf = (id: string) => {
-    const date = dayOf(jots, id);
+    const date = dayOf(under, id);
     return date ? dayName(date) : id === jots ? jotsName(id) : id.split("/").pop()!;
   };
+  /** The day opened from its sheet on the notes' first page, until another page is: up is back there. */
+  const [fromSheet, setFromSheet] = useState<string | null>(null);
+  if (fromSheet !== null && at !== null && at !== fromSheet) setFromSheet(null);
+  const write = (date: string, turn: Turn) => { if (under !== null) void open.openPage(dayPage(under, date), { end: true }, turn); };
   /** The day open last, until another page is: the contents open where the user left them. */
   const lastDay = useRef<string | null>(null);
   useEffect(() => { if (day || !contents) lastDay.current = day; }, [day, contents]);
@@ -246,10 +252,13 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
   // A batch of files put on this page (notes-study.md 4): its line, above the tidying's.
   const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
 
+  // The first day there is has no jots' page above it until it is written in.
+  const first = day !== null && jots === null;
   // Up top, only the pages above this one: the page's own name is its title just below.
-  const crumbs: Crumb[] = at ? pagesAbove(at).map((id) => ({ id, name: id === "zirma_notes" ? t("notes.zirma") : nameOf(id) })) : [];
-  // One level up: the page this one is in, or Recent from a page at the top.
-  const above = at ? pageAbove(at) : null;
+  const crumbs: Crumb[] = at && !first ? pagesAbove(at).map((id) => ({ id, name: id === "zirma_notes" ? t("notes.zirma") : nameOf(id) })) : [];
+  // One level up: the page this one is in, or Recent from a page at the top and from a day opened there.
+  const back = at !== null && at === fromSheet;
+  const above = at && !back && !first ? pageAbove(at) : null;
   const backLabel = above ? t("notes.back", { to: nameOf(above) }) : t("notes.backRecent");
   // The pages under this one, in their own order, chosen beside them and in the ··· menu.
   const { orders } = ordersHere;
@@ -258,8 +267,8 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
   const ordering = kids.length > 1 && page ? { value: kidsOrder, options: orderChoices(), set: (value: string) => ordersHere.set(page.id, value as PageOrder) } : undefined;
   // The previous and next page beside this one, at its foot, so a series reads one page after another: for a day, the
   // days written in before and after it. None under the jots' contents, which go on for as long as there are days.
-  const dayStep = (date: string | null) => (date === null ? null : { id: dayPage(jots!, date), title: dayName(date) });
-  const beside = day ? daysBeside(pages, jots!, day) : null;
+  const dayStep = (date: string | null) => (date === null ? null : { id: dayPage(under!, date), title: dayName(date) });
+  const beside = day ? daysBeside(pages, under!, day) : null;
   const { previous, next } = beside ? { previous: dayStep(beside.previous), next: dayStep(beside.next) }
     : page && !contents ? besideOf(inLists, page, orderOf(orders, levelAbove(page))) : { previous: null, next: null };
   // The conversations about this page (notes-agent.md §3.1): at its foot, and a way down to them from the top.
@@ -282,14 +291,19 @@ export function useNoteSheet({ snapshot, pages, listed: { shown: inLists, linkab
     jots: {
       day, contents, own: worded === open.opening, unmade: !!here && isUnmade(detail!),
       lastDay: lastDay.current,
-      /** A day to write in: today, or another. */
-      write: (date: string): void => { void open.openPage(dayPage(jots!, date), { end: true }); },
+      /** Where a day is written: the page it goes under, and the way to it, today or another. */
+      pages, under: under ?? "",
+      write: (date: string): void => write(date, flushSync),
+      /** Today, from its sheet on the first page. */
+      writeFromSheet: (date: string): void => { if (under !== null) setFromSheet(dayPage(under, date)); write(date, growing); },
     },
     nameOf,
     iconOf: (id: string): string | null => pages.find((one) => one.id === id)?.icon ?? (id === jots ? "book" : null),
     goal: goal && { ...goal, cover: goals!.covers.has(here!) },
     /** The goals this page can be put into. */
     goals: goal ? undefined : goals?.list,
+    /** How the window turns to the page above. */
+    turnUp: back ? shrinking : undefined,
     /** What going up is called; null where a page at the top has nothing above it. */
     backLabel: backLabel as string | null,
     /** What leaving the page is called. */

@@ -32,6 +32,7 @@ import { PageOrdersContext } from "./order.ts";
 import type { PickLink } from "./pickLinks.ts";
 import { usePickOffer } from "./pickOffer.ts";
 import { Recent } from "./Recent.tsx";
+import { Today } from "./Today.tsx";
 import { useLevelOrders } from "./useLevelOrders.ts";
 import { useNewPages } from "./useNewPages.ts";
 import { useNoteSheet } from "./useNoteSheet.ts";
@@ -91,6 +92,8 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
   const moves = usePageMoves({ go, cursor });
   const open = useOpenPage({ item, snapshot, pages, moves, go, tuck: () => setDrawer(false), unmade: (id) => unmadeDay(snapshot, cursor, id) });
   const { at, detail, openPage, reload } = open;
+  /** Where today's jot is written from the first page; null when the user has taken it off, or the folder is not there. */
+  const todayUnder = snapshot?.jots?.home && !snapshot.library.error ? snapshot.jots.under : null;
   const recentPages = useMemo(() => at ? [] : shown.filter((page) => page.file).sort(byTime), [at, shown]);
 
   /** The rows of the tree that are open. The way to the open page is. */
@@ -173,7 +176,8 @@ export function Notes({ snapshot, cursor, item: asked, go, side, head, goals, to
           <SheetTop sheet={sheet} head={head} lead={drawerButton} />
           {snapshot?.library.error && <p className="nt-banner">{t("notes.libraryMissing", { root: snapshot.library.root })}</p>}
           <div className="nt-scroll">
-            {!at && <Recent pages={recentPages} jots={jots} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
+            {!at && <Recent today={todayUnder !== null && <Today pages={pages} under={todayUnder} jots={jots} icon={jots && sheet.iconOf(jots)} asLeft={open.asLeft} onWrite={sheet.jots.writeFromSheet} onJots={() => void openPage(jots)} />}
+              pages={recentPages} jots={jots} limit={recentLimit} any={pages.length > 0} side={!!side} waiting={suggestions.length} firstWaiting={suggestions[0]?.page}
               compiling={!!snapshot?.compile?.running} above={<>{connectHere}{batchRecent && <BatchLineOf state={batchRecent} onOpen={(id) => void openPage(id)} />}{connect.status}</>}
               onOpen={(id) => void openPage(id)} onNew={() => void makes.newPage(null)} onDrop={(files) => void makes.dropNew(files)}
               onLinks={savedLinks ? () => setImporting(true) : undefined}

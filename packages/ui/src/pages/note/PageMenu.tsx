@@ -9,7 +9,7 @@ import type { NotePage, PageDetail } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { usePressAway } from "../../shell/useMenu.ts";
-import { WriteDay } from "./Jots.tsx";
+import { WriteDay, type WriteIn } from "./Jots.tsx";
 import type { GoalFolder } from "./listed.ts";
 import { HeadingRows, stepRows, useRowInSight } from "./Outline.tsx";
 import { goToHeading, headingsIn, readingIn, scrollerOf, type Heading } from "./outline.ts";
@@ -20,7 +20,7 @@ export type PageMenuOpen = "more" | "outline" | "icon" | "move" | "goal" | "day"
 /** On the Mac the home node runs on, things can be shown in its Finder. */
 const onThisMac = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
-export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goals, order, words, acts }: {
+export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goals, order, words, acts, days }: {
   menu: PageMenuOpen; setMenu(menu: PageMenuOpen): void;
   page: NotePage | null; detail: PageDetail | null;
   /** The user's pages: where this one can be moved. */
@@ -39,9 +39,9 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goal
     /** Connect this page with the pages under it; none without the bar under the page. */
     connect?(): void;
     intoGoal(goal: GoalFolder): void;
-    /** On the jots' page: a day to write in, picked by its date. */
-    writeDay?(date: string): void;
   };
+  /** On the jots' page: another day to write in, picked by its date. */
+  days?: WriteIn;
 }) {
   const [filter, setFilter] = useState("");
   const wrap = useRef<HTMLDivElement>(null);
@@ -65,7 +65,7 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goal
     <div className="nt-menu-wrap" ref={wrap}>
       <button type="button" className="nt-ib" onClick={() => { if (menu === "more") setMenu(null); else openMore(); }} aria-label={t("notes.more")} aria-expanded={menu === "more"}><Icon name="more" /></button>
       {menu === "more" && <div className="nt-menu" role="menu">
-        {acts.writeDay && <button type="button" role="menuitem" onClick={() => setMenu("day")}>{t("notes.jots.other")}</button>}
+        {days && <button type="button" role="menuitem" onClick={() => setMenu("day")}>{t("notes.jots.other")}</button>}
         {outline.headings.length > 0 && <button type="button" role="menuitem" className="nt-menu-outline" onClick={() => setMenu("outline")}>{t("notes.outline")}</button>}
         {mine && <button type="button" role="menuitem" onClick={() => { setMenu(null); acts.newSub(); }}>{t("notes.newSub")}</button>}
         {mine && <button type="button" role="menuitem" onClick={() => { setFilter(""); setMenu("move"); }}>{t("notes.moveTo")}</button>}
@@ -87,7 +87,7 @@ export function PageMenu({ menu, setMenu, page, detail, yours, historyOpen, goal
           ))}
         </div>}
       </div>}
-      {menu === "day" && acts.writeDay && <WriteDay onDay={(date) => { setMenu(null); acts.writeDay!(date); }} />}
+      {menu === "day" && days && <WriteDay {...days} write={(date) => { setMenu(null); days.write(date); }} />}
       {menu === "outline" && (
         <div ref={outlineList} className="nt-menu nt-outline-menu" role="group" aria-label={t("notes.outline")} onKeyDown={stepRows}>
           <HeadingRows headings={outline.headings} now={outline.now} onGo={goTo} />

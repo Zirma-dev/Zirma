@@ -17,6 +17,9 @@ import type { SaveState } from "./usePageSave.ts";
  * there to write on. */
 export type Flash = { page: string; words: string | { heading: string } | { end: true } };
 
+/** How the window turns to another page: it calls `go`, and can have the page drawn before it returns (flushSync). */
+export type Turn = (go: () => void) => void;
+
 const hearMoves = (heard: () => void) => pageMoves.onMove(heard);
 
 export interface OpenPage {
@@ -55,8 +58,13 @@ export interface OpenPage {
   /** The words to flash in the page being opened (from a source number on one of the assistant's pages, a link's
    * heading). */
   flash: Flash | null;
-  /** Leaves the open page for another (null: Recent), its words saved first. */
-  openPage(id: string | null, words?: Flash["words"]): Promise<void>;
+  /** Leaves the open page for another (null: Recent), its words saved first. With none to save the other is gone to
+   * before this returns: drawn at once (`turn`), one opened to be written in has the cursor within the press that opened
+   * it, and only then does an iPhone bring up its keyboard (notes-jots.md §6). */
+  openPage(id: string | null, words?: Flash["words"], turn?: Turn): Promise<void>;
+  /** What the page `id` says, `found` being what was read of it: the page left last is as this window saved it until a
+   * read has come to that. */
+  asLeft(id: string, found: PageDetail | undefined): PageDetail | undefined;
 }
 
 export function useOpenPage({ item, snapshot, pages, moves, go, tuck, unmade }: {
@@ -105,20 +113,31 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck, unmade }: 
   /** The open page is nowhere in the list, whatever its name (`created` goes with a page wherever it is moved). */
   const lost = !!(detail && snapshot) && !pages.some((page) => page.created === detail.created);
   const [opening, setOpening] = useState(0);
-  const opens = useEffectEvent((id: string | null) => {
-    // The page that was open, gone on under its new id (`goWith`).
-    if (id && detail?.id === id) return;
-    const here = id ? heldOf(id) ?? sheetOf(id) : null;
-    setDetail(here);
-    if (here) setTitle(here.title);
-    setOpening((n) => n + 1);
-    setSave({ kind: "saved" });
-  });
+  // Another page is opened as the window is drawn with it, and not after: one whose words are here already (held in this
+  // window, a day's blank sheet, or read for the page it was opened from) has its editor in the same drawing.
+  const [drawnAt, setDrawnAt] = useState<string | null | undefined>(undefined);
+  /** The page left last, when what it was left with had not been read back: `than` is the answer from before its last
+   * save, and `list` the list then, in which a day written in for the first time is not. */
+  const [left, setLeft] = useState<{ page: PageDetail; than: PageDetail | undefined; list: NotesSnapshot | undefined } | null>(null);
+  const asLeft = (id: string, found: PageDetail | undefined) => (
+    left?.page.id === id && (pages.some((page) => page.id === id) ? found === left.than : snapshot === left.list) ? left.page : found);
   // A page deleted a moment ago can still be in this window's list as it opens, and is then read in vain. Once the list
   // is without it, the words held of it are opened. A day opened by its address before the list has come is a sheet
   // once it has.
   const hereSince = !!(at && !detail && (heldOf(at) || sheetOf(at)));
-  useEffect(() => opens(at), [at, hereSince]);
+  if (drawnAt !== at || hereSince) {
+    setDrawnAt(at);
+    // Not the page that was open, gone on under its new id (`goWith`).
+    if (!at || detail?.id !== at) {
+      const read = at ? asLeft(at, opened.data) : undefined;
+      const here = at ? heldOf(at) ?? (read?.id === at ? read : null) ?? sheetOf(at) : null;
+      if (at) setLeft(null);
+      setDetail(here);
+      if (here) setTitle(here.title);
+      setOpening((n) => n + 1);
+      setSave({ kind: "saved" });
+    }
+  }
   /** Saves of this window's that landed and have not been read past yet: an answer asked before one of them holds the
    * words as they were before it. */
   const writes = useRef(0);
@@ -167,16 +186,20 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck, unmade }: 
     const current = editor.current;
     return !current || (await current.flush() && editor.current?.id === current.id && !editor.current.dirty());
   };
-  const openPage = async (id: string | null, words?: Flash["words"]) => {
-    if (!await saved()) return;
-    setFlash(id && words ? { page: id, words } : null);
-    tuck();
-    history.close();
-    if (id) go("note.list", id); else go("note.list");
+  const openPage = async (id: string | null, words?: Flash["words"], turn: Turn = (go) => go()) => {
+    if (editor.current?.dirty() && !await saved()) return;
+    const current = editor.current;
+    turn(() => {
+      if (current && detail?.id === current.id && current.fp() !== (opened.data?.fp ?? null)) setLeft({ page: { ...detail, text: current.text(), fp: current.fp() }, than: opened.data, list: snapshot });
+      setFlash(id && words ? { page: id, words } : null);
+      tuck();
+      history.close();
+      if (id) go("note.list", id); else go("note.list");
+    });
   };
 
   return {
-    at, detail, opening, title, setTitle, save, onSave, editor, readFailed: opened.failed, readAgain: opened.again, unlisted, wentTo, goWith, fileGone, saved,
+    at, detail, opening, title, setTitle, save, onSave, editor, readFailed: opened.failed, readAgain: opened.again, unlisted, wentTo, goWith, fileGone, asLeft, saved,
     reload: (id) => (id === at ? opened.again() : Promise.resolve()),
     history, flash, openPage,
   };
