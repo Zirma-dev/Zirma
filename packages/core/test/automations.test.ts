@@ -381,6 +381,25 @@ test("every firing starts from a fresh context; a follow-up the user writes goes
   w.close();
 });
 
+test("pages picked in a follow-up are that exchange's: no firing takes them on, nor a follow-up to a later one", () => {
+  const w = world();
+  const pages = { title: "Chapter 1", pages: ["Course/Chapter 1"] };
+  const automation = createAutomation(w, { name: "Brief", goal: "Everything I have to do", schedule: { at: "07:30", days: EVERY_DAY }, continueLast: true }, at(19, 6));
+  const [first] = tick(w, at(19, 7, 30));
+  const ask = (requestId: string, now: number, context?: unknown) =>
+    submitRun(w, { requestId, goal: "And this?", profile: "chat", conversationId: first.conversationId, context, now }).run.context?.scope ?? null;
+  assert.deepEqual(ask("about", at(19, 8), { view: "note.list", scope: pages }), pages);
+  assert.deepEqual(ask("more", at(19, 9)), pages, "the user's next question is still about them");
+  const now = runAutomationNow(w, automation.id, "now", { profile: "automation", now: at(19, 10) });
+  const [next] = tick(w, at(20, 7, 30));
+  assert.deepEqual([now.conversationId, now.context, next.conversationId, next.context], [first.conversationId, null, first.conversationId, null]);
+  assert.equal(ask("later", at(20, 8)), null, "a question under a new firing is about that firing");
+  // A firing recorded with pages it should not have had (before 2026-12-30) hands them to nobody.
+  w.tx((db) => db.prepare("UPDATE core_runs SET context = ? WHERE id = ?").run(JSON.stringify({ view: "note.list", scope: pages }), next.id));
+  assert.equal(ask("healed", at(20, 9)), null);
+  w.close();
+});
+
 test("a rule set to continue from its last firing is given that firing's result, not the conversation", async () => {
   const w = world();
   const seen: EngineRequest["history"][] = [];

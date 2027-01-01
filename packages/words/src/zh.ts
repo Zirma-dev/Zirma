@@ -1361,6 +1361,8 @@ export const zh = {
   "archive.stopping": "正在停止…",
   "archive.dirty": "worktree 里有 {n} 个文件没提交",
   "archive.dirtyWhy": "保留工作目录，恢复会话时可以继续编辑。丢弃后只能恢复会话和分支 {branch} 上已提交的内容。",
+  "archive.loose": "worktree 里有提交不在任何分支上",
+  "archive.looseWhy": "有 {n} 个提交不在任何分支上，不保留文件夹就会丢掉。保留后，恢复会话时可以接着用。",
   "archive.keep": "保留改动并归档",
   "archive.discard": "丢弃改动并归档",
   "archive.ignored": "Git 忽略的 {names} 也在这个文件夹里，丢弃会一起删掉。",

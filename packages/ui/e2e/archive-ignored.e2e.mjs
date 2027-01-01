@@ -1,7 +1,8 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/archive-ignored.e2e.mjs
  * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). Archiving a session whose
  * worktree still holds files: work not committed is counted, what Git ignores is named (node_modules/ is one name, not
- * its thousands of files), and when only ignored files are left the question is about the folder. At a narrow width,
+ * its thousands of files), and when only ignored files are left the question is about the folder. Commits on no branch
+ * are said to be lost with it, and the branch named is the one checked out now. At a narrow width,
  * in Chinese and English, nothing in the question overlaps. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -28,7 +29,9 @@ for (const locale of ["en", "zh"]) {
     // What the home node says to an archive: first only ignored files, then work not committed as well.
     const refusals = [
       { error: "x", code: "git_dirty", count: 0, ignored: [".env", "node_modules/", "dist/", "coverage/", ".cache/", "tmp/"] },
-      { error: "x", code: "git_dirty", count: 3, ignored: ["node_modules/"] },
+      { error: "x", code: "git_dirty", count: 3, ignored: ["node_modules/"], branch: "feat/sign-in" },
+      { error: "x", code: "git_dirty", count: 0, commits: 2 },
+      { error: "x", code: "git_dirty", count: 1, commits: 1 },
     ];
     const sent = [];
     await withoutNode(page, state);
@@ -90,7 +93,29 @@ for (const locale of ["en", "zh"]) {
     await question.getByText(zh ? "worktree 里有 3 个文件没提交" : "3 file(s) in the worktree aren't committed").waitFor();
     assert.match(await question.locator(".archive-ignored").textContent(), zh ? /Git 忽略的 node_modules\/ 也在这个文件夹里/ : /node_modules\/, ignored by Git, is in this folder too/);
     await question.getByRole("button", { name: zh ? "丢弃改动并归档" : "Discard changes and archive" }).waitFor();
+    assert.match(await question.textContent(), zh ? /分支 feat\/sign-in 上已提交的内容/ : /Committed work stays on feat\/sign-in\./, "the branch checked out, not the one it began on");
     await shot("changed");
+    await clear();
+    await question.getByRole("button", { name: zh ? "关闭" : "Close" }).click();
+    await question.waitFor({ state: "detached" });
+
+    // Everything committed, but on no branch: the commits go with the folder, so it says that and asks about the folder.
+    await ask();
+    await question.getByText(zh ? "worktree 里有提交不在任何分支上" : "Some commits in the worktree are on no branch").waitFor();
+    assert.match(await question.textContent(), zh ? /有 2 个提交不在任何分支上，不保留文件夹就会丢掉/ : /2 commits are on no branch and will be lost without this folder/);
+    await question.getByRole("button", { name: zh ? "删掉文件夹并归档" : "Delete the folder and archive" }).waitFor();
+    await shot("loose");
+    await clear();
+    await question.getByRole("button", { name: zh ? "保留文件夹并归档" : "Keep the folder and archive" }).click();
+    await question.waitFor({ state: "detached" });
+    assert.equal(sent.at(-1).worktree, "keep");
+
+    // With work not committed as well: no branch is said to keep what is committed.
+    await ask();
+    await question.getByText(zh ? "worktree 里有 1 个文件没提交" : "1 file(s) in the worktree aren't committed").waitFor();
+    assert.match(await question.textContent(), zh ? /有 1 个提交不在任何分支上/ : /1 commit is on no branch/);
+    assert.doesNotMatch(await question.textContent(), zh ? /已提交的内容/ : /Committed work stays/);
+    await shot("loose-changed");
     await clear();
   });
 }

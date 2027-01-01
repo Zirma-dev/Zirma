@@ -178,6 +178,19 @@ export function recordCommit(world: World, id: string, input: { commit: string; 
   return getConversation(world, id);
 }
 
+/** The branch a development session's worktree has checked out now, which is the one it is brought back on once the
+ * folder is gone. The home node reads it from Git. */
+export function recordBranch(world: World, id: string, branch: string, now: number = world.now()): void {
+  if (!BRANCH.test(branch)) throw new ConversationError("invalid", "Not a branch name");
+  world.tx((db) => {
+    const row = db.prepare("SELECT worktree, branch FROM core_conversations WHERE id = ?").get(id);
+    if (!row) throw new ConversationError("missing");
+    if (!row.worktree || row.branch === branch) return;
+    db.prepare("UPDATE core_conversations SET branch = ? WHERE id = ?").run(branch, id);
+    appendEvent(db, { kind: "conversation.branch_set", subject: `conversation:${id}`, payload: { from: row.branch ?? null, to: branch }, runId: null, now });
+  });
+}
+
 /** The user pushed a development session's branch and opened (or updated) its pull request. */
 export function recordPublished(world: World, id: string, input: { branch: string; url: string | null; created: boolean; now?: number }): Conversation {
   const now = input.now ?? world.now();

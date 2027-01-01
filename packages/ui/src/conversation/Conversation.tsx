@@ -20,6 +20,7 @@ import { Icon } from "../shell/icons.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { appendDictation } from "../voice/wav.ts";
 import { AttachChips, useComposer } from "./attach.tsx";
+import { scopeNow } from "../workspace/scopeNow.ts";
 import { useTalkField } from "../workspace/talkFields.ts";
 import { sends } from "../prefs.ts";
 import { dropSent, handSent, handedSent, landed, onSent, type SentTurn } from "./sentTurn.ts";
@@ -400,7 +401,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const hint = useHint(pick?.offer);
   // A conversation about some pages of the notes (Connect): it answers only from them, every turn, so it says so above
   // its turns; saving it as a page is done on the notes page.
-  const scope = runs.find((run) => run.context?.scope)?.context?.scope;
+  const scope = scopeNow(runs, id);
 
   return (
     <section className="conversation" data-slim={slim || undefined} aria-label={detail?.conversation.title ?? t("conv.new")}>
