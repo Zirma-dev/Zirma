@@ -1,0 +1,434 @@
+<!doctype html>
+<!--
+  Zirma: the headings of a long page, at its right edge (2026-12-31). A clickable sketch for
+  docs/design/notes-interaction.md §4.5. Bruce chose the first way to rest: nothing until the page scrolls.
+
+  On a Mac: short lines stand at the page's right edge, one a heading, longer for a higher level, the one being read in
+  Zirma's colour. The pointer on them opens the list; a press goes to the heading, and the list stays while the pointer
+  does. Two ways to rest, chosen in the strip:
+    滚动时出现   nothing at rest; the lines come while the page scrolls or the pointer nears the edge, then go.
+    一直淡淡的   the lines are always there, faint.
+  On a phone, and in a page column under 720 wide, nothing hovers: the page's ··· menu has a row for it, and the list
+  takes the menu's place.
+  A page with fewer than three headings, or that fits in a screen and a half, has none of this.
+
+  What it keeps clear of: the bar that sets the width of the words (28 to the right of them, the whole page high) and
+  Zirma's marks (24 to the right of what it wrote), and the page's own scrollbar. The lines stand in the 18 left between
+  the scrollbar and that bar when the words run as wide as the page. The pointer has to rest on them for a moment, so
+  one on its way to the scrollbar opens nothing.
+
+  The frame follows the app as it is at b1feda36. The pages are made up. Nothing is stored.
+  In the address: ?lang=en&scheme=dark&view=phone&rest=always&page=book&panel=1
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：页内目录（原型）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--alf); outline-offset: 2px; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.zm { stroke-width: 1.15; }
+h1, h2, h3, h4, p { margin: 0; }
+
+/* The sketch's own strip. Not part of the app. */
+.strip { flex: none; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px; background: oklch(.22 0 0); color: oklch(.75 0 0); font-size: .8125rem; }
+.strip label { display: inline-flex; align-items: center; gap: 8px; }
+.seg { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: oklch(.3 0 0); }
+.seg button { height: 26px; padding: 0 8px; border-radius: 6px; color: oklch(.8 0 0); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: oklch(.95 0 0); color: oklch(.2 0 0); font-weight: 600; }
+
+/* The app's frame */
+.app { flex: 1; min-height: 0; display: grid; grid-template: 52px minmax(0, 1fr) / 224px minmax(0, 1fr) 0; transition: grid-template-columns 400ms var(--ease); }
+.app[data-panel] { grid-template-columns: 224px minmax(0, 1fr) 340px; }
+.top-l, .top-r { display: flex; align-items: center; gap: var(--s-4); background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.top-l { padding: 0 var(--s-12); border-right: 1px solid var(--line-soft); }
+.top-r { grid-column: 2 / 4; padding: 0 var(--s-12) 0 var(--s-24); }
+.top-r h1 { flex: 1; display: flex; align-items: center; gap: var(--s-8); font-size: 1.0625rem; font-weight: 650; }
+.top-r h1 svg { color: var(--k-solid, var(--alf)); }
+.ib { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib:hover, .ib[aria-expanded="true"], .ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+.side { overflow-y: auto; padding: var(--s-12) var(--s-8); background: var(--paper); border-right: 1px solid var(--line-soft); }
+.side p { padding: 0 var(--s-8) var(--s-4); color: var(--muted); font-size: .75rem; }
+.side button { width: 100%; min-width: 0; height: 30px; display: flex; align-items: center; gap: var(--s-8); padding: 0 var(--s-8); border-radius: 8px; font-size: .875rem; }
+.side button:hover { background: var(--wash); }
+.side button[aria-current] { background: var(--wash); font-weight: 600; }
+.side svg { width: 16px; height: 16px; color: var(--muted); }
+.side span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel { min-width: 0; overflow: hidden; background: var(--bg); border-left: 1px solid var(--line-soft); }
+.app:not([data-panel]) .panel { border-left: 0; }
+.panel-in { width: 339px; padding: var(--s-16); display: flex; flex-direction: column; gap: var(--s-16); font-size: .875rem; }
+.panel-in .said { align-self: flex-end; max-width: 85%; padding: var(--s-8) var(--s-12); border-radius: 12px; background: var(--wash); }
+
+/* The page: dotted paper, its words in a column of the width the user chose */
+.main { container: page / inline-size; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg);
+  --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; }
+.page-top { flex: none; height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 50px; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.wrap { padding: 28px 56px 120px; }
+.text { position: relative; max-width: var(--text, 680px); }
+.title { font: 700 2rem/1.25 var(--sans); letter-spacing: -.01em; margin-bottom: var(--s-16); }
+.doc { font-size: 1rem; line-height: 1.65; }
+.doc p { position: relative; padding: 2px 0; }
+.doc h2, .doc h3, .doc h4 { margin: 18px 0 2px; font-weight: 650; line-height: 1.35; border-radius: 2px; transition: background-color .3s, box-shadow .3s; }
+.doc h2 { font-size: 1.5rem; } .doc h3 { font-size: 1.25rem; } .doc h4 { font-size: 1.0625rem; }
+.doc [data-lit] { background: var(--alf-soft); box-shadow: -6px 0 0 var(--alf-soft), 6px 0 0 var(--alf-soft); }
+.mark { position: absolute; right: -24px; top: 2px; width: 20px; height: 1.65em; display: grid; place-items: center; color: var(--alf); }
+.mark svg { width: 16px; height: 16px; opacity: .7; }
+.wbar { position: absolute; z-index: 3; top: 0; bottom: 0; right: -28px; width: 9px; cursor: col-resize; touch-action: none; }
+.wbar::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; transition: background-color 150ms; }
+.text:hover > .wbar::after { background: var(--line-soft); }
+.text > .wbar:hover::after, .text > .wbar[data-held]::after { left: 3px; width: 3px; background: var(--alf); }
+.ask { position: relative; z-index: 6; flex: none; width: min(640px, calc(100% - 32px)); height: 46px; margin: 6px auto 14px; display: flex; align-items: center; gap: var(--s-8); padding: 0 var(--s-16); border: 1px solid var(--line); border-radius: 999px; background: var(--raise); box-shadow: var(--shadow); color: var(--muted); }
+.ask::before { content: ""; position: absolute; left: 50%; bottom: calc(100% + 6px); width: 100cqw; height: 36px; transform: translateX(-50%); background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+.ask svg { color: var(--alf); }
+.ask span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── What this sketch is about ── */
+.toc { position: absolute; z-index: 5; top: 48px; bottom: 84px; right: 0; width: 0; display: flex; align-items: center; }
+.toc[hidden] { display: none; }
+/* The lines. Their box is 18 wide, between the scrollbar and the width bar, and as high as they are, never the height
+   of the page. --bar is the width of a scrollbar that takes room of its own (0 where it lies over the page). */
+.toc-lines { position: absolute; right: calc(var(--bar, 0px) + 10px); width: 18px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: var(--s-8) 0; border-radius: 6px; opacity: 0; transition: opacity 250ms var(--ease); }
+.toc-lines i { flex: none; height: var(--gap, 10px); display: flex; align-items: center; }
+.toc-lines i::before { content: ""; width: 16px; height: 2px; border-radius: 1px; background: color-mix(in oklch, var(--muted) 45%, transparent); transition: background-color 150ms; }
+.toc-lines i[data-l="2"]::before { width: 10px; }
+.toc-lines i[data-l="3"]::before { width: 6px; }
+.toc-lines i[data-now]::before { background: var(--alf); }
+.toc[data-near] .toc-lines, .toc[data-rest="always"] .toc-lines, .toc-lines:focus-visible { opacity: 1; }
+.toc[data-open] .toc-lines { opacity: 0; transition-duration: 100ms; }
+/* The list, over the page: only a card that floats has a shadow. */
+.toc-list { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-6); border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); }
+.toc > .toc-list { position: absolute; right: calc(var(--bar, 0px) + 12px); width: 248px; opacity: 0; visibility: hidden; transform: translateX(8px); transition: opacity 160ms var(--ease), transform 160ms var(--ease), visibility 0s linear 160ms; }
+.toc[data-open] > .toc-list { opacity: 1; visibility: visible; transform: none; transition: opacity 160ms var(--ease), transform 160ms var(--ease); }
+.toc-list button { width: 100%; min-width: 0; min-height: 28px; display: block; padding: var(--s-4) var(--s-8); border-radius: 6px; font-size: .8125rem; line-height: 1.5; color: var(--copy); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-list button[data-l="1"] { color: var(--ink); }
+.toc-list button[data-l="2"] { padding-left: calc(var(--s-8) + var(--s-12)); }
+.toc-list button[data-l="3"] { padding-left: calc(var(--s-8) + var(--s-24)); color: var(--muted); }
+.toc-list button:hover { background: var(--wash); }
+.toc-list button[data-now] { color: var(--alf); font-weight: 600; }
+.toc-list button:focus-visible { outline-offset: -2px; }
+
+/* The page's ··· menu, and the list in its place */
+.menu-wrap { position: relative; }
+.menu { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 200px; display: flex; flex-direction: column; padding: var(--s-6); border-radius: 12px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.menu > button { height: 34px; padding: 0 var(--s-8); border-radius: 8px; font-size: .875rem; white-space: nowrap; }
+.menu > button:hover { background: var(--wash); }
+.menu > button.bad { color: var(--now, var(--ink)); }
+.menu > .only-narrow { display: none; }
+.menu-wrap > .toc-list { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; width: min(300px, calc(100cqw - 32px)); max-height: min(60vh, 520px); }
+
+@container page (max-width: 720px) {
+  .toc, .wbar { display: none; }
+  .menu > .only-narrow { display: block; }
+  .page-top { padding: 0 14px; }
+  .wrap { padding: 18px 20px 120px; }
+  .text { max-width: none; }
+  .mark { right: -20px; }
+  .title { font-size: 1.625rem; }
+}
+
+/* A phone */
+.stage { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; padding: 24px 16px; background: oklch(.9 0 0); }
+[data-scheme="dark"] .stage { background: oklch(.12 0 0); }
+.phone { position: relative; width: var(--w, 390px); height: 760px; overflow: hidden; border-radius: 44px; box-shadow: 0 0 0 9px oklch(.2 0 0); }
+[data-scheme="dark"] .phone { box-shadow: 0 0 0 9px oklch(.36 0 0); }
+.phone .main { height: 100%; }
+.phone .page-top { height: auto; padding: 48px var(--s-4) var(--s-4) var(--s-16); }
+.phone .page-top b { font-size: 1.375rem; font-weight: 650; }
+.phone .ib { width: 44px; height: 44px; }
+.phone .wrap { padding-left: var(--s-16); }
+.phone .menu > button { height: 44px; }
+.phone .toc-list button { min-height: 44px; font-size: .9375rem; }
+.phone .ask { margin-bottom: 24px; }
+[hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) { .app, .toc-lines, .toc > .toc-list, .toc[data-open] > .toc-list, .doc h2, .doc h3, .doc h4 { transition: none; } }
+</style>
+</head>
+<body>
+<div class="strip" id="strip"></div>
+<div id="root" style="flex: 1; min-height: 0; display: flex; flex-direction: column"></div>
+
+<script>
+"use strict";
+const ICON = {
+  panel: "M3.5 4.5h13v11h-13zM12 4.5v11", side: "M3.5 4.5h13v11h-13zM8 4.5v11", more: "M4 10h.45M9.8 10h.45M15.6 10h.45",
+  search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5 17 17", up: "M5 12l5-5 5 5", page: "M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5",
+  notes: "M9 4.5H4.5v11h11V11M8.4 11.8l.6-2.7 6.2-6.2 2.1 2.1-6.2 6.2-2.7.6z",
+  zirma: "M3.9 9.5 12 2.1 16.1 7.9 10.4 18ZM7.6 9.4 11.2 6.1 13.1 8.7 10.5 13.2ZM3.9 9.5 7.6 9.4M12 2.1 11.2 6.1M16.1 7.9 13.1 8.7M10.4 18 10.5 13.2",
+};
+const icon = (name) => `<svg viewBox="0 0 20 20" aria-hidden="true"${name === "zirma" ? ' class="zm"' : ""}><path d="${ICON[name]}"/></svg>`;
+
+const WORDS = {
+  zh: { notes: "笔记", yours: "你的", toc: "目录", more: "更多", panel: "Zirma 面板", ask: "问这一页，或者说要做什么…", sub: "新建子页面", move: "移到…", history: "历史", del: "删除",
+    said: "引潮力为什么是三次方？", reply: "因为它是一个差。引力按距离的平方变弱，地球近的一侧和中心受的力相减，剩下的就按三次方变弱。所以月亮虽轻，但离得近，比太阳更管用。" },
+  en: { notes: "Notes", yours: "Yours", toc: "Contents", more: "More", panel: "Zirma panel", ask: "Ask about this page, or say what to do…", sub: "New subpage", move: "Move to…", history: "History", del: "Delete",
+    said: "Why does the tidal force go by the cube?", reply: "Because it is a difference. Gravity weakens with the square of the distance; take the pull at the Earth's centre from the pull on its near side and what is left weakens with the cube. So the Moon, light but near, counts for more than the Sun." },
+};
+
+/* A page is its title and its blocks: [level, heading], a string (a paragraph), or { z: words } (written by Zirma). */
+const TIDES = {
+  zh: ["第 6 讲：潮汐是怎么来的", [
+    "课上讲得很快，这一页是边听边记，回来再对着课件补的。",
+    [1, "先有个直觉"], "海水不是被月亮“吸起来”的。更准确的说法是：月亮对地球各处的拉力不一样大，差出来的那一点，把海水拉成了一个略扁的球。",
+    [2, "月亮拉的不只是水"], "整个地球都在朝月亮落。近的一侧落得快一点，远的一侧慢一点，中心在中间。站在地球上看，近的一侧像是往前鼓，远的一侧像是被落在后面。",
+    [2, "为什么一天涨两次"], "地球转一圈，会先后经过两个鼓包，所以多数海岸一天有两次高潮。月亮自己也在往前走，两次高潮之间隔的是大约 12 小时 25 分，不是整 12 小时。", { z: "可以这样记：鼓包有两个，地球一天转过它们各一次，多出来的 25 分是在追月亮。" },
+    [1, "引潮力"], "引潮力是一个差，不是一个力本身。它等于某一点受到的引力，减去地球中心受到的引力。",
+    [2, "差多少才算差"], "地球的半径只有地月距离的六十分之一左右，所以这个差很小，大约是地面重力的千万分之一。",
+    [2, "公式从哪里来"], "把平方反比的引力在地球中心附近展开，只留第一项，就得到和距离三次方成反比的结果。",
+    [3, "近的一侧"], "离月亮近一个地球半径，拉力比中心大，差值指向月亮。",
+    [3, "远的一侧"], "离月亮远一个地球半径，拉力比中心小，差值背向月亮。两边大小几乎一样，方向相反。",
+    [2, "容易看错的地方"], "不要把远的一侧说成“离心力甩出去的”。用差值就能讲清楚，两边是同一个道理。", { z: "如果题目问“为什么背着月亮的一面也涨潮”，答案的关键词是“差值”，不是“离心力”。" },
+    [1, "太阳也在拉"], "太阳重得多，也远得多。按三次方算下来，它的引潮力大约是月亮的一半不到，约 46%。",
+    [2, "大潮"], "新月和满月时，太阳、地球、月亮差不多在一条线上，两边的作用叠加，潮差最大。",
+    [2, "小潮"], "上弦月和下弦月时，两边互相垂直，抵消一部分，潮差最小。",
+    [2, "为什么大潮不在满月当天"], "海水有惯性，海底有摩擦，反应会慢一拍。很多地方的大潮要晚一到两天，这叫潮龄。",
+    [1, "海岸把潮水放大"], "在开阔的大洋里，潮差通常不到一米。我们在岸边看到的几米甚至十几米，是地形放大的。",
+    [2, "海湾的共振"], "一个海湾里的水有自己晃动的周期。如果它接近 12.4 小时，每次潮来都正好推一把，越晃越高。",
+    [2, "喇叭口"], "口宽里窄的海湾，水越往里越挤，只能往上走。",
+    [2, "芬迪湾"], "加拿大的芬迪湾两样都占了：自己的周期接近 13 小时，形状又是喇叭口，潮差最大能到 16 米左右。",
+    [1, "怎么读潮汐表"], "潮汐表给的是预测的时间和高度，没有算上风和气压。",
+    [2, "高潮和低潮"], "每一行是一次高潮或低潮。相邻两行的高度差就是这一次的潮差。",
+    [2, "基准面"], "高度是从基准面量起的，不是从平均海面。不同国家用的基准面不一样，比较之前要先看清楚。",
+    [1, "课上没听懂的"], "分潮那一页没跟上：为什么要拆成那么多个周期？M2、S2 是什么意思？", { z: "M2 是月亮带来的、一天两次的那一部分，S2 是太阳带来的、一天两次的那一部分。拆开是因为每一部分都很有规律，加起来就能预测。" },
+    [1, "考前再看一遍"], "差值、三次方、两个鼓包、12 小时 25 分、大潮小潮、共振。能不看笔记把这几个词连成一段话，就算懂了。",
+  ]],
+  en: ["Lecture 6: Where tides come from", [
+    "The lecture went fast. These were taken while listening, then filled in from the slides.",
+    [1, "The idea first"], "The Moon does not suck the water up. It pulls on some parts of the Earth harder than on others, and that small difference draws the sea into a slightly flattened ball.",
+    [2, "It pulls on more than the water"], "The whole Earth is falling towards the Moon. The near side falls a little faster, the far side a little slower, the centre in between. From the ground the near side seems to bulge forward and the far side to be left behind.",
+    [2, "Why it rises twice a day"], "As the Earth turns it passes both bulges, so most coasts have two high tides a day. The Moon moves on meanwhile, so they come about 12 hours and 25 minutes apart, not 12.", { z: "One way to keep it: two bulges, each passed once a day, and the extra 25 minutes is the Earth catching up with the Moon." },
+    [1, "The tidal force"], "The tidal force is a difference, not a pull of its own. It is the gravity at one point less the gravity at the Earth's centre.",
+    [2, "How big the difference is"], "The Earth's radius is about a sixtieth of the way to the Moon, so the difference is small: about a ten-millionth of gravity at the ground.",
+    [2, "Where the formula comes from"], "Expand the inverse-square law around the Earth's centre, keep the first term, and what is left goes by one over the distance cubed.",
+    [3, "The near side"], "One Earth radius nearer: the pull is stronger than at the centre, and the difference points to the Moon.",
+    [3, "The far side"], "One Earth radius further: the pull is weaker than at the centre, and the difference points away. The two are almost the same size.",
+    [2, "Easy to get wrong"], "Do not say the far side is thrown out by centrifugal force. The difference explains both sides in the same way.", { z: "If the question is why the sea also rises on the side away from the Moon, the word to use is difference." },
+    [1, "The Sun pulls too"], "The Sun is far heavier and far further away. By the cube of the distance its tidal force comes to a little under half of the Moon's, about 46%.",
+    [2, "Spring tides"], "At new and full moon the Sun, the Earth and the Moon are nearly in line. The two add up and the range is at its largest.",
+    [2, "Neap tides"], "At the quarters they pull at right angles and partly cancel, so the range is at its smallest.",
+    [2, "Why the spring tide is not on the day of the full moon itself"], "Water has inertia and the sea floor has friction, so the sea answers late. In many places the spring tide is a day or two behind: the age of the tide.",
+    [1, "The coast makes it larger"], "In the open ocean the range is mostly under a metre. The several metres seen at the shore are the work of the coast.",
+    [2, "A bay that resonates"], "The water in a bay has a period of its own. Near 12.4 hours, every tide gives it a push at the right moment, and it swings higher.",
+    [2, "A funnel"], "In a bay that is wide at the mouth and narrow inside, the water is squeezed as it goes in and can only rise.",
+    [2, "The Bay of Fundy"], "The Bay of Fundy in Canada has both: a period near 13 hours and the shape of a funnel. Its range can reach about 16 metres.",
+    [1, "Reading a tide table"], "A table gives the predicted time and height, without wind or air pressure.",
+    [2, "High and low water"], "Each line is one high or low water. The difference between two lines in a row is that tide's range.",
+    [2, "The datum"], "Heights are measured from the datum, not from the mean sea level. Countries use different ones, so look before comparing.",
+    [1, "What I did not follow"], "I lost the thread at the constituents. Why so many periods? What are M2 and S2?", { z: "M2 is the Moon's part that comes twice a day, S2 the Sun's. They are taken apart because each is regular, and the sum of them can be predicted." },
+    [1, "Before the exam"], "Difference, cube, two bulges, 12 hours 25, spring and neap, resonance. If these can be joined into one paragraph without looking, it is understood.",
+  ]],
+};
+const CHAPTERS = {
+  zh: ["河边的第一批房子", "路比墙先来", "市场长在哪里", "水从哪里来", "第一次大火以后", "电车把城市拉长", "谁住在边上", "工厂搬走了", "高楼为什么挤在一起", "公园不是空地", "一条街的一天", "接下来的五十年"],
+  en: ["The first houses by the river", "Roads came before walls", "Where a market grows", "Where the water comes from", "After the first great fire", "The tram made the city long", "Who lives at the edge", "The factories moved out", "Why towers stand close together", "A park is not an empty lot", "A day on one street", "The next fifty years"],
+};
+const PARTS = { zh: ["讲了什么", "例子", "我的想法"], en: ["What it says", "Examples", "What I think"] };
+const FILL = {
+  zh: ["这一章的主要意思只有一句：先有人每天要走的路，再有路两边的房子。作者花了二十页讲这句话的反例。", "书里举了三个城市，年代差得很远，形状却很像。放在一起看比单独看清楚。", "我住过的那条街正好对得上。以后路过可以留意一下转角的店开了多久。"],
+  en: ["The chapter comes to one sentence: first the way people walk every day, then the houses along it. Twenty pages go to the cases where it fails.", "Three cities are set side by side, centuries apart and much the same shape. Together they are clearer than alone.", "The street I used to live on fits. Next time I pass, look at how long the corner shops have been there."],
+};
+const book = (lang) => [lang === "zh" ? "读书笔记：城市是怎么长出来的" : "Reading notes: How cities grow",
+  CHAPTERS[lang].flatMap((name, at) => [[1, lang === "zh" ? `第 ${at + 1} 章　${name}` : `${at + 1}. ${name}`], ...PARTS[lang].flatMap((part, n) => [[2, part], FILL[lang][n]])])];
+const SHORT = {
+  zh: ["周末要买的", [[1, "超市"], "鸡蛋、豆腐、青菜、咖啡豆。", [1, "五金店"], "一卷胶带，两颗 6 毫米的膨胀螺丝。"]],
+  en: ["For the weekend", [[1, "Groceries"], "Eggs, tofu, greens, coffee beans.", [1, "Hardware shop"], "A roll of tape and two 6 mm wall plugs."]],
+};
+const PAGES = { tides: (lang) => TIDES[lang], book, short: (lang) => SHORT[lang] };
+
+/* ── State ── */
+const asked = new URLSearchParams(location.search);
+const pick = (key, all) => (all.includes(asked.get(key)) ? asked.get(key) : all[0]);
+const state = { lang: pick("lang", ["zh", "en"]), scheme: pick("scheme", ["light", "dark"]), view: pick("view", ["mac", "phone", "small"]), rest: pick("rest", ["scroll", "always"]), page: pick("page", ["tides", "book", "short"]), panel: asked.get("panel") === "1", text: 680 };
+const STRIP = [
+  ["view", "看", [["mac", "电脑"], ["phone", "手机"], ["small", "小手机"]]],
+  ["rest", "平时", [["scroll", "滚动时出现"], ["always", "一直淡淡的"]]],
+  ["lang", "", [["zh", "中文"], ["en", "English"]]],
+  ["scheme", "", [["light", "浅"], ["dark", "深"]]],
+];
+const el = (html) => { const box = document.createElement("template"); box.innerHTML = html.trim(); return box.content.firstElementChild; };
+const safe = (words) => words.replace(/[&<>"]/g, (one) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[one]);
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+function strip() {
+  const box = document.getElementById("strip");
+  box.replaceChildren(...STRIP.filter(([key]) => key !== "rest" || state.view === "mac").map(([key, name, all]) => {
+    const one = el(`<label>${name}<span class="seg">${all.map(([value, words]) => `<button type="button" aria-pressed="${state[key] === value}" data-v="${value}">${words}</button>`).join("")}</span></label>`);
+    one.addEventListener("click", (event) => { const value = event.target.closest("button")?.dataset.v; if (value) { state[key] = value; draw(); } });
+    return one;
+  }));
+}
+
+/* ── The page, and its headings ── */
+function pageBody() {
+  const [title, blocks] = PAGES[state.page](state.lang);
+  const body = blocks.map((one) => Array.isArray(one) ? `<h${one[0] + 1} data-l="${one[0]}" tabindex="-1">${safe(one[1])}</h${one[0] + 1}>`
+    : typeof one === "string" ? `<p>${safe(one)}</p>` : `<p>${safe(one.z)}<span class="mark">${icon("zirma")}</span></p>`).join("");
+  return `<div class="scroll"><div class="wrap"><div class="text" style="--text: ${state.text}px"><h1 class="title">${safe(title)}</h1><div class="doc">${body}</div><div class="wbar"></div></div></div></div>`;
+}
+
+/** The headings of the page on show, followed as it scrolls. `onNow` hears which one is being read. */
+function follow(main) {
+  const scroll = main.querySelector(".scroll"), heads = [...main.querySelectorAll(".doc h2, .doc h3, .doc h4")];
+  let gone = null, hear = () => {};
+  const top = (head) => head.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+  /** The last heading that has passed the top; the one just gone to, until the user scrolls away from it. */
+  const now = () => gone ?? heads.findLastIndex((head) => top(head) <= 64);
+  const enough = () => heads.length >= 3 && scroll.scrollHeight > scroll.clientHeight * 1.5;
+  const go = (at) => {
+    gone = at;
+    scroll.scrollTo({ top: scroll.scrollTop + top(heads[at]) - 24, behavior: calm.matches ? "auto" : "smooth" });
+    heads.forEach((head) => head.removeAttribute("data-lit"));
+    heads[at].setAttribute("data-lit", "");
+    setTimeout(() => heads[at].removeAttribute("data-lit"), 1400);
+    hear();
+  };
+  for (const kind of ["wheel", "touchmove", "keydown"]) scroll.addEventListener(kind, () => { gone = null; }, { passive: true });
+  scroll.addEventListener("scroll", () => hear(), { passive: true });
+  return { scroll, heads, now, enough, go, onNow: (said) => { hear = said; } };
+}
+
+/** The list itself: the same rows beside the page and in the menu's place. */
+function rows(headings, went) {
+  const list = el(`<div class="toc-list" role="group" aria-label="${WORDS[state.lang].toc}"></div>`);
+  list.append(...headings.heads.map((head, at) => {
+    const row = el(`<button type="button" data-l="${head.dataset.l}" title="${safe(head.textContent)}">${safe(head.textContent)}</button>`);
+    row.addEventListener("click", () => { headings.go(at); went(at); });
+    return row;
+  }));
+  list.addEventListener("keydown", (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const all = [...list.children];
+    all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+  });
+  return list;
+}
+const show = (list, at) => { const row = list.children[Math.max(0, at)]; if (row) list.scrollTop = row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2; };
+const mark = (all, at) => all.forEach((one, n) => one.toggleAttribute("data-now", n === at));
+
+/** On a Mac: the lines at the right edge, and the list they open into. */
+function beside(main, headings) {
+  const toc = el(`<nav class="toc" aria-label="${WORDS[state.lang].toc}" data-rest="${state.rest}"><button type="button" class="toc-lines" aria-label="${WORDS[state.lang].toc}" aria-expanded="false"></button></nav>`);
+  const lines = toc.firstElementChild, list = rows(headings, () => {});
+  toc.append(list);
+  main.append(toc);
+  let shown = [];
+  /** One line a heading; when they would stand closer than 6, the lowest levels go first. */
+  const lay = () => {
+    toc.style.setProperty("--bar", `${headings.scroll.offsetWidth - headings.scroll.clientWidth}px`);
+    const room = toc.clientHeight - 16;
+    let deepest = 3;
+    while (deepest > 1 && headings.heads.filter((head) => head.dataset.l <= deepest).length * 6 > room * .6) deepest--;
+    shown = headings.heads.map((head, at) => ({ at, l: head.dataset.l })).filter((one) => one.l <= deepest);
+    lines.style.setProperty("--gap", `${Math.min(10, Math.max(4, Math.floor(room * .6 / shown.length)))}px`);
+    lines.replaceChildren(...shown.map((one) => el(`<i data-l="${one.l}"></i>`)));
+    toc.hidden = !headings.enough();
+    said();
+  };
+  const said = () => {
+    const at = headings.now();
+    mark([...list.children], at);
+    mark([...lines.children], shown.findLastIndex((one) => one.at <= at));
+  };
+  let coming = 0, leaving = 0, resting = 0;
+  const near = (on) => { clearTimeout(resting); if (on) toc.setAttribute("data-near", ""); else resting = setTimeout(() => toc.removeAttribute("data-near"), 900); };
+  const open = (on) => {
+    clearTimeout(leaving);
+    clearTimeout(coming);
+    if (on && !toc.hasAttribute("data-open")) show(list, headings.now());
+    toc.toggleAttribute("data-open", on);
+    lines.setAttribute("aria-expanded", String(on));
+  };
+  lines.addEventListener("pointerenter", () => { coming = setTimeout(() => open(true), 120); });
+  lines.addEventListener("pointerleave", () => clearTimeout(coming));
+  lines.addEventListener("click", () => { open(true); (list.querySelector("[data-now]") ?? list.firstElementChild).focus({ preventScroll: true }); });
+  list.addEventListener("pointerenter", () => clearTimeout(leaving));
+  toc.addEventListener("pointerleave", () => { leaving = setTimeout(() => { if (!list.contains(document.activeElement) || !document.activeElement.matches(":focus-visible")) open(false); }, 220); });
+  toc.addEventListener("focusout", (event) => { if (!toc.contains(event.relatedTarget) && !toc.matches(":hover")) open(false); });
+  toc.addEventListener("keydown", (event) => { if (event.key === "Escape") { lines.focus(); open(false); } });
+  main.addEventListener("pointermove", (event) => near(main.getBoundingClientRect().right - event.clientX < 72 && !event.buttons));
+  main.addEventListener("pointerleave", () => near(false));
+  headings.onNow(() => { said(); near(true); near(false); });
+  new ResizeObserver(lay).observe(main);
+  lay();
+}
+
+/** The page's ··· menu; in a narrow column its first row is the list, which takes the menu's place. */
+function menu(main, headings) {
+  const words = WORDS[state.lang], wrap = main.querySelector(".menu-wrap"), button = wrap.firstElementChild;
+  const shut = () => { wrap.querySelector(".menu, .toc-list")?.remove(); button.setAttribute("aria-expanded", "false"); };
+  const away = (event) => { if (!wrap.isConnected) document.removeEventListener("pointerdown", away); else if (!wrap.contains(event.target)) shut(); };
+  document.addEventListener("pointerdown", away);
+  wrap.addEventListener("keydown", (event) => { if (event.key === "Escape") { shut(); button.focus(); } });
+  button.addEventListener("click", () => {
+    if (button.getAttribute("aria-expanded") === "true") return shut();
+    const box = el(`<div class="menu" role="menu">${headings.enough() ? `<button type="button" role="menuitem" class="only-narrow">${words.toc}</button>` : ""}<button type="button" role="menuitem">${words.sub}</button><button type="button" role="menuitem">${words.move}</button><button type="button" role="menuitem">${words.history}</button><button type="button" role="menuitem" class="bad">${words.del}</button></div>`);
+    box.addEventListener("click", (event) => {
+      if (!event.target.closest("button")) return;
+      const wanted = event.target.closest(".only-narrow");
+      shut();
+      if (!wanted) return;
+      const list = rows(headings, shut);
+      wrap.append(list);
+      button.setAttribute("aria-expanded", "true");
+      mark([...list.children], headings.now());
+      show(list, headings.now());
+    });
+    wrap.append(box);
+    button.setAttribute("aria-expanded", "true");
+  });
+}
+
+function widthBar(main) {
+  const bar = main.querySelector(".wbar"), text = main.querySelector(".text");
+  bar.addEventListener("pointerdown", (event) => {
+    const from = event.clientX, was = text.getBoundingClientRect().width;
+    bar.setPointerCapture(event.pointerId);
+    bar.setAttribute("data-held", "");
+    bar.onpointermove = (move) => { state.text = Math.round(Math.min(1600, Math.max(420, was + move.clientX - from))); text.style.setProperty("--text", `${state.text}px`); };
+    bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = null; bar.removeAttribute("data-held"); };
+  });
+}
+
+function draw() {
+  const words = WORDS[state.lang], root = document.getElementById("root");
+  document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+  document.documentElement.dataset.scheme = state.scheme;
+  strip();
+  const more = `<div class="menu-wrap"><button type="button" class="ib" aria-label="${words.more}" aria-expanded="false">${icon("more")}</button></div>`;
+  const ask = `<div class="ask">${icon("zirma")}<span>${words.ask}</span></div>`;
+  if (state.view !== "mac") {
+    root.replaceChildren(el(`<div class="stage"><div class="phone" style="--w: ${state.view === "small" ? 320 : 390}px"><section class="main"><div class="page-top"><b>${words.notes}</b>${more}</div>${pageBody()}${ask}</section></div></div>`));
+  } else {
+    const app = el(`<div class="app"${state.panel ? " data-panel" : ""}>
+      <div class="top-l"><span class="ib">${icon("side")}</span></div>
+      <div class="top-r"><h1 data-k="yellow">${icon("notes")}${words.notes}</h1><span class="ib">${icon("search")}</span><span class="ib">${icon("more")}</span><button type="button" class="ib to-panel" aria-label="${words.panel}" aria-pressed="${state.panel}">${icon("panel")}</button></div>
+      <div class="side"><p>${words.yours}</p>${Object.keys(PAGES).map((key) => `<button type="button" data-page="${key}"${key === state.page ? " aria-current=\"page\"" : ""}>${icon("page")}<span>${safe(PAGES[key](state.lang)[0])}</span></button>`).join("")}</div>
+      <section class="main"><div class="page-top"><span class="ib" style="margin-left: -6px">${icon("up")}</span>${more}</div>${pageBody()}${ask}</section>
+      <aside class="panel"><div class="panel-in"><b>Zirma</b><p class="said">${words.said}</p><p>${words.reply}</p></div></aside></div>`);
+    app.querySelector(".side").addEventListener("click", (event) => { const key = event.target.closest("button")?.dataset.page; if (key) { state.page = key; draw(); } });
+    app.querySelector(".to-panel").addEventListener("click", (event) => {
+      state.panel = !state.panel;
+      app.toggleAttribute("data-panel", state.panel);
+      event.currentTarget.setAttribute("aria-pressed", String(state.panel));
+    });
+    root.replaceChildren(app);
+  }
+  const main = root.querySelector(".main"), headings = follow(main);
+  menu(main, headings);
+  if (state.view === "mac") { widthBar(main); beside(main, headings); }
+}
+draw();
+</script>
+</body>
+</html>
