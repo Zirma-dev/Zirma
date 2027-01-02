@@ -14,11 +14,13 @@ export type ItemType = Item["type"];
 export type Node = "all" | "recent" | "none" | `area:${string}` | string;
 
 /** `titleOf`: what a clip is called on the page, when that is not the title it was saved with (one that has none
- * yet goes by a name for what it is, not by its address). */
+ * yet goes by a name for what it is, not by its address). A saved thing pinned on top is one link, not two: the clip
+ * stands for its tile. */
 export function itemsOf(places: readonly Place[], clips: readonly Clip[], titleOf: (clip: Clip) => string = (clip) => clip.title): Item[] {
+  const saved = new Set(clips.map((clip) => clip.url));
   return [
     ...clips.map((clip): Item => ({ kind: "clip", id: clip.id, title: titleOf(clip), url: clip.url, topicId: clip.topicId, type: clip.type, clip })),
-    ...places.map((place): Item => ({ kind: "place", id: place.id, title: place.title, url: place.url, topicId: place.topicId, type: "site", place })),
+    ...places.filter((place) => place.unpinned || !saved.has(place.url)).map((place): Item => ({ kind: "place", id: place.id, title: place.title, url: place.url, topicId: place.topicId, type: "site", place })),
   ];
 }
 

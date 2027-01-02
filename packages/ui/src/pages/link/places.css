@@ -30,6 +30,12 @@
 .lk-place-editor .lk-btn { min-height: 32px; border-radius: 8px; }
 .lk-place-editor .lk-btn:is(:first-of-type, :nth-of-type(2)) { width: 32px; padding: 0; justify-content: center; }
 .lk-place-editor button:disabled { opacity: .4; }
+/* What a word finds in Links, under the field to add from: about six rows, and the rest under a scroll. */
+.lk-add-found { max-height: 16.5rem; margin-top: var(--s-8); overflow-y: auto; scrollbar-width: thin; }
+.lk-add-found .lr-open:disabled { cursor: default; }
+.lk-add-there { flex: none; display: grid; margin-inline: var(--s-8); color: var(--muted); }
+.lk-add-there svg { width: 14px; height: 14px; }
+.lk-add-none { padding: var(--s-8) var(--s-4) 0; color: var(--muted); font-size: .8125rem; }
 .lk-organize-tip { margin: 4px; font-size: .75rem; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .lk-organizer[data-organizing] .lk-tile { animation: none; } }
 @media (pointer: coarse) {

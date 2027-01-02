@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { LinkOp, Place, PlaceFolder } from "@zirma/module-links/types";
 import { t } from "../../i18n/index.ts";
 import { useRun } from "../../shell/useRun.ts";
 import { LinkDeleteDialog, onDeleteKey } from "./LinkDeleteDialog.tsx";
 import { SiteIcon } from "./linkControls.tsx";
+import type { Item } from "./linkTree.ts";
+import { PlaceAdd } from "./PlaceAdd.tsx";
 import "./places.css";
 
 type Entry = Place | PlaceFolder;
@@ -19,18 +21,19 @@ function mark(place: Place) {
   return /^[\u4e00-\u9fff]/.test(place.title) ? place.title.slice(0, 1) : place.title.slice(0, 2);
 }
 
-export function Places({ places, folders, focus, onFocused, onError }: {
+export function Places({ places, folders, items, pathOf, focus, onFocused, onError }: {
   places: Place[]; folders: PlaceFolder[]; focus?: string | null; onFocused?(): void; onError(problem: unknown): void;
+  /** Everything kept in Links, to pin one from, and the category each is in, in words. */
+  items: readonly Item[]; pathOf(item: Item): string;
 }) {
-  const { busy, run } = useRun<LinkOp>(onError);
+  const op = useRun<LinkOp>(onError);
+  const { busy, run } = op;
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<string>();
   const [selected, select] = useState<string>();
   const [deleteId, setDeleteId] = useState<string>();
   const [nameFocus, setNameFocus] = useState<string>();
   const [adding, setAdding] = useState(false);
-  const [url, setUrl] = useState("");
-  const [name, setName] = useState("");
   const [hint, setHint] = useState<Drop>();
   const section = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -73,12 +76,6 @@ export function Places({ places, folders, focus, onFocused, onError }: {
 
   const step = (by: -1 | 1) => {
     if (active) void move(active, parentOf(active), peers[index + (by < 0 ? -1 : 2)]?.id);
-  };
-
-  const add = (event: FormEvent) => {
-    event.preventDefault();
-    if (!url.trim() || busy) return;
-    void run("link.pin", { url: url.trim(), ...(name.trim() ? { title: name.trim() } : {}) }, () => { setUrl(""); setName(""); setAdding(false); });
   };
 
   function click(entry: Entry) {
@@ -235,11 +232,7 @@ export function Places({ places, folders, focus, onFocused, onError }: {
           });
         }} />}
       {editing && <p className="lk-organize-tip">{t(active && isPlace(active) && !active.folderId ? "links.folder.pick" : "links.folder.drag")}</p>}
-      {adding && !editing && <form className="lk-add" onSubmit={add}>
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t("links.place.url")} aria-label={t("links.place.url")} autoFocus spellCheck={false} maxLength={2000} />
-        <input className="short" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("links.place.nameNew")} aria-label={t("links.place.nameNew")} maxLength={60} />
-        <button type="submit" disabled={!url.trim() || busy}>{t("links.pin")}</button>
-      </form>}
+      {adding && !editing && <PlaceAdd items={items} places={places} pathOf={pathOf} op={op} onDone={() => { setAdding(false); addButton.current?.focus(); }} />}
     </section>
   );
 }

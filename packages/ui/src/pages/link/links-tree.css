@@ -241,4 +241,6 @@
   .lk-place-name { font-size: .6875rem; }
 }
 /* Many sites' icons are black on clear: in dark they sit on a light chip, as they would on a light page. */
-[data-scheme="dark"] :is(.lc-icons, .lr-open, .lg-body, .lr-card-head) .lk-icon { padding: 2px; background: oklch(.95 0 0); }
+[data-scheme="dark"] :is(.lk-tile:not(.lk-folder-preview), .lc-icons, .lr-open, .lg-body, .lr-card-head) .lk-icon { padding: 2px; background: oklch(.95 0 0); }
+/* A folder's own are too small to lose 2px a side: the chip is their square. */
+[data-scheme="dark"] .lk-mini:has(.lk-icon) { background: oklch(.95 0 0); }

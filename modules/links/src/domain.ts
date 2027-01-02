@@ -366,7 +366,8 @@ export function mergeTopic(world: World, id: string, into: string): { name: stri
 
 // ---- places ------------------------------------------------------------------------------------------------
 
-/** Pins an address to the places (or answers the one already there). */
+/** Pins an address to the places (or answers the one already there). One saved as a clip too goes under the clip's
+ * category, and is not left for auto-file: the same address is not filed twice. */
 export function pinPlace(world: World, input: { url: string; title?: string }): { place: Place; existing: boolean } {
   let url: string;
   try { url = normalizeUrl(input.url); } catch (error) { throw new Refused("invalid", (error as Error).message); }
@@ -381,8 +382,9 @@ export function pinPlace(world: World, input: { url: string; title?: string }): 
     if (found) return { place: toPlace(found), existing: true };
     const id = newId();
     const title = text(input.title, 60) || siteName(url);
-    db.prepare("INSERT INTO link_items (id, kind, url, title, title_source, position, saved_at, file_queue) VALUES (?, 'place', ?, ?, 'given', ?, ?, 1)")
-      .run(id, url, title, nextTile(world), new Date().toISOString());
+    const clip = db.prepare("SELECT topic_id, filed_by FROM link_items WHERE kind = 'clip' AND url = ?").get(url);
+    db.prepare("INSERT INTO link_items (id, kind, url, title, title_source, position, saved_at, topic_id, filed_by, file_queue) VALUES (?, 'place', ?, ?, 'given', ?, ?, ?, ?, ?)")
+      .run(id, url, title, nextTile(world), new Date().toISOString(), clip?.topic_id ?? null, clip?.filed_by ?? null, clip ? 0 : 1);
     recordDomainEvent(world, said("pinned", id, { title, url }));
     return { place: toPlace(row(world, id, "place")!), existing: false };
   });
