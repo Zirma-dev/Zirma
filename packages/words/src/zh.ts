@@ -2594,8 +2594,6 @@ export const zh = {
   "desk.talk": "和 Zirma 说",
   "desk.talk.keep": "记进笔记",
   "desk.chats.blank": "另开的一段，聊什么都行，不进主线。",
-  "desk.chats.older": "更早的 {n} 段",
-  "desk.chats.fewer": "只看最近的",
   "desk.web.mac": "在 Mac 应用里，网页就开在这里",
   "shelf.all": "全部主题",
   "shelf.archived": "已归档",

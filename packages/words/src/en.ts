@@ -2588,8 +2588,6 @@ export const en: Record<keyof typeof zh, string> = {
   "desk.talk": "Talk with Zirma",
   "desk.talk.keep": "Keep in notes",
   "desk.chats.blank": "A conversation of its own, about anything. It stays out of the main thread.",
-  "desk.chats.older": "{n} older",
-  "desk.chats.fewer": "Only the latest",
   "desk.web.mac": "In the Mac app, web pages open right here",
   "shelf.all": "All folders",
   "shelf.archived": "Archived",

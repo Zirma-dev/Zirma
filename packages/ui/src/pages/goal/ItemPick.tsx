@@ -38,7 +38,7 @@ export function found(pool: Pool, kinds: readonly ItemKind[], query: string, fir
   return [...out.filter((one) => first.has(one)), ...out.filter((one) => !first.has(one))].slice(0, FOUND_MAX);
 }
 
-export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, blank, onPick, onMade, onWeb, onClose }: {
+export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, blank, onPick, onMade, onWeb, onGroup, onClose }: {
   by: HTMLElement;
   /** What the card is for. */
   label: string;
@@ -57,6 +57,8 @@ export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, 
   onMade(page: string): void;
   /** Opens the browser there, at an address or blank; absent where the app has none. */
   onWeb?(address?: string): void;
+  /** Begins a group of the user's own; absent where there are none to make. */
+  onGroup?(): void;
   onClose(): void;
 }) {
   const [said, setSaid] = useState("");
@@ -95,6 +97,7 @@ export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, 
         {!words && blank && pages && act("write", t("desk.pick.new"), () => make())}
         {!words && pages && act("clip", t("desk.pick.file"), () => files.current?.click())}
         {!words && onWeb && act("globe", t("browser.title"), () => onWeb())}
+        {!words && onGroup && act("plus", t("shelf.group.new"), onGroup)}
         {address && act("link", t("desk.pick.save", { site: hostOf(address) }), save)}
         {!words && !!listed.length && <p>{nearName}</p>}
         {listed.map((one) => row(one, <ItemMark item={one} info={pool.info} />, pool.info.name(one), () => onPick([one]), { about: pool.info.about(one), there: has(one) }))}

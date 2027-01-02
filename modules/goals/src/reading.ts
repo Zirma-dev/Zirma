@@ -13,7 +13,7 @@ import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markd
 import { overviewItems, titleOf } from "./bench-page.ts";
 import { findPage, listGoals, noteIn } from "./domain.ts";
 import { findGoal, handsOf, saidDay, type GoalTodos } from "./hands.ts";
-import { MAIN_THREAD, type BenchItem, type GoalHands, type GoalSummary } from "./types.ts";
+import { MAIN_THREAD, type GoalHands, type GoalSummary, type KeptItem } from "./types.ts";
 
 /** What a browser pane of the Mac app shows, as the goals read it: a web page out in the middle of a goal
  * (docs/design/desk.md §17.5). The home node hands the way to it in (GoalsOptions.browser); the goals do not
@@ -101,11 +101,11 @@ const todoLines = (hands: GoalHands): string[] => [
 const LOOKED: Record<string, string> = { unread: "not looked at yet", seen: "looked at", todo: "to act on" };
 
 /** One item of a list, as a line: its name and where it leads, and what Links says of a web page saved there. */
-function lineOf(item: BenchItem, saved: () => ReadonlyMap<string, LinkLike>, found?: string): string {
+function lineOf(item: KeptItem, saved: () => ReadonlyMap<string, LinkLike>, found?: string): string {
   if (item.kind === "page") return `${item.name || titleOf(item.page)} → [page:${item.page}]`;
   if (item.kind === "chat") return item.id === MAIN_THREAD ? "the main thread" : `${item.name || "a conversation"} → zirma://chat/${item.id}`;
   const known = saved().get(item.url);
-  const marks = [found !== undefined ? `found by you, not kept yet${found ? `: ${found}` : ""}` : null, known ? LOOKED[known.state] ?? null : null].filter(Boolean);
+  const marks = [found !== undefined ? `found by you, not kept yet${found ? `: ${found}` : ""}` : null, known ? LOOKED[known.state] ?? null : null, item.group ? `in the group “${item.group}”` : null].filter(Boolean);
   return `${item.name || known?.title || item.url} → ${item.url}${marks.length ? ` (${marks.join("; ")})` : ""}`;
 }
 
@@ -122,7 +122,7 @@ export function readingOf(world: World, deps: { library: Library; todos?: GoalTo
   const { kept, hand } = overview ? overviewItems(deps.library, goal.folder, overview.text) : { kept: [], hand: [] };
   const found = widgets.flatMap((widget) => (widget && kindNow(widget.kind) === "links" ? linksOf(widget) : []))
     .flatMap(({ link }) => (link.found !== undefined && link.to.kind === "web" ? [lineOf({ ...link.to, name: link.name }, saved, link.found)] : []));
-  const line = (item: BenchItem) => lineOf(item, saved);
+  const line = (item: KeptItem) => lineOf(item, saved);
   // Not listed as pages: the goal's own file, its overview, and the note Zirma keeps there; and
   // its workbenches, which say what is on them and hold no words.
   const note = noteIn(deps.library, goal.folder);

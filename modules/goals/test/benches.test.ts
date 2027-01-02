@@ -327,3 +327,71 @@ test("a workbench whose page was moved while a page of the goal cannot be read: 
   assert.equal(file(was), "Notes written after the move.\n");
   assert.ok(existsSync(path(`${was} moved`)));
 });
+
+test("the links in groups of the user's: each a list of its own in the overview, in their order, one with nothing in it too", () => {
+  const { op, goal, folder, things, path, file, world, notes } = setup("en");
+  const [a, b, c, d]: BenchItem[] = ["a", "b", "c", "d"].map((one) => ({ kind: "web", url: `https://${one}.example.org` }));
+  op("goal.list_add", { id: goal, list: "kept", items: [a, b, c] });
+  op("goal.list_add", { id: goal, list: "hand", items: [b] });
+  writeFileSync(path(`${folder}/Overview`), `${file(`${folder}/Overview`)}\nA line of mine.\n`);
+  op("goal.link_group_make", { id: goal, name: " Practice \n sets ", items: [b, { ...d }] });
+  const inIt = (item: BenchItem, group: string) => ({ ...item, group });
+  assert.deepEqual(things(), { kept: [a, c, inIt(b, "Practice sets")], hand: [b], groups: ["Practice sets"] }, "one the goal has not is no link of it; what is at hand stays");
+  assert.match(file(`${folder}/Overview`), /```zirma\nwidget: links\n- https:\/\/a\.example\.org\n- https:\/\/c\.example\.org\n- https:\/\/b\.example\.org \| pin\n```\n\n```zirma\nwidget: links\ngroup: Practice sets\n- https:\/\/b\.example\.org\n```\n\nA line of mine\.\n$/);
+  // Made again after an answer that never came: one. Another, before it, with nothing in it.
+  op("goal.link_group_make", { id: goal, name: "Practice sets" });
+  op("goal.link_group_make", { id: goal, name: "Apply: now", at: 0 });
+  assert.deepEqual(things().groups, ["Apply: now", "Practice sets"]);
+  // Put in one: last, before one of its links, and straight from elsewhere. Out of it again: after what is in none.
+  op("goal.link_place", { id: goal, items: [a], group: "Practice sets" });
+  op("goal.link_place", { id: goal, items: [a], before: b });
+  op("goal.list_add", { id: goal, list: "kept", items: [d], group: "Apply: now" });
+  assert.deepEqual(things().kept, [c, inIt(d, "Apply: now"), inIt(a, "Practice sets"), inIt(b, "Practice sets")]);
+  const was = file(`${folder}/Overview`);
+  op("goal.link_place", { id: goal, items: [a], before: a });
+  op("goal.link_place", { id: goal, items: [{ kind: "web", url: "https://nobody.example.org" }], group: "Practice sets" });
+  op("goal.link_group_order", { id: goal, names: ["nobody", "Apply: now"] });
+  op("goal.link_group_rename", { id: goal, name: "nobody", to: "Somebody" });
+  op("goal.link_group_remove", { id: goal, name: "nobody" });
+  assert.equal(file(`${folder}/Overview`), was, "nothing to do writes nothing");
+  op("goal.link_place", { id: goal, items: [a] });
+  assert.deepEqual(things().kept, [c, a, inIt(d, "Apply: now"), inIt(b, "Practice sets")]);
+  // In another order, and called something else: the line between the lists stays where it was.
+  op("goal.link_group_order", { id: goal, names: ["Practice sets", "Apply: now"] });
+  op("goal.link_group_rename", { id: goal, name: "Practice sets", to: "Practice" });
+  assert.deepEqual([things().groups, things().kept], [["Practice", "Apply: now"], [c, a, inIt(b, "Practice"), inIt(d, "Apply: now")]]);
+  assert.match(file(`${folder}/Overview`), /A line of mine\.\n$/);
+  assert.throws(() => op("goal.link_group_rename", { id: goal, name: "Practice", to: "Apply: now" }), (error: unknown) => error instanceof Refused && error.code === "invalid");
+  assert.throws(() => op("goal.link_group_make", { id: goal, name: "  " }), (error: unknown) => error instanceof Refused && error.code === "invalid");
+  // Zirma reads which group a link is in.
+  assert.deepEqual(readingOf(world, { library: notes.library(world).library }, goal).links.at(-1), "https://d.example.org → https://d.example.org (in the group “Apply: now”)");
+  // Let go: its links are in none, and made again as it was, they are in it.
+  op("goal.link_group_remove", { id: goal, name: "Practice" });
+  assert.deepEqual(things(), { kept: [c, a, b, inIt(d, "Apply: now")], hand: [b], groups: ["Apply: now"] });
+  op("goal.link_group_make", { id: goal, name: "Practice", at: 0, items: [b] });
+  assert.deepEqual(things().kept, [c, a, inIt(b, "Practice"), inIt(d, "Apply: now")]);
+  for (const name of ["Practice", "Apply: now"]) op("goal.link_group_remove", { id: goal, name });
+  assert.deepEqual(things(), { kept: [c, a, b, d], hand: [b] });
+  assert.equal(file(`${folder}/Overview`).match(/```zirma/g)?.length, 1);
+  assert.match(file(`${folder}/Overview`), /\n```\n\nA line of mine\.\n$/);
+});
+
+test("an overview whose lists are all groups: what is in none goes before them, and the last group let go is the list for it", () => {
+  const { op, goal, folder, things, path, file } = setup("en");
+  const [a, b]: BenchItem[] = ["a", "b"].map((one) => ({ kind: "web", url: `https://${one}.example.org` }));
+  op("goal.list_add", { id: goal, list: "kept", items: [a] });
+  const overview = path(`${folder}/Overview`);
+  writeFileSync(overview, "Above.\r\n\r\n```zirma\r\nwidget: links\r\ngroup: One\r\n- https://a.example.org\r\n```\r\n\r\nBelow.\r\n");
+  op("goal.list_add", { id: goal, list: "kept", items: [b] });
+  assert.equal(readFileSync(overview, "utf8"), "Above.\r\n\r\n```zirma\r\nwidget: links\r\n- https://b.example.org\r\n```\r\n\r\n```zirma\r\nwidget: links\r\ngroup: One\r\n- https://a.example.org\r\n```\r\n\r\nBelow.\r\n");
+  op("goal.list_take", { id: goal, list: "kept", items: [b] });
+  writeFileSync(overview, "Above.\n\n```zirma\nwidget: links\ngroup: One\n- https://a.example.org\n```\n");
+  op("goal.link_group_remove", { id: goal, name: "One" });
+  assert.deepEqual([things(), file(`${folder}/Overview`)], [{ kept: [a], hand: [] }, "Above.\n\n```zirma\nwidget: links\n- https://a.example.org\n```\n"]);
+  // One only marked as at hand, as before the two orders were apart, is put in a group by a row of its own.
+  writeFileSync(overview, "```zirma\nwidget: links\n- https://a.example.org | pin\n```\n");
+  op("goal.link_group_make", { id: goal, name: "Two", items: [a] });
+  assert.deepEqual(things(), { kept: [{ ...a, group: "Two" }], hand: [a], groups: ["Two"] });
+  op("goal.list_take", { id: goal, list: "hand", items: [a] });
+  assert.deepEqual(things(), { kept: [{ ...a, group: "Two" }], hand: [], groups: ["Two"] });
+});
