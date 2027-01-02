@@ -2,7 +2,7 @@
  * mail to answer, a draft to change. The words then go to that thing, not to Zirma as a new question, so every
  * page has one place to write (shell/AskBar.tsx) and nothing on a page needs a field of its own. */
 import type { ReactNode } from "react";
-import type { SubmitRunRequest, ViewContext } from "@zirma/protocol";
+import type { Run, SubmitRunRequest, ViewContext } from "@zirma/protocol";
 import type { PageTalks } from "./pageTalks.ts";
 import type { PageOffer } from "./pagePick.ts";
 import type { PutIn } from "./putIn.ts";
@@ -52,6 +52,9 @@ export interface AskPlace {
    * Otherwise the bar is cleared at once for the next line, and the promise settles when the words are down; if it
    * rejects, they go back into the bar with the reason. */
   take?(words: string): Promise<void> | null;
+  /** A turn that failed, tried again from the card over the bar: the page does it itself for a line it put down, and
+   * follows it to its end as it did the first time (one-line.md 2.6). It answers null for any other turn. */
+  again?(run: Run): Promise<void> | null;
 }
 
 /** A page that shows its conversations with Zirma itself (a goal's desk and overview, workbench.md §16.17 6, 7): a

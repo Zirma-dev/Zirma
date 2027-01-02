@@ -53,7 +53,7 @@ const WORDS = {
     asked: "明天有什么安排？", answer: "明天上午十点有组会。", report: "明天交报告", reportTitle: "交报告", reading: "Zirma 在读", put: /「吃早茶」记在.+09:00/, parcelPut: "「取快递」记在今天",
     undone: "撤销了", said: "你说的：后天早上要去吃早茶，上午时间到1点留出来", area: "杂事", plants: "给花浇水", changed: "刚被别处改了",
     guess: "09:00 是估的", meeting: "明天下午3点和李雷开会", meetingTitle: "和李雷开会", written: /「和李雷开会」记在明天 15:00，也进了日历/, inCalendar: "已在日历",
-    two: "明天下午3点评审，明天下午5点面试", review: "评审", interview: "面试", addBoth: "加上这 2 件", late: "后天交周报", lateTitle: "交周报", byHand: "等反馈再发终稿",
+    two: "明天下午3点评审，明天傍晚面试", review: "评审", interview: "面试", addBoth: "加上这 2 件", late: "后天交周报", lateTitle: "交周报", byHand: "等反馈再发终稿",
   },
   en: {
     hint: "Add a todo, or say something…", job: "Add a todo", saying: "Expense report due tomorrow", brunch: "brunch the day after tomorrow in the morning, keep it free until 1", brunchTitle: "Brunch", parcel: "Pick up the parcel", milk: "Buy milk", bought: "got the milk",
@@ -61,7 +61,7 @@ const WORDS = {
     put: /“Brunch” → .+09:00/, parcelPut: "“Pick up the parcel” → Today", undone: "Undone", said: "You said: brunch the day after tomorrow in the morning, keep it free until 1",
     area: "Errands", plants: "Water the plants", changed: "it was just changed elsewhere",
     guess: "09:00 is a guess", meeting: "meet Li Lei tomorrow at 3pm", meetingTitle: "Meet Li Lei", written: /“Meet Li Lei” → Tomorrow 15:00, and in the calendar/, inCalendar: "In the calendar",
-    two: "design review tomorrow at 3pm, interview tomorrow at 5pm", review: "Design review", interview: "Interview", addBoth: "Add all 2", late: "hand in the weekly the day after tomorrow", lateTitle: "hand in the weekly",
+    two: "design review tomorrow at 3pm, interview tomorrow in the evening", review: "Design review", interview: "Interview", addBoth: "Add all 2", late: "hand in the weekly the day after tomorrow", lateTitle: "hand in the weekly",
     byHand: "Send the final after feedback",
   },
 };
@@ -236,8 +236,9 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
     await tell.locator("span", { hasText: words.undone }).waitFor();
     assert.deepEqual(calendarOps, ["accept", "calendar.delete"]);
 
-    // Two events from one line are one proposal: its row lists both, and the one tap is said to be for both. Nothing
-    // goes into the calendar that the row did not show.
+    // Two events from one line are one proposal, and the hour of one is a guess: its row lists both, and the one tap is
+    // said to be for both. Nothing goes into the calendar that the row did not show. (Both said outright go straight
+    // in: line-unread.e2e.mjs.)
     await type(words.two);
     const review = on(day(1), words.review);
     await review.locator(".todo-slip").waitFor();

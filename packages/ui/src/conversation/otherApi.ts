@@ -1,5 +1,8 @@
-/** Which connected APIs could answer a turn instead of the model that would not (ApiOffer.tsx). */
-import type { EngineModel } from "@zirma/protocol";
+/** Which connected APIs could answer a turn instead of the model that would not (useOtherApi.tsx), and when that is asked. */
+import type { EngineModel, Run } from "@zirma/protocol";
+
+/** The model turned it away for want of quota, or was too busy to say which: another may well answer. */
+export const outOfQuota = ({ outcome }: Pick<Run, "outcome">) => outcome?.error === "quota_spent" || outcome?.error === "rate_limited";
 
 export const nameOf = (model: EngineModel) => `${model.provider}/${model.id}`;
 

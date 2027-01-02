@@ -11,7 +11,8 @@ import { Pop } from "../../shell/Pop.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { DoorButton } from "../../shell/Door.tsx";
 import { EventSlip } from "../../shell/EventSlip.tsx";
-import { landedTodo, slipFor, type Said } from "../../shell/said.ts";
+import { ReadWithApi } from "../../shell/ReadWithApi.tsx";
+import { landedTodo, slipFor, unreadWhy, type Said } from "../../shell/said.ts";
 import { useSaidLine } from "../../shell/useSaid.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { when as ago } from "../../shell/when.ts";
@@ -265,6 +266,8 @@ interface RowProps {
   pulse?: boolean;
   what: string;
   why?: string;
+  /** What is said under the words however long they are: why a line could not be read. */
+  note?: string;
   /** A way in that leaves Zirma: a call, a site. */
   out?: { href: string; label: string };
   past?: boolean;
@@ -288,7 +291,7 @@ interface RowProps {
 
 /** The one shape of row on this page: when · what kind · what it is, and a word of why · the way in. The whole row
  * opens the thing (the button's ::before covers it); the ring and the link out sit above that. */
-function Row({ when, tone, icon, k, onTick, ticked, pulse, what, why, out, past, quiet, open, item, fresh, act, reading, below, onOpen }: RowProps) {
+function Row({ when, tone, icon, k, onTick, ticked, pulse, what, why, note, out, past, quiet, open, item, fresh, act, reading, below, onOpen }: RowProps) {
   return (
     <li className="today-row" data-notice-item={item} data-new={fresh || undefined} data-k={k ?? undefined} data-tone={tone} data-past={past || undefined} data-quiet={quiet || undefined} data-done={ticked || undefined} data-open={open || undefined}>
       <span className="today-when">{when}</span>
@@ -296,7 +299,7 @@ function Row({ when, tone, icon, k, onTick, ticked, pulse, what, why, out, past,
         ? <button type="button" className="today-kind today-tick" role="checkbox" aria-checked={!!ticked} aria-label={t("today.tick", { title: what })} disabled={ticked}
             onClick={(event) => { const row = event.currentTarget.closest("li"); row?.style.setProperty("--h", `${row.offsetHeight}px`); onTick(); }} />
         : <span className="today-kind">{pulse ? <i className="today-pulse" /> : icon ? <Icon name={icon} /> : null}</span>}
-      <button type="button" className="today-what" aria-expanded={open} onClick={onOpen}><span className="today-text"><b>{what}</b>{why && <span>{why}</span>}{reading && <span className="working-label" role="status">{t("todo.reading")}</span>}</span></button>
+      <button type="button" className="today-what" aria-expanded={open} onClick={onOpen}><span className="today-text"><b>{what}</b>{why && <span>{why}</span>}{reading && <span className="working-label" role="status">{t("todo.reading")}</span>}</span>{note && <span className="today-note">{note}</span>}</button>
       {act && <button type="button" className="today-go today-act" title={act.hint} onClick={act.onAct}>{act.label}</button>}
       {out && <a className="today-go" href={out.href} target="_blank" rel="noreferrer noopener">{out.label}<span aria-hidden="true"> ↗</span></a>}
       {below && <div className="today-below">{below}</div>}
@@ -366,6 +369,10 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
         const out = row.block.id === doing.leads ? undefined : row.block.meeting ? { href: row.block.meeting, label: t("today.join") } : place ? { href: place.href, label: place.site } : undefined;
         return <Row key={row.key} {...near(row, row.at, place ? "" : row.block.location ?? "")} k={row.k} what={todo.title} out={out} {...tick} fresh={doing.lit.has(`t:${todo.id}`) || doing.lit.has(`e:${row.block.id}`)} onOpen={() => go("calendar.week")} />;
       }
+      // Words nobody could read: the row says so whatever day it is on, and offers to read them again, not an hour.
+      const unread = doing.said.unread.get(todo.id);
+      if (unread && !doing.said.reading.has(todo.id)) return <Row key={row.key} when={row.overdue ? t(row.overdue > 99 ? "today.overdue.long" : "today.overdue.days", { n: row.overdue }) : row.at} tone={row.overdue ? "late" : undefined} k={row.k} what={todo.title} note={t("todo.unread", { why: unreadWhy(unread) })}
+        act={{ label: t("todo.readAgain"), hint: todo.title, onAct: () => void doing.said.again?.(todo.id) }} below={<ReadWithApi todo={todo.id} run={unread} said={doing.said} />} {...tick} onOpen={() => go("todo.list")} />;
       if (row.overdue) return <Row key={row.key} when={t(row.overdue > 99 ? "today.overdue.long" : "today.overdue.days", { n: row.overdue })} tone="late" k={row.k} what={todo.title} {...tick} onOpen={() => go("todo.list")} />;
       // Just typed: it says so, and is offered no hour while its own may still be read out of it.
       if (doing.said.reading.has(todo.id)) return <Row key={row.key} when={row.at} k={row.k} what={todo.title} reading {...tick} onOpen={() => go("todo.list")} />;
@@ -435,7 +442,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
   const todoList = snapshotOf(state, "todo");
   const typed = useSaidLine({
     line: todoList ? bar : undefined, runs: state.runs, proposals: state.proposals ?? NO_PROPOSALS, receipts: state.receipts,
-    todos: todoList?.todos ?? NO_TODOS, calendar: snapshotOf(state, "calendar"), today: todoList?.today ?? localDate(new Date(now)),
+    todos: todoList?.todos ?? NO_TODOS, calendar: snapshotOf(state, "calendar"), today: todoList?.today ?? localDate(new Date(now)), preferredModel: state.settings?.model,
   });
   // An event this window is writing in by itself is not one that waits on the user.
   const settled = useMemo(() => (typed.writing.size ? { ...state, proposals: state.proposals?.filter((proposal) => !typed.writing.has(proposal.id)) } : state), [state, typed.writing]);

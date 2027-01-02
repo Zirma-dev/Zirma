@@ -483,11 +483,11 @@ export function sameTodo(world: World, input: { title: string; due?: string }): 
 interface ProposedEvent { title?: string; when?: { start: string; end: string } | { date: string; endDate?: string }; repeat?: unknown }
 
 /** A proposed event as a todo: due its day, at its start; a whole-day one over several days is a range. What repeats
- * is left out (it would be one todo for every time). */
-function eventTodo(input: unknown): { title: string; due: string; at?: string; startDate?: string; allDay: boolean } | null {
+ * is left out (it would be one todo for every time), or, with `first`, stands for its first time. */
+function eventTodo(input: unknown, first = false): { title: string; due: string; at?: string; startDate?: string; allDay: boolean } | null {
   const event = (input ?? {}) as ProposedEvent;
   const title = event.title?.trim();
-  if (!title || !event.when || event.repeat) return null;
+  if (!title || !event.when || (event.repeat && !first)) return null;
   if ("date" in event.when) {
     const last = event.when.endDate ?? event.when.date;
     return { title, due: last, ...(last !== event.when.date ? { startDate: event.when.date } : {}), allDay: true };
@@ -500,9 +500,9 @@ function eventTodo(input: unknown): { title: string; due: string; at?: string; s
 type EventStep = { op: string; input: unknown; origin?: { id: string; index: number } };
 type Meeting = NonNullable<ReturnType<typeof eventTodo>> & { ref?: string };
 
-function meetings(steps: readonly EventStep[], id?: string): Meeting[] {
+function meetings(steps: readonly EventStep[], id?: string, first = false): Meeting[] {
   return steps.flatMap((step, index) => {
-    const event = step.op === "calendar.add" ? eventTodo(step.input) : null;
+    const event = step.op === "calendar.add" ? eventTodo(step.input, first) : null;
     if (!event) return [];
     const origin = step.origin ?? (id ? { id, index } : undefined);
     return [{ ...event, ...(origin ? { ref: `proposal:${origin.id}:${origin.index}` } : {}) }];
@@ -540,13 +540,18 @@ function corrections(before: Meeting[], after: Meeting[]) {
  * A proposal that corrects an earlier one moves that one's todo, while the user has not changed it. `landed`: the
  * todo the run's message was put down as (docs/design/one-line.md 2.2): while it is still as typed, the first event
  * proposed is what those words were about, and that todo becomes the event's, keeping what the run itself set on it
- * besides (its area). One the user or other work changed meanwhile (even only its day, hour or area) stays as it is,
- * and no other is added (4.3). Returns what was done, a line each, for the run. */
+ * besides (its area). So it is also when the calendar would make a todo of every event proposed: the sentence does
+ * not stay on the day it was typed, and the calendar's todo is then this one (`mirrorCalendar`). One the user or other
+ * work changed meanwhile (even only its day, hour or area) stays as it is, and no other is added (4.3). Returns what
+ * was done, a line each, for the run. */
 export function todosForProposedEvents(world: World, steps: readonly EventStep[], replaced: readonly EventStep[] = [], landed?: string, proposalId?: string): string[] {
   const mode = getTodoSettings(world).fromCalendar;
   const wanted = (event: Meeting) => mode !== "all" && !(mode === "allday" && event.allDay);
   const earlier = meetings(replaced).filter(wanted);
   const events = meetings(steps, proposalId).filter(wanted);
+  if (!events.length && landed && !earlier.length && readAll(world).some((todo) => todo.id === landed && isOpen(todo) && asTyped(todo))) {
+    events.push(...meetings(steps, proposalId, true).slice(0, 1));
+  }
   if (!events.length) return [];
   const { pairs, unpaired } = corrections(earlier, events);
   return world.tx((db) => {
@@ -738,6 +743,20 @@ export function mirrorCalendar(
       if (next.at) todo.at = next.at; else delete todo.at;
     };
 
+    /** The todo a typed sentence became when this event was proposed for it (`todosForProposedEvents`), while it is
+     * still that: the event's own todo, kept instead of a second one beside it. */
+    const adopt = (ref: string, event: SourceEvent, next: ReturnType<typeof shape>, source: TodoSource): boolean => {
+      const todo = [...todos.values()].find((one) => one.said && !one.source && isOpen(one) && one.title === next.title && one.due === next.due && (one.startDate ?? null) === next.startDate && (one.at ?? null) === next.at);
+      if (!todo) return false;
+      const before = structuredClone(todo);
+      todo.source = source;
+      write(world, todo);
+      db.prepare("INSERT INTO todo_sources (ref, todo_id, state, seen, updated_at) VALUES (?, ?, 'linked', ?, ?)").run(ref, todo.id, JSON.stringify({ ...next, account: event.account }), now);
+      recordTodoEvent(world, "updated", before, todo);
+      done.updated++;
+      return true;
+    };
+
     // What repeats weekly or more often: two of its times a week apart or less, or already kept as one todo (so
     // its last time, read alone, is still part of it).
     const times = new Map<string, SourceEvent[]>();
@@ -786,6 +805,7 @@ export function mirrorCalendar(
       const row = rows.get(ref);
       if (!row) {
         const source: TodoSource = { kind: "calendar", ref, label: event.calendar.slice(0, 200), ...(event.link ? { link: event.link } : {}) };
+        if (adopt(ref, event, next, source)) continue;
         insertTodo(world, { title: next.title, due: next.due, ...(next.startDate ? { startDate: next.startDate } : {}), ...(next.at ? { at: next.at } : {}) }, "added", { source, account: event.account });
         done.added++;
         continue;
@@ -834,7 +854,7 @@ export function mirrorCalendar(
           { source: sourceOf(event), account: event.account, ...(kept.after ? { after: kept.after } : {}) });
         done.added++;
       };
-      if (!row) { if (ahead[0]) make(ahead[0]); continue; }
+      if (!row) { if (ahead[0] && !adopt(ref, ahead[0], shape(ahead[0]), sourceOf(ahead[0]))) make(ahead[0]); continue; }
       const todo = row.todo_id ? todos.get(row.todo_id as string) : undefined;
       const seen = seenOfRow(row);
       if (!todo || todo.archivedAt || !seen) continue;

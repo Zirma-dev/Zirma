@@ -5,7 +5,7 @@ import type { CalendarEvent, CalendarSource } from "@zirma/module-calendar/types
 import { readingLines } from "../src/pages/calendar/model.ts";
 import { setLocale } from "@zirma/words/dict";
 import type { Item } from "../src/pages/todo/model.ts";
-import { landedTodo, NOTHING_SAID, plain, saidOf, slipWhen, toldText } from "../src/shell/said.ts";
+import { landedTodo, NOTHING_SAID, plain, saidOf, slipWhen, toldText, unreadText } from "../src/shell/said.ts";
 
 /** A Friday. */
 const TODAY = "2026-12-18";
@@ -122,7 +122,7 @@ test("an event goes straight into the calendar only when the words said its day 
   const weekly = slipFor("明天下午3点和李雷开会", add("Meet Leo", meeting.input.when, { repeat: { every: "week" } }));
   assert.deepEqual([weekly.alone, plain(weekly)], [false, false]);
   const two = saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", [meeting, add("Another one", { date: "2026-12-20" })])], [typed("a", "明天下午3点和李雷开会")], seen()).slips.get("a")!;
-  assert.deepEqual([two.alone, plain(two)], [false, false]);
+  assert.deepEqual([two.alone, two.once, plain(two)], [false, true, false], "its second event is on a day the words do not name");
   assert.equal(plain(slipFor("明天下午3点和李雷开会", meeting, seen(), { stale: true })), false);
   // The words are read from the day they were typed, not from today.
   const yesterday = saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", [meeting])], [typed("a", "后天下午3点和李雷开会", { createdAt: "2026-12-17T21:00:00" })], seen()).slips.get("a")!;
@@ -143,9 +143,10 @@ test("a todo whose event is in the calendar, or on its way there, says so", () =
   ));
   assert.deepEqual([...said.inCalendar].sort(), ["a", "b"], "there or on its way; not one taken back, not the calendar's own todo, not a todo with no hour");
   setLocale("zh");
-  assert.equal(toldText([todos[0]], TODAY, { written: true }), "「Meet Leo」记在明天 15:00，也进了日历");
+  assert.equal(toldText([todos[0]], TODAY, { written: 1 }), "「Meet Leo」记在明天 15:00，也进了日历");
+  assert.equal(toldText([todos[0]], TODAY, { written: 2 }), "「Meet Leo」记在明天 15:00，日历里加了 2 件");
   setLocale("en");
-  assert.equal(toldText([todos[0]], TODAY, { written: true }), "“Meet Leo” → Tomorrow 15:00, and in the calendar");
+  assert.equal(toldText([todos[0]], TODAY, { written: 1 }), "“Meet Leo” → Tomorrow 15:00, and in the calendar");
 });
 
 test("the calendar puts the lines typed under it at the top of today while they are read, and no other page's", () => {
@@ -160,4 +161,39 @@ test("on a page without todos, a line that was only a todo says it is in Todos",
   setLocale("zh");
   assert.equal(toldText([todo("a", { title: "Pick up the parcel", due: TODAY })], TODAY, { away: true }), "「Pick up the parcel」记在今天，在待办里");
   assert.equal(toldText([todo("a", { title: "Meeting", due: TODAY, at: "15:00" })], TODAY, { written: true, away: true }), "「Meeting」记在今天 15:00，也进了日历");
+});
+
+test("several events of one line go straight in only when the words name every one of them", () => {
+  const words = "1月23和24是爸妈的结婚纪念日，24号晚上要去juniper吃晚餐，6:15pm";
+  const typed = todo("a", { title: "Dinner at Juniper", said: words, due: "2027-01-24", at: "18:15", createdAt: "2027-01-01T20:00:00" });
+  const days = add("Anniversary", { date: "2027-01-23", endDate: "2027-01-24" }), dinner = add("Dinner at Juniper", { start: at("2027-01-24T18:15"), end: at("2027-01-24T20:15") });
+  const slip = (steps: Proposal["steps"], calendar = seen()) => saidOf([run("r1", "completed", landed("a"))], [proposal("p1", "r1", steps)], [typed], calendar).slips.get("a")!;
+  const both = slip([days, dinner]);
+  assert.deepEqual([both.alone, plain(both), both.events.map((event) => event.made?.id)], [false, true, ["c:ev11", "c:ev17"]], "both go in, and both can be taken back");
+  assert.equal(plain(slip([days, dinner], seen([busy("Theatre", "2027-01-24T18:30", "2027-01-24T20:00")]))), false, "one runs into something: neither goes in by itself");
+  assert.equal(plain(slip([add("Anniversary", { date: "2027-01-23", endDate: "2027-01-24" }, { repeat: { every: "year" } }), dinner])), false, "nobody said every year");
+  assert.equal(plain(slip([days, dinner, { op: "mail.send", input: {}, preview: "" }])), false);
+});
+
+test("a line nobody could read says so on its todo until it is read", () => {
+  const words = "1月23和24是爸妈的结婚纪念日，24号晚上要去juniper吃晚餐，6:15pm";
+  const raw = todo("a", { title: words, said: words, due: TODAY });
+  const failed = (extra: Partial<Run> = {}): Run => ({ ...run("r1", "failed", landed("a")), outcome: { status: "failed", error: "quota_spent", receipts: [] }, ...extra });
+  const unread = (runs: Run[], item = raw, calendar = seen()) => [...saidOf(runs, [], [item], calendar).unread.keys()];
+  assert.deepEqual(unread([failed()]), ["a"]);
+  assert.deepEqual(unread([failed({ state: "interrupted" })]), ["a"]);
+  // Read again, by the newest run; stopped by the user; made right by hand, done, or changed by the run before it failed.
+  assert.deepEqual(unread([run("r2", "running", landed("a")), failed()]), []);
+  assert.deepEqual(unread([run("r2", "completed", landed("a")), failed()]), []);
+  assert.deepEqual(unread([run("r1", "cancelled", landed("a"))]), []);
+  assert.deepEqual(unread([failed()], { ...raw, title: "Dinner" }), []);
+  assert.deepEqual(unread([failed()], { ...raw, done: true }), []);
+  assert.deepEqual(unread([failed({ outcome: { status: "failed", receipts: ["e1"] } })]), []);
+  // Only the rules read it: its day is right and the calendar still lacks it.
+  const ruled = todo("a", { title: "和李雷开会", said: "明天下午3点和李雷开会", due: "2026-12-19", at: "15:00" });
+  assert.deepEqual(unread([failed()], ruled), ["a"]);
+  assert.deepEqual(unread([failed()], ruled, seen([busy("和李雷开会", "2026-12-19T15:00", "2026-12-19T16:00")])), []);
+  setLocale("zh");
+  assert.equal(unreadText(raw, failed(), TODAY), "没读成：额度用完了。原话先记在今天");
+  assert.equal(unreadText(ruled, failed({ outcome: null }), TODAY), "没读成。先按日期记在明天 15:00，没进日历");
 });

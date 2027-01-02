@@ -85,11 +85,40 @@ test("the rules check an event's start against the words: said outright, a guess
   assert.equal(stands("后天晚上和阿杰吃饭", "2026-11-22", "19:00"), "guessed");
   assert.equal(stands("明天下午去趟银行", "2026-11-21", "14:00"), "guessed");
   assert.equal(stands("周六去爬山", "2026-11-21", "09:00"), "guessed");
-  // Another day or another hour than the words say, no day to be found, or a whole-day event: not for the rules to pass.
+  // Another day or another hour than the words say, or no day to be found: not for the rules to pass.
   assert.equal(stands("明天下午3点和李雷开会", "2026-11-22", "15:00"), "unsure");
   assert.equal(stands("明天下午3点和李雷开会", "2026-11-21", "16:00"), "unsure");
   assert.equal(stands("和李雷开个会", "2026-11-21", "15:00"), "unsure");
-  assert.equal(stands("周六去爬山", "2026-11-21", null), "unsure");
+  // A whole-day event: its days are in the words, with no hour and not as what something is due by.
+  const whole = (words: string, day: string, through?: string) => startSaid(words, TODAY, { day, through, start: null });
+  assert.equal(whole("周六去爬山", "2026-11-21"), "said");
+  assert.equal(whole("12月23和24是爸妈的结婚纪念日", "2026-12-23", "2026-12-24"), "said");
+  assert.equal(whole("12月23和24是爸妈的结婚纪念日", "2026-12-23"), "unsure", "one of the two days only");
+  for (const words of ["周六早上去爬山", "周六前交报告", "周日去爬山", "去爬山"]) assert.equal(whole(words, "2026-11-21"), "unsure", words);
+});
+
+test("a day said by its number alone is the nearest one to come, by the day named before it in the line", () => {
+  assert.deepEqual(read("25号交房租"), [["todo", "交房租", "2026-11-25", null, null, false]]);
+  assert.deepEqual(read("3号下午2点复查"), [["event", "复查", "2026-12-03", "14:00", null, false]], "past this month: next month's");
+  assert.deepEqual(read("31号前交报告"), [["todo", "交报告", "2026-12-31", null, null, true]], "a month that has no such day is passed over");
+  assert.deepEqual(read("1月24号吃饭，23号买花"), [["todo", "吃饭", "2027-01-24", null, null, false], ["todo", "买花", "2027-01-23", null, null, false]]);
+  assert.deepEqual(read("1月30号搬家，2号交钥匙").map((item) => item[2]), ["2027-01-30", "2027-02-02"]);
+  // A number that is a line's, a building's, a length of time's.
+  for (const line of ["坐14号线去机场", "去3号楼拿快递", "看3日游攻略", "读完第14号文件"]) assert.deepEqual(read(line), [], line);
+});
+
+test("days in a row, and an hour said after a comma, belong to the thing they are said of", () => {
+  const line = "1月23和24是爸妈的结婚纪念日，24号晚上要去juniper吃晚餐，6:15pm";
+  assert.deepEqual(readLine(line, "2027-01-01").map(({ kind, day, through, start }) => [kind, day, through, start]), [["todo", "2027-01-23", "2027-01-24", null], ["event", "2027-01-24", undefined, "18:15"]]);
+  assert.equal(startSaid(line, "2027-01-01", { day: "2027-01-24", start: "18:15", end: "20:15" }), "said");
+  assert.equal(startSaid(line, "2027-01-01", { day: "2027-01-23", through: "2027-01-24", start: null }), "said");
+  assert.equal(startSaid(line, "2027-01-01", { day: "2027-01-01", start: "18:15" }), "unsure", "never the day it was typed");
+  // The hour takes the half of the day the thing was said with, unless it says its own.
+  assert.deepEqual(read("明天晚上去吃饭，6:15").map((item) => item.slice(2, 4)), [["2026-11-21", "18:15"]]);
+  assert.deepEqual(read("明天去医院，上午9:30").map((item) => item.slice(1, 4)), [["去医院", "2026-11-21", "09:30"]]);
+  assert.deepEqual(readLine("12月13号到15号去出差", TODAY).map(({ title, day, through }) => [title, day, through]), [["去出差", "2026-12-13", "2026-12-15"]]);
+  // Another thing counted, not another day.
+  assert.equal(readLine("12月13和2个朋友吃饭", TODAY)[0]?.through, undefined);
 });
 
 test("the line's own sayings go where they say: the ones that put something in land, the questions and requests go to Zirma", async () => {

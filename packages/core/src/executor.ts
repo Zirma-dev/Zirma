@@ -23,7 +23,7 @@ import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, tuningFor, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
 import {
-  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, runState, sweepRuns, waitingRequest,
+  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, getRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, runState, sweepRuns, waitingRequest,
   type Run,
 } from "./runs.ts";
 import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
@@ -237,7 +237,11 @@ export interface TurnPrompt {
   /** Where a development session works, said after the instructions: its project and the user's other ones. */
   place(where: TurnPlace): string;
 }
-export type TurnFacts = Pick<EngineRequest, "goal" | "context" | "today" | "now" | "timezone" | "locale">;
+export type TurnFacts = Pick<EngineRequest, "goal" | "context" | "today" | "now" | "timezone" | "locale"> & {
+  /** The day the words were first said, when this is the same message done again on a later one: "tomorrow" in them
+   * is that day's. */
+  firstSaid?: string;
+};
 /** A development session's project and the user's other trusted ones, by their real paths (realPath, as the gate
  * compares them); the project's own folder is not among the others. */
 export interface TurnPlace {
@@ -489,10 +493,13 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const firing = firingContext(world, run);
   // The day this attempt began in, as its start recorded it (claimNextRun).
   const day = attemptDay(world, run.id);
+  const today = day?.date ?? localDate(world.now());
+  const first = run.versionOf ? getRun(world, run.versionOf).run : null;
+  const firstSaid = first?.goal === run.goal ? localDate(Date.parse(first.createdAt)) : today;
   const turn: TurnFacts = {
     goal: run.goal,
     ...(run.context ? { context: run.context } : {}),
-    today: day?.date ?? localDate(world.now()),
+    today,
     now: localTime(world.now()),
     timezone: day?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     locale: userLocale(world),
@@ -515,7 +522,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     onUsage: (usage) => note("usage", { ...usage }),
     thread: run.conversationId,
     ...turn,
-    opening: words.opening(turn),
+    opening: words.opening(firstSaid === today ? turn : { ...turn, firstSaid }),
     instructions: where ? `${instructions}\n\n${where}` : instructions,
     history,
     recap: words.recap(history, assistant),

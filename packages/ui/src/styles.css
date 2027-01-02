@@ -506,8 +506,8 @@ button.talk-head-pick[aria-expanded="true"] { background: var(--wash); }
 .run-failure .failure-offer { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-8); padding: 0 0 var(--s-4) var(--s-8); }
 .run-failure .failure-offer p { flex: 1 0 100%; color: var(--copy); font-size: .8125rem; }
 .run-failure .failure-offer .pick { flex: 0 1 auto; margin-inline-start: calc(-1 * var(--s-6)); }
-.run-failure .failure-offer .choice-long { display: none; }
-.run-failure .failure-offer .choice-short { display: inline; }
+.api-pick .choice-long { display: none; }
+.api-pick .choice-short { display: inline; }
 .run-failure details { min-width: 0; }
 .run-failure summary, .run-failure .failure-title { min-height: 30px; align-content: center; font-weight: 550; }
 .run-failure summary { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; border-radius: 4px; }

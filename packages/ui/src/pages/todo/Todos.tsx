@@ -42,8 +42,8 @@ const savedView = (): View => { const view = stored(VIEW_KEY); return VIEWS.some
 const LEAVE_MS = 800;
 const LEAVE_REDUCED_MS = 260;
 
-/** What Zirma is doing, as far as the page follows the lines typed under it (useSaid.ts). */
-export interface TodoTalk { runs: readonly Run[]; proposals: readonly Proposal[]; receipts: Readonly<Record<string, CoreEvent[]>> }
+/** What Zirma is doing, as far as the page follows the lines typed under it, and the model that reads them (useSaid.ts). */
+export interface TodoTalk { runs: readonly Run[]; proposals: readonly Proposal[]; receipts: Readonly<Record<string, CoreEvent[]>>; preferredModel?: string | null }
 const NO_TALK: TodoTalk = { runs: [], proposals: [], receipts: {} };
 
 export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO_TALK, line, go }: { snapshot: TodoSnapshot; fresh: ReadonlySet<string>; areas: Area[]; automations?: Automation[]; calendar?: CalendarSnapshot; talk?: TodoTalk; line?: PageLine; go?(page: string, item?: string): void }) {

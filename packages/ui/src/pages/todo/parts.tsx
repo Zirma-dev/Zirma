@@ -8,6 +8,9 @@ import { t } from "../../i18n/index.ts";
 import { CheckMark } from "../../shell/CheckMark.tsx";
 import { useRun } from "../../shell/useRun.ts";
 import { EventSlip } from "../../shell/EventSlip.tsx";
+import { outOfQuota } from "../../conversation/otherApi.ts";
+import { ReadWithApi } from "../../shell/ReadWithApi.tsx";
+import { unreadWhy } from "../../shell/said.ts";
 import { useSaid } from "../../shell/useSaid.ts";
 import { between, md, span } from "../../shell/days.ts";
 import { localDate } from "../../time.ts";
@@ -130,9 +133,17 @@ export function KeepDrop({ todo, onError }: { todo: Item; onError: OnError }) {
   );
 }
 
-/** The event Zirma proposes for a line typed under the page, on the row of its todo; nothing where none waits. */
+/** The event Zirma proposes for a line typed under the page, on the row of its todo; or that its words could not be
+ * read, with a way to read them again (out of quota: by another API too); nothing where neither is so. */
 export function Slip({ todo, today, onError }: { todo: Item; today: string; onError: OnError }) {
-  const slip = useSaid().slips.get(todo.id);
+  const said = useSaid(), slip = said.slips.get(todo.id), unread = said.unread.get(todo.id);
+  if (unread) return (
+    <span className="todo-slip" data-unread onClick={(event) => event.stopPropagation()}>
+      <span className="todo-slip-what">{t("todo.unread", { why: unreadWhy(unread) })}</span>
+      <span className="keep-drop"><button type="button" className={outOfQuota(unread) ? "drop" : "keep"} onClick={() => void said.again?.(todo.id)}>{t("todo.readAgain")}</button></span>
+      <ReadWithApi todo={todo.id} run={unread} said={said} />
+    </span>
+  );
   return slip ? <EventSlip slip={slip} title={todo.title} today={today} onError={onError} /> : null;
 }
 

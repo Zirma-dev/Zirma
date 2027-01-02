@@ -148,8 +148,11 @@
 .today-text b { font-weight: 500; }
 /* Under a row's words: an event's yes and no, over the button that is the whole row. */
 .today-below { position: relative; grid-column: 3 / -1; min-width: 0; }
+.today-below:empty { display: none; }
 .today-text span { color: var(--muted); font-size: .875rem; }
 .today-text b + span::before { content: "  "; white-space: pre; }
+/* What must be seen however long the words above are: a line of its own, not cut with them. */
+.today-note { display: block; color: var(--muted); font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
 .today-go { color: var(--alf); font-size: .8125rem; white-space: nowrap; text-decoration: none; }
 @media (hover: hover) { .today-go:hover { text-decoration: underline; text-underline-offset: 3px; } }
 

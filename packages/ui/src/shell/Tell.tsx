@@ -19,6 +19,8 @@ export interface Said {
   undo?: () => void;
   /** Goes to what it is about. */
   look?: () => void;
+  /** Does again what did not work. */
+  retry?: () => void;
 }
 
 export interface Tell {
@@ -28,7 +30,7 @@ export interface Tell {
   failed(error: unknown, options?: { retry?: () => void }): void;
 }
 
-interface Told extends Said { detail?: string; kind: "said" | "failed" | "offline"; retry?: () => void; at: number }
+interface Told extends Said { detail?: string; kind: "said" | "failed" | "offline"; at: number }
 
 const STAY_MS: Record<Told["kind"], number> = { said: 6000, failed: 8000, offline: 8000 };
 const TellContext = createContext<{ tell: Tell; told: Told | null; hold(held: boolean): void; clear(): void } | null>(null);

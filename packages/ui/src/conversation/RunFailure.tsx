@@ -3,8 +3,10 @@ import type { Run } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
 import { createFigure, drawFigurePose } from "../entity/tesseract.js";
 import { t } from "../i18n/index.ts";
-import { ApiOffer, type TryAgain } from "./ApiOffer.tsx";
+import { ApiOffer } from "./ApiOffer.tsx";
+import { outOfQuota } from "./otherApi.ts";
 import { errorText } from "./receipts.ts";
+import type { TryAgain } from "./useOtherApi.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { openSettings } from "../shell/settingsTab.ts";
 import { useTell } from "../shell/Tell.tsx";
@@ -73,7 +75,7 @@ export function RunFailure({ run, retry }: { run: Run; retry?: TryAgain }) {
           toStandard();
         }}>{t("run.standardSpeed")}</button>
       )}
-      {retry && (outcome?.error === "quota_spent" || outcome?.error === "rate_limited") && <ApiOffer run={run} {...retry} />}
+      {retry && outOfQuota(run) && <ApiOffer run={run} {...retry} />}
     </div>
   );
 }

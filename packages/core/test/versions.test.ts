@@ -217,3 +217,22 @@ test("whether the last turn can be done again now, and every version of a turn",
   assert.equal(againable(w, first.conversationId), null, "not once it changed things");
   assert.equal(againable(w, "nope"), null);
 });
+
+test("the same message done again on a later day says which day it was first said; other words in its place do not", async () => {
+  let now = new Date(2027, 0, 1, 20).getTime();
+  const w = openWorld(":memory:", CORE_MIGRATIONS, { clock: () => now });
+  const days: Array<[string, string | undefined]> = [];
+  const prompt = { opening: ({ today, firstSaid }: { today: string; firstSaid?: string }) => { days.push([today, firstSaid]); return ""; }, recap: () => null, place: () => "" };
+  const drained = () => createRunDrain(w, { submit: async () => ({ reply: "ok" }) }, { owner: "home", profiles, prompt }).kick();
+  const first = ask(w, "a", "Dinner tomorrow");
+  await drained();
+  const sameDay = againRun(w, first.id, { requestId: "a2" }).run;
+  await drained();
+  now += 13 * 60 * 60_000;
+  const nextDay = againRun(w, sameDay.id, { requestId: "a3" }).run;
+  await drained();
+  againRun(w, nextDay.id, { requestId: "a4", goal: "Lunch tomorrow" });
+  await drained();
+  assert.deepEqual(days, [["2027-01-01", undefined], ["2027-01-01", undefined], ["2027-01-02", "2027-01-01"], ["2027-01-02", undefined]]);
+  w.close();
+});

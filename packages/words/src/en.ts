@@ -440,6 +440,10 @@ export const en: Record<keyof typeof zh, string> = {
   "todo.due": "Due date",
   // A todo typed in the line under the page: it lands as typed, and is read after (docs/design/one-line.md).
   "todo.reading": "{assistant} is reading",
+  "todo.unread": "Not read{why}",
+  "todo.readAgain": "Read again",
+  "todo.api": "Read it with an API? That account is charged.",
+  "todo.api.go": "Read with it",
   "todo.said": "You said: {words}",
   "todo.slip.clash": "clashes with {names}",
   "todo.slip.name": "“{name}”",
@@ -1888,6 +1892,11 @@ export const en: Record<keyof typeof zh, string> = {
   "said.put.n": "Put down {n}",
   "said.checkCalendar": "Todo saved. Check Calendar.",
   "said.written": "{put}, and in the calendar",
+  "said.written.n": "{put}, and {n} in the calendar",
+  "said.unread": "Couldn't read it{why}. Kept as typed: {where}",
+  "said.unreadDay": "Couldn't read it{why}. Put on {where}, not in the calendar",
+  "said.unreached": "{assistant} wasn't reached. Kept as typed, on today",
+  "said.why": ": {why}",
   "said.inTodos": "{put}, in Todos",
   // A few words about one thing, in the bar (shell/say.ts)
   "say.open": "Say it…",

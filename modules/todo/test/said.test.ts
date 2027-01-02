@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claimNextRun, CORE_MIGRATIONS, finishRun, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, moduleMigrations, Refused, runTools } from "@zirma/module-kit";
-import { addTodo, asTyped, listTodos, takeBackTodo, todoModule, updateTodo } from "../src/index.ts";
+import { addTodo, asTyped, listTodos, mirrorCalendar, setTodoSettings, takeBackTodo, todoModule, updateTodo, type SourceEvent } from "../src/index.ts";
 
 function world(): World {
   return openWorld(":memory:", [...CORE_MIGRATIONS, ...moduleMigrations([todoModule])]);
@@ -10,7 +10,8 @@ function world(): World {
 const WORDS = "Going out for brunch on Saturday morning, keep the time until 1 free";
 /** Local wall-clock times, as the calendar module pins them (an instant). */
 const at = (local: string) => new Date(local).toISOString();
-const event = (title: string, start: string, end: string) => ({ op: "calendar.add", input: { title, when: { start: at(start), end: at(end) } }, preview: title });
+interface Step { op: string; input: { title: string; when: { start: string; end: string } | { date: string; endDate: string }; repeat?: { every: string } }; preview: string }
+const event = (title: string, start: string, end: string): Step => ({ op: "calendar.add", input: { title, when: { start: at(start), end: at(end) } }, preview: title });
 /** What `act` answers as a run whose message was put down as `todo`. It is handed a way to do something as that run,
  * so that what happens between two of the run's steps can be done outside it, as by the user or another run. */
 function asRun<T>(w: World, todo: string | null, act: (own: <R>(step: () => R) => R) => T): T {
@@ -23,9 +24,9 @@ function asRun<T>(w: World, todo: string | null, act: (own: <R>(step: () => R) =
   return result;
 }
 /** What the todo module does when the acting run proposes these steps. */
-const propose = (w: World, steps: ReturnType<typeof event>[]) => todoModule.proposed!(w, { id: "p1", steps, replaced: [] }) || undefined;
+const propose = (w: World, steps: Step[]) => todoModule.proposed!(w, { id: "p1", steps, replaced: [] }) || undefined;
 /** What it does when a run whose message was put down as `todo` proposes them, and does nothing else. */
-const proposedBy = (w: World, todo: string | null, steps: ReturnType<typeof event>[]) => asRun(w, todo, (own) => own(() => propose(w, steps)));
+const proposedBy = (w: World, todo: string | null, steps: Step[]) => asRun(w, todo, (own) => own(() => propose(w, steps)));
 /** Calls one of the todo tools as the model does, by name. */
 const call = (w: World, name: string, params: Record<string, unknown>) =>
   String(runTools(w, [todoModule]).find((tool) => tool.name === name)!.execute(params, new AbortController().signal));
@@ -217,4 +218,46 @@ test("a run takes back the todo its message was put down as though it set its ar
     assert.match(own(() => call(w, "todo_take_back", { id: kept.id })), /not a todo just put down as typed.*todo_delete/);
   });
   assert.deepEqual(shown(w), [[DINNER, "2026-12-21", null, "people"]]);
+});
+
+const ANNIVERSARY = "The 26th and 27th are the class reunion";
+const whole = (title: string, date: string, endDate: string, extra: { repeat?: { every: string } } = {}): Step => ({ op: "calendar.add", input: { title, when: { date, endDate }, ...extra }, preview: title });
+/** The todos as rows: what, its first day, its last, its hour. */
+const rows = (w: World) => listTodos(w).map((todo) => [todo.title, todo.startDate ?? null, todo.due ?? null, todo.at ?? null]);
+
+test("a line that is only events the calendar makes todos of does not stay on the day it was typed", () => {
+  // A whole-day event, which the calendar turns into a todo by itself: the line's todo is the event's.
+  const w = world();
+  const typed = addTodo(w, { title: ANNIVERSARY, said: ANNIVERSARY, due: "2026-12-18" }).todo;
+  assert.match(String(proposedBy(w, typed.id, [whole("Class reunion", "2026-12-26", "2026-12-27")])), /now this event's/);
+  assert.deepEqual(rows(w), [["Class reunion", "2026-12-26", "2026-12-27", null]]);
+  // Accepted and read back from the calendar: that todo is its todo, not one beside it.
+  const days: SourceEvent = { id: "c:1", account: "me@example.com", calendar: "Personal", title: "Class reunion", allDay: true, startDate: "2026-12-26", endDate: "2026-12-27" };
+  const mirror = (events: SourceEvent[]) => mirrorCalendar(w, events, { today: "2026-12-18", healthy: new Set(["me@example.com"]), mode: "allday" });
+  assert.deepEqual(mirror([days]), { added: 0, updated: 1, removed: 0 });
+  assert.deepEqual(mirror([days]), { added: 0, updated: 0, removed: 0 });
+  assert.deepEqual(listTodos(w).map((todo) => [todo.id, todo.source?.kind]), [[typed.id, "calendar"]]);
+  // It follows its event from there, and leaves with it.
+  mirror([{ ...days, endDate: "2026-12-28" }]);
+  assert.deepEqual(rows(w), [["Class reunion", "2026-12-26", "2026-12-28", null]]);
+  assert.equal(mirror([]).removed, 1);
+
+  // Every event becomes a todo, by the user's setting; one that repeats stands for its first time.
+  for (const [step, row] of [[dinner, ["Dinner with Leo", null, "2026-12-20", "18:30"]], [whole("Class reunion", "2026-12-26", "2026-12-26", { repeat: { every: "year" } }), ["Class reunion", null, "2026-12-26", null]]] as const) {
+    const all = world();
+    setTodoSettings(all, { fromCalendar: "all" });
+    const landed = landedDinner(all);
+    assert.match(String(proposedBy(all, landed.id, [step])), /now this event's/);
+    assert.deepEqual(rows(all), [row]);
+    // A run that answered no typed line still leaves it all to the calendar.
+    assert.equal(proposedBy(all, null, [event("Visa interview", "2026-12-22T10:00", "2026-12-22T11:00")]), undefined);
+    assert.equal(listTodos(all).length, 1);
+  }
+});
+
+test("days and a dinner on one of them: the line's todo is the dinner's, and the days are left to the calendar", () => {
+  const w = world();
+  const typed = addTodo(w, { title: ANNIVERSARY, said: ANNIVERSARY, due: "2026-12-18" }).todo;
+  proposedBy(w, typed.id, [whole("Class reunion", "2026-12-20", "2026-12-21"), dinner]);
+  assert.deepEqual(rows(w), [["Dinner with Leo", null, "2026-12-20", "18:30"]]);
 });
