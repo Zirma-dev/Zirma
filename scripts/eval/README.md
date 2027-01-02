@@ -20,7 +20,7 @@ node scripts/eval/run.ts --only flight,weekly-repeat --model openai-codex/gpt-6.
 ## What is said on the Todos page
 
 ```bash
-node scripts/eval/run.ts --set one-line                                                  # sixteen sentences, three times each, then the bar
+node scripts/eval/run.ts --set one-line                                                  # seventeen sentences, three times each, then the bar
 node scripts/eval/run.ts --set one-line --model deepseek/deepseek-flash --thinking low   # with one model named
 ```
 

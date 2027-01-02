@@ -37,6 +37,6 @@ export const todoPages = [
     // which comes first.
     suggestions: (snapshot) => ["sug.todo.add", "sug.todos.brunch", todoCounts(snapshot).late ? "sug.todos.late" : "sug.todos.first"],
     render: ({ snapshot, fresh, areas, state, line, go }) => <Todos snapshot={snapshot!} fresh={fresh} areas={areas} automations={state.automations} calendar={snapshotOf(state, "calendar")}
-      talk={{ runs: state.runs, proposals: state.proposals ?? [], receipts: state.receipts }} line={line} go={go} />,
+      talk={{ runs: state.runs, proposals: state.proposals ?? [], receipts: state.receipts, preferredModel: state.settings?.model }} line={line} go={go} />,
   }),
 ];

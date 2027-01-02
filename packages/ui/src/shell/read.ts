@@ -18,6 +18,8 @@ export interface Reading {
   title: string;
   /** YYYY-MM-DD; null when only an hour was said (today is meant). */
   day: string | null;
+  /** The last day, when the line names several in a row ("1月23和24", "23号到25号"). */
+  through?: string;
   /** HH:MM */
   start: string | null;
   /** HH:MM, when the line said when it ends. */
@@ -59,6 +61,17 @@ function dated(today: string, month: number, day: number): string | null {
   return now && now >= today ? now : made(year + 1) ?? now;
 }
 
+/** A day said by its number alone ("24号"): of the dates with that number, today or later, the one nearest the day
+ * named before it in the line ("1月23和24…，24号晚上…" is the 24th of January whatever today is), or nearest today. */
+function numbered(today: string, number: number, near = today): string | null {
+  const [year, month] = near.split("-").map(Number);
+  const from = parseDay(near).getTime();
+  return [-1, 0, 1, 2].map((later) => new Date(year, month - 1 + later, number)).filter((date) => date.getDate() === number).map(localDate)
+    .filter((day) => day >= today).sort((a, b) => Math.abs(parseDay(a).getTime() - from) - Math.abs(parseDay(b).getTime() - from))[0] ?? null;
+}
+/** A day by its number, and not a line, a building or a desk of that number (14号线), nor days counted (3日游). */
+const ZH_NUMBERED = /(?<![\d第.:：/月-])(\d{1,2})\s*(?:号(?![线楼馆桌院厅库台柜仓码口位]|门(?!诊)|店|机(?!场)|车(?!站)|球(?!赛)|房(?!东)|教室|出口|选手)|日(?![元游内后间均常程]))/;
+
 /** An hour as it is said in Chinese: 下午4点 is 16, a bare 3点 is the afternoon's. */
 function zhHour(period: string | undefined, said: string): number {
   let hour = /\d/.test(said) ? Number(said) : ZH_NUM[said];
@@ -98,8 +111,10 @@ export function lands(text: string): boolean {
   return !!line && line.length <= 500 && !asks(line);
 }
 
-/** What one clause says about a day and an hour, and what is left of it as a title. */
-export function readClause(text: string, today: string): Omit<Reading, "kind"> {
+/** What one clause says about a day and an hour, and what is left of it as a title. `near`: the day the line named
+ * before it, which a day said by its number alone goes by. */
+export function readClause(text: string, today: string, near?: string): Omit<Reading, "kind"> {
+  let through: string | undefined;
   let rest = ` ${text.replace(/明早/g, "明天早上").replace(/明晚/g, "明天晚上")} `, day: string | null = null, start: string | null = null, end: string | null = null, by = false;
   const take = (re: RegExp, fn: (m: RegExpMatchArray) => boolean | void, mark = " ") => {
     const m = rest.match(re);
@@ -160,10 +175,17 @@ export function readClause(text: string, today: string): Omit<Reading, "kind"> {
       || take(/后天|\bthe day after tomorrow\b/i, () => { day = addDays(today, 2); }, DAY)
       || take(/明天|明早|明晚|\btomorrow\b/i, (m) => { day = addDays(today, 1); if (!start && m[0] === "明早") start = clock(PERIOD.早上, 0); if (!start && m[0] === "明晚") start = clock(PERIOD.晚上, 0); }, DAY)
       || take(/今天|\btoday\b/i, () => { day = today; }, DAY)
+      || take(ZH_NUMBERED, (m) => set(numbered(today, Number(m[1]), near)), DAY)
       || take(/(下)?周末|\b(?:the\s+|this\s+)?(next\s+)?weekend\b/i, (m) => { day = weekday(today, 6, !!(m[1] || m[2])); }, DAY)
       || take(ZH_WEEKDAY, (m) => { day = weekday(today, ZH_DAY[m[2]], !!m[1]); }, DAY)
       || take(EN_WEEKDAY, (m) => { day = weekday(today, EN_DAY[m[2].toLowerCase()], !!m[1]); }, DAY);
   }
+  // The days after it in a row: "1月23和24是…", "23号到25号". A bare number only where nothing is counted by it.
+  if (day) take(new RegExp(`${DAY}\\s*(?:[-–~、和跟与到至])\\s*(?:(\\d{1,2})\\s*月\\s*)?(\\d{1,2})\\s*(?:[日号]|(?=[是都\\s${HOUR}]))`), (m) => {
+    const last = m[1] ? dated(today, Number(m[1]), Number(m[2])) : numbered(day!, Number(m[2]), day!);
+    if (!last || last <= day! || last > addDays(day!, 31)) return false;
+    through = last;
+  }, DAY);
   // "周五前", "下午3点前": a deadline.
   const before = new RegExp(`[${DAY}${HOUR}][\\s${DAY}${HOUR}]*(?:之前|以前|前)`);
   if (before.test(rest)) { by = true; rest = rest.replace(before, " "); }
@@ -178,7 +200,26 @@ export function readClause(text: string, today: string): Omit<Reading, "kind"> {
     });
   } else rest = rest.replace(new RegExp(ZH_PERIOD), " ");
 
-  return { title: titled(rest) || titled(rest, false), day, start, end, by, timed };
+  return { title: titled(rest) || titled(rest, false), day, ...(through ? { through } : {}), start, end, by, timed };
+}
+
+/** The half of the day is said with the hour. */
+const HALF_SAID = new RegExp(`${ZH_PERIOD}|\\d\\s*[ap]m\\b`, "i");
+const evening = (time: string) => (time < "12:00" ? clock(Number(time.slice(0, 2)) + 12, Number(time.slice(3))) : time);
+/** The line's clauses, each read, with what one of them says of another: the day a later number goes by, and an hour
+ * said alone after the thing it is for ("24号晚上去吃饭，6:15"), which takes that thing's half of the day. */
+function partsOf(line: string, today: string): Array<Omit<Reading, "kind">> {
+  const parts: Array<Omit<Reading, "kind">> = [];
+  let near: string | undefined;
+  for (const clause of clausesOf(line)) {
+    const got = readClause(clause, today, near), last = parts.at(-1);
+    near = got.day ?? near;
+    if (last && got.timed && !got.day && !got.title && !last.timed && (last.day || last.start)) {
+      const late = !!last.start && last.start >= "12:00" && !HALF_SAID.test(clause);
+      Object.assign(last, { start: late ? evening(got.start!) : got.start, end: late && got.end ? evening(got.end) : got.end, by: last.by || got.by, timed: true });
+    } else parts.push(got);
+  }
+  return parts;
 }
 
 /** What is left of a clause once its day and hour are taken out, without the words that only carried them. */
@@ -210,14 +251,12 @@ export function readLine(text: string, today: string): Reading[] {
   const line = text.trim();
   if (!line || line.length > 300 || asks(line)) return [];
   const read: Array<Omit<Reading, "kind">> = [];
-  const clauses = clausesOf(line);
-  for (const clause of clauses) {
-    const got = readClause(clause, today);
+  for (const got of partsOf(line, today)) {
     if ([got.start, got.end].some((time) => time !== null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))) return [];
     const last = read.at(-1);
     const placed = (item: Omit<Reading, "kind">) => !!(item.day || item.start);
     // A day or an hour said by itself belongs to what came before it ("买菜，明天").
-    if (placed(got) && !got.title && last && !placed(last)) Object.assign(last, { day: got.day, start: got.start, end: got.end, by: got.by, timed: got.timed });
+    if (placed(got) && !got.title && last && !placed(last)) Object.assign(last, { day: got.day, ...(got.through ? { through: got.through } : {}), start: got.start, end: got.end, by: got.by, timed: got.timed });
     // Words with no day of their own go on with what came before ("明天3点开会，带电脑").
     else if (!placed(got) && last && placed(last)) { if (got.title) last.title = `${last.title}，${got.title}`; }
     else read.push(got);
@@ -232,11 +271,13 @@ export function readLine(text: string, today: string): Reading[] {
  *   it is and not as what it is due by ("3点前交" names no start), and no other end than the event's. Such an event
  *   may be written straight into the calendar.
  * - `guessed`: some part names that day but no hour (a part of the day, or nothing): the hour is somebody's guess.
- * - `unsure`: anything else (the rules read another time, or could not find the day), and every whole-day event.
- * `day` and `start`, `end` are the event's, as local YYYY-MM-DD and HH:MM; `today` is the day the words were typed. */
-export function startSaid(words: string, today: string, event: { day: string; start: string | null; end?: string | null }): "said" | "guessed" | "unsure" {
-  if (!event.start) return "unsure";
-  const parts = clausesOf(words.trim()).map((clause) => readClause(clause, today));
+ * - `unsure`: anything else (the rules read another time, or could not find the day).
+ * A whole-day event is `said` when some part names exactly its days and no hour, and not as what it is due by.
+ * `day` (and `through`, its last day) and `start`, `end` are the event's, as local YYYY-MM-DD and HH:MM; `today` is
+ * the day the words were typed. */
+export function startSaid(words: string, today: string, event: { day: string; through?: string; start: string | null; end?: string | null }): "said" | "guessed" | "unsure" {
+  const parts = partsOf(words.trim(), today);
+  if (!event.start) return parts.some((part) => part.day === event.day && (part.through ?? part.day) === (event.through ?? event.day) && !part.start && !part.by) ? "said" : "unsure";
   if (parts.some((part) => part.timed && !part.by && part.start === event.start && (part.day ?? today) === event.day && (!part.end || !event.end || part.end === event.end))) return "said";
   return parts.some((part) => part.day === event.day && !part.timed) ? "guessed" : "unsure";
 }

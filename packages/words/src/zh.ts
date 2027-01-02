@@ -439,6 +439,10 @@ export const zh = {
   "todo.due": "截止日",
   // A todo typed in the line under the page: it lands as typed, and is read after (docs/design/one-line.md).
   "todo.reading": "{assistant} 在读",
+  "todo.unread": "没读成{why}",
+  "todo.readAgain": "再读一次",
+  "todo.api": "换 API 再读？费用算在那边。",
+  "todo.api.go": "用它读",
   "todo.said": "你说的：{words}",
   "todo.slip.clash": "和{names}撞了",
   "todo.slip.name": "「{name}」",
@@ -1894,6 +1898,11 @@ export const zh = {
   "said.put.n": "记下 {n} 件",
   "said.checkCalendar": "待办已保存，请核对日历。",
   "said.written": "{put}，也进了日历",
+  "said.written.n": "{put}，日历里加了 {n} 件",
+  "said.unread": "没读成{why}。原话先记在{where}",
+  "said.unreadDay": "没读成{why}。先按日期记在{where}，没进日历",
+  "said.unreached": "没连上 {assistant}，原话先记在今天",
+  "said.why": "：{why}",
   "said.inTodos": "{put}，在待办里",
   // A few words about one thing, in the bar (shell/say.ts)
   "say.open": "说一句…",

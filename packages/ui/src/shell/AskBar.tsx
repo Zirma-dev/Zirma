@@ -114,6 +114,7 @@ interface CardProps {
   /** The model its conversation is set to, and the home node's own choice. */
   ranOn?: string | null;
   preferredModel?: string | null;
+  again: AskBarProps["again"];
   unread: boolean;
   live?: string;
   /** What it is doing right now, from its steps. */
@@ -132,7 +133,7 @@ interface CardProps {
 }
 
 /** The newest turn: what was asked, in one quiet line, and Zirma's side of it. */
-function AskCard({ run, ranOn, preferredModel, unread, live, doing, receipts, proposal, hand, decided, onOpen, onProposal, onDecided, onClose, onHover }: CardProps) {
+function AskCard({ run, ranOn, preferredModel, again, unread, live, doing, receipts, proposal, hand, decided, onOpen, onProposal, onDecided, onClose, onHover }: CardProps) {
   const api = useClient();
   const tell = useTell();
   const body = useRef<HTMLDivElement>(null);
@@ -155,7 +156,7 @@ function AskCard({ run, ranOn, preferredModel, unread, live, doing, receipts, pr
         {where === "busy" && !live && <p className="working" role="status"><span className="working-label">{doing ?? (run.state === "queued" ? t("run.queued") : doingLabel(modelDoing, undefined))}</span></p>}
         {live && !outcome && <Markdown className="reply-text live" text={live} />}
         {outcome?.reply && <ConversationReply text={outcome.reply} conversationId={run.conversationId} runId={run.id} unread={unread} />}
-        <RunFailure run={run} retry={run.automationId || receipts.length ? undefined : { ranOn, preferredModel, again: () => api.again(run.id) }} />
+        <RunFailure run={run} retry={run.automationId || receipts.length ? undefined : { ranOn, preferredModel, again: () => again?.(run) ?? api.again(run.id) }} />
         {run.state === "cancelled" && <p className="quiet">{t("run.cancelled")}</p>}
         {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}
         {where !== "busy" && hand.map((one) => <HandOffCard key={one.id} hand={one} />)}
@@ -226,9 +227,11 @@ export interface AskBarProps {
   extra?: ReactNode;
   /** The page puts plain words down itself (AskPlace.take); null from it: the words are Zirma's, as anywhere. */
   take?(words: string): Promise<void> | null;
+  /** The page tries a failed turn of its own again itself (AskPlace.again); null from it: the bar does. */
+  again?(run: Run): Promise<void> | null;
 }
 
-export function AskBar({ state, selected, figure, suggestions, dock, cursor, kept, find, page, about, onAbout, door: doorIn, onDoor, shown, holding, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
+export function AskBar({ state, selected, figure, suggestions, dock, cursor, kept, find, page, about, onAbout, door: doorIn, onDoor, shown, holding, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords, again }: AskBarProps) {
   const [draft, setDraft] = useState(() => kept?.current ?? "");
   /** A thing picked on the page comes before the page's door. */
   const door = about ? null : doorIn ?? null;
@@ -504,7 +507,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
           {pages && <div className="ask-pick"><PagePicker where="bar" onDone={() => field.current?.focus()} /><PageChips /></div>}
           {!about && (attachments.items.length > 0 || brought.length > 0) && <div className="ask-files"><BroughtChips where="bar" />{attachments.items.length > 0 && <AttachChips attachments={attachments} />}</div>}
           {showCard && !about && (
-            <AskCard key={run.id} run={run} ranOn={chat?.model} preferredModel={state.settings?.model} unread={chat?.unreadReplyId === run.id} live={words} doing={doing?.runId === run.id ? doing.label : undefined} receipts={receipts} proposal={proposal} hand={hand}
+            <AskCard key={run.id} run={run} ranOn={chat?.model} preferredModel={state.settings?.model} again={again} unread={chat?.unreadReplyId === run.id} live={words} doing={doing?.runId === run.id ? doing.label : undefined} receipts={receipts} proposal={proposal} hand={hand}
               decided={decided?.runId === run.id ? decided.text : undefined}
               onOpen={onOpen} onProposal={onProposal} onDecided={(text) => { if (text) setDecided({ runId: run.id, text }); }} onClose={() => setCard(false)} onHover={(over) => { hovered.current = over; }} />
           )}

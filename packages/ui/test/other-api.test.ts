@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EngineModel } from "@zirma/protocol";
-import { nameOf, otherApis } from "../src/conversation/otherApi.ts";
+import { nameOf, otherApis, outOfQuota } from "../src/conversation/otherApi.ts";
 
 const model = (name: string, more: Partial<EngineModel> = {}): EngineModel => {
   const [provider, id] = name.split("/") as [string, string];
@@ -30,4 +30,11 @@ test("the provider that turned the turn away is not offered again, by any of its
 
 test("with nothing but subscriptions connected there is nothing to offer", () => {
   assert.deepEqual(otherApis(MODELS.filter((one) => one.subscription), { ranOn: "codex/sol" }), []);
+});
+
+test("another API is asked about only when the model had no quota, or was too busy to say which", () => {
+  const failed = (error: string) => outOfQuota({ outcome: { status: "failed", error, receipts: [] } });
+  assert.deepEqual(["quota_spent", "rate_limited"].map(failed), [true, true]);
+  assert.deepEqual(["sign_in_expired", "engine_unavailable", "timeout", "engine_crashed"].map(failed), [false, false, false, false]);
+  assert.equal(outOfQuota({ outcome: null }), false, "a turn still going");
 });

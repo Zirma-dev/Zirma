@@ -132,6 +132,10 @@ test("words put down on the page as typed are to be made right there, not added 
   assert.match(lines[3], /^The message below is what the user typed on that page\. It has already been put down there word for word \(its id: todo:abc\), so do not add it again:/);
   assert.match(lines[3], /take that thing back first/);
   assert.ok(prompt.endsWith("\n\n周六早上要去吃早茶"));
+  assert.doesNotMatch(prompt, /They typed it on/);
+  // Read again on a later day, the days in it still count from the one it was typed on.
+  const later = turnPrompt.opening({ today: "2026-12-19", now: "09:16", timezone: "UTC", goal: "周六早上要去吃早茶", firstSaid: "2026-12-18", context: { view: "todo.list", selection: { id: "todo:abc", action: "landed" } } });
+  assert.match(later, /They typed it on 2026-12-18 \(Friday\).*count from that day/);
   // Picked on the page and asked about in words: nothing of the kind is said.
   assert.doesNotMatch(composed({ today: "2026-12-18", timezone: "UTC", goal: "x", context: { view: "todo.list", selection: { id: "todo:abc" } } }), /put down there/);
 });

@@ -5,9 +5,10 @@ import type { Proposal, Run } from "@zirma/protocol";
 import type { CalendarEvent, CalendarPending, CalendarSource } from "@zirma/module-calendar/types";
 import type { TodoSnapshot } from "@zirma/module-todo/types";
 import { t } from "../i18n/index.ts";
+import { errorText } from "../conversation/receipts.ts";
 import { standing } from "./ask.ts";
 import { accountsOf, withPending } from "./calendarShown.ts";
-import { startSaid } from "./read.ts";
+import { readLine, startSaid } from "./read.ts";
 import { localDate, localTime } from "../time.ts";
 import { dayWord, md, weekdayName } from "./days.ts";
 
@@ -15,21 +16,26 @@ type Item = TodoSnapshot["todos"][number];
 
 /** An event Zirma proposes for a line typed here (one-line.md 2.4): when it is, what already in the calendar it runs
  * into, and how its start stands against the words (said outright, guessed, or the rules cannot tell). `known`: the
- * calendar has been read for its day and every account's last read went through, so "nothing in the way" can be said
- * of it. `alone`: the proposal is this one event, once, and nothing else, so the row's one line says all a yes would
- * do; any other proposal is shown step by step before it is decided. `made`: the event it will be in the calendar
- * once accepted, to take it back. On the row of its todo it waits for one tap; one that is `plain` needs none. */
-export interface Slip { proposal: Proposal; when: EventWhen; clash: string[]; start: "said" | "guessed" | "unsure"; known: boolean; alone: boolean; made?: { account: string; id: string } }
+ * calendar has been read for its days and every account's last read went through, so "nothing in the way" can be said
+ * of it. `made`: the event it will be in the calendar once accepted, to take it back. */
+interface SaidEvent { when: EventWhen; clash: string[]; start: "said" | "guessed" | "unsure"; known: boolean; made?: { account: string; id: string } }
+/** What Zirma proposes for a line: its first event, and with it every one (`events`). `alone`: the proposal is that
+ * one event, once, and nothing else, so the row's one line says all a yes would do; any other proposal is shown step
+ * by step before it is decided. `once`: it is events and nothing else, none of which repeats. On the row of its todo
+ * it waits for one tap; one that is `plain` needs none. */
+export interface Slip extends SaidEvent { proposal: Proposal; alone: boolean; once: boolean; events: SaidEvent[] }
 type EventWhen = { start: string; end: string } | { date: string; endDate?: string };
 /** What a page knows of the calendar (its snapshot, or nothing where none is connected). */
 export interface CalendarSeen { events: readonly CalendarEvent[]; pending?: readonly CalendarPending[]; sources?: readonly CalendarSource[]; from?: string; to?: string }
 const NO_CALENDAR: CalendarSeen = { events: [] };
 /** What the rows show of the lines being read: the todos Zirma is reading now, the slips by todo, the todos whose
- * event is in the calendar (or on its way there), and the proposals this window is writing in by itself, which no
- * page asks about (by id). */
-export interface Said { reading: ReadonlySet<string>; slips: ReadonlyMap<string, Slip>; inCalendar: ReadonlySet<string>; writing: ReadonlySet<string> }
+ * event is in the calendar (or on its way there), the proposals this window is writing in by itself, which no page
+ * asks about (by id), and the todos whose words could not be read, by the run that failed, with a way to have them
+ * read again (`again`: by the user's own model, or by the API they just had the line moved to). `preferredModel`:
+ * what reads a line, as picked in Settings; null for the engine's own default. */
+export interface Said { reading: ReadonlySet<string>; slips: ReadonlyMap<string, Slip>; inCalendar: ReadonlySet<string>; writing: ReadonlySet<string>; unread: ReadonlyMap<string, Run>; again?(todo: string, by?: "own" | "api"): Promise<void>; preferredModel?: string | null }
 const NONE: ReadonlySet<string> = new Set();
-export const NOTHING_SAID: Said = { reading: NONE, slips: new Map(), inCalendar: NONE, writing: NONE };
+export const NOTHING_SAID: Said = { reading: NONE, slips: new Map(), inCalendar: NONE, writing: NONE, unread: new Map() };
 
 /** The todo a run's message was put down as, when it was. */
 export function landedTodo(run: Pick<Run, "context">): string | null {
@@ -82,11 +88,20 @@ export function slipReasons(slip: Slip): string[] {
 export const slipFor = (said: Said, proposalId: string | undefined): Slip | undefined =>
   proposalId ? [...said.slips.values()].find((slip) => slip.proposal.id === proposalId) : undefined;
 
-/** Said plainly (one-line.md 2.4): the words name the event's day and hour outright, the calendar is known for that
- * day and has nothing then, and the proposal is that one event and nothing else. It goes into the calendar without
- * a tap; anything short of this waits for one. */
+/** Said plainly (one-line.md 2.4): the words name the day and hour of every event proposed outright (or the days of
+ * a whole-day one), the calendar is known for those days and has nothing then, and the proposal is those events, each
+ * once, and nothing else. They go into the calendar without a tap; anything short of this waits for one. */
 export function plain(slip: Slip): boolean {
-  return slip.alone && slip.start === "said" && slip.known && slip.clash.length === 0 && !slip.proposal.stale;
+  return slip.once && !slip.proposal.stale && slip.events.every((event) => event.start === "said" && event.known && event.clash.length === 0);
+}
+
+/** A typed line nobody has made right: still the sentence, or an event only the rules have read, which put its day
+ * and hour on the todo and nothing in the calendar (useSaid.ts `byRules`). */
+function leftAsTyped(todo: Item): boolean {
+  if (todo.done || !todo.said) return false;
+  if (todo.title === todo.said) return true;
+  const typed = localDate(todo.createdAt), read = readLine(todo.said, typed), [one] = read;
+  return read.length === 1 && one.kind === "event" && one.title === todo.title && one.start === todo.at && (one.day ?? typed) === todo.due;
 }
 
 /** The todos whose event is in the calendar: one of the same name starting on the todo's day at its hour, there
@@ -101,35 +116,48 @@ function withEvent(todos: readonly Item[], calendar: CalendarSeen): Set<string> 
   return new Set(todos.filter((todo) => !todo.done && !todo.source && todo.due && todo.at && starts.has(`${todo.due} ${todo.at} ${todo.title}`)).map((todo) => todo.id));
 }
 
+/** What a proposed event carries, as far as its slip needs it. */
+interface Proposed { title?: string; when?: EventWhen; account?: string; calendarId?: string; eventId?: string; repeat?: unknown }
+
 /** What the rows show, from the runs and proposals the home node lists. */
 export function saidOf(runs: readonly Run[], proposals: readonly Proposal[], todos: readonly Item[], calendar: CalendarSeen = NO_CALENDAR): Said {
-  const reading = new Set<string>(), slips = new Map<string, Slip>(), landed = new Map<string, string>();
+  const reading = new Set<string>(), slips = new Map<string, Slip>(), landed = new Map<string, string>(), newest = new Map<string, Run>();
   const events = shownEvents(calendar);
   for (const run of runs) {
     const todo = landedTodo(run);
     if (!todo) continue;
     landed.set(run.id, todo);
     if (standing(run) === "busy") reading.add(todo);
+    // Newest first: a line read again goes by the last time.
+    if (!newest.has(todo)) newest.set(todo, run);
   }
   for (const proposal of proposals) {
     const from = proposal.runId ? landed.get(proposal.runId) : undefined;
     if (!from || proposal.state !== "open" || proposal.quiet) continue;
-    const event = proposal.steps.find((step) => step.op === "calendar.add")?.input as { title?: string; when?: EventWhen; account?: string; calendarId?: string; eventId?: string; repeat?: unknown } | undefined;
-    if (!event?.when) continue;
-    const { when } = event;
     // The words are kept on the todo the line landed as, with the day they were typed.
     const typed = todos.find((todo) => todo.id === from);
-    const day = "start" in when ? localDate(when.start) : when.date;
-    const start = typed?.said && "start" in when
-      ? startSaid(typed.said, localDate(typed.createdAt), { day, start: localTime(when.start), end: localTime(when.end) }) : "unsure";
-    slips.set(eventTodo({ ...event, when }, todos) ?? from, {
-      proposal, when, clash: clashing(when, events), start,
-      known: readFor(calendar, day), alone: proposal.steps.length === 1 && !event.repeat,
-      ...(event.account && event.calendarId && event.eventId ? { made: { account: event.account, id: `${event.calendarId}:${event.eventId}` } } : {}),
+    const proposed = proposal.steps.flatMap((step) => {
+      const input = step.input as Proposed | undefined;
+      return step.op === "calendar.add" && input?.when ? [{ ...input, when: input.when }] : [];
     });
+    if (!proposed.length) continue;
+    const said = proposed.map(({ when, account, calendarId, eventId }): SaidEvent => {
+      const timed = "start" in when, day = timed ? localDate(when.start) : when.date, last = timed ? day : when.endDate ?? day;
+      return {
+        when, clash: clashing(when, events), known: readFor(calendar, day) && readFor(calendar, last),
+        start: typed?.said ? startSaid(typed.said, localDate(typed.createdAt), timed ? { day, start: localTime(when.start), end: localTime(when.end) } : { day, through: last, start: null }) : "unsure",
+        ...(account && calendarId && eventId ? { made: { account, id: `${calendarId}:${eventId}` } } : {}),
+      };
+    });
+    const once = proposed.length === proposal.steps.length && !proposed.some((event) => event.repeat);
+    slips.set(eventTodo(proposed[0], todos) ?? from, { ...said[0], proposal, events: said, once, alone: once && said.length === 1 });
   }
   const inCalendar = withEvent(todos, calendar);
-  return reading.size || slips.size || inCalendar.size ? { reading, slips, inCalendar, writing: NONE } : NOTHING_SAID;
+  const unread = new Map([...newest].filter(([id, run]) => {
+    const todo = (run.state === "failed" || run.state === "interrupted") && !run.outcome?.receipts.length ? todos.find((one) => one.id === id) : undefined;
+    return todo && leftAsTyped(todo) && !inCalendar.has(id) && !slips.has(id);
+  }));
+  return reading.size || slips.size || inCalendar.size || unread.size ? { reading, slips, inCalendar, writing: NONE, unread } : NOTHING_SAID;
 }
 
 /** Where a todo is now, in a few words: "today", "Sat 9:00", "later". */
@@ -141,10 +169,20 @@ function whereWord(todo: Item, today: string): string {
   return todo.at ? `${said} ${todo.at}` : said;
 }
 const short = (title: string) => ([...title].length > 24 ? `${[...title].slice(0, 23).join("")}…` : title);
+/** Why a line could not be read, in a few words that end its sentence; nothing when the home node does not say. */
+export function unreadWhy(run: Run): string {
+  const why = errorText(run.outcome?.error).replace(/[.。]$/, "");
+  return why ? t("said.why", { why }) : "";
+}
+/** What the line at the foot says when the words could not be read: they are kept as typed, or on the day the rules
+ * found in them. Either way nothing went into the calendar, and the row has a way to try again. */
+export function unreadText(todo: Item, run: Run, today: string): string {
+  return todo.title === todo.said ? t("said.unread", { where: whereWord(todo, today), why: unreadWhy(run) }) : t("said.unreadDay", { where: whereWord(todo, today), why: unreadWhy(run) });
+}
 /** What the line at the foot says once Zirma has read: where the one todo went, or how many were put down. `written`:
- * one of them went into the calendar too. `away`: they are todos and nothing else, said on a page that does not show
+ * how many events went into the calendar too. `away`: they are todos and nothing else, said on a page that does not show
  * todos (the calendar), so it says that is where they are (one-line.md 2.8). */
-export function toldText(added: readonly Item[], today: string, { written = false, away = false } = {}): string {
+export function toldText(added: readonly Item[], today: string, { written = 0, away = false } = {}): string {
   const put = added.length === 1 ? t("said.put", { title: short(added[0].title), where: whereWord(added[0], today) }) : t("said.put.n", { n: added.length });
-  return written ? t("said.written", { put }) : away ? t("said.inTodos", { put }) : put;
+  return written > 1 ? t("said.written.n", { put, n: written }) : written ? t("said.written", { put }) : away ? t("said.inTodos", { put }) : put;
 }

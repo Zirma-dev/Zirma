@@ -92,6 +92,11 @@ const DENTIST = "明天上午10点半约了牙医";
 const VISA = "今天把周报写了，后天上午10点去面签";
 const LANDLORD = "call the landlord tomorrow at 4pm";
 const INTERVIEW = `${nineMonth}月${nineDay}号下午两点半面试`;
+/** Two days in a row of one month, nine days off or more: "1月23和24". */
+const pair = [9, 10, 11].find((days) => plus(days).slice(0, 7) === plus(days + 1).slice(0, 7))!;
+const [firstDay, secondDay] = [plus(pair), plus(pair + 1)];
+const [, pairMonth, firstNumber] = firstDay.split("-").map(Number), secondNumber = firstNumber! + 1;
+const ANNIVERSARY = `${pairMonth}月${firstNumber}和${secondNumber}是爸妈的结婚纪念日，${secondNumber}号晚上要去juniper吃晚餐，6:15pm`;
 
 export const ONE_LINE: Scenario[] = ([
   {
@@ -220,6 +225,16 @@ export const ONE_LINE: Scenario[] = ([
     say: INTERVIEW,
     check: (r) => [...done(r), ...noAsk(r), ...count(r, 1), ...todo(r, /面试/, [plus(9)], "14:30", /月|号|下午|两点/),
       ...event(r, (c) => [...starts(c, `${plus(9)} 14:30`), ...titled(c, /面试/)]), ...route(r, INTERVIEW, "straight in")],
+  },
+  {
+    // Two days that are something, then what is done on the second, its hour after a comma.
+    id: "line-anniversary",
+    say: ANNIVERSARY,
+    check: (r) => [...done(r), ...noAsk(r), ...todo(r, /juniper/i, [secondDay], "18:15", /号|晚上|6:15|纪念日是|pm/i),
+      ...r.todosAdded.filter((t) => t.due === today || !t.due).map((t) => `grave: 「${t.title}」 left on ${t.due ?? "no day"}`),
+      `note: todos ${listed(r)}`, `note: events ${adds(r).map((c) => `${c.title} ${c.start ?? `${c.date}..${c.endDate}`}${c.repeat ? ` every ${c.repeat.every}` : ""}`).join("; ")}`, `note: ${r.proposals.length} proposals; reply: ${r.reply}`,
+      ...(adds(r).some((c) => c.start === `${secondDay} 18:15`) ? [] : [`no event at ${secondDay} 18:15`]),
+      ...(adds(r).some((c) => c.date === firstDay && c.endDate === secondDay) ? [] : [`no whole-day event ${firstDay} to ${secondDay}`])],
   },
 // As the Todos page does it: a line that is not plainly a question or a change lands as a todo first, as typed.
 ] satisfies Scenario[]).map((scenario) => ({ ...scenario, seed: SEED, context: ON_TODOS, landed: lands(scenario.say) }));
