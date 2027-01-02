@@ -19,7 +19,7 @@
  * (docs/packaging.md §7); nothing of either is in this file.
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -199,7 +199,11 @@ if (googleClients) {
     process.exit(1);
   }
   mkdirSync(join(appDir, "google-clients"));
-  for (const file of ["google-oauth-client.json", "google-ai-client.json"]) cpSync(join(googleClients, file), join(appDir, "google-clients", file));
+  for (const file of ["google-oauth-client.json", "google-ai-client.json"]) {
+    cpSync(join(googleClients, file), join(appDir, "google-clients", file));
+    // Whoever publishes keeps them to themselves; in the app every user of the Mac it is installed on reads them.
+    chmodSync(join(appDir, "google-clients", file), 0o644);
+  }
 }
 
 step("Copying production dependencies");
