@@ -104,10 +104,16 @@
 .dk-ask:empty { display: none; }
 .dk-ask .ask { width: auto; max-width: 720px; margin: 0 auto; }
 /* Under a page of the notes, whose words keep the notes' column from the left (notes.css .nt-doc-wrap), the bar stands
-   under them, a little out to either side, as wide as their column. */
+   under them, a little out to either side, as wide as their column. Alone in the middle, the page is in the column of the
+   overview and the main thread: its words and the bar begin where theirs do (docs/design/desk.md §17.2), and words the user
+   made wider run on to the right. */
+.dk-mid[data-n="1"] > .dk-sheet { --column: max(56px, calc((100cqw - 720px) / 2)); }
 @container page (min-width: 721px) {
   .dk-sheet:not(.dk-web, .dk-talk) > .dk-ask { padding-inline: 40px; }
   .dk-sheet:not(.dk-web, .dk-talk) > .dk-ask .ask { max-width: 712px; margin: 0; }
+  .dk-mid[data-n="1"] .nt-doc-wrap { padding-left: var(--column); }
+  .dk-mid[data-n="1"] > .dk-sheet:not(.dk-web, .dk-talk) > .dk-ask { padding-inline: var(--column); }
+  .dk-mid[data-n="1"] > .dk-sheet:not(.dk-web, .dk-talk) > .dk-ask .ask { max-width: none; }
 }
 .dk-ask .ask::before { display: none; }
 /* What is said at the foot of the page (shell/tell.css) stands over the bar here too, not on it. */

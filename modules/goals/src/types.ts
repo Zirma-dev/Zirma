@@ -167,7 +167,7 @@ export interface GoalHands {
   doneThisWeek: number;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.todo_add", "goal.next_add", "goal.next_take", "goal.line", "goal.told_take"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.todo_add", "goal.todo_mark", "goal.next_add", "goal.next_take", "goal.line", "goal.told_take"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
 /** A web address's site as a goal keeps it for "Let Zirma read this site": its host, lower-cased, without `www.`; null

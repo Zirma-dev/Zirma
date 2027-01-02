@@ -1,8 +1,7 @@
-/** A goal as Zirma finds it when the user asks from there (docs/design/desk.md §17): what is next
- * (its to-dos), what the user keeps at hand, its links and the pages it has from elsewhere, its workbenches with the two
- * things each holds, the pages in its folder, and what the user has open when the question was asked from there. Nothing
- * here writes, and nothing is kept: it is read from the overview page, the folder, the todo list and the saved links as they
- * are now.
+/** A goal as Zirma finds it when the user asks from there (docs/design/desk.md §17): what is next (its to-dos), its links and
+ * the pages it has from elsewhere, its workbenches with the two things each holds, the pages in its folder, and what the
+ * user has open when the question was asked from there. Nothing here writes, and nothing is kept: it is read from the
+ * overview page, the folder, the todo list and the saved links as they are now.
  *
  * The goals module does not import the modules those belong to: the code that puts the home node together hands it
  * the little it reads of each (`GoalTodos`, `GoalLinks`). */
@@ -50,8 +49,6 @@ export interface GoalReading {
   overview: string | null;
   /** Its open to-dos, a line each: the user's, then those that wait on someone. */
   next: string[];
-  /** What the user keeps at hand. */
-  hand: string[];
   /** Its web pages, and conversations begun elsewhere, in the user's order; then what Zirma found and the user has not
    * taken yet. */
   links: string[];
@@ -119,7 +116,7 @@ export function readingOf(world: World, deps: { library: Library; todos?: GoalTo
   const widgets = overview ? parsePage(overview.text).blocks.map((source) => widgetOf(source.block)) : [];
   let links: Map<string, LinkLike> | null = null;
   const saved = () => (links ??= new Map((deps.links?.(world) ?? []).map((one) => [one.url, one])));
-  const { kept, hand } = overview ? overviewItems(deps.library, goal.folder, overview.text) : { kept: [], hand: [] };
+  const kept = overview ? overviewItems(deps.library, goal.folder, overview.text).kept : [];
   const found = widgets.flatMap((widget) => (widget && kindNow(widget.kind) === "links" ? linksOf(widget) : []))
     .flatMap(({ link }) => (link.found !== undefined && link.to.kind === "web" ? [lineOf({ ...link.to, name: link.name }, saved, link.found)] : []));
   const line = (item: BenchItem) => lineOf(item, saved);
@@ -131,7 +128,6 @@ export function readingOf(world: World, deps: { library: Library; todos?: GoalTo
   return {
     goal, overview: overview?.id ?? null,
     next: todoLines(handsOf(world, deps.todos, goal.id)),
-    hand: hand.map(line),
     links: [...kept.filter((item) => item.kind !== "page").map(line), ...found],
     borrowed: kept.filter((item) => item.kind === "page").map(line),
     benches: goal.benches.filter((bench) => !bench.archived).map((bench) => ({ name: bench.name || titleOf(bench.page), holds: bench.items.map(line) })),
@@ -188,7 +184,6 @@ export function formatReading(reading: GoalReading, webs: MiddleWebs = NO_WEBS):
   };
   if (reading.next.length) list("Next, its open to-dos", reading.next);
   else lines.push("No open to-dos on it.");
-  list("Kept at hand by the user", reading.hand);
   list("Its links, in the user's order", reading.links);
   list("Pages it has from elsewhere in the notes", reading.borrowed);
   list("Its workbenches, each a name the user gave two items side by side, the left one first", reading.benches.map((bench) => `${bench.name}: ${bench.holds.join("; ") || "nothing yet"}`));

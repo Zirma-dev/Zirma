@@ -1,6 +1,7 @@
 /** An open goal on a phone (docs/design/desk.md §17.9): the notes' own page over its folder, one page at a time, with its
  * overview (OnPhone.tsx) where Recent is and its pages in the drawer. */
 import { useMemo, type ReactNode } from "react";
+import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { atTodo } from "../../noteItem.ts";
@@ -14,13 +15,14 @@ import { useOpenPage } from "../note/useOpenPage.ts";
 import { usePageMoves } from "../note/usePageMoves.ts";
 import { openHere } from "../note/useTreeDrag.ts";
 import { FolderFrame, LibraryMissing, useDrawer, useFolderPages, type ForNotes } from "./folder.tsx";
+import { NextNow } from "./NextNow.tsx";
 import { within } from "./PageSheet.tsx";
 import { useGoalWorld } from "./world.ts";
 
 const NONE_KEPT: [] = [], NOTHING = () => undefined;
 
 export function PhoneFolder({ goal, notes: snapshot, covers, page, head, home, go, forNotes }: {
-  goal: { name: string; folder: string };
+  goal: GoalSummary;
   notes: NotesSnapshot | undefined;
   covers: ReadonlySet<string>;
   /** The page of the folder that is open, as the address names it; null on the overview. */
@@ -50,7 +52,7 @@ export function PhoneFolder({ goal, notes: snapshot, covers, page, head, home, g
       side={<NotesSide yours={yours} kept={NONE_KEPT} at={at} open={unfolded} marked={marked} fresh={null} deleted={0} scope={{ root: goal.folder, head }}
         connect={folder.connecting} drag={folder.drag} onOpen={(id) => void openPage(id)} onNew={(parent) => void makes.newPage(parent)} onToggle={folder.toggle} onDeleted={NOTHING} />}
       cards={<>{drawn.answer.card}{connect.card}<SheetCards sheet={drawn} /></>}>
-      <SheetTop sheet={drawn} lead={<button type="button" className="nt-ib nt-only-narrow" onClick={drawer.show} aria-label={t("notes.pages")}><Icon name="rail" /></button>} />
+      <SheetTop sheet={drawn} tools={at && <NextNow goal={goal} />} lead={<button type="button" className="nt-ib nt-only-narrow" onClick={drawer.show} aria-label={t("notes.pages")}><Icon name="rail" /></button>} />
       <LibraryMissing notes={snapshot} />
       <div className="nt-scroll">
         {!at && home}

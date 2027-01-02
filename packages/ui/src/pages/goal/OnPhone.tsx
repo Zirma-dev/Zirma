@@ -15,6 +15,7 @@ import type { ItemInfo } from "./names.tsx";
 import { EMPTY, isWeb } from "./middle.ts";
 import { Overview } from "./Overview.tsx";
 import { useGoalItems, type OpenGoal } from "./openGoal.ts";
+import { PhoneLists } from "./PhoneLists.tsx";
 import { isKnown, notesShared } from "./shared.ts";
 import { useGoalWorld } from "./world.ts";
 
@@ -44,8 +45,8 @@ export function OnPhone({ goal, refresh, pages, covers, info, conversations, lin
   const [begun, setBegun] = useState<string | null>(null), goesOn = goal.thread ?? begun, holdTalks = line?.holdTalks;
   const about = useMemo(() => mainAbout(goal, pages ?? []), [goal, pages]);
   useEffect(() => holdTalks?.({ goesOn, holding: null, open: about, take: setBegun }), [holdTalks, goesOn, about]);
-  const near = useMemo(() => (pages ?? []).filter((one) => ownPage(one, goal, covers)).sort((a, b) => b.mtime - a.mtime).map((one) => one.id), [pages, goal, covers]);
+  const own = useMemo(() => (pages ?? []).filter((one) => ownPage(one, goal, covers)).map((one) => one.id), [pages, goal, covers]);
   const overview = goal.pages.overview;
-  return <Overview opened={opened} words={goal.words} refresh={refresh} overview={overview} icon={(overview && info.page(overview)?.icon) || null} work={null} near={near} failed={failed} problem={problem}
-    start={<button type="button" className="dk-chip" onClick={onCard} title={t("goals.obj.title")}><Icon name="folder" /><b>{goal.name}</b></button>} />;
+  return <Overview opened={opened} words={goal.words} refresh={refresh} overview={overview} icon={(overview && info.page(overview)?.icon) || null} work={null} failed={failed} problem={problem}
+    start={<button type="button" className="dk-chip" onClick={onCard} title={t("goals.obj.title")}><Icon name="folder" /><b>{goal.name}</b></button>}><PhoneLists opened={opened} own={own} /></Overview>;
 }

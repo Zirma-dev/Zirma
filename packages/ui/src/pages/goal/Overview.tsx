@@ -1,10 +1,10 @@
 /** A goal's overview (docs/design/desk.md §17.2): only what its side does not already say. The icon and the user's own
- * sentence over three things: where to go back to ("Pick up": the last two side by side, then the workbenches kept, a picture
- * each, in the order the user drags them to), what can be done ("Next", NextUp.tsx), and the few notes and links the user
- * keeps "At hand". Nothing on it is put there or sorted by Zirma, and nothing on it is asked of a model. A question in
- * the bar goes to the main thread, which opens. A phone (OnPhone.tsx) has no middle to go back to and no side: there "Pick up"
- * is left out, and what the goal has from elsewhere is under "At hand". */
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+ * sentence over two things: where to go back to ("Pick up": what was open last, then the workbenches kept, a picture each,
+ * in the order the user drags them to), and what can be done ("Next", NextUp.tsx). Nothing on it is put there or sorted by
+ * Zirma, and nothing on it is asked of a model. A question in the bar goes to the main thread, which opens; what is dragged
+ * here from elsewhere becomes the goal's, and is in its side. A phone (OnPhone.tsx) has no middle to go back to and no side:
+ * there "Pick up" is left out, and the goal's notes and links are under "Next". */
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { SENTENCE_MAX, type GoalSummary } from "@zirma/module-goals/types";
 import { PAGE_ICONS } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
@@ -15,16 +15,15 @@ import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useAct } from "../../shell/Tell.tsx";
 import { PageGlyph } from "../note/pageIcons.tsx";
 import type { BenchActs } from "./benchActs.ts";
-import { movedBeside, type Bench, type ListOf } from "./benchBook.ts";
-import { carried, dropped, edgeOf, heldBench, heldItem, holdBench, holdItem, useDropPlaces, type Carried, type DropProps } from "./drag.ts";
+import type { Bench } from "./benchBook.ts";
+import { dropped, edgeOf, heldBench, holdBench, useDropPlaces, type DropProps } from "./drag.ts";
 import { ActMenu, Float, type Act } from "./Float.tsx";
 import { useGoalOp } from "./goalOp.ts";
 import { benchName, itemName, ItemMark } from "./names.tsx";
 import { NextUp } from "./NextUp.tsx";
-import { isChat, isWeb, itemFrom, type Pair } from "./middle.ts";
-import { isAtHand, isTheirs, keptActs, nearby, itemActs, type ListsFailed, type OpenGoal } from "./openGoal.ts";
+import { isChat, itemFrom, type Pair } from "./middle.ts";
+import { isTheirs, type ListsFailed, type OpenGoal } from "./openGoal.ts";
 import { Naming } from "./GoalBar.tsx";
-import { ItemPick } from "./ItemPick.tsx";
 import { useZones, Zones } from "./zones.tsx";
 import "./overview.css";
 
@@ -37,7 +36,7 @@ interface Work {
   onLast(): void;
   onBench(bench: Bench): void;
 }
-export function Overview({ opened, words, refresh, overview, icon, work, near, failed, problem, start, status }: {
+export function Overview({ opened, words, refresh, overview, icon, work, failed, problem, start, status, children }: {
   opened: OpenGoal;
   /** The user's words that the sentence was made of (types.ts `GoalDetail.words`); empty when it is their own. */
   words: string;
@@ -46,21 +45,21 @@ export function Overview({ opened, words, refresh, overview, icon, work, near, f
   overview: string | null; icon: string | null;
   /** Null where there is no middle. */
   work: Work | null;
-  /** What "At hand"'s ＋ offers first: the goal's own. */
-  near: readonly string[];
+  /** That what the goal has from elsewhere could not be read. */
   failed: ListsFailed;
   /** That the goal itself could not be read, with the way to try again; null while it could. */
   problem: ReactNode;
   /** First on the page: the way to the side, while it is folded away; on a phone, whose folder it is. */
   start: ReactNode;
   status?: ReactNode;
+  /** Under "Next": on a phone, its notes and links. */
+  children?: ReactNode;
 }) {
   const { goal, making } = opened;
-  const elsewhere = useMemo(() => (work ? NONE : nearby(opened, "web")), [work, opened]);
   const page = useRef<HTMLDivElement>(null);
-  const zones = useZones<"hand">((held) => {
-    if (typeof held === "object" && (isChat(held.item) || isAtHand(opened, held.item))) return [];
-    return [{ key: "hand", way: "hand", label: t("atHand.put"), icon: "pin", left: 0, top: 0, width: page.current!.offsetWidth, height: page.current!.offsetHeight }];
+  const zones = useZones<"keep">((held) => {
+    if (typeof held === "object" && (isChat(held.item) || isTheirs(opened, held.item))) return [];
+    return [{ key: "keep", way: "keep", label: t("theme.keep"), icon: "plus", left: 0, top: 0, width: page.current!.offsetWidth, height: page.current!.offsetHeight }];
   });
   return (
     <div ref={page} className="ov">
@@ -69,14 +68,12 @@ export function Overview({ opened, words, refresh, overview, icon, work, near, f
       <div className="ov-scroll"><div className="ov-in">
         <header className="ov-head"><Face hue={goal.hue} overview={overview} icon={icon} refresh={refresh} /><Sentence goal={goal} />{words && <TheirWords words={words} />}</header>
         {problem}
+        {failed && <ReadFailed error={failed.error} retry={failed.again} />}
         {work && <PickUp opened={opened} {...work} />}
-        <div className="ov-two">
-          <NextUp goal={goal} />
-          <Listed opened={opened} list="hand" near={near} failed={failed} />
-          {!work && <Listed opened={opened} list="kept" near={elsewhere} failed={null} />}
-        </div>
+        <NextUp goal={goal} />
+        {children}
       </div></div>
-      <Zones zones={zones} onLet={(event) => void dropped(event, making).then((come) => { if (come.length) opened.hand(come); })} />
+      <Zones zones={zones} onLet={(event) => void dropped(event, making).then((come) => { if (come.length) opened.keep(come); })} />
     </div>
   );
 }
@@ -181,7 +178,7 @@ function PickUp({ opened, last, benches, acts, onLast, onBench }: Work & { opene
   );
 }
 
-/** Two side by side as a small window of the app: a half each, with its icon and its name. */
+/** What is open there as a small window of the app: one, or two side by side with a half each, by its icon and its name. */
 function Picture({ opened, sheets, name, naming, onOpen, onMenu, onDrag, drop }: {
   opened: OpenGoal;
   sheets: readonly { item: string; name: string }[];
@@ -204,48 +201,5 @@ function Picture({ opened, sheets, name, naming, onOpen, onMenu, onDrag, drop }:
       {naming}
       {onMenu && !naming && <button type="button" className="nt-ib ov-card-more" aria-haspopup="menu" aria-label={t("desks.more", { name })} title={t("desks.moreShort")} onClick={(event) => onMenu(event.currentTarget)}><Icon name="more" /></button>}
     </div>
-  );
-}
-
-/* ── "At hand" ── */
-
-const NONE: readonly string[] = [];
-/** One of the goal's lists: what is at hand, or what it has from elsewhere that is not (a phone's, in place of the side). */
-const LISTED = {
-  hand: { name: "over.hand", add: "atHand.put", from: "desk.pick.near", kinds: ["page", "web"], acts: itemActs },
-  kept: { name: "desk.links", add: "desk.add.link", from: "theme.add.fromLinks", kinds: ["web"], acts: keptActs },
-} as const;
-function Listed({ opened, list, near, failed }: { opened: OpenGoal; list: ListOf; near: readonly string[]; failed: ListsFailed }) {
-  const { pool, making, lists } = opened, { info } = pool, said = LISTED[list];
-  const entries = useMemo(() => (list === "hand" ? lists.hand : lists.kept.filter((entry) => entry.kind !== "chat" && !isAtHand({ lists }, itemFrom(entry)))), [list, lists]);
-  const all = useMemo(() => entries.map(itemFrom), [entries]);
-  const put = (come: readonly string[]) => (list === "hand" ? opened.hand(come) : opened.keep(come));
-  const [adding, setAdding] = useState<HTMLElement | null>(null);
-  const [menu, setMenu] = useState<{ item: string; by: HTMLElement } | null>(null);
-  const place = useDropPlaces<"before" | "after">();
-  const takes = (kind: Carried | null) => kind === "item" && !!heldItem() && all.includes(heldItem()!);
-  return (
-    <section aria-label={t(said.name)}>
-      <h2 className="ov-h">{t(said.name)}<button type="button" className="nt-ib" aria-haspopup="dialog" aria-expanded={!!adding} onClick={(event) => setAdding(adding ? null : event.currentTarget)} aria-label={t(said.add)} title={t(said.add)}><Icon name="plus" /></button></h2>
-      {failed && <ReadFailed error={failed.error} retry={failed.again} />}
-      {!!all.length && <div className="ov-hands">
-        {entries.map((entry) => {
-          const item = itemFrom(entry), name = itemName(entry, item, info), gone = !isWeb(item) && !opened.there(item);
-          return (
-            // biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right button are more ways to do what its buttons do
-            <div key={item} className="ov-hand" data-gone={gone || undefined} draggable={!gone} onDragStart={(event) => holdItem(event, item, name)} onContextMenu={(event) => { event.preventDefault(); setMenu({ item, by: event.currentTarget }); }}
-              {...place(item, (event) => (takes(carried(event.dataTransfer)) && heldItem() !== item ? edgeOf(event, true) : null), (_event, edge) => { const held = heldItem(); if (held) opened.sort(list, movedBeside(all, held, item, edge)); })}>
-              <button type="button" className="ov-hand-main" aria-disabled={gone || undefined} title={gone ? t("bench.links.gone") : name} onClick={() => { if (!gone) opened.open(item); }}><i><ItemMark item={item} info={info} /></i><span>{name}</span></button>
-              <button type="button" className="nt-ib ov-hand-more" aria-haspopup="menu" aria-label={t("desks.more", { name })} title={t("desks.moreShort")} onClick={(event) => { const by = event.currentTarget; setMenu((was) => (was?.by === by ? null : { item, by })); }}><Icon name="more" /></button>
-            </div>
-          );
-        })}
-      </div>}
-      {adding && (
-        <ItemPick by={adding} label={t(said.add)} kinds={said.kinds} near={near} nearName={t(said.from)} has={(item) => (list === "hand" ? isAtHand(opened, item) : isTheirs(opened, item))} pool={pool} making={making}
-          onPick={put} onMade={(page) => put([page])} onClose={() => setAdding(null)} />
-      )}
-      {menu && <ActMenu by={menu.by} label={info.name(menu.item)} acts={said.acts(opened, menu.item)} onClose={() => setMenu(null)} />}
-    </section>
   );
 }

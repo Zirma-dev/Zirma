@@ -10,7 +10,7 @@ import { updateSettings } from "@zirma/core";
 import { createGoalsModule } from "@zirma/module-goals";
 import { createLinksModule, listClips } from "@zirma/module-links";
 import { createNotesModule, indexLibrary } from "@zirma/module-notes";
-import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
+import { addTodo, deleteTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 export const WORDS = {
@@ -80,7 +80,7 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
   const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
   const links = createLinksModule({ fetcher: async (url) => ({ url }), icons: async () => null, covers: async () => null });
   const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }),
-    todoList: { add: (world, todo) => addTodo(world, todo).todo, remove: (world, id) => deleteTodo(world, { id }) }, links: (world) => listClips(world) });
+    todoList: { add: (world, todo) => addTodo(world, todo).todo, mark: (world, id, status) => updateTodo(world, { id }, { status }), remove: (world, id) => deleteTodo(world, { id }) }, links: (world) => listClips(world) });
   const w = WORDS[locale], asked = [];
   const { home, base, op } = await serve({ modules: [todoModule, links, notes, goals], engine: { submit: async (request) => { asked.push({ goal: request.goal, context: request.context, thread: request.thread }); return { reply: w.reply }; } } });
   updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
@@ -142,7 +142,7 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
     row: (name) => tab.locator(".gl-nav .nt-node").filter({ has: tab.locator(".nt-name", { hasText: only(name) }) }),
     /** A row pressed. */
     press: (name) => world.row(name).locator(".nt-node-main").click(),
-    /** A row's ···, or a picture's or a tile's: its menu open. */
+    /** A row's ···, or a picture's: its menu open. */
     async menu(of) { await of.hover(); await of.locator(":scope > [aria-haspopup=menu]").click(); await tab.locator("[role=menuitem]").first().waitFor(); },
     /** The goal's two lists, and its workbenches, as the home node has them. */
     items: async () => (await (await fetch(`${base}/api/queries/goal.items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: goal } }) })).json()).result,
@@ -150,11 +150,16 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
     /** "Pick up": the names of the pictures, "Last time" among them; and one of them. */
     pictures: () => tab.locator(".ov-card-main > b").allTextContents(),
     picture: (name) => tab.locator(".ov-card").filter({ has: tab.locator(".ov-card-main > b", { hasText: only(name) }) }),
-    /** "Next" and "At hand", as they stand. */
-    todos: () => tab.locator(".ov-todo-name").allTextContents(),
-    todo: (name) => tab.locator(".ov-todo").filter({ has: tab.locator(".ov-todo-name", { hasText: only(name) }) }),
-    hand: () => tab.locator(".ov-hand-main > span").allTextContents(),
-    tile: (name) => tab.locator(".ov-hand").filter({ has: tab.locator(".ov-hand-main > span", { hasText: only(name) }) }),
+    /** The goal's to-dos, as "Next" or the list the top bar opens has them; one of them, its circle and its name to press;
+     * and what the top bar says is in progress. */
+    todos: () => tab.locator(".ov-todo-main > span").allTextContents(),
+    todo: (name) => tab.locator(".ov-todo").filter({ has: tab.locator(".ov-todo-main > span", { hasText: only(name) }) }),
+    tick: (name) => world.todo(name).locator(".ov-tick").click(),
+    mark: (name) => world.todo(name).locator(".ov-todo-main").click(),
+    now: () => tab.locator(".gl-now-open > span").allTextContents(),
+    /** A phone's lists of the goal's notes and links: the names in one, and a line of it. */
+    listed: (label) => tab.locator(`.ov section[aria-label="${label}"] .ov-item-main > span:last-child`).allTextContents(),
+    line: (name) => tab.locator(".ov-item").filter({ has: tab.locator(".ov-item-main > span:last-child", { hasText: only(name) }) }),
     /** What the top bar says: the goal, and the workbench open in it. */
     top: () => tab.locator(".gl-top .topbar-title > span:last-child, .gl-top-bench > span:last-child").allTextContents(),
     /** What the middle shows, left then right, `:use` on the one in use: a page by its title, a web page and a

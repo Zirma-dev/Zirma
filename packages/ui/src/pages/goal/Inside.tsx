@@ -28,6 +28,7 @@ import {
   arrived, asked, benchOfPair, benchOut, besideOf, cleared, middleScope, filled, goesOnAt, halfOf, hasRoom, inUse, isAnswer, isPage, isChat, isItem, isWeb, entryOf, entriesOf,
   laid, namedOf, NEW_CHAT, setAside, THREAD_ITEM, pairOf, placed, chatOf, chatItem, itemFrom, turned, webAt, webItem, withBlank, type MiddleState, type Sheet,
 } from "./middle.ts";
+import { NextNow } from "./NextNow.tsx";
 import { Overview } from "./Overview.tsx";
 import type { SheetChat, ChatToNotes } from "./ChatSheet.tsx";
 import { unfoldGroup } from "./folds.ts";
@@ -191,9 +192,9 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   };
 
   const opened = useMemo<OpenGoal>(() => ({ ...has, goal, middle: state, there, open, beside, browse }), [has, goal, state, there, open, beside, browse]);
-  /** What the goal has, what is at hand first: its main thread, its pages (the latest first), what it has from elsewhere. */
+  /** What the goal has: its main thread, its pages (the latest first), what it has from elsewhere. */
   const all = useMemo(() => [...new Set([
-    THREAD_ITEM, ...lists.hand.map(itemFrom),
+    THREAD_ITEM,
     ...(pages ?? NO_PAGES).filter((one) => ownPage(one, goal, covers)).sort((a, b) => b.mtime - a.mtime).map((one) => one.id),
     ...lists.kept.map(itemFrom),
   ])].filter((one) => !isPage(one) || there(one)), [lists, pages, goal, covers, there]);
@@ -326,14 +327,16 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   const last = state.last && !benchOfPair(state.last, rows.filter((one) => !one.archived)) ? state.last : null;
   return (
     <ThreadContext value={mainThread}>
-      <GoalBar bar={bar} name={goal.name} icon={icon} hue={goal.hue} bench={out ? out.name || t("thing.desk") : null} called={called} onSave={(name) => { if (pair) benchActs.save(name, pair); }} />
+      <GoalBar bar={bar} name={goal.name} icon={icon} hue={goal.hue} bench={out ? out.name || t("thing.desk") : null} called={called} onSave={(name) => { if (pair) benchActs.save(name, pair); }}>
+        {!onOverview && <NextNow goal={goal} />}
+      </GoalBar>
       <FolderFrame name={goal.name} host={side} drawer={drawer} part="side" orders={own.orders} cards={own.card}
         side={<GoalSide opened={opened} own={own} chats={chats} tuck={tuck} fresh={fresh} settings={settings} onOverview={toOverview} onAll={onAll} />}>
         <LibraryMissing notes={notes} />
         <div className="nt-scroll">
           <div ref={sized} className="dk">
             {onOverview ? (
-              <Overview opened={opened} words={main?.words ?? ""} refresh={refresh} overview={overview} icon={icon} near={all.filter((one) => !isChat(one))} failed={failed}
+              <Overview opened={opened} words={main?.words ?? ""} refresh={refresh} overview={overview} icon={icon} failed={failed}
                 problem={problem} start={lead} status={own.status} work={{ last, benches: rows, acts: benchActs, onLast: () => apply((was) => laid(was, was.last ?? [], there)), onBench: openBench }} />
             ) : <>
               {own.status}

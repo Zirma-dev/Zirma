@@ -92,10 +92,9 @@ for (const locale of ["zh", "en"]) {
     const kept = [w.door, w.door2];
 
     // The folder opens on its overview: no component of its page, nor the page; its side has that page's own web links
-    // in their order, and not the one Zirma found; the one kept at the top is at hand.
+    // in their order, and not the one Zirma found; the one kept at the top is one of them, as the others are.
     await page.goto(`${base}/#p=goal.home&item=${goal.id}`);
-    await page.locator(".ov-hand-main").first().waitFor();
-    assert.deepEqual(await page.locator(".ov-hand-main").allTextContents(), [w.door]);
+    await page.locator(".ov-todo-add").waitFor();
     assert.equal(await page.locator(".bw, .nt-doc[data-bench]").count(), 0);
     assert.deepEqual(await rows(), kept);
     assert.deepEqual(await untidy(page), TIDY);
@@ -116,7 +115,7 @@ for (const locale of ["zh", "en"]) {
     assert.equal(await page.locator(".nt-desk-of span").textContent(), w.overviewOf);
     assert.deepEqual(await untidy(page), TIDY);
     await page.locator(".nt-desk-of button", { hasText: w.toOverview }).click();
-    await page.locator(".ov-hand-main").first().waitFor();
+    await page.locator(".ov-todo-add").waitFor();
     assert.equal(await page.locator(".gl-top h1").textContent(), w.name);
     assert.equal(await page.locator(".ov-head h1").textContent(), w.sentence);
     assert.deepEqual(await rows(), kept);
@@ -152,10 +151,10 @@ test("A folder without the overview's page opens on its overview; in the notes a
   await page.goto(`${base}/#p=goal.home&item=${goal.id}`);
   // The folder opens on its overview all the same, with nothing listed, on a wide window and on a phone.
   await page.locator(".ov-todo-add").waitFor();
-  assert.equal(await page.locator(".ov-card, .ov-hand-main, .gl-group .gl-row").count(), 0);
+  assert.equal(await page.locator(".ov-card, .gl-group .gl-row").count(), 0);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.locator(".dk-chip b", { hasText: "Running" }).waitFor();
-  assert.equal(await page.locator(".ov-hand-main").count(), 0);
+  assert.equal(await page.locator(".ov-item").count(), 0);
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // In the notes a zirma block is the code block it is written as, like any other.

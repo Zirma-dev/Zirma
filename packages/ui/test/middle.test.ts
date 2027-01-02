@@ -102,10 +102,11 @@ test("another conversation chosen in a conversation's head turns that sheet, and
   assert.deepEqual(shows(turned(one("talk:c1"), 0, "talk:c2")), ["talk:c2", null, "left"]);
 });
 
-test("“last” is the last two side by side; the last one open only while there never were two", () => {
+test("“last” is what was open last, one or two side by side; the main thread alone is none", () => {
   assert.deepEqual([one("Plan").last, filled(one("Plan"), "Solutions").last, one(THREAD_ITEM).last], [["Plan", null], ["Solutions", null], null]);
   const pair = two("Plan", "Solutions");
-  assert.deepEqual([pair.last, cleared(pair).last, filled(pair, "Interviews").last], [["Plan", "Solutions"], ["Plan", "Solutions"], ["Plan", "Solutions"]]);
+  assert.deepEqual([pair.last, cleared(pair).last, filled(pair, "Interviews").last], [["Plan", "Solutions"], ["Plan", "Solutions"], ["Interviews", null]]);
+  assert.deepEqual([filled(pair, THREAD_ITEM).last, cleared(filled(pair, "Interviews")).last], [["Plan", "Solutions"], ["Interviews", null]], "the main thread has its own row");
   assert.deepEqual(two("Solutions", THREAD_ITEM).last, ["Solutions", THREAD_ITEM]);
   assert.deepEqual(asked(using(pair, "left"), "c1").last, ["Plan", "Solutions"], "a question asked there is not a pair");
   assert.deepEqual(asked(one("Plan"), "c1").last, ["Plan", null]);

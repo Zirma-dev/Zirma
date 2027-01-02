@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createPiEngine } from "@zirma/engine-pi";
-import { addTodo, calendarTodoBridge, deleteTodo, listTodos, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
+import { addTodo, calendarTodoBridge, deleteTodo, listTodos, moveNoteSources, noteTodoBridge, todoModule, updateTodo } from "@zirma/module-todo";
 import { calendarForTodos, calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { fetchCard, linksModule, listClips, listTopics, topicPath, topicTree } from "@zirma/module-links";
@@ -80,7 +80,11 @@ const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesMo
   // Looking through them for a goal, it reads their category too.
   links: (world) => { const tree = topicTree(listTopics(world)); return listClips(world).map((clip) => ({ ...clip, topic: topicPath(tree, clip.topicId) })); },
   // What the user agrees to in a goal's main thread goes on the todo list, and can be taken off again.
-  todoList: { add: (world, todo) => addTodo(world, todo).todo, remove: (world, id) => { deleteTodo(world, { id }); } } })];
+  // The one they are at now is marked there too.
+  todoList: {
+    add: (world, todo) => addTodo(world, todo).todo, mark: (world, id, status) => { updateTodo(world, { id }, { status }); },
+    remove: (world, id) => { deleteTodo(world, { id }); },
+  } })];
 // What joins them: calendar events become todos by themselves (which ones is the user's choice, on the Todos page),
 // and a note's to-do and its todo are ticked together. Each is handed the module it reads from.
 const BRIDGES = [calendarTodoBridge(calendarForTodos), noteTodoBridge(notesModule.tasks)];
