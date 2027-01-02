@@ -31,6 +31,8 @@ export interface ZirmaPanelProps {
   figure: FigureState;
   phone: boolean;
   highlighted: ReadonlySet<string>;
+  /** The model a conversation that chose none runs on (Settings). */
+  preferredModel?: string | null;
   /** The page beside Zirma: what a question asked now is about. */
   view?: PageView;
   /** A page's title by its key, for "asked on" labels. */
@@ -53,7 +55,7 @@ export interface ZirmaPanelProps {
 
 /** Zirma beside the page: a conversation's head (talk-views.md §2.1 1) under the figure Zirma speaks from (Says.tsx;
  * it moves into the ask bar with V2), then the open conversation, on the paper every conversation is on. */
-export function ZirmaPanel({ selected, title, figure, phone, highlighted, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose, leaving, talks }: ZirmaPanelProps) {
+export function ZirmaPanel({ selected, title, figure, phone, highlighted, preferredModel, view, pageTitle, automationTitle, onEvent, onView, onStarted, onOpenChats, onClose, leaving, talks }: ZirmaPanelProps) {
   const open = talks?.list.find((one) => one.id === selected);
   const name = selected ? open?.title || title || t("conv.new") : t("conv.new");
   // Where it is open: the page, and the thing open on it ("Notes · Study plan").
@@ -79,7 +81,7 @@ export function ZirmaPanel({ selected, title, figure, phone, highlighted, view, 
       {/* A conversation that fails to draw takes only itself down: the header above still closes the panel, and
           another conversation (or a new one) tries again. */}
       <CrashGuard part="panel" resetKey={selected ?? "new"}>
-        <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim
+        <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim preferredModel={preferredModel}
           context={view?.context} suggestions={view?.suggestions ?? []} pageTitle={pageTitle} automationTitle={automationTitle}
           onEvent={onEvent} onView={onView} onStarted={onStarted} />
       </CrashGuard>

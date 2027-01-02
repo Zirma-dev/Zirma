@@ -20,11 +20,11 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 const WORDS = {
   zh: {
     root: "Goals", overviewPage: "Overview", plan: "Plan", name: "面试", sentence: "三月前把常见题型过一遍", todo: "做完 146，补上 put 的淘汰", placeholder: /^问 /, ask: "桌上现在有什么？", askPage: "这一页还差什么？",
-    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintGoal: "跟主线说…", hintPage: "问这一页…", hintMore: "接着说…", about: "Plan", over: "总览", main: "主线", back: "上一页", askMake: "把这些整理成一页", made: "常见题型",
+    askMore: "那下一步呢？", reply: "清单里有一件。", goals: "目标", hintGoal: "跟主线说…", hintPage: "问这一页…", about: "Plan", over: "总览", main: "主线", back: "上一页", askMake: "把这些整理成一页", made: "常见题型",
   },
   en: {
     root: "Goals", overviewPage: "Overview", plan: "Plan", name: "Interviews", sentence: "Cover the common patterns before March", todo: "Finish 146: eviction in put", placeholder: /^Ask /, ask: "What is on the desk now?",
-    askPage: "What is this page missing?", askMore: "What next, then?", reply: "One thing is on the list.", goals: "Goals", hintGoal: "Tell the main thread…", hintPage: "Ask about this page…", hintMore: "Go on…",
+    askPage: "What is this page missing?", askMore: "What next, then?", reply: "One thing is on the list.", goals: "Goals", hintGoal: "Tell the main thread…", hintPage: "Ask about this page…",
     about: "Plan", over: "Overview", main: "Main thread", back: "Previous page", askMake: "Make a page of these", made: "Patterns",
   },
 };
@@ -99,7 +99,7 @@ async function open(t, locale, width, height = 800) {
   const broke = [];
   page.on("pageerror", (error) => broke.push(error.message));
   const bar = page.locator("main.page > .ask");
-  const field = bar.locator(".ask-form [role=combobox]");
+  const field = bar.locator(".ask-form textarea");
   return {
     page, base, op, w, broke, goal, folder, bar, field, letGo,
     /** The question that reached the stand-in, once `count` have. */
@@ -123,7 +123,7 @@ async function open(t, locale, width, height = 800) {
 }
 
 /** The bar drawn at the foot of a sheet or a conversation: its field. */
-const footField = (page, where) => page.locator(`${where} > .dk-ask .ask-form [role=combobox]`);
+const footField = (page, where) => page.locator(`${where} > .dk-ask .ask-form textarea`);
 
 for (const locale of ["zh", "en"]) {
   for (const width of [1180, 760]) {
@@ -171,7 +171,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".dk-sheet").count(), 1);
       assert.equal(await page.locator(".ov").count(), 0);
       await until(async () => (await item()) === `${goal}/t/main`, "the address names the main thread");
-      assert.equal(await footField(page, ".dk-sheet.dk-talk").getAttribute("placeholder"), w.hintMore);
+      assert.equal(await footField(page, ".dk-sheet.dk-talk").getAttribute("placeholder"), "");
       await until(() => footField(page, ".dk-sheet.dk-talk").evaluate((el) => el === document.activeElement), "the cursor came along");
       assert.equal(await page.locator(".ask-card").count(), 0);
       assert.deepEqual(await untidy(page), TIDY, "the main thread");
@@ -215,7 +215,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await chatSheet.getAttribute("data-use"), "true");
       await chatSheet.locator(".talk-head-title", { hasText: w.askPage }).waitFor();
       assert.equal((await chatSheet.locator(".talk-head-place").textContent()).trim(), w.about);
-      assert.equal(await footField(page, ".dk-sheet.dk-talk").getAttribute("placeholder"), w.hintMore);
+      assert.equal(await footField(page, ".dk-sheet.dk-talk").getAttribute("placeholder"), "");
       // The bar moved with its cursor: the next words go straight on.
       await until(() => footField(page, ".dk-sheet.dk-talk").evaluate((el) => el === document.activeElement), "the cursor came along to the conversation's foot");
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page stays out");

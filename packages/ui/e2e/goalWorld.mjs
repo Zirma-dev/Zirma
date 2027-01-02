@@ -27,6 +27,12 @@ export const WORDS = {
 };
 export const SITES = ["https://course.example.edu/zero-to-hero", "https://blog.example.org/in-pictures", "https://course.example.edu/lecture-9"];
 
+/** The models the stand-in says it has; the first is what runs when none is chosen. */
+export const MODELS = [
+  { id: "flash", provider: "deepseek", name: "DeepSeek Flash", reasoning: true, engineDefault: true },
+  { id: "gpt-5.4", provider: "openai", name: "GPT-5.4", reasoning: true },
+];
+
 /** Words that overlap other words or lie outside the window, on the page, its side, the bar and whatever is open over
  * them, each layer checked among itself; the one-time hint over the bar's + floats over the page by design. */
 export const untidy = (page) => page.evaluate(() => {
@@ -82,7 +88,7 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
   const goals = createGoalsModule({ notes, todos: (world) => listTodos(world, { includeDone: true }),
     todoList: { add: (world, todo) => addTodo(world, todo).todo, remove: (world, id) => deleteTodo(world, { id }) }, links: (world) => listClips(world) });
   const w = WORDS[locale], asked = [];
-  const { home, base, op } = await serve({ modules: [todoModule, links, notes, goals], engine: { submit: async (request) => { asked.push({ goal: request.goal, context: request.context, thread: request.thread }); return { reply: w.reply }; } } });
+  const { home, base, op } = await serve({ modules: [todoModule, links, notes, goals], engine: { models: async () => MODELS, submit: async (request) => { asked.push({ goal: request.goal, context: request.context, thread: request.thread, model: request.model, thinking: request.thinking }); return { reply: w.reply }; } } });
   updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
   const goal = (await op("goal.create", { name: w.name, sentence: w.sentence })).id;
   const folder = `${w.root}/${w.name}`, inFolder = (title) => `${folder}/${title}`;

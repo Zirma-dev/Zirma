@@ -94,7 +94,7 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
   const page = await context.newPage(), broke = [];
   page.setDefaultTimeout(6000);
   page.on("pageerror", (error) => broke.push(error.message));
-  const chat = page.locator(".dk-sheet.dk-talk"), field = chat.locator(".dk-ask .ask-form [role=combobox]");
+  const chat = page.locator(".dk-sheet.dk-talk"), field = chat.locator(".dk-ask .ask-form textarea");
   let nth = 0;
   return {
     home, base, op, page, w, broke, chat, field,

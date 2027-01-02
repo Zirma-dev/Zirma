@@ -23,6 +23,8 @@ export interface ChatProps {
   onShowArchive(): void;
   onArchive: ArchiveConversation;
   highlighted: ReadonlySet<string>;
+  /** The model a conversation that chose none runs on (Settings); null for the engine's own default. */
+  preferredModel: string | null;
   pageTitle(view: string): string | undefined;
   automationTitle(id: string): string | undefined;
   onEvent(listener: (event: CoreEvent) => void): () => void;

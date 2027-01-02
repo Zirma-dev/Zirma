@@ -11,10 +11,8 @@
 /* On a phone the open conversation covers the whole screen, the dock too, as Zirma's sheet does: so its foot clears
    the home bar itself, where the sheet's composer stops. With the keyboard up there is no home bar to clear. */
 @media (max-width: 700px) {
-  .chats .zirma.ch-open .composer:not(:has(+ .session-settings)) { margin-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
-  .chats .zirma.ch-open .session-settings { margin-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
-  html[data-keyboard] .chats .zirma.ch-open .composer:not(:has(+ .session-settings)) { margin-bottom: 8px; }
-  html[data-keyboard] .chats .zirma.ch-open .session-settings { margin-bottom: 4px; }
+  .chats .zirma.ch-open > .conversation > .composer { margin-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  html[data-keyboard] .chats .zirma.ch-open > .conversation > .composer { margin-bottom: 8px; }
 }
 
 /* The list: in the app sidebar it is the sidebar's; in the page, a column of its own. */

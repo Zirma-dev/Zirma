@@ -1,10 +1,10 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/chat-model.e2e.mjs
- * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). The Chats page shows the model,
- * thinking and speed under the composer (docs/design/chat.md §4.1): a new chat picks them before its first message,
- * which carries them; an open one changes them in place. Zirma's panel beside a page stays without them. */
+ * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots). A conversation with Zirma has
+ * the model, thinking and speed in its input (docs/design/talk-views.md §2.1 5), on the Chats page and in the panel beside
+ * a page alike: a new chat picks them before its first message, which carries them; an open one changes them in place. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chrome, withoutNode } from "./browser.mjs";
+import { chrome, settled, withoutNode } from "./browser.mjs";
 
 const now = new Date().toISOString();
 const conversation = (id, title, extra = {}) => ({
@@ -17,7 +17,7 @@ const models = [
 ];
 
 for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [390, 780]]) {
-  test(`Chats: model under the composer (${locale}, ${width}px)`, async (t) => {
+  test(`a conversation: its model in the input (${locale}, ${width}px)`, async (t) => {
     const browser = await chrome(t);
     const page = await browser.newPage({ viewport: { width, height } });
     page.setDefaultTimeout(5000);
@@ -51,22 +51,24 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
       return route.fallback();
     });
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/chat-model-${name}-${locale}-${width}.png` }); };
-    const row = page.locator(".chats .ch-open .session-settings");
+    const CHATS = ".chats .ch-open", PANEL = ".workspace > .zirma";
+    const row = page.locator(`${CHATS} .composer .talk-tuning`);
     const picker = row.locator(".model-picker");
-    const fits = () => page.evaluate(() => {
-      const boxes = [...document.querySelectorAll(".chats .session-settings-row > *, .chats .composer-bar > *")].map((el) => el.getBoundingClientRect()).filter((box) => box.width && box.height);
-      let hits = 0;
-      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i], b = boxes[j];
-        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) hits++;
-      }
-      const outside = boxes.filter((box) => box.left < -1 || box.right > innerWidth + 1).length;
-      // The row lines up with the composer above it.
-      const composer = document.querySelector(".chats .composer")?.getBoundingClientRect();
-      const settings = document.querySelector(".chats .session-settings")?.getBoundingClientRect();
-      const aligned = !!composer && !!settings && Math.abs(composer.left - settings.left) <= 1 && Math.abs(composer.right - settings.right) <= 1;
-      return { hits, outside, scroll: document.documentElement.scrollWidth > innerWidth + 1, aligned };
-    });
+    /** Overlaps among what is in the input and in the little sheet above it, and what of them is not where it belongs. */
+    const fits = (where) => page.evaluate((where) => {
+      const boxes = (selector) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((box) => box.width && box.height);
+      const hits = (list) => list.flatMap((a, i) => list.slice(i + 1).filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)).length;
+      const input = document.querySelector(`${where} .composer`).getBoundingClientRect();
+      const inside = boxes(`${where} .composer textarea, ${where} .composer-bar > :not(.talk-tuning), ${where} .talk-tuning > .pick`);
+      const sheet = boxes(`${where} .talk-tuning > .session-tuning-options > *`);
+      return {
+        hits: hits(inside) + hits(sheet),
+        outside: inside.filter((box) => box.left < input.left || box.right > input.right || box.bottom > input.bottom).length + sheet.filter((box) => box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > input.top).length,
+        scroll: document.documentElement.scrollWidth > innerWidth + 1,
+      };
+    }, where);
+    const TIDY = { hits: 0, outside: 0, scroll: false };
+    const named = (where, name) => page.waitForFunction(([where, name]) => document.querySelector(`${where} .model-picker`)?.textContent.includes(name), [where, name]);
 
     // On a phone the list comes first: tap into the chat.
     const into = async (hash, title) => {
@@ -82,8 +84,8 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
 
     // A new chat: the row is there before the first message, on the default.
     await into("p=core.chat");
-    await page.waitForFunction(() => /DeepSeek Flash/.test(document.querySelector(".chats .model-picker")?.getAttribute("aria-label") ?? ""));
-    assert.deepEqual(await fits(), { hits: 0, outside: 0, scroll: false, aligned: true }, "nothing overlaps or leaves the page");
+    await named(CHATS, "DeepSeek Flash");
+    assert.deepEqual(await fits(CHATS), TIDY, "nothing overlaps or leaves the input");
     await shot("new");
 
     // Picked before sending, the first message carries the model and the level.
@@ -92,8 +94,11 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
     await row.locator(".session-tuning").click();
     await row.getByRole("combobox", { name: zh ? /思考强度/ : /^Thinking/ }).click();
     await page.getByRole("option", { name: zh ? "多想" : "Think hard", exact: true }).click();
-    assert.deepEqual(await fits(), { hits: 0, outside: 0, scroll: false, aligned: true }, "with the options open, too");
+    assert.equal(await row.locator(".session-tuning-options").isVisible(), true, "a choice made in it leaves the sheet open");
+    assert.deepEqual(await fits(CHATS), TIDY, "with thinking and speed open, too");
     await shot("picked");
+    await page.keyboard.press("Escape");
+    assert.equal(await row.locator(".session-tuning-options").isVisible(), false, "Esc puts it away");
     await page.locator(".chats .composer textarea").fill(zh ? "你好" : "hi");
     await page.locator(".chats .composer .send").click();
     await page.waitForFunction(() => location.hash.includes("c2"));
@@ -104,20 +109,45 @@ for (const locale of ["en", "zh"]) for (const [width, height] of [[1280, 800], [
 
     // An open chat: its own model shown, a change goes to that conversation.
     await into("p=core.chat&c=c1", open.title);
-    await page.waitForFunction(() => /GPT-5\.4/.test(document.querySelector(".chats .model-picker")?.getAttribute("aria-label") ?? ""));
+    await named(CHATS, "GPT-5.4");
     await picker.click();
     await page.getByRole("option", { name: /DeepSeek Flash · deepseek/ }).click();
-    await page.waitForFunction(() => true);
+    await page.waitForFunction(() => !document.querySelector(".choice-menu"));
     assert.equal(updated.at(-1)?.model, "deepseek/flash");
-    assert.equal(await page.locator(".chats .session-settings .mode").count(), 0, "permission modes are for sessions only");
+    assert.equal(await page.locator(`${CHATS} :is(.mode, .session-settings)`).count(), 0, "permission modes, and a row of their own, are for sessions only");
 
-    // Zirma's panel beside a page keeps to the words.
+    // Zirma's panel beside a page: the same, in the same place. The one open there is the one that was open.
     if (width >= 768) {
-      await page.goto("https://zirma.test/#p=todo.list");
+      await page.goto("https://zirma.test/#p=todo.list&c=c1");
       await page.locator('.side-nav [data-page="core.chat"]').waitFor();
       await page.keyboard.press("Meta+Period");
-      await page.locator(".workspace > .zirma .composer").waitFor();
-      assert.equal(await page.locator(".workspace > .zirma .session-settings").count(), 0);
+      await named(PANEL, "GPT-5.4");
+      await settled(page);
+      assert.deepEqual(await fits(PANEL), TIDY, "the panel is narrow: still nothing overlaps");
+      await shot("panel");
+      const before = updated.length;
+      await page.locator(`${PANEL} .model-picker`).click();
+      await page.getByRole("option", { name: /DeepSeek Flash · deepseek/ }).click();
+      await page.waitForFunction(() => !document.querySelector(".choice-menu"));
+      assert.deepEqual(updated.slice(before).map(({ requestId, ...change }) => change), [{ model: "deepseek/flash" }], "changed for that conversation, and nothing else of it");
+      await page.locator(`${PANEL} .session-tuning`).click();
+      assert.deepEqual(await fits(PANEL), TIDY, "with thinking and speed open, too");
+      await shot("panel-open");
+      // A press beside it puts it away.
+      await page.locator(`${PANEL} textarea`).click();
+      assert.equal(await page.locator(`${PANEL} .session-tuning-options`).isVisible(), false);
+
+      // A new one in the panel carries what was picked for it.
+      await page.goto("https://zirma.test/#p=todo.list");
+      await named(PANEL, "DeepSeek Flash");
+      await page.locator(`${PANEL} .model-picker`).click();
+      await page.getByRole("option", { name: /GPT-5\.4/ }).click();
+      await page.locator(`${PANEL} textarea`).fill(zh ? "你好" : "hi");
+      await page.locator(`${PANEL} .send`).click();
+      await page.waitForFunction(() => location.hash.includes("c2"));
+      assert.equal(submitted.length, 2);
+      assert.equal(submitted[1].model, "openai/gpt-5.4");
+      assert.equal(submitted[1].conversationId, undefined, "it starts the conversation");
     }
   });
 }

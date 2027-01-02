@@ -38,7 +38,7 @@ function daysAgo(iso: string, now = new Date()): number {
 /** Below this page width the list and the conversation take turns. */
 const NARROW = 720;
 
-export function Chats({ state, side, go, selected, onSelect, arriving, onArrived, onShowArchive, onArchive, highlighted, pageTitle, automationTitle, onEvent, onView }: ChatProps & {
+export function Chats({ state, side, go, selected, onSelect, arriving, onArrived, onShowArchive, onArchive, highlighted, preferredModel, pageTitle, automationTitle, onEvent, onView }: ChatProps & {
   state: StateResponse; side: HTMLElement | null;
   /** Goes to another page: where a conversation put in a note went. */
   go(page: string, item?: string): void;
@@ -144,7 +144,7 @@ export function Chats({ state, side, go, selected, onSelect, arriving, onArrived
         <div className="zirma talk-paper ch-open">
           {/* Every conversation's head (talk-views.md §2.1 1): its name, and the page its first question was asked on.
               Narrow, with the list in the page, the way back to the list stands before them. */}
-          <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim tuning preferredModel={state.settings?.model} suggestions={[]}
+          <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim preferredModel={preferredModel} suggestions={[]}
             pageTitle={pageTitle} automationTitle={automationTitle} onEvent={onEvent} onView={onView} onStarted={(id) => onSelect(id)}
             head={(from, title) => (
               <TalkHead title={selected ? open?.title ?? title ?? "…" : t("conv.new")} place={from ? { icon: "page", text: t("talk.from", { page: from }) } : null}

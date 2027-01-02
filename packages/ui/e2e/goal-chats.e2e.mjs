@@ -11,11 +11,11 @@ import { goalWorld } from "./goalWorld.mjs";
 
 const SAID = {
   zh: {
-    chats: "对话", add: "新对话", blank: "另开的一段，聊什么都行，不进主线。", hint: "想聊什么…", tell: "跟主线说…", more: "接着说…", whole: "先从哪里开始？", first: "把这封英文邮件改得客气一点", second: "晚饭做什么？", page: "这一页哪里不对？",
+    chats: "对话", add: "新对话", blank: "另开的一段，聊什么都行，不进主线。", tell: "跟主线说…", whole: "先从哪里开始？", first: "把这封英文邮件改得客气一点", second: "晚饭做什么？", page: "这一页哪里不对？",
     on: "再短一点", again: "那之后呢？", rename: "改名", name: "对话名称", called: "给老师的邮件", archive: "归档", undo: "撤销", beside: "放在旁边", nth: (n) => `第 ${n} 个问题`, older: (n) => `更早的 ${n} 段`, fewer: "只看最近的",
   },
   en: {
-    chats: "Chats", add: "New conversation", blank: "A conversation of its own, about anything. It stays out of the main thread.", hint: "Say anything…", tell: "Tell the main thread…", more: "Go on…", whole: "Where do I begin?",
+    chats: "Chats", add: "New conversation", blank: "A conversation of its own, about anything. It stays out of the main thread.", tell: "Tell the main thread…", whole: "Where do I begin?",
     first: "Make this letter a little kinder", second: "What is for dinner?", page: "What is wrong on this page?", on: "Shorter", again: "And after that?", rename: "Rename", name: "Conversation name", called: "Letter to the teacher",
     archive: "Archive", undo: "Undo", beside: "Put beside", nth: (n) => `Question ${n}`, older: (n) => `${n} older`, fewer: "Only the latest",
   },
@@ -48,7 +48,7 @@ for (const [locale, width, colorScheme] of [["zh", 1360, "light"], ["en", 1360, 
     // ＋: another conversation, at once.
     await add();
     assert.equal(await page.locator(".dk-talk-blank").textContent(), said.blank);
-    await becomes(async () => [await world.item(), await bar.getAttribute("placeholder"), await world.middle()], [`${goal}/t/new`, said.hint, [`${said.add}:use`]]);
+    await becomes(async () => [await world.item(), await bar.getAttribute("placeholder"), await world.middle()], [`${goal}/t/new`, "", [`${said.add}:use`]]);
     await typed();
     await world.side();
     assert.deepEqual(await chats(), [`${said.add}:current`]);
@@ -79,7 +79,7 @@ for (const [locale, width, colorScheme] of [["zh", 1360, "light"], ["en", 1360, 
     await press(said.first);
     await world.folded();
     await shows([`${said.first}:use`]);
-    assert.equal(await bar.getAttribute("placeholder"), said.more);
+    assert.equal(await bar.getAttribute("placeholder"), "");
     assert.equal((await ask(said.on, 4)).thread, first.thread);
     await world.side();
     await becomes(names, [said.first, said.second]);

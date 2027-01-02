@@ -89,7 +89,7 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
 
     // Asked in the bar: it is asked of the goal, in its main thread.
     await page.locator(".dock-zirma").tap();
-    await page.locator(".ask-form [role=combobox]").last().fill(w.ask);
+    await page.locator(".ask-form textarea").last().fill(w.ask);
     await page.keyboard.press("Enter");
     await becomes(async () => world.asked.length, 1);
     assert.deepEqual([world.asked[0].goal, world.asked[0].context.view, world.asked[0].context.open.id], [w.ask, "goal.home", world.inFolder(w.overviewPage)]);

@@ -465,8 +465,9 @@ export interface UpdateConversationRequest {
 
 export interface SteerRequest { requestId: string; text: string }
 
-/** A model an engine can run, for choosing one per conversation. */
-export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }
+/** A model an engine can run, for choosing one per conversation. `subscription`: it is signed in to with an account and
+ * uses that account's plan; without it, an API that is paid for by itself (or a model on this computer). */
+export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number; subscription?: boolean }
 export interface ModelsResponse { models: EngineModel[] }
 
 /** A run's reply as it is being written. By default every update carries the full reply so far (`text`).

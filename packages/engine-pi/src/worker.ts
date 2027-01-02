@@ -529,6 +529,7 @@ async function models(): Promise<ModelInfo[]> {
     id: model.id, provider: model.provider, name: model.name ?? model.id, reasoning: Boolean(model.reasoning), supportsImages: model.input.includes("image"),
     ...(model.id === preferred?.id && model.provider === preferred.provider ? { engineDefault: true } : {}),
     ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
+    ...(runtime.isUsingSubscription(model.provider) ? { subscription: true } : {}),
   }));
 }
 

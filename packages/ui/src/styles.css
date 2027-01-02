@@ -502,6 +502,12 @@ button.talk-head-pick[aria-expanded="true"] { background: var(--wash); }
 .run-failure .failure-mark { flex: none; width: 30px; height: 30px; }
 .run-failure { flex-wrap: wrap; }
 .run-failure .failure-act { align-self: center; min-height: 26px; padding: 0 12px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .8125rem; }
+/* Another model offered under it (ApiOffer.tsx): a line of its own, the question and then its answer. */
+.run-failure .failure-offer { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-8); padding: 0 0 var(--s-4) var(--s-8); }
+.run-failure .failure-offer p { flex: 1 0 100%; color: var(--copy); font-size: .8125rem; }
+.run-failure .failure-offer .pick { flex: 0 1 auto; margin-inline-start: calc(-1 * var(--s-6)); }
+.run-failure .failure-offer .choice-long { display: none; }
+.run-failure .failure-offer .choice-short { display: inline; }
 .run-failure details { min-width: 0; }
 .run-failure summary, .run-failure .failure-title { min-height: 30px; align-content: center; font-weight: 550; }
 .run-failure summary { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; border-radius: 4px; }
@@ -1468,18 +1474,17 @@ html.desktop .dev-browser-bar { -webkit-app-region: no-drag; }
    project) keeps its name, the rest are icons whose colour says what is set, each opening a menu headed by what it
    is. Only while "send after this turn" is offered do the buttons take a line of their own. */
 @container page (max-width: 520px) {
-  .composer-bar .pick { height: 32px; }
-  .composer-bar .pick > .caret, .composer-bar .project-trigger > svg:last-child { display: none; }
-  .composer-bar .pick:first-child { flex-shrink: 1; }
-  .composer-bar .pick ~ .pick { flex: none; width: 32px; padding: 0; justify-content: center; }
-  .composer:not(.dev-composer) .composer-bar .pick ~ .pick > span:not(.logo) { display: none; }
-  .composer-bar .pick ~ .pick > svg:first-child { width: 16px; height: 16px; }
-  .composer-bar .pick[data-on] > svg:first-child { color: var(--alf); }
+  .composer-bar > .pick { height: 32px; }
+  .composer-bar > .pick > .caret, .composer-bar .project-trigger > svg:last-child { display: none; }
+  .composer-bar > .pick:first-child { flex-shrink: 1; }
+  .composer-bar > .pick ~ .pick { flex: none; width: 32px; padding: 0; justify-content: center; }
+  .composer-bar > .pick ~ .pick > svg:first-child { width: 16px; height: 16px; }
+  .composer-bar > .pick[data-on] > svg:first-child { color: var(--alf); }
   .composer-bar .choice-long { display: none; }
   .composer-bar .choice-short { display: inline; }
   .composer-bar:has(.send-after) { flex-wrap: wrap; row-gap: 2px; }
   .composer-bar:has(.send-after) .grow { flex-basis: 100%; height: 0; order: 1; }
-  .composer-bar:has(.send-after) > :not(.pick):not(.grow) { order: 2; }
+  .composer-bar:has(.send-after) > :not(.pick, .talk-tuning, .grow) { order: 2; }
   .composer-bar:has(.send-after) > .composer-send-actions { margin-left: auto; }
   /* Keep both launch choices readable alongside attach, dictate and send. */
   .dev-composer .composer-bar .mode { width: auto; padding-inline: 5px; }
