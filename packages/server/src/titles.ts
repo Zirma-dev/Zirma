@@ -3,21 +3,21 @@
  * language, and it replaces that, unless the user renamed the conversation meanwhile or said more, or it was started
  * under a name of its own. Tried once per conversation while the node runs; a model that cannot answer leaves the
  * first title. */
-import { cleanTitle, untitledExchange, updateConversation, type EnginePort, type Run, type World } from "@zirma/core";
+import { ASSISTANT_ACTOR, cleanTitle, keptTo, untitledExchange, updateConversation, withCoreContext, type EnginePort, type ReadersGuard, type Run, type World } from "@zirma/core";
 import { titleAsk } from "./turn-prompt.ts";
 
-export function createTitler(world: World, engine: EnginePort, log?: (message: string) => void): (run: Run) => void {
+export function createTitler(world: World, engine: EnginePort, log?: (message: string) => void, guard?: ReadersGuard): (run: Run) => void {
   const tried = new Set<string>();
   return (run) => {
     if (!engine.title || run.state !== "completed" || run.automationId || tried.has(run.conversationId)) return;
     const exchange = untitledExchange(world, run.conversationId);
     if (!exchange) return;
     tried.add(run.conversationId);
-    engine.title({ ...exchange, ask: titleAsk(exchange.goal, exchange.reply) }).then((text) => {
+    engine.title({ ...exchange, ...keptTo(world, run.conversationId, guard), ask: titleAsk(exchange.goal, exchange.reply) }).then((text) => {
       const title = cleanTitle(text);
       // Still the same: one exchange and the first title. A rename or a second message wins.
       if (!title || !world.db.isOpen || !untitledExchange(world, run.conversationId)) return;
-      updateConversation(world, run.conversationId, { title });
+      withCoreContext({ actor: ASSISTANT_ACTOR }, () => updateConversation(world, run.conversationId, { title }));
     }).catch((error: unknown) => log?.(`title for ${run.conversationId}: ${error instanceof Error ? error.message : String(error)}`));
   };
 }

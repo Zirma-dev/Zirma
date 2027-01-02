@@ -11,7 +11,7 @@
  * quietly (`draftPage`): it waits in the thread, under the turn that wrote it, until the user agrees (the proposal's
  * step, `writePage`) or asks for a change (core `proposal.revise`). A draft is not a decision: nothing reads it but
  * the thread, and Zirma never writes the two pages itself. */
-import { containerOf, conversationsAbout, newId, orElse, proposeChange, Refused, sameProposal, withdrawProposals, type ThingConversation, type World } from "@zirma/module-kit";
+import { containerOf, conversationsAbout, leftOut, mayTell, newId, orElse, proposeChange, Refused, sameProposal, withdrawProposals, type ThingConversation, type World } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { parsePage } from "@zirma/module-notes/markdown";
 import { pagesIn } from "./bench-page.ts";
@@ -22,6 +22,7 @@ import type { GoalTodos } from "./hands.ts";
 import { lookedAt } from "./look.ts";
 import { wantsShorter } from "./purpose.ts";
 import { formatResults } from "./results.ts";
+import { fileTold, goalTold, ownRefs, pageTold, UNTOLD } from "./told.ts";
 import type { GoalSummary } from "./types.ts";
 
 /** The most of a goal's conversations its side lists. */
@@ -77,20 +78,23 @@ export function threadWords(world: World, deps: { library: Library; todos?: Goal
   const pages = goalPages(world, goal.id);
   const own = library.read(pages.goal);
   const file = own ? readGoal(own.text) : null;
-  const words = (kind: ThreadPage) => { const found = findPage(library, pages, kind); return found ? pageWords(found.text) : ""; };
+  const words = (kind: ThreadPage) => {
+    const found = findPage(library, pages, kind), text = found ? pageWords(found.text) : "";
+    return text && !pageTold(world, found!.id) ? `${UNTOLD}; note_read says whether you may be told` : text;
+  };
   const picture = words("picture"), route = words("route");
   const language = lang === "zh" ? "Chinese" : "English";
-  const sentence = file?.sentence || goal.sentence, looked = lookedAt(world, goal.id), results = formatResults(world, goal.id);
+  const line = file?.sentence || goal.sentence, told = !line || fileTold(world, goal), sentence = told ? line : UNTOLD, looked = lookedAt(world, goal.id), results = formatResults(world, goal.id);
   const page = (name: string, text: string) => (text ? `${name}, as it stands:\n${clip(text)}` : `${name}: none. That is fine; it is only written if the user wants it.`);
   return [
     `This conversation is the main thread of one of the user's long-term goals, “${goal.name}” (goal id ${goal.id}): the one conversation about the goal as a whole, which the user comes back to. A question about one page of it is asked on that page instead.`,
-    `What it is for, as the top of its overview has it: ${sentence || "not said yet"}${file?.words ? `\nThe user's own words, which that line was made of: ${file.words}` : ""}${file?.why ? `\nWhy they want it: ${file.why}` : ""}${goal.deadline ? `\nBy ${goal.deadline}.` : ""}`,
-    ...(sentence ? (wantsShorter(world, goal.id, sentence, conversationId) ? [SHORTER] : []) : [STARTS]),
+    `What it is for, as the top of its overview has it: ${sentence || "not said yet"}${told && file?.words ? `\nThe user's own words, which that line was made of: ${file.words}` : ""}${told && file?.why ? `\nWhy they want it: ${file.why}` : ""}${told && goal.deadline ? `\nBy ${goal.deadline}.` : ""}`,
+    ...(sentence ? (told && wantsShorter(world, goal.id, sentence, conversationId) ? [SHORTER] : []) : [STARTS]),
     looked ? `You looked through their notes and links for it on ${looked.slice(0, 10)}. Do not look again unless they ask.`
       : sentence ? "You have not looked through their notes and links for it. Do that when they ask (goal_look, then goal_offer), not by yourself." : LOOKS,
     page("The big picture", picture),
     page("The method", route),
-    `What it has now. This list is read anew for every message, so it is newer than what goal_read or you said for an earlier one; where they differ, this one is right:\n${formatReading(readingOf(world, deps, goal.id))}`,
+    `What it has now. This list is read anew for every message, so it is newer than what goal_read or you said for an earlier one; where they differ, this one is right:\n${formatReading(readingOf(world, deps, goal.id), undefined, "goal_read")}`,
     ...(results ? [`Your automations for it, with what each last came back with. The user sees a line for each result in this conversation, which opens the whole of it; when they ask about one, answer from it:\n${results}`] : []),
     `How to talk here:
 - Answer what the user asks, from what it has now, above, and its pages and materials (the notes' tools). goal_read says here only what they have open beside this conversation. Do not interview them, and do not ask why they want it unless they ask you to think it through.
@@ -116,10 +120,12 @@ export function threadWords(world: World, deps: { library: Library; todos?: Goal
  * its own, so the goal is where it is and not what it must be about; and what is only done in the main thread. Null for one
  * begun in no goal. */
 export function chatWords(world: World, conversationId: string): string | null {
-  const id = containerOf(world, conversationId), goal = id && listGoals(world).find((one) => one.id === id);
-  if (!goal) return null;
+  const id = containerOf(world, conversationId), found = id && listGoals(world).find((one) => one.id === id);
+  if (!found) return null;
+  // Its name is not there for a model that may not be told it: it is known by its id alone, and goal_read says no more.
+  const goal = goalTold(world, found), name = mayTell(world, ...ownRefs(found.folder)) ? `“${goal.name}” (goal id ${goal.id})` : `goal id ${goal.id}`;
   return [
-    `This conversation was begun in one of the user's long-term goals, “${goal.name}” (goal id ${goal.id})${goal.sentence ? `: ${goal.sentence}` : ""}. It is one of many there, each about something of its own, and not the goal's main thread. Answer what they bring to it, whatever that is; do not lead it back to the goal, and do not interview them about it.`,
+    `This conversation was begun in one of the user's long-term goals, ${name}${goal.sentence ? `: ${goal.sentence}` : ""}. It is one of many there, each about something of its own, and not the goal's main thread. Answer what they bring to it, whatever that is; do not lead it back to the goal, and do not interview them about it.`,
     "When what they ask has to do with the goal, read it first with goal_read. When they tell you to put a link, a note or a to-do on it, do so with goal_attach.",
     "goal_draft, goal_purpose, goal_look, goal_offer and goal_next work only in the main thread. If they want the goal's own line, its big picture or its plan changed, help with the words here and tell them it is agreed in the main thread.",
   ].join("\n");
@@ -138,6 +144,8 @@ export function draftPage(world: World, library: Library, lang: Lang, input: { g
   if (!text) return "A draft needs its words.";
   const pages = goalPages(world, input.goal.id);
   const found = findPage(library, pages, input.page);
+  // A draft takes the place of the whole page, and what stands there may be the user's.
+  if (found && pageWords(found.text) && !pageTold(world, found.id)) return ["Not drafted: that page has words already, and a draft would take their place.", ...leftOut(1, "page"), "Say so, and offer the words here instead."].join(" ");
   if (found && pageWords(found.text) === pageWords(text)) return "The page already says this.";
   const key = `${DRAFT_KEY}${input.goal.id}:${input.page}:${hashOf(text)}`;
   const before = sameProposal(world, key);

@@ -7,7 +7,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Area, Automation, CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
-import { SAMPLE_OFF_WORDS, type TodoSnapshot } from "@zirma/module-todo/types";
+import { ofOutsideCalendar, SAMPLE_OFF_WORDS, type TodoSnapshot } from "@zirma/module-todo/types";
 import { useClient } from "../../client.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import type { PageLine } from "../../shell/about.ts";
@@ -71,7 +71,12 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
         // is then refused, not written over, as everywhere else on the page.
         const asShown = latest.current.find((one) => one.id === todo.id) ?? todo;
         const change = todoChange(words, today, asShown);
-        if (!change) { await line.ask(t("say.goal.todo", { title: todo.title, text: words }), { id: `todo:${todo.id}`, title: todo.title.slice(0, 200) }); return; }
+        if (!change) {
+          // One made from an event of a Google account says what the event says: a model reads that from Google itself.
+          const kept = ofOutsideCalendar(todo);
+          await line.ask(kept ? t("say.goal.todoPicked", { text: words }) : t("say.goal.todo", { title: todo.title, text: words }), { id: `todo:${todo.id}`, ...(kept ? {} : { title: todo.title.slice(0, 200) }) });
+          return;
+        }
         await ("done" in change
           ? api.op("todo.complete", { id: todo.id, revision: asShown.revision })
           : api.op("todo.update", { id: todo.id, revision: asShown.revision, patch: { ...change.patch, startDate: "" } }));

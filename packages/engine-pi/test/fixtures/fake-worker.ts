@@ -59,6 +59,12 @@ process.on("message", async (message: ToWorker) => {
     note(`release ${message.thread}`);
     return;
   }
+  if (message.type === "forget") {
+    warm.delete(message.thread);
+    note(`forget ${message.thread}`);
+    send({ type: "forgot", id: message.id, ...(message.thread === "stuck" ? { error: "in use" } : {}) });
+    return;
+  }
   if (message.type === "models") {
     send({ type: "models_result", id: message.id, models: [{ id: "fake-1", provider: "fake", name: "Fake One", reasoning: true }] });
     return;

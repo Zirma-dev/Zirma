@@ -8,17 +8,20 @@
  * one is where a new email goes from (docs/design/mail-accounts.md §4.6). Both are settings kept by address.
  */
 import { useEffect, useRef, useState } from "react";
-import { defaultMailbox, mailboxNames, type ConnectFlow, type ConnectStart, type GoogleAccount, type GoogleCapability, type GoogleCheck as Check, type MailboxSettings } from "@zirma/protocol";
+import { defaultMailbox, mailboxNames, type AiSubscription, type ConnectFlow, type ConnectStart, type GoogleAccount, type GoogleCapability, type GoogleCheck as Check, type GoogleDisconnected, type GoogleKept, type MailboxSettings, type Stayed } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
-import { ACCOUNTS } from "../../coreReads.ts";
+import { ACCOUNTS, MODELS } from "../../coreReads.ts";
 import { useRead } from "../../useRead.ts";
 import { Logo } from "../../brand/Logo.tsx";
+import { AiAccess, USES } from "./AiAccess.tsx";
+import { ForgetAccount, type Choice } from "./ForgetAccount.tsx";
 import { GoogleClientSetup } from "./GoogleClientSetup.tsx";
 import { localeTag, t, useLocale, type Key } from "../../i18n/index.ts";
 import { said as failureSaid, useProblem } from "../../shell/Problem.tsx";
 import { failureWhy } from "../../failure.ts";
 
 const CAPS: GoogleCapability[] = ["calRead", "calWrite", "mailRead", "mailModify", "mailSend"];
+const AT_FIRST: GoogleCapability[] = ["calRead", "mailRead"];
 const capName = (id: GoogleCapability) => t(`settings.cap.${id}` as Key);
 const capNote = (id: GoogleCapability) => t(`settings.cap.${id}.note` as Key);
 type CheckState = { reading: true } | { error: string } | { result: Check };
@@ -28,15 +31,22 @@ const account = (email: string, action: string) => `/api/connections/google/${en
 /** What happened, kept as data so it is said again in the right language after a switch. */
 type Said =
   | { kind: "connected"; email: string; missing: GoogleCapability[] }
-  | { kind: "disconnected"; email: string; revoked: boolean };
+  | { kind: "ai"; email: string; missing: GoogleCapability[] }
+  | { kind: "disconnected"; email: string; revoked: boolean; stayed: Stayed[] }
+  | { kind: "stopped"; email: string; stayed: Stayed[] };
 function say(said: Said): string {
-  if (said.kind === "disconnected") return t(said.revoked ? "settings.disconnected" : "settings.disconnected.local", { email: said.email });
+  if (said.kind === "disconnected" || said.kind === "stopped") {
+    const done = t(said.kind === "stopped" ? "settings.ai.stopped" : said.revoked ? "settings.disconnected" : "settings.disconnected.local", { email: said.email });
+    const titles = (later: boolean) => said.stayed.filter((one) => !!one.later === later).map(({ title }) => title).join(t("list.sep"));
+    return [done, titles(false) && t("settings.forget.stayed", { titles: titles(false) }), titles(true) && t("settings.forget.later", { titles: titles(true) })].filter(Boolean).join(" ");
+  }
   const missing = said.missing.length ? t("settings.notGranted", { caps: said.missing.map(capName).join(t("list.sep")), n: said.missing.length }) : "";
-  return `${t("settings.connected", { email: said.email })}${missing ? ` ${missing}` : ""}`;
+  return `${t(said.kind === "ai" ? "settings.ai.connected" : "settings.connected", { email: said.email })}${missing ? ` ${missing}` : ""}`;
 }
 
-/** A sign-in in progress: which account it is for ("new" for another one), and its link. */
-interface Pending { flow: ConnectStart; for: string }
+/** A sign-in in progress: which account it is for ("new" for another one), and its link. `ai`: for Zirma's AI.
+ * `missing`: what Google was not allowed in the one before it. */
+interface Pending { flow: ConnectStart; for: string; ai?: boolean; missing?: GoogleCapability[] }
 
 /** What an account is called. Left empty it goes by the name worked out from its address, shown as the hint. Kept
  * when the field is left, or on Enter; `onSave` answers whether it was (a name that was not stays in the field). */
@@ -52,20 +62,22 @@ function AccountName({ label, name, worked, onSave }: { label: string; name: str
     onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); else if (event.key === "Escape") setDraft(null); }} />;
 }
 
-/** `setup`: inside the first run (shell/FirstRun.tsx), only connecting; `onConfigured` hears how many accounts there are.
- * `mailboxes`: the names the user gave their accounts, and the one a new email goes from (the settings). */
-export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; onConfigured?(n: number): void; mailboxes?: MailboxSettings } = {}) {
+/** `setup`: inside the first run (shell/FirstRun.tsx), only connecting and letting the AI in; `onConfigured` hears how many accounts there are.
+ * `mailboxes`: the names the user gave their accounts, and the one a new email goes from (the settings). `model`: the model picked as the default. */
+export function Accounts({ setup, onConfigured, mailboxes, model }: { setup?: boolean; onConfigured?(n: number): void; mailboxes?: MailboxSettings; model?: string | null } = {}) {
   const api = useClient();
   const locale = useLocale();
-  const read = useRead(ACCOUNTS);
+  const read = useRead(ACCOUNTS), models = useRead(MODELS);
   const data = read.data ?? null;
   const [error, setError] = useProblem();
   const [said, setSaid] = useState<Said | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   // What a new connection asks for: reading by default; changing and sending only if ticked now (or switched on later).
-  const [pick, setPick] = useState<GoogleCapability[]>(["calRead", "mailRead"]);
+  const [pick, setPick] = useState(AT_FIRST);
+  const [withAi, setWithAi] = useState(false);
   const [checks, setChecks] = useState<Record<string, CheckState>>({});
-  const [confirming, setConfirming] = useState<string | null>(null);
+  // The account about to be disconnected, or only its AI shut out, with what goes with it.
+  const [confirming, setConfirming] = useState<{ email: string; ai: boolean; kept: GoogleKept } | null>(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
@@ -77,8 +89,12 @@ export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; 
     const timer = setInterval(() => {
       api.request<ConnectFlow>(`/api/connections/flows/${pending.flow.id}`).then((flow) => {
         if (!alive.current || flow.status === "waiting") return;
-        setPending(null);
-        if (flow.status === "done") setSaid({ kind: "connected", email: flow.account, missing: flow.missing });
+        // The browser went on to the AI's by itself: that one is watched next, under the account there is by now.
+        const next = flow.status === "done" ? flow.next : undefined;
+        setPending(flow.status === "done" && next ? { flow: next, for: flow.account, ai: true, missing: flow.missing } : null);
+        // The next account starts from the plain choice again, not from what this one was given.
+        if (flow.status === "done" && pending.for === "new") { setPick(AT_FIRST); setWithAi(false); }
+        if (flow.status === "done") setSaid({ kind: pending.ai ? "ai" : "connected", email: flow.account, missing: [...new Set([...(pending.missing ?? []), ...flow.missing])] });
         else if (flow.status === "failed") setError(t("settings.failed", { error: flow.error }));
         void load();
       }, () => { setPending(null); void load(); });
@@ -86,14 +102,27 @@ export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; 
     return () => clearInterval(timer);
   }, [pending, load]);
 
-  const connect = (capabilities: GoogleCapability[], email?: string) => {
+  const signIn = (path: string, body: unknown, pending: Omit<Pending, "flow">) => {
     setError(null);
     setSaid(null);
-    api.request<{ flow: ConnectStart }>("/api/connections/google/connect", { capabilities, ...(email ? { account: email } : {}) }).then(({ flow }) => {
-      setPending({ flow, for: email ?? "new" });
+    api.request<{ flow: ConnectStart }>(path, body).then(({ flow }) => {
+      setPending({ flow, ...pending });
       const opened = window.open(flow.url, "_blank");
       if (opened) opened.opener = null;
     }, (reason: Error) => setError(reason));
+  };
+  const connect = (capabilities: GoogleCapability[], email?: string, ai = false) =>
+    signIn("/api/connections/google/connect", { capabilities, ...(email ? { account: email } : {}), ...(ai ? { ai } : {}) }, { for: email ?? "new" });
+  const letAi = (email: string) => signIn(account(email, "ai"), { on: true }, { for: email, ai: true });
+  /** What did not go, by the names it was listed under: what could not be looked at has none of its own now. */
+  const named = (stayed: Stayed[]) => stayed.map((one) => ({ ...one, title: confirming?.kept.wrote.find(({ ref }) => ref === one.ref)?.title ?? one.title }));
+  const stopAi = (email: string, choice: Choice) => {
+    setConfirming(null);
+    api.request<{ stayed: Stayed[] }>(account(email, "ai"), { on: false, ...choice }).then(({ stayed }) => { setSaid({ kind: "stopped", email, stayed: named(stayed) }); void load(); }, (reason: Error) => setError(reason));
+  };
+  // Which models may see it changes with it: what shows them reads them again.
+  const sayTraining = ({ provider }: AiSubscription, off: boolean) => {
+    api.request("/api/connections/google/training", { provider, off }).then(() => { setError(null); void models.again(); return load(); }, (reason: Error) => setError(reason));
   };
   const cancel = () => {
     if (!pending) return;
@@ -110,13 +139,24 @@ export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; 
       (reason: Error) => { setChecks((current) => ({ ...current, [email]: { error: failureWhy(reason) } })); void load(); },
     );
   };
-  const disconnect = (email: string) => {
+  const disconnect = (email: string, choice: Choice) => {
     setConfirming(null);
-    api.request<{ revoked: boolean }>(account(email, "disconnect"), {}).then(({ revoked }) => {
-      setSaid({ kind: "disconnected", email, revoked });
+    api.request<GoogleDisconnected>(account(email, "disconnect"), choice).then(({ revoked, stayed }) => {
+      setSaid({ kind: "disconnected", email, revoked, stayed: named(stayed) });
       void load();
     }, (reason: Error) => setError(reason));
   };
+  const confirm = (email: string, ai: boolean) => {
+    setError(null);
+    setSaid(null);
+    api.request<GoogleKept>(account(email, "kept")).then((kept) => {
+      if (ai && !kept.chats && !kept.wrote.length && !kept.waiting?.ai && !kept.unseen) stopAi(email, { take: [], keep: [] });
+      else setConfirming({ email, ai, kept });
+    }, (reason: Error) => setError(reason));
+  };
+  const confirmCard = (email: string, ai: boolean) => confirming?.email === email && confirming.ai === ai && (
+    <ForgetAccount ai={ai} kept={confirming.kept} onConfirm={(choice) => (ai ? stopAi : disconnect)(email, choice)} onCancel={() => setConfirming(null)} />
+  );
 
   const checkLines = (state: CheckState): string[] => {
     if ("reading" in state) return [t("settings.check.reading")];
@@ -139,6 +179,17 @@ export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; 
   );
 
   const google = data?.google;
+  // What the client here may ask Google for: the one that comes with the app does not read mail.
+  const offered = CAPS.filter((cap) => google?.client.offers.includes(cap) ?? true), asked = pick.filter((cap) => offered.includes(cap));
+  const aiOf = (item: GoogleAccount) => <AiAccess account={item} client={google!.client} model={model} busy={!!pending}
+    onAllow={() => letAi(item.email)} onStop={() => confirm(item.email, true)} onClient={() => void load()}
+    onTraining={item.email === google!.accounts.find(({ ai, capabilities }) => ai && USES.some((cap) => capabilities.includes(cap)))?.email ? sayTraining : undefined} />;
+  // With two or more still off, all of them in one go: each on its own is a trip to Google and back.
+  const allAtOnce = (item: GoogleAccount) => {
+    const rest = offered.filter((cap) => !item.capabilities.includes(cap)), ai = !!google?.client.ai;
+    if (pending || item.broken || rest.length + Number(ai && !item.ai) < 2) return null;
+    return <p className="quiet small set-at-once">{t("settings.google.oneByOne")} <button type="button" className="web-inline-link" onClick={() => connect(rest, item.email, ai)}>{t("settings.google.allAtOnce")}</button></p>;
+  };
   const accounts = google ? google.accounts.length : null;
   const emails = google?.accounts.map((item) => item.email) ?? [];
   const given = mailboxes?.names ?? {};
@@ -179,20 +230,14 @@ export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; 
               {item.broken
                 ? <button type="button" className="set-button" onClick={() => connect(item.capabilities, item.email)}>{t("settings.reconnect")}</button>
                 : <button type="button" className="set-button ghost" onClick={() => check(item.email)}>{t("settings.try")}</button>}
-              <button type="button" className="set-button ghost" onClick={() => setConfirming(item.email)}>{t("settings.disconnect")}</button>
+              <button type="button" className="set-button ghost" onClick={() => confirm(item.email, false)}>{t("settings.disconnect")}</button>
             </span>
           </div>
-          {confirming === item.email && (
-            <div className="set-flow">
-              {t("settings.disconnect.confirm")}
-              <div className="set-actions">
-                <button type="button" className="set-button" onClick={() => disconnect(item.email)}>{t("settings.disconnect")}</button>
-                <button type="button" className="set-button ghost" onClick={() => setConfirming(null)}>{t("common.cancel")}</button>
-              </div>
-            </div>
-          )}
+          {item.ended && <p className="set-ended">{t("settings.ended")}</p>}
+          {confirmCard(item.email, false)}
           {checks[item.email] && <div className="set-check small">{checkLines(checks[item.email]).map((line) => <div key={line}>{line}</div>)}</div>}
           {waitingCard(item.email)}
+          {allAtOnce(item)}
           {emails.length > 1 && (
             <div className="set-row sub has-logo set-account-called">
               <span className="set-name">{t("settings.mailbox.name")}</span>
@@ -208,7 +253,7 @@ export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; 
               </span>
             </div>
           )}
-          {CAPS.map((cap) => {
+          {offered.map((cap) => {
             const on = item.capabilities.includes(cap);
             return (
               <div className="set-row sub has-logo" key={cap}>
@@ -222,6 +267,20 @@ export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; 
               </div>
             );
           })}
+          {aiOf(item)}
+          {confirmCard(item.email, true)}
+        </div>
+      ))}
+      {setup && google?.accounts.map((item) => (
+        <div className="set-rows" key={item.email}>
+          <div className="set-row has-logo">
+            <span className="set-logo" data-k="gray"><Logo name="google" /></span>
+            <span className="set-name">{item.email}</span>
+            <span className="set-note">{t("settings.googleAccount")}</span>
+          </div>
+          {waitingCard(item.email)}
+          {aiOf(item)}
+          {confirmCard(item.email, true)}
         </div>
       ))}
 
@@ -238,14 +297,15 @@ export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; 
         ) : pending?.for === "new" ? waitingCard("new") : (
           <>
             <div className="chips set-chips">
-              {CAPS.map((cap) => (
+              {offered.map((cap) => (
                 <button type="button" key={cap} className="chip" aria-pressed={pick.includes(cap)}
                   onClick={() => setPick((current) => (current.includes(cap) ? current.filter((item) => item !== cap) : CAPS.filter((item) => item === cap || current.includes(item))))}>{capName(cap)}</button>
               ))}
+              {google?.client.ai && <button type="button" className="chip" aria-pressed={withAi} onClick={() => setWithAi(!withAi)}>{t("settings.ai")}</button>}
             </div>
             <div className="set-actions">
-              <button type="button" className="set-button" disabled={!google || !!pending || pick.length === 0}
-                onClick={() => connect(pick)}>{t("settings.google.connect")}</button>
+              <button type="button" className="set-button" disabled={!google || !!pending || asked.length === 0}
+                onClick={() => connect(asked, undefined, withAi && !!google?.client.ai)}>{t("settings.google.connect")}</button>
             </div>
           </>
         )}

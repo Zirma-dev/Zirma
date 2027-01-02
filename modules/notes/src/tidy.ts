@@ -11,11 +11,12 @@
  *
  * How to shape a page is the notes' writing guide (guide.ts). */
 import {
-  ASSISTANT_ACTOR, carryTicket, closeTicket, doneTicket, getTicket, newId, recordDomainEvent, Refused, TICKET_KEY, ticketOf, type JobTicket, type Migration, type World,
+  ASSISTANT_ACTOR, carryTicket, closeTicket, doneTicket, getTicket, newId, recordDomainEvent, Refused, TICKET_KEY, ticketOf, writtenBy, type JobTicket, type Migration, type World,
 } from "@zirma/module-kit";
 import { webAddress } from "@zirma/protocol";
 import { movePage } from "./domain.ts";
 import { NOTE_MODULE } from "./follow.ts";
+import { nameOfPage, refOfPage } from "./told.ts";
 import { indexOne } from "./page-index.ts";
 import { flipHistory, recordEdit } from "./history.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
@@ -348,7 +349,7 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
     // The run's ticket is done here, or was when its result was held for the yes this writes.
     doneTicket(world, permit.ticket.id);
     db.prepare("UPDATE note_tidy SET page = ?, body = NULL, title = NULL, entry = ?, renamed = ?, changed = ?, at = ? WHERE id = ?").run(page, entry, renamed, changed ? 1 : 0, now(), permit.id);
-    recordDomainEvent(world, { kind: "note.tidied", subject: `note:${page}`, actor: ASSISTANT_ACTOR, payload: { page, changed } });
+    recordDomainEvent(world, { kind: "note.tidied", sameWords: true, subject: `note:${page}`, actor: ASSISTANT_ACTOR, payload: { page, changed } });
     return { ok: true, page, changed };
   });
 }
@@ -371,7 +372,7 @@ export function tidyWrite(world: World, library: Library, libraryId: string, run
       doneTicket(world, permit.ticket.id);
       db.prepare("UPDATE note_tidy SET body = ?, title = ?, altered = ?, source_problem = ?, at = ? WHERE id = ?")
         .run(body, title, altered, sourceProblem ? 1 : 0, now(), permit.id);
-      recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: ASSISTANT_ACTOR, payload: { page: permit.page } });
+      recordDomainEvent(world, { kind: "note.tidy_held", sameWords: true, subject: `note:${permit.page}`, actor: ASSISTANT_ACTOR, payload: { page: permit.page } });
     });
   };
   const changed = () => {
@@ -430,6 +431,8 @@ export function applyHeld(world: World, library: Library, id: string): TidyAnswe
   if (!read) throw new Refused("missing", "The page is gone");
   const put = putTidied(world, library, permit, read, permit.body, permit.title);
   if (!put.ok) throw new Refused("changed", "The page changed in the very instant; nothing was written");
+  // The user's yes puts in what that run wrote, with what it had been told.
+  writtenBy(world, { run: permit.ticket.run }, refOfPage(put.page), ...(permit.title ? [nameOfPage(put.page)] : []));
   return { ok: true, id: put.page };
 }
 

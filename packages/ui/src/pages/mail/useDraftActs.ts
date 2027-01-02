@@ -6,7 +6,7 @@ import { incomplete } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import type { PageLine, Picked } from "../../shell/about.ts";
 import { t } from "../../i18n/index.ts";
-import { COMPOSE, replySubject, messageKey, pickedOf, short, type Acts, type Draft, type OwnDraft } from "./model.ts";
+import { COMPOSE, replySubject, messageKey, pickedOf, type Acts, type Draft, type OwnDraft } from "./model.ts";
 import type { Drafts } from "./useDrafts.ts";
 import type { MailView } from "./useMailView.ts";
 import type { Notice } from "./useNotice.ts";
@@ -86,7 +86,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
             const edited = body !== draft.input.body.trim();
             runs.following(thing)(await line.revise(draft.proposal.id, edited ? `${words}\n${t("mail.change.mine")}\n${body}` : words, about));
           } else {
-            runs.following(thing)(await line.ask(t("mail.goal.rework", { to: draft.input.to.join(", "), subject: short(draft.input.subject, 80), text: words, draft: body }), about));
+            runs.following(thing)(await line.ask(t("mail.goal.rework", { to: draft.input.to.join(", "), text: words, draft: body }), about));
             drop(draft);
           }
           if (thing === COMPOSE) view.pick("d:new");
@@ -99,8 +99,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
   return {
     acts, sendOwn,
     draftReply: (message) => async (words) => {
-      const names = { who: message.from, subject: short(message.subject, 80) };
-      runs.following(messageKey(message))(await line.ask(words ? t("mail.goal.reply", { ...names, text: words }) : t("mail.goal.draft", names), pickedOf(message)));
+      runs.following(messageKey(message))(await line.ask(words ? t("mail.goal.reply", { text: words }) : t("mail.goal.draft"), pickedOf(message)));
     },
     ownReply: (message) => (retry) => put({
       key: messageKey(message), at: new Date().toISOString(),

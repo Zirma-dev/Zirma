@@ -178,10 +178,11 @@ export interface GoalResult { id: string; title: string; conversation: string; a
  * has, named by its ref (`todo:<id>`, `automation:<id>`). */
 export interface GoalHands {
   goal: string;
-  /** The user's: open todos on the goal that wait on nobody; what is in progress first, then by due day. */
-  mine: Array<{ ref: string; id: string; title: string; doing: boolean; due: string | null; at: string | null }>;
+  /** The user's: open todos on the goal that wait on nobody; what is in progress first, then by due day. `unsaid`: its
+   * title is not told to a model. */
+  mine: Array<{ ref: string; id: string; title: string; unsaid?: boolean; doing: boolean; due: string | null; at: string | null }>;
   /** Someone else's: open todos that wait on a person, the longest wait first. `days` since `since`, by local days. */
-  others: Array<{ ref: string; id: string; title: string; waitingOn: string; since: string | null; days: number | null }>;
+  others: Array<{ ref: string; id: string; title: string; unsaid?: boolean; waitingOn: string; since: string | null; days: number | null }>;
   /** Zirma's: the automations on the goal that are on, with when each next runs and how its last run went. */
   zirma: Array<{ ref: string; id: string; title: string; nextAt: string | null; lastAt: string | null; lastState: string | null }>;
   /** In nobody's hands any more: how many of the goal's todos were finished this week (the user's local week, from

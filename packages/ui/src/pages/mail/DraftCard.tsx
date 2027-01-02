@@ -116,7 +116,7 @@ export function Writing({ to }: { to?: string }) {
 export function SentCard({ sent, onAgain }: { sent: MailSent; onAgain?(): void }) {
   const label = sent.state === "done" ? `${t("mail.sent.done")} · ${when(sent.at)}`
     : sent.state === "failed" ? `${t("mail.sent.failed")}${sent.error ? `：${sent.error}` : ""}`
-    : sent.state === "unknown" ? t("mail.sent.unknown") : t("mail.sent.going");
+    : sent.state === "unknown" ? t("mail.sent.unknown") : t(sent.asking ? "mail.sent.asking" : "mail.sent.going");
   return (
     <section className="mail-sent" data-state={sent.state}>
       <p className="mail-draft-head"><b>{label}</b></p>

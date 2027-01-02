@@ -165,7 +165,8 @@
 .today-pop .inbox-detail { width: 100%; margin: 0; gap: var(--s-12); }
 .today-pop .inbox-detail-head { padding: 0 calc(30px + var(--s-6)) var(--s-12) 0; }
 .today-pop .inbox-detail h2 { font-size: 1.125rem; }
-.today-pop .inbox-summary { font-size: .875rem; }
+.today-pop :is(.inbox-summary, .inbox-asked) { font-size: .875rem; }
+.inbox-asked { color: var(--copy); line-height: 1.65; }
 /* What a thing done here answered with. */
 .today-said { padding: var(--s-2) 0 var(--s-6); color: var(--copy); font-size: .8125rem; }
 .today-said[data-problem] { color: var(--now); }

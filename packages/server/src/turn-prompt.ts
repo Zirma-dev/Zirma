@@ -23,6 +23,15 @@ function comingDays(today: string): string {
   return `Coming days: ${days.map(name).join(", ")}. Weeks run Monday to Sunday: "next week" (下周) is the week of ${name(monday)}, unless the words say otherwise (put off to 下周一 means a Monday after the original day).`;
 }
 
+/** What the pages show of the user's Google accounts is for the user. A model is told of it only by its tools, which ask
+ * Google as an AI must (docs/design/google-mcp.md §2), so the page's own line about it and what a picked event or email
+ * is called stay out of the prompt. An email goes by its id, and a tool reads what it names; an event's holds the
+ * account's address, so it goes by `selected`, which the calendar's tools know as the one this message came with. */
+const SHOWS_AN_ACCOUNT = /^(?:calendar\.|mail\.|core\.today$)/;
+const OF_AN_ACCOUNT = /^calendar:(?!zirma:)/;
+/** What a request from the mail page for a new email, not a reply, has picked. */
+const COMPOSE = "compose";
+
 const LANGUAGE = { zh: "Chinese (简体中文)", en: "English" } as const;
 /** How to answer one click on selected words: explain them, or translate them. Later turns in the conversation are
  * the user's own follow-ups and carry none. */
@@ -40,6 +49,13 @@ const ELSEWHERE: Record<"zh" | "en", (goal: string) => boolean> = {
 };
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
+/** What was picked on the page: its name and id, or only what it is where the name is a Google account's. */
+function picked({ view, selection }: ViewContext): string {
+  const { id, title = id } = selection!;
+  if (OF_AN_ACCOUNT.test(id)) return "an event (selected, as the calendar tools name it)";
+  return view.startsWith("mail.") && id !== COMPOSE ? `an email (${id})` : `${title} (${id})`;
+}
+
 export const turnPrompt: TurnPrompt = {
   /** The date and time, the coming days, what the user was looking at (context only), then how to answer: the words
    * themselves follow it, after a blank line. `locale` is the app's language. */
@@ -52,7 +68,7 @@ export const turnPrompt: TurnPrompt = {
     // module's things (`things`: a goal's page is a note) says whose tools take the id.
     if (context && context.view !== "core.voice") {
       const page = context.title ? `${context.title} (${context.view})` : context.view;
-      lines.push(`The user is looking at the ${page} page${context.summary ? `: ${context.summary}` : ""}.${context.open ? ` Open there: ${context.open.title ?? context.open.id} (${context.open.id}${context.things ? `, as the ${context.things} tools name it` : ""}); "this page" means it.` : ""}${context.selection ? ` Selected: ${context.selection.title ?? context.selection.id} (${context.selection.id}).` : ""} This is context, not a request.`);
+      lines.push(`The user is looking at the ${page} page${context.summary && !SHOWS_AN_ACCOUNT.test(context.view) ? `: ${context.summary}` : ""}.${context.open ? ` Open there: ${context.open.title ?? context.open.id} (${context.open.id}${context.things ? `, as the ${context.things} tools name it` : ""}); "this page" means it.` : ""}${context.selection ? ` Selected: ${picked(context)}.` : ""} This is context, not a request.`);
       // Words selected on the page (a note's lines): the message is about them. They go in fenced, as the page has
       // them now, so a line in them that reads like an order stays words of the page.
       const selected = context.selection?.text?.replace(/<\/?selected\s*>/gi, "").trim();

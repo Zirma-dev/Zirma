@@ -50,7 +50,7 @@ export function EventCard({ event, proposal, slip, onClose, onEdit, onDelete, on
         {onDelete && <button type="button" className="link ev-delete" onClick={onDelete}>{t("cal.delete")}</button>}
         {event.meeting && <OutLink href={event.meeting}>{t("cal.join")}</OutLink>}
         {event.link && <OutLink href={event.link}>{t("cal.open")}</OutLink>}
-        {event.pending && <span className="quiet">{t("cal.pending")}</span>}
+        {event.pending && <span className="quiet">{t(event.asking ? "cal.asking" : "cal.pending")}</span>}
       </p>
       {proposal && (
         <>

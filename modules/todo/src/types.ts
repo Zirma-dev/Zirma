@@ -111,6 +111,11 @@ export interface TodoSnapshot {
   todos: Array<Todo & { revision: string; changedBy?: { actor: "alfred"; kind: string; at: string } }>;
 }
 
+/** Made from an event of a calendar at an outside service. What it says is that service's: an AI may read it there, as
+ * `calendar_list` does, but not out of Zirma's own copy (docs/design/google-mcp.md §2). One of Zirma's own calendar is
+ * the user's alone. */
+export const ofOutsideCalendar = (todo: Pick<Todo, "source">): boolean => todo.source?.kind === "calendar" && !todo.source.ref.startsWith("calendar:zirma:");
+
 /** The operations a device may ask of this module (POST /api/ops/<name>), as the module defines them. A test on the
  * home node checks this list against the module's own, so a device cannot name one that is not there. */
 export const TODO_OPS = ["todo.add", "todo.update", "todo.complete", "todo.accept", "todo.sources", "todo.delete"] as const;

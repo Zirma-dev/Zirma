@@ -10,7 +10,7 @@
  */
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { acceptingProposal, eventsAbout, localDate, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
+import { acceptingProposal, eventsAbout, forgetEvents, latestEventSeq, localDate, newId, recordDomainEvent, Refused, withDefaultActor, type Work, type World, type Written } from "@zirma/module-kit";
 import { newEventId, type EventRow } from "./google.ts";
 import { fileOf } from "./ics.ts";
 import { colourSeries, mirrorRow, mirrorWindow, OWN_NAME, putEvent, type MirrorRow } from "./mirror.ts";
@@ -155,6 +155,11 @@ export function refreshOwn(world: World, now: number = world.now()): void {
  * one time's notes are 4,000 at most, twice that when written as JSON. What needs more goes over several. */
 const PART_CHARS = 12_000;
 const subjectOf = (change: string) => `calendar-change:${change}`;
+/** The name an event goes by outside this module (a todo made of it, core `mayTell`): the whole of it, whichever of its
+ * times is meant. */
+const nameOutside = (root: string) => `calendar:${OWN}:${OWN}:${root}`;
+/** That name of an event as the page or a run has it; none for one of an account. */
+export const ownRefs = (event: { account: string; id: string; recurring?: string | null }): string[] => (event.account === OWN ? [`calendar:${OWN}:${event.recurring ?? event.id}`] : []);
 /** One change as the log keeps it: `was` to put back, `made` to take out again, and `after`, what the event then came
  * to, to see whether it is still so. */
 interface Recorded { root: string; title: string; was: Kept[]; made: string[]; after: string }
@@ -176,7 +181,7 @@ function carryOut(world: World, { root, what, title }: { root: string; what: "ad
       parts.at(-1)!.push(row);
     }
     const last = parts.pop()!;
-    const record = (payload: Record<string, unknown>) => recordDomainEvent(world, { kind: "calendar.changed", subject: subjectOf(id), payload });
+    const record = (payload: Record<string, unknown>) => recordDomainEvent(world, { kind: "calendar.changed", subject: subjectOf(id), sameWords: true, ...(what === "removed" ? {} : { also: [nameOutside(root)] }), payload });
     for (const part of parts) record({ was: part });
     // A new piece goes with everything about its times: only what was added to one that stays is named besides.
     const pieces = new Set(made.filter((row) => !("day" in row) && !known.has(nameOf(row))).map(nameOf));
@@ -218,6 +223,50 @@ export function undoOwn(world: World, id: string): void {
         for (const row of one.was) if ("day" in row) putChange(db, row); else putOwn(db, row, now);
       });
     }
+  });
+}
+
+/** What some work did in this calendar that is still as it left it (module-kit `forget`): what was changed since is the
+ * user's. By the name a todo made of the event has for it (`calendar:<account>:<event>`), so that goes with it. `changes`:
+ * its changes to the event, oldest first. `added`: the event is of its making. */
+interface Done { ref: string; title: string; root: string; changes: string[]; added: boolean }
+function doneIn(world: World, { events }: Work): Done[] {
+  const found = new Map<string, Done & { after: string }>();
+  for (const { kind, subject, payload } of events) {
+    const { root, after, what } = payload as unknown as Recorded & { what?: string };
+    if (kind !== "calendar.changed" || !subject || !root) continue;
+    const before = found.get(root);
+    found.set(root, { ref: nameOutside(root), title: "", root, changes: [...before?.changes ?? [], subject], added: before?.added || what === "added", after });
+  }
+  return [...found.values()].flatMap(({ after, ...one }) => { const now = keptOf(world.db, one.root); return now.length && digest(now) === after ? [{ ...one, title: piecesOf(world.db, one.root)[0].title }] : []; });
+}
+export const wroteOwn = (world: World, work: Work): Written[] => doneIn(world, work).map(({ ref, title }) => ({ ref, title }));
+export function takeOwn(world: World, work: Work, refs: ReadonlySet<string>): void {
+  world.tx((db) => {
+    const done = doneIn(world, work), since = latestEventSeq(world);
+    // What was agreed to at once is taken back at once: not when one of its events is kept.
+    const held = new Set(done.filter(({ ref }) => !refs.has(ref)).flatMap(({ changes }) => changes));
+    const undone = new Set<string>();
+    const going = done.filter(({ ref, root, added, changes }) => {
+      if (!refs.has(ref) || !added && changes.some((change) => held.has(change))) return false;
+      if (added) {
+        for (const piece of piecesOf(db, root)) dropOwn(db, piece.id);
+        mirrorOwn(db, root, world.now());
+        return true;
+      }
+      try {
+        world.tx(() => { for (const change of [...changes].reverse()) if (!undone.has(change)) { undoOwn(world, change.slice(subjectOf("").length)); undone.add(change); } });
+        return true;
+      } catch (error) {
+        // Another event of the same proposal is the user's by now: it stays as it is, and so does this one.
+        if (!(error instanceof Refused)) throw error;
+        return false;
+      }
+    });
+    // With what the log says of taking it back.
+    const back = eventsAbout(world, { after: since, prefixes: [subjectOf("")], limit: 500 });
+    forgetEvents(world, { subjects: going.flatMap(({ changes }) => changes), seqs: back.map((event) => event.seq) });
+    if (going.length) recordDomainEvent(world, { kind: "calendar.synced", subject: `calendar:${OWN}`, payload: { forgotten: going.length } });
   });
 }
 

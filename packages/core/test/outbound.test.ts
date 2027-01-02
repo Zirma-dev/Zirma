@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  acceptProposal, claimOutbound, CORE_MIGRATIONS, enqueueOutbound, finishOutbound, interruptOutbound, listNotices, listOutbound,
-  OUTBOUND_MAX_ATTEMPTS, openProposal, openWorld, retryOutbound, type World,
+  acceptProposal, answerOutbound, askOutbound, claimOutbound, CORE_MIGRATIONS, enqueueOutbound, finishOutbound, interruptOutbound, listNotices, listOutbound,
+  OUTBOUND_MAX_ATTEMPTS, openProposal, openWorld, outboundReady, retryOutbound, type World,
 } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", CORE_MIGRATIONS);
@@ -114,4 +114,44 @@ test("the last few since a time: only those are read, in the order the whole lis
   assert.deepEqual(listOutbound(w, { module: "mail", action: "send", since, latest: 5 }).map((one) => (one.payload as { n: number }).n), [38, 39, 40, 41, 42]);
   assert.deepEqual(ids(listOutbound(w, { module: "mail", action: "send", since, latest: 100 })), ids(whole), "fewer than asked: all of them");
   assert.deepEqual(listOutbound(w, { module: "mail", action: "send", latest: 0 }), []);
+});
+
+const QUESTION = { message: "Invite guest@example.com?", choices: [{ value: "ALLOW_ONCE" }, { value: "DENY_ONCE", refuses: true }] };
+test("a change the service asks about first waits, unsent and not counted as a try, until the user answers", () => {
+  const w = world();
+  enqueueOutbound(w, { module: "calendar", action: "add", payload: { account: "me@example.com" }, preview: "Add “Dinner” to Me", idempotent: false });
+  const { id } = claimOutbound(w, "calendar")!;
+  const asked = askOutbound(w, id, QUESTION);
+  assert.deepEqual([asked.state, asked.attempts, asked.question, asked.answer], ["queued", 0, QUESTION, null]);
+  assert.deepEqual(outboundNotices(w), [{ outboundId: id, module: "calendar", action: "add", state: "asking", preview: "Add “Dinner” to Me", question: QUESTION, account: "me@example.com" }]);
+  // Nothing is sent meanwhile, and what comes after it is not held up.
+  assert.equal(outboundReady(w).size, 0);
+  assert.equal(claimOutbound(w, "calendar"), null);
+  const after = enqueueOutbound(w, { module: "calendar", action: "add", payload: {}, preview: "Add “Lunch” to Me", idempotent: true });
+  assert.equal(claimOutbound(w, "calendar")!.id, after.id);
+  finishOutbound(w, after.id, { state: "done" });
+
+  assert.throws(() => answerOutbound(w, id, "ALLOW_ALL"), { code: "invalid" });
+  answerOutbound(w, id, "ALLOW_ONCE");
+  assert.deepEqual(outboundNotices(w), [], "answered, so no longer asked");
+  assert.throws(() => answerOutbound(w, id, "DENY_ONCE"), { code: "gone" }, "another device's late answer");
+  const again = claimOutbound(w, "calendar")!;
+  assert.deepEqual([again.id, again.attempts, again.answer], [id, 1, "ALLOW_ONCE"]);
+  // Asked something else this time: the old answer is not for it.
+  const other = { message: "Invite guest@example.com and two more?", choices: QUESTION.choices };
+  assert.deepEqual([askOutbound(w, id, other).answer, outboundNotices(w).map((payload) => (payload.question as typeof QUESTION).message)], [null, [other.message]]);
+  // A device that still shows the first question, or any before this one, answers that and not this.
+  assert.throws(() => answerOutbound(w, id, "ALLOW_ONCE"), { code: "gone" });
+  assert.throws(() => answerOutbound(w, id, "ALLOW_ONCE", 3), { code: "gone" });
+  assert.deepEqual([outboundNotices(w).map((payload) => (payload.question as { asked?: number }).asked), claimOutbound(w, "calendar")], [[2], null]);
+  assert.equal(answerOutbound(w, id, "ALLOW_ONCE", 2).answer, "ALLOW_ONCE");
+});
+
+test("a no to the service's question ends the change, and is not told back to the user as a failure", () => {
+  const w = world();
+  enqueueOutbound(w, { module: "calendar", action: "add", payload: {}, preview: "Add “Dinner” to Me", idempotent: false });
+  const { id } = claimOutbound(w, "calendar")!;
+  askOutbound(w, id, QUESTION);
+  assert.equal(answerOutbound(w, id, "DENY_ONCE").state, "failed");
+  assert.deepEqual([outboundNotices(w), claimOutbound(w, "calendar")], [[], null]);
 });

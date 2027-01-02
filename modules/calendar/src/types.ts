@@ -83,6 +83,8 @@ export interface CalendarPending {
   k?: string;
   /** It deletes the event: the page leaves it out already. */
   removed?: boolean;
+  /** It waits for the user's answer to what Google asked first. */
+  asking?: boolean;
 }
 
 /** What the user changes of an event by hand: only what is named is set. An edit refused as `changed` says in

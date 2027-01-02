@@ -1,6 +1,6 @@
 /** Talking to Zirma out loud, and being spoken to: any device that may talk to Zirma may. A speech service's key is a
  * credential, so only this machine sets one. */
-import { getSettings, userLocale } from "@zirma/core";
+import { getRun, getSettings, isGuarded, userLocale } from "@zirma/core";
 import { Type } from "@zirma/module-kit";
 import type { Home } from "../home.ts";
 import { isCloudProvider, type CloudProvider } from "../speak-cloud.ts";
@@ -57,15 +57,17 @@ export const VOICE_ROUTES = [
       return json(200, await voice.transcribe(wav, vocabulary(context.home)));
     },
   }),
-  route<{ text: string; voice?: string | null; rate?: number }>({
+  route<{ text: string; voice?: string | null; rate?: number; run?: string }>({
     method: "POST", path: "/api/voice/speak", access: "device",
-    body: { json: Type.Object({ text: Type.String(), voice: Type.Optional(Type.Union([Type.String(), Type.Null()])), rate: Type.Optional(Type.Number()) }) },
+    body: { json: Type.Object({ text: Type.String(), voice: Type.Optional(Type.Union([Type.String(), Type.Null()])), rate: Type.Optional(Type.Number()), run: Type.Optional(Type.String({ maxLength: 64 })) }) },
     async handle(context) {
       const speaker = speakerOf(context);
       const { home, body } = context;
-      // What is not given is the user's choice.
+      // A reply of a conversation that was told of a Google account only some AI services may hear of: no speech service
+      // on the web is one of them. What is not given is the user's choice.
+      const here = body.run !== undefined && isGuarded(home.world, getRun(home.world, body.run).run.conversationId);
       const { voice: settings } = getSettings(home.world);
-      const wav = await speaker.speak({ text: body.text, voice: body.voice ?? settings.voice, rate: body.rate ?? settings.rate, locale: userLocale(home.world) });
+      const wav = await speaker.speak({ text: body.text, voice: body.voice ?? settings.voice, rate: body.rate ?? settings.rate, locale: userLocale(home.world), here });
       return { status: 200, headers: { "Content-Type": "audio/wav", "Content-Length": wav.length, "Cache-Control": "no-store" }, bytes: wav };
     },
   }),

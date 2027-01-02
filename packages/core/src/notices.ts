@@ -87,7 +87,9 @@ export type Settled =
   /** The run's question, or its interruption: it was answered, resumed, stopped or done again. */
   | { waitingOn: string }
   /** The proposal's notice, and the result of the run that made it (that result was "I proposed this"). */
-  | { proposal: { id: string; runId: string | null } };
+  | { proposal: { id: string; runId: string | null } }
+  /** What a service asked before it makes a change (outbound.ts), now answered. */
+  | { answered: string };
 
 /** The thing no longer holds, so the notice is taken back: it is recorded as expired. */
 export type Retired =
@@ -126,6 +128,7 @@ export function settleNotices(db: DatabaseSync, about: Settled, options: { now?:
     SET state = 'acknowledged', claimed_by = NULL, claim_until = NULL, updated_at = ? WHERE ${OPEN} AND ${where} RETURNING ${CLOSED}`).all(now, ...args) as Closed[];
   const rows = "waitingOn" in about
     ? close("kind IN ('run_request', 'run_interrupted') AND json_extract(payload, '$.runId') = ?", about.waitingOn)
+    : "answered" in about ? close("kind = 'outbound' AND json_extract(payload, '$.outboundId') = ?", about.answered)
     : [
       ...close("kind = 'proposal' AND json_extract(payload, '$.proposalId') = ?", about.proposal.id),
       ...(about.proposal.runId ? close("kind = 'run_result' AND json_extract(payload, '$.runId') = ?", about.proposal.runId) : []),
@@ -156,6 +159,23 @@ export function retireNotices(db: DatabaseSync, about: Retired, options: { now?:
   }
   return closed(db, rows, options.recaps ?? true);
 }
+
+/** Deletes every notice that came of these runs, whose words may not be kept (account-reads.ts). */
+export function deleteNoticesOfRuns(db: DatabaseSync, runs: readonly string[]): void {
+  inTransaction(db);
+  db.prepare(`DELETE FROM core_notices WHERE json_extract(payload, '$.runId') IN (SELECT value FROM json_each(?1))
+    OR event_seq IN (SELECT seq FROM core_events WHERE run_id IN (SELECT value FROM json_each(?1)) AND kind GLOB 'run.*')`).run(JSON.stringify(runs));
+}
+
+/** Deletes the notices made of these events, whose words may not be kept (events.ts forgetEvents). */
+export function deleteNoticesOfEvents(db: DatabaseSync, seqs: readonly number[]): void {
+  inTransaction(db);
+  db.prepare("DELETE FROM core_notices WHERE event_seq IN (SELECT value FROM json_each(?))").run(JSON.stringify(seqs));
+}
+
+/** Every reminder's event, with the keys of what it is about still in its payload. */
+export const reminderPayloads = (db: DatabaseSync): Array<{ seq: number; payload: Record<string, unknown> }> =>
+  db.prepare("SELECT event_seq, payload FROM core_notices WHERE kind = 'reminder'").all().map((row) => ({ seq: row.event_seq as number, payload: JSON.parse(row.payload as string) as Record<string, unknown> }));
 
 /** Whether the user was told how this run ended: its result, or that it was interrupted. */
 export function toldAboutRun(db: DatabaseSync, runId: string): boolean {

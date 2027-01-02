@@ -9,7 +9,7 @@
  *
  * Nothing in this file knows a module by name.
  */
-import { onEvents, openTicket, refusedTicket, submitRun, updateConversation } from "@zirma/core";
+import { askWith, forModel, onEvents, openTicket, refusedTicket, submitRun, updateConversation } from "@zirma/core";
 import type { BridgeHost, JobClock, JobRun, ModuleBridge } from "@zirma/module-kit";
 import type { Home } from "./home.ts";
 
@@ -40,6 +40,7 @@ function queueJob(home: Pick<Home, "world" | "modules">, module: string, name: s
   return world.tx(() => {
     const { run } = submitRun(world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
     updateConversation(world, run.conversationId, { title: due.title, archived: true, now });
+    askWith(world, run, due.about ?? []);
     const ticket = openTicket(world, { module, job: name, subject: due.subject ?? null, run: run.id, now, completes: job.doneWhenCompleted === true });
     due.started(run.id, ticket.id);
     return run.id;
@@ -66,7 +67,9 @@ export function tickModuleJobs(home: Pick<Home, "world" | "modules" | "kick" | "
       if (!job.due) continue;
       const profile = `${module.id}-${name}`;
       try {
-        const due = job.due(home.world, clock);
+        // What it asks is for whichever AI service the run gets: a service off the list may too, so nothing in it is what
+        // only the others may be told (core `mayTell`).
+        const due = forModel(false, () => job.due!(home.world, clock));
         if (!due) continue;
         let runId: string;
         try {

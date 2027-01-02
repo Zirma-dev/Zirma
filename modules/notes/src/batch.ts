@@ -14,6 +14,7 @@ import type { Locale } from "./kept-format.ts";
 import { findMaterial } from "./material.ts";
 import { askTidy, closeTidy, tidyOf, tidyStarted, undoTidy } from "./tidy.ts";
 import type { BatchState, UndoBatchAnswer } from "./types.ts";
+import { pageRefs } from "./told.ts";
 
 export const BATCH_MIGRATIONS: Migration[] = [{
   id: "note:8",
@@ -166,7 +167,7 @@ function beginItem(world: World, library: Library, libraryId: string, batch: Bat
     requestId: `note-batch:${batch.id}:${index}:${asked.id}`, goal: asked.goal,
     title: locale === "zh" ? `讲解：${item.title}` : `Explaining: ${item.title}`,
     // If the run cannot start, there is no tidying: the file is booked as failed when the batch next looks (`settle`).
-    subject: item.page, started: (_run, ticket) => tidyStarted(world, asked, ticket),
+    subject: item.page, about: pageRefs(item.page), started: (_run, ticket) => tidyStarted(world, asked, ticket),
   };
 }
 

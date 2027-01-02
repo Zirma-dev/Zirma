@@ -31,6 +31,12 @@ function askedAt(state: AppState, address: string | null) {
 /** The web page a question there is about: the one in use (D4), or the one the conversation in use was asked about. */
 const webAsked = (address: string | null, about: string | null): string | undefined => goalPlace(address).web ?? (about && isWeb(about) ? about : undefined);
 
+/** What is out beside the item in use in a goal, as its line names it. */
+function besideOf(at: NonNullable<ReturnType<typeof askedAt>["at"]>, web: string | undefined): string | null {
+  const used = web ?? at.page?.id;
+  return used && storedInUse(at.goal.id) === used ? storedBeside(at.goal.id) : null;
+}
+
 /** The web pages a question there finds in sight (desk.md §17.5): the one it is about, which Zirma may read where the user
  * lets it, and the one out beside what is in use. */
 function panesAt(state: AppState, address: string | null) {
@@ -56,13 +62,13 @@ export const goalPages = [
     summary: (snapshot, state, address) => {
       const { at, about } = askedAt(state, address ?? null);
       if (at) {
-        const named = at.goal.sentence ? t("goals.sum.at", { name: at.goal.name, sentence: at.goal.sentence }) : at.goal.name;
+        // By its name alone: what the goal is for is told by the goals themselves, to whom it may be (goals told.ts).
+        const named = at.goal.name;
         // A web page asked about is said here: `open` is then the goal's own file, and the page itself is its pane's.
         const web = webAsked(address ?? null, about);
         const line = web ? t("goals.sum.web", { line: named, site: hostOf(web) }) : named;
         // Two items out side by side: the one in use is `open`; the one beside it is named here.
-        const used = web ?? at.page?.id;
-        const other = used && storedInUse(at.goal.id) === used ? storedBeside(at.goal.id) : null;
+        const other = besideOf(at, web);
         const title = !other ? null : isWeb(other) ? hostOf(other) : snapshotOf(state, "note")?.pages.find((one) => one.id === other)?.title ?? other.slice(other.lastIndexOf("/") + 1);
         return clip(title ? t("goals.sum.beside", { line, title }) : line);
       }
@@ -70,8 +76,10 @@ export const goalPages = [
       return n ? t("goals.sum", { n }) : t("goals.sum.none");
     },
     open: (_snapshot, address, state) => {
-      const { at } = askedAt(state, address);
-      return at?.page ? { ...at.page, containerId: at.goal.id } : undefined;
+      const { at, about } = askedAt(state, address);
+      if (!at?.page) return undefined;
+      const beside = besideOf(at, webAsked(address, about));
+      return { ...at.page, containerId: at.goal.id, ...(beside && !isWeb(beside) ? { beside } : {}) };
     },
     panes: panesAt,
     // An open folder shows the notes' own page inside it, so it is handed what that page is.

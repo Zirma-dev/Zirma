@@ -185,7 +185,8 @@ export function createAutomation(world: World, input: NewAutomation, now: number
 
 export interface AutomationPatch { name?: unknown; goal?: unknown; schedule?: unknown; enabled?: unknown; layout?: unknown; keep?: unknown; notify?: unknown; k?: unknown; continueLast?: unknown }
 
-/** Rename, reword, reschedule, or turn on and off. Turning on or rescheduling starts from the next slot. */
+/** Rename, reword, reschedule, or turn on and off. Turning on or rescheduling starts from the next slot. A sample given no
+ * name or words of its own (null) says again what it came with. */
 export function updateAutomation(world: World, id: string, patch: AutomationPatch, now: number = world.now()): Automation {
   const unknown = Object.keys(patch).filter((key) => !["name", "goal", "schedule", "enabled", "layout", "keep", "notify", "k", "continueLast"].includes(key));
   if (unknown.length) throw new AutomationError("invalid", `Unknown field: ${unknown.join(", ")}`);
@@ -194,8 +195,8 @@ export function updateAutomation(world: World, id: string, patch: AutomationPatc
     const before = load(db, id);
     const after: Automation = {
       ...before,
-      ...(patch.name !== undefined ? { name: text(patch.name, "name", 60) } : {}),
-      ...(patch.goal !== undefined ? { goal: text(patch.goal, "goal", 2000) } : {}),
+      ...(patch.name !== undefined ? { name: patch.name === null && before.template ? null : text(patch.name, "name", 60) } : {}),
+      ...(patch.goal !== undefined ? { goal: patch.goal === null && before.template ? null : text(patch.goal, "goal", 2000) } : {}),
       ...(patch.schedule !== undefined ? { schedule: schedule(patch.schedule) } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled as boolean } : {}),
       ...(patch.continueLast !== undefined ? { continueLast: flag(patch.continueLast, "continueLast") } : {}),
@@ -212,8 +213,8 @@ export function updateAutomation(world: World, id: string, patch: AutomationPatc
     const last = rescheduled || switchedOn ? latestSlot(after.schedule, now) : null;
     db.prepare(`UPDATE core_automations SET name = ?, goal = ?, schedule = ?, enabled = ?, layout = ?, keep = ?, notify = ?, k = ?, continue_last = ?, updated_at = ?${rescheduled || switchedOn ? ", last_slot = ?" : ""} WHERE id = ?`)
       .run(after.name, after.goal, JSON.stringify(after.schedule), after.enabled ? 1 : 0, after.layout, after.keep, after.notify, after.k, after.continueLast ? 1 : 0, iso(now), ...(rescheduled || switchedOn ? [last === null ? null : iso(last)] : []), id);
-    if (Object.keys(changes).length) recordDomainEvent(world, { kind: "automation.updated", subject: `automation:${id}`, payload: { changes }, now });
-    if (after.enabled !== before.enabled) recordDomainEvent(world, { kind: "automation.toggled", subject: `automation:${id}`, payload: { enabled: after.enabled }, now });
+    if (Object.keys(changes).length) recordDomainEvent(world, { kind: "automation.updated", ...(changes.name || changes.goal ? {} : { sameWords: true }), subject: `automation:${id}`, payload: { changes }, now });
+    if (after.enabled !== before.enabled) recordDomainEvent(world, { kind: "automation.toggled", sameWords: true, subject: `automation:${id}`, payload: { enabled: after.enabled }, now });
     return load(db, id);
   });
 }

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CORE_MIGRATIONS, listEvents as coreEvents, openWorld, splitAnswer, updateSettings, type ToolAnswer, type World } from "@zirma/core";
+import { CORE_MIGRATIONS, listEvents as coreEvents, openWorld, updateSettings, type World } from "@zirma/core";
 import { ServiceError, type GoogleService } from "@zirma/module-kit";
-import { calendarModule, describeEvents, eventsToday, mapEvent, mirrorWindow, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
+import { calendarModule, eventsToday, mapEvent, mirrorWindow, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
+import { aiOver, listed } from "./google-ai.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...calendarModule.migrations]);
 /** Local time on the home node, as Google would send it (an instant). 2026-11-19 is a Thursday. */
@@ -71,7 +72,7 @@ test("a sync mirrors the shown calendars of each account that may read them, and
   await syncCalendar(w, { google }, undefined, NOW + 300_000);
   assert.equal(synced(w).length, 1, "nothing changed: nothing recorded");
 
-  const text = describeEvents(w, "2026-11-19", "2026-11-20");
+  const { text } = await listed(w, aiOver(google), "2026-11-19", "2026-11-20");
   assert.match(text, /Thu 2026-11-19\n {2}15:00–16:00 Dentist \(me@example\.com\)/);
   assert.match(text, /Fri 2026-11-20\n {2}all day Offsite \(Team\)/);
 });
@@ -113,13 +114,12 @@ test("an account that cannot be read keeps its last events and says why; one dis
   const snapshot = calendarModule.snapshot!(w) as CalendarSnapshot;
   assert.equal(snapshot.events.length, 1);
   assert.deepEqual([snapshot.sources[0].error, snapshot.sources[0].reconnect], ["Google refused the account's access", true]);
-  assert.match(describeEvents(w, "2026-11-19", "2026-11-19"), /Could not read me@example\.com just now/);
 
   await syncCalendar(w, { google: fakeGoogle({}, { accounts: () => [] }) }, undefined, NOW);
   const empty = calendarModule.snapshot!(w) as CalendarSnapshot;
   assert.deepEqual(empty, { today: empty.today, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...mirrorWindow(empty.today), events: [], pending: [], sources: empty.sources });
   assert.deepEqual(empty.sources.map((source) => [source.account, source.used]), [["zirma", false]], "only Zirma's own calendar is left, with nothing in it");
-  assert.match(describeEvents(w, "2026-11-19", "2026-11-19"), /calendar is empty/);
+  assert.match((await listed(w, null, "2026-11-19", "2026-11-19")).text, /calendar is empty/);
   await syncCalendar(w, {}, undefined, NOW);
 });
 
@@ -177,46 +177,6 @@ test("a list that comes in pages is read to its last one; one that does not end,
   silent = true;
   assert.deepEqual(await syncCalendar(w, { google }, undefined, NOW + 600_000), { retrySoon: true });
   assert.deepEqual(titles(), all, "nor are the pages before a silent one");
-  w.close();
-});
-
-test("Zirma reads the schedule with calendar_list, a week by default", async () => {
-  const w = world();
-  const today = new Date();
-  const iso = (hours: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), hours).toISOString();
-  await syncCalendar(w, { google: fakeGoogle({ "me@example.com": [{ id: "a", summary: "Review", start: { dateTime: iso(10) }, end: { dateTime: iso(11) } }] }) });
-  const tool = calendarModule.tools.find((candidate) => candidate.name === "calendar_list")!;
-  // The calendar's tools answer at once.
-  const { text, sources } = splitAnswer(tool.execute(w, {} as never) as string | ToolAnswer);
-  assert.match(text, /10:00–11:00 Review/);
-  assert.equal(text.split("\n").filter((line) => /^\w{3} \d{4}-/.test(line)).length, 7);
-  assert.deepEqual(sources, { calendar: [{ id: "me@example.com:a", title: "Review", allDay: false, start: "10:00", end: "11:00" }] }, "what it read of today is recorded");
-});
-
-test("calendar_list records today's events as it read them: going on from yesterday or into tomorrow, all day; nothing when it could not be read or has no today", async (t) => {
-  // The fixture the brief's sources were read from before they were recorded: 2026-11-20 is the edition's day.
-  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 20, 7, 30).getTime() });
-  const w = world();
-  const google = (fail?: ServiceError) => fakeGoogle({
-    "me@example.com": [
-      { id: "past", summary: "Yesterday", start: { dateTime: at(19, 10) }, end: { dateTime: at(19, 11, 30) } },
-      { id: "a", summary: "Continuing", start: { dateTime: at(19, 23) }, end: { dateTime: at(20, 1) } },
-      { id: "b", summary: "Event (fall)", start: { date: "2026-11-20" }, end: { date: "2026-11-21" }, location: "Hall" },
-    ],
-  }, { fail });
-  await syncCalendar(w, { google: google() }, undefined, Date.now());
-  const list = (params: Record<string, string>) => splitAnswer(calendarModule.tools.find((candidate) => candidate.name === "calendar_list")!.execute(w, params as never) as string | ToolAnswer);
-  const read = list({ from: "2026-11-19", to: "2026-11-21" });
-  assert.match(read.text, /all day Event \(fall\) \(Hall; me@example\.com\) \[me@example\.com:b\]/);
-  assert.deepEqual(read.sources, { calendar: [
-    { id: "me@example.com:a", title: "Continuing", allDay: false, start: null, end: "01:00" },
-    { id: "me@example.com:b", title: "Event (fall)", allDay: true, start: null, end: null },
-  ] }, "today's only, each title as it is, without the place and calendar the text adds");
-  assert.equal(list({ from: "2026-11-21", to: "2026-11-22" }).sources, null, "a listing without today reads nothing of it");
-  assert.deepEqual(list({ from: "2026-11-20", to: "2026-11-20" }).sources?.calendar.map((event) => event.id), ["me@example.com:a", "me@example.com:b"]);
-  await syncCalendar(w, { google: google(new ServiceError("unavailable", "Google answered 503")) }, undefined, Date.now());
-  assert.match(list({}).text, /Could not read me@example\.com just now/);
-  assert.equal(list({}).sources, null, "a calendar that could not be read just now is not recorded");
   w.close();
 });
 

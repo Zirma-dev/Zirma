@@ -5,6 +5,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createWorkerEngine, type WorkerEngine } from "./pool.ts";
+import { dropSession } from "./session-files.ts";
 
 export { createWorkerEngine, type WorkerEngine, type WorkerEngineOptions } from "./pool.ts";
 export { modelTurn, type RunJob, type ToolSpec, type ToParent, type ToWorker } from "./protocol.ts";
@@ -13,6 +14,7 @@ export { McpConnectors, McpConnectorError, searchToolsOf, type McpConnectorsOpti
 export { MCP_CATALOG, type McpCatalogEntry } from "./mcp-catalog.ts";
 export { codexServers, findMcpOnMac, registryPlan } from "./mcp-find.ts";
 export { createMcpVault, type McpVault } from "./mcp-store.ts";
+export { GoogleAiAsks, GoogleAiError, withGoogleAi, type GoogleAiCalls, type GoogleAiServerName } from "./google-ai.ts";
 export { Skills, SkillError, setSkillDisabled, type SkillsOptions } from "./skills.ts";
 
 export interface PiEngineOptions {
@@ -29,9 +31,10 @@ export interface PiEngineOptions {
 }
 
 export function createPiEngine(options: PiEngineOptions): WorkerEngine {
-  const args = ["--cwd", options.cwd, "--sessions", options.sessions ?? join(options.cwd, "sessions"), "--config", options.config ?? options.cwd];
+  const sessions = options.sessions ?? join(options.cwd, "sessions");
+  const args = ["--cwd", options.cwd, "--sessions", sessions, "--config", options.config ?? options.cwd];
   if (options.agentDir) args.push("--agent-dir", options.agentDir);
-  return createWorkerEngine({ worker: fileURLToPath(new URL("./worker.ts", import.meta.url)), args, idleMs: options.idleMs, log: options.log });
+  return createWorkerEngine({ worker: fileURLToPath(new URL("./worker.ts", import.meta.url)), args, drop: (thread) => dropSession(sessions, thread), idleMs: options.idleMs, log: options.log });
 }
 export { createCredentialStore, type CredentialStore, type Credential } from "./credentials.ts";
 export { ModelAccounts, ModelSignInError, type ModelAccountsOptions } from "./accounts.ts";

@@ -6,6 +6,7 @@
  * until the user gives it one, so it reads in the user's language. One the user removed is not written back.
  * Things store the id, so a name can change without touching them.
  */
+import { mayTell } from "./account-reads.ts";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { userLocale } from "./settings.ts";
@@ -70,12 +71,12 @@ export function areaName(world: World, id: string | undefined, locale: Locale = 
 
 /** "work (Work), …": the areas as a run is told them, so it uses ids that exist. */
 export function describeAreas(world: World): string {
-  return listAreas(world).map((area) => `${area.id} (${area.name})`).join(", ") || "none";
+  return listAreas(world).filter(({ id }) => mayTell(world, `area:${id}`)).map((area) => `${area.id} (${area.name})`).join(", ") || "none";
 }
 
 /** The refusal a module gives for an area that is not one of the user's. */
 export function unknownArea(world: World): string {
-  return `area must be one of: ${listAreas(world).map((area) => area.id).join(", ") || "(the user has no areas)"}`;
+  return `area must be one of: ${listAreas(world).filter(({ id }) => mayTell(world, `area:${id}`)).map((area) => area.id).join(", ") || "(the user has no areas)"}`;
 }
 
 function getRow(world: World, id: string): Record<string, unknown> {

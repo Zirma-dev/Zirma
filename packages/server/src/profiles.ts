@@ -3,7 +3,7 @@
  * The home node hands these to the run drain; commands.ts says which profile a new run gets.
  */
 import { ASSISTANT_ACTOR, assistantNameOf, coreContext, describePreferences, getSettings, userLocale, type Locale, getConversation, getRun, sessionRoot, type RunProfile, type RunTool, type SessionMode, type World } from "@zirma/core";
-import { askUserTool, assistantTools, jobProfiles, moduleGuidance, moduleTalkGuidance, runTools, sessionGuidance, sessionTools, type ZirmaModule } from "@zirma/module-kit";
+import { askUserTool, assistantTools, jobProfiles, moduleGuidance, moduleTalkGuidance, moduleThingsIn, runTools, sessionGuidance, sessionTools, type ServicesNow, type ZirmaModule } from "@zirma/module-kit";
 import { DEV_PANE } from "@zirma/protocol";
 import { isLocalPage, type BrowserPage, type Desk } from "./desk.ts";
 import { handoffTool } from "./handoff.ts";
@@ -236,8 +236,8 @@ function processTools(world: World, processes: Processes): RunTool[] {
   }];
 }
 
-export function profiles(world: World, modules: readonly ZirmaModule[], devices: { terminals?: Terminals; desk?: Desk; processes?: Processes; web?: WebAccess } = {}): Record<string, RunProfile> {
-  const { terminals, desk, processes, web } = devices;
+export function profiles(world: World, modules: readonly ZirmaModule[], devices: { terminals?: Terminals; desk?: Desk; processes?: Processes; web?: WebAccess; services?: ServicesNow } = {}): Record<string, RunProfile> {
+  const { terminals, desk, processes, web, services } = devices;
   // The sites the user let a conversation read in the browser pane, until the home node restarts.
   const readable = new Set<string>();
   // Read for each run: Settings → Web can switch them off, or leave no search service (docs/design/web.md §3.3).
@@ -257,10 +257,11 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
   return {
     [ASSISTANT_PROFILE]: {
       get instructions() { return named(world, [PERSONA, user(), guidance()].filter(Boolean).join("\n\n")); },
-      get tools() { return [...runTools(world, modules), ...assistantTools(world, modules), ...recall, handoffTool(world), ...online()]; },
+      get tools() { return [...runTools(world, modules, { services }), ...assistantTools(world, modules, services), ...recall, handoffTool(world), ...online()]; },
       // A conversation a module knows as its own (a long-term thing's main thread) gets that module's words too; the
       // assistant and its tools stay the same (docs/design/desk.md §4.1 2).
       talk: (conversationId) => named(world, moduleTalkGuidance(world, modules, conversationId)),
+      things: (context) => moduleThingsIn(world, modules, context),
     },
     [DEVELOPER_PROFILE]: {
       // A session is about its project's code, kept apart from the everyday: no todos, calendar or mail, none of the
@@ -270,7 +271,7 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
       get tools() {
         return [
           askUserTool(),
-          ...sessionTools(world, modules),
+          ...sessionTools(world, modules, services),
           ...online(),
           ...(terminals ? [terminalTool(world, terminals)] : []),
           ...(desk ? [browserTool(world, desk, readable)] : []),
@@ -285,14 +286,14 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
       // Nothing irreversible is offered at all (not even to ask about). The tools that need the user (asking, the
       // user's automations, areas and preferences, forgetting about them) are left out by the executor, which never
       // gives them to an unattended run (core offeredTools; docs/design/unattended-rules.md).
-      get tools() { return [...runTools(world, modules, { askFor: [] }), ...assistantTools(world, modules), ...recall, ...online()]; },
+      get tools() { return [...runTools(world, modules, { askFor: [], services }), ...assistantTools(world, modules, services), ...recall, ...online()]; },
       unattended: true,
     },
     // The modules' own background work (the notes' compile task): only the tools the module gives it. A job that
     // says so may also read the addresses its own request names, while the web is on, and nothing else of the web.
     // What the user said they prefer goes along, as it does for an automation (writing-style.md v0.4: a page Zirma
     // tidies or explains in the background follows it too).
-    ...Object.fromEntries(Object.entries(jobProfiles(world, modules)).map(([name, job]) => [name, {
+    ...Object.fromEntries(Object.entries(jobProfiles(world, modules, services)).map(([name, job]) => [name, {
       get instructions() { return named(world, [job.instructions, user()].filter(Boolean).join("\n\n")); },
       get tools() {
         if (job.web !== "given") return job.tools;

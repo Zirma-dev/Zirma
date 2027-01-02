@@ -132,7 +132,7 @@ test("the tools that take a page find it by any name for it", async (t) => {
   write("Work/Notes", "Notes.\n");
   await sync();
   const read = module.tools.find((tool) => tool.name === "note_read")!;
-  assert.match(String(await read.execute(world, { page: "[[Plan#Goal]]" })), /^Page Plan /);
+  assert.match(String(await read.execute(world, { page: "[[Plan#Goal]]" }, { services: {} })), /^Page Plan /);
   const propose = assistantTools(world, [module]).find((tool) => tool.name === "propose")!;
   const said = await propose.execute({ title: "Tidy up?", summary: "", calls: [
     { tool: "note_edit", params: { page: "[[Plan#Goal]]", find: "Friday", replace: "Monday" } },

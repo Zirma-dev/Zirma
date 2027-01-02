@@ -2,16 +2,18 @@
  * internet, filed by topic. L1: saving looks the page up for its title and what it says about itself; reading the
  * page and writing a summary come later.
  */
-import { ASSISTANT_ACTOR, acceptLanguage, describeAreas, lastChangesOf, userLocale, type World, defineModule, defineOp, defineTool, Type, type ZirmaModule } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, acceptLanguage, describeAreas, inSight, lastChangesOf, leftOut, mayTell, Refused, theOneTold, userLocale, type World, defineModule, defineOp, defineTool, Type, type ZirmaModule } from "@zirma/module-kit";
 import {
   ensureTopic, formatClip, getIcon, groupPlaces, hostOf, iconsToFetch, listClips, listFolders, listPlaces, listTopics, MIGRATIONS, movePlace, noteIcons, orderPlaces, pendingClips, pinPlace,
   moveTopicsOutOfArea, recordIcon, recordPage, recordPageFailure, refetchClip, removeLink, removeTopic, renamePlace, saveClip, ungroupPlaces, updateClip, updateTopic,
   importLinks, mergeTopic, undoImport, updatePlace,
 } from "./domain.ts";
+import { takeLinks, wroteLinks } from "./forget.ts";
 import { IMPORT_CHUNK } from "./bookmarks.ts";
 import { FILE_JOB } from "./autofile.ts";
 import { autoFileSnapshot, fileOne, FILE_INSTRUCTIONS, filePassRun, markPassesSeen, placeOne, startSweep, turnAutoFile, undoFilePasses } from "./filing.ts";
 import { findTopic, topicPath, topicTree, under } from "./tree.ts";
+import { clipTold, linkRefs, pathTold, topicsTold } from "./told.ts";
 import { getCover, largeCovers, pendingCovers, recordCover, replaceCover } from "./covers.ts";
 import { fetchCover, fetchIcon, shrinkCover, fetchPage, PageFetchError, type IconFetcher, type PageFetcher, type PageInfo } from "./fetch.ts";
 import { CLIP_STATES, LINK_MODULE, type LinksSnapshot } from "./types.ts";
@@ -22,6 +24,7 @@ export * from "./tree.ts";
 export * from "./bookmarks.ts";
 export * from "./autofile.ts";
 export * from "./filing.ts";
+export { clipsWithPaths } from "./told.ts";
 export { classify, findUrl, isShortener, LinkUrlError, nameFromUrl, normalizeUrl, parseLinkPaste, tidyTitle } from "./url.ts";
 export {
   decodeEntities, fetchCard, fetchIcon, fetchPage, imageType, isPublicAddress, looksLikeWall, PageFetchError, readHead,
@@ -48,6 +51,13 @@ function fileUnder(world: World, params: { topic?: string; area?: string; under?
   }
   return { topic: name, ...(params.area ? { area: params.area } : {}) };
 }
+
+/** The clip or place a model means by its id, now told to it. */
+const linkNamed = (world: World, id: string) => theOneTold(world, [...listClips(world), ...listPlaces(world)], linkRefs, "links", (items) => {
+  const found = items.find((item) => item.id === id);
+  if (!found) throw new Refused("missing", `No saved link with id "${id}".`);
+  return found;
+});
 
 const ImportEntryShape = Type.Object({
   url: Type.String({ minLength: 1, maxLength: 2100 }), title: Type.String({ maxLength: 400 }), kind: Type.Union([Type.Literal("place"), Type.Literal("clip")]),
@@ -155,6 +165,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
       `A topic's area is one of the user's areas (id and name): ${describeAreas(world)}.`,
     ].join("\n"),
     areaRemoved: (world, id, moveTo) => { moveTopicsOutOfArea(world, id, moveTo); },
+    forget: { wrote: wroteLinks, take: takeLinks },
     jobs: {
       // Zirma's passes that file links on their own (links-autofile.md): the home node asks `due` when to start one.
       [FILE_JOB.job]: {
@@ -271,10 +282,12 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
         }),
         describe: (_world, params) => [params.search, params.topic, params.state, params.tree ? "tree" : ""].filter(Boolean).join(" · "),
         execute(world, params) {
-          const topics = listTopics(world);
+          const topics = topicsTold(world);
           const tree = topicTree(topics);
-          const places = listPlaces(world);
-          const clips = listClips(world);
+          const places = inSight(world, listPlaces(world), linkRefs);
+          const clips = inSight(world, listClips(world), linkRefs);
+          // How many there are in all: a search that came upon one of them would otherwise say what it is about.
+          const left = leftOut(listPlaces(world).length + listClips(world).length - places.length - clips.length, "links");
           const filed = [...places, ...clips];
           const pathOf = (id: string | undefined) => topicPath(tree, id, undefined, "/");
           const count = (node: string) => { const set = under(tree, node); return filed.filter((item) => item.topicId && set.has(item.topicId)).length; };
@@ -282,7 +295,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
             .flatMap((topic) => [`${"  ".repeat(depth)}- ${topic.name} (${topic.id}) ${count(topic.id)}`, ...lines(topic.id, depth + 1)]);
           const areaIds = [...new Set(topics.map((topic) => topic.area ?? ""))];
           const treeText = areaIds.map((area) => [`${area ? `[${area}]` : "[no area]"}`, ...lines(`area:${area}`, 1)].join("\n")).join("\n");
-          if (params.tree) return `Categories (topic (id) count):\n${treeText || "none yet"}\nUnfiled: ${filed.filter((item) => !item.topicId).length}.`;
+          if (params.tree) return `Categories (topic (id) count):\n${treeText || "none yet"}\nUnfiled: ${filed.filter((item) => !item.topicId).length}.${left.map((line) => `\n${line}`).join("")}`;
           let scope: Set<string> | undefined;
           if (params.topic) {
             const id = findTopic(tree, params.topic);
@@ -298,6 +311,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
             && hit([clip.title, clip.note, clip.description, clip.site, clip.author, clip.url, pathOf(clip.topicId)].filter(Boolean).join(" ")));
           const limit = params.limit ?? 30;
           const shown = matched.slice(0, limit);
+          mayTell(world, ...[...shownPlaces.slice(0, limit), ...shown].flatMap(linkRefs));
           const place = (item: (typeof places)[number]) => `${item.id}  ${item.title} | site${item.unpinned ? "" : ", pinned"}${item.folderId ? ` in ${folders.get(item.folderId)}` : ""} | ${item.topicId ? `topic: ${pathOf(item.topicId)}` : "no topic"} | ${item.url}`;
           return [
             ...(scope || words.length ? [] : [`Categories:\n${treeText || "none yet"}`]),
@@ -305,6 +319,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
             ...shownPlaces.slice(0, limit).map(place),
             matched.length ? `Clips (${shown.length}${matched.length > shown.length ? ` of ${matched.length}` : ""}):` : "No clips match.",
             ...shown.map((clip) => formatClip(clip, topics)),
+            ...left,
           ].join("\n");
         },
       }),
@@ -325,7 +340,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
           if (typeof where === "string") return where;
           const { under: _under, topic: _topic, ...rest } = params;
           const result = saveClip(world, { ...rest, ...where }, "zirma");
-          return `${result.existing ? "Already saved" : "Saved"}: ${formatClip(result.clip, listTopics(world))}`;
+          return `${result.existing ? "Already saved" : "Saved"}: ${clipTold(world, result.clip)}`;
         },
       }),
       defineTool({
@@ -338,7 +353,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
         describe: (_world, params) => params.title ?? params.url,
         execute(world, params) {
           const result = pinPlace(world, params);
-          return `${result.existing ? "Already pinned" : "Pinned"}: ${result.place.title} (${result.place.id}) ${result.place.url}`;
+          return `${result.existing ? "Already pinned" : "Pinned"}: ${mayTell(world, ...linkRefs(result.place)) ? `${result.place.title} (${result.place.id}) ` : ""}${result.place.url}`;
         },
       }),
       defineTool({
@@ -355,7 +370,8 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
         }),
         describe: (world, params) => [...listClips(world), ...listPlaces(world)].find((item) => item.id === params.id)?.title ?? params.id,
         execute(world, params) {
-          const { id, newTitle, under: _under, topic: _topic, ...rest } = params;
+          const { id: given, newTitle, under: _under, topic: _topic, ...rest } = params;
+          const { id } = linkNamed(world, given);
           const where = params.topic === undefined ? {} : fileUnder(world, params);
           if (typeof where === "string") return where;
           const place = listPlaces(world).find((item) => item.id === id);
@@ -365,10 +381,10 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
               where.topicId = made.id;
             }
             const result = updatePlace(world, id, { ...(where.topicId !== undefined ? { topicId: where.topicId } : {}) }, "zirma");
-            return `Updated: ${result.title} | ${result.topicId ? `topic: ${topicPath(topicTree(listTopics(world)), result.topicId, undefined, "/")}` : "no topic"}`;
+            return `Updated: ${result.title} | ${result.topicId ? `topic: ${pathTold(world, result)}` : "no topic"}`;
           }
           const result = updateClip(world, id, { ...rest, ...where, ...(newTitle !== undefined ? { title: newTitle } : {}) }, "zirma");
-          return `Updated: ${formatClip(result, listTopics(world))}`;
+          return `Updated: ${clipTold(world, result)}`;
         },
       }),
       defineTool({
@@ -378,7 +394,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
         describe: (world, params) => [...listClips(world), ...listPlaces(world)].find((item) => item.id === params.id)?.title ?? params.id,
         confirm: (world, params) => SAY[userLocale(world)].remove([...listClips(world), ...listPlaces(world)].find((item) => item.id === params.id)?.title ?? params.id),
         execute(world, params) {
-          const result = removeLink(world, params.id);
+          const result = removeLink(world, linkNamed(world, params.id).id);
           return `Deleted "${result.title}".`;
         },
       }),

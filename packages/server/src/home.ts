@@ -7,15 +7,16 @@ import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  CORE_MIGRATIONS, createRunDrain, defaultSecretStore, expireProposals, interruptOutbound, ensureTemplates, fireDueAutomations, interruptOrphanedRuns, openWorld, tidyWorld,
-  type AttentionPolicy, type SecretStore, type EngineModel, type EnginePort, type LiveUpdate, type PresenceOptions, type Run, type World,
+  CORE_MIGRATIONS, createRunDrain, defaultSecretStore, expireProposals, interruptOutbound, ensureTemplates, fireDueAutomations, interruptOrphanedRuns, openWorld, readBy, tidyWorld,
+  type AttentionPolicy, type SecretStore, type EngineModel, type EnginePort, type LiveUpdate, type PresenceOptions, type ReadersGuard, type Run, type World,
 } from "@zirma/core";
-import { moduleMigrations, type ZirmaModule, type ModuleServices } from "@zirma/module-kit";
+import { moduleMigrations, type ZirmaModule, type ServicesNow } from "@zirma/module-kit";
 import { syncAssistantName } from "./assistant-name.ts";
 import { Outlets, watchAttention, type Reach } from "./attention.ts";
 import { moduleRoutes } from "./module-routes.ts";
 import { NODE_ROUTES, NODE_TABLE, routeTable, type RouteTable } from "./routes/index.ts";
 import { keepSnapshots, type Snapshot } from "./snapshots.ts";
+import { accountForgetter, type AccountForgetter } from "./forget-account.ts";
 import { FileStore, type FileStoreOptions } from "./files.ts";
 import { createTitler } from "./titles.ts";
 import { gateWords } from "./gate-words.ts";
@@ -33,6 +34,8 @@ import type { ConnectorSearch } from "./web/connectors.ts";
 const CLOCK_MS = 30_000;
 const TIDY_AFTER_MS = 60_000;
 const TIDY_EVERY_MS = 24 * 3600_000;
+/** How often what was to go with an account, and was on a disk that was not there, is looked for again. */
+const TAKE_AGAIN_MS = 5 * 60_000;
 
 export interface HomeOptions {
   dataDir: string;
@@ -48,7 +51,9 @@ export interface HomeOptions {
   /** For the operator's log. */
   log?: (message: string) => void;
   /** The outside services the user has connected, for modules that mirror one (read when each sync runs). */
-  services?: () => ModuleServices;
+  services?: ServicesNow;
+  /** Which AI services may be told what Zirma's own Google client reads (ai-readers.ts). */
+  guard?: ReadersGuard;
   /** How a PDF's text is read out (tests); `pdftotext` otherwise. */
   readPdf?: FileStoreOptions["readPdf"];
   /** The user's terminals in development sessions; made here unless a test brings its own. */
@@ -109,6 +114,8 @@ export interface Home {
   deliver(): void;
   /** Starts the runs of automations that are due now (the clock calls it; tests call it with a time). */
   tickAutomations(now?: number): Run[];
+  /** What is kept of a Google account, and clearing it once it is disconnected (forget-account.ts). */
+  forgetter: AccountForgetter;
   /** Waits for the current drain (tests). */
   idle(): Promise<void>;
   close(): void;
@@ -179,11 +186,12 @@ export function openHome(options: HomeOptions): Home {
   const archives = new SessionArchives(world, processes, terminals, options.log);
   const drain = createRunDrain(world, options.engine, {
     owner,
-    profiles: profiles(world, options.modules, { terminals, desk, processes, web }),
+    profiles: profiles(world, options.modules, { terminals, desk, processes, web, services: options.services }),
     attach: (list) => files.attach(list),
     onLive: (update) => live.emit("update", update),
     onEngineError: (run: Run, error) => options.log?.(`run ${run.id} failed in the engine: ${error instanceof Error ? error.message : String(error)}`),
-    onFinished: createTitler(world, options.engine, options.log),
+    onFinished: createTitler(world, options.engine, options.log, options.guard),
+    ...(options.guard ? { guard: options.guard } : {}),
     // Zirma's skills (<data>/skills/, where the engine finds them too) are instructions: any run may read them.
     readable: [join(options.dataDir, "skills")],
     // What a run's commands leave in the temporary folders (screenshots, builds) is read back without asking.
@@ -231,6 +239,18 @@ export function openHome(options: HomeOptions): Home {
   // The modules' snapshots, kept until something could have changed them; a pass writes without always saying so.
   const snapshots = keepSnapshots({ world, modules: options.modules, verify: options.verifySnapshots ?? true, log: options.log });
   const passes = modulePasses({ world, modules: options.modules, services: options.services, log: options.log, onPass: snapshots.touch });
+  // What goes with an account that is disconnected; what could not be reached then is tried again now and then.
+  const forgetter = accountForgetter({
+    world, modules: options.modules, engine: options.engine, settled: passes.settled, log: options.log ?? (() => {}),
+    connected: (account) => !!options.services?.().google?.accounts().some((one) => one.email === account),
+  });
+  const takeLeft = () => {
+    if (!world.db.isOpen) return;
+    try { forgetter.again(); } catch (error) { options.log?.(`google: what was to go with an account is still there: ${error instanceof Error ? error.message : String(error)}`); }
+  };
+  const taking = setInterval(takeLeft, TAKE_AGAIN_MS);
+  taking.unref();
+  takeLeft();
   // Who tells the user about a notice, where and when: decided here, once, for every device.
   const outlets = new Outlets();
   const reaches: Array<() => Reach[]> = [];
@@ -256,18 +276,20 @@ export function openHome(options: HomeOptions): Home {
     },
     kick,
     steer: drain.steer,
-    models: () => options.engine.models?.() ?? Promise.resolve([]),
+    models: async () => (await options.engine.models?.() ?? []).map(({ by, ...model }) => ({ ...model, ...(options.guard ? { listed: readBy(options.guard.readers, by) } : {}) })),
     tickAutomations,
     syncModule: passes.sync,
     routes,
     snapshot: snapshots.read,
     changed: snapshots.touch,
     deliver: passes.deliver,
+    forgetter,
     idle: () => current,
     close() {
       clearInterval(clock);
       clearTimeout(firstTidy);
       clearInterval(tidying);
+      clearInterval(taking);
       archives.close();
       passes.close();
       snapshots.close();

@@ -4,14 +4,24 @@
  * A reminder is a notice of kind `reminder`, next to a `reminder.due` event. The notices are the record of what was
  * told: their payload lists the keys of the things they are about, so no other table is needed.
  */
-import { appendEvent } from "./events.ts";
-import { createNotice, remindersToldSince, retireNotices } from "./notices.ts";
+import { appendEvent, forgetEvents } from "./events.ts";
+import { createNotice, reminderPayloads, remindersToldSince, retireNotices } from "./notices.ts";
 import type { ReminderBatch } from "./reminders.ts";
+import type { ReminderItem } from "@zirma/protocol";
 import type { World } from "./world.ts";
 
 /** How far back what was told is looked up. Longer than any thing stays to be told (an hour's notice of a todo, a
  * day's look at mail), so a thing is never told twice. */
 const TOLD_WITHIN_MS = 3 * 24 * 60 * 60_000;
+
+/** Lets go of the reminders, told or not, about things of this kind that are no longer here (account-reads.ts): their
+ * words are not the user's to have kept once the account they came from is gone. */
+export function forgetReminders(world: World, source: ReminderItem["source"], here: ReadonlySet<string>): void {
+  world.tx((db) => {
+    const gone = reminderPayloads(db).filter(({ payload }) => ((payload.items ?? []) as ReminderItem[]).some((item) => item.source === source && !here.has(item.id)));
+    forgetEvents(world, { seqs: gone.map(({ seq }) => seq) });
+  });
+}
 
 /** The keys of everything told (or on its way) lately. */
 export function remindersTold(world: World, now: number = world.now()): Set<string> {

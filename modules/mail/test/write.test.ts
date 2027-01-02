@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, declineProposal, enqueueOutbound, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, tidyWorld, updateSettings, type World } from "@zirma/core";
-import { applyStep, assistantTools, deliverQueued, invokeOp, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
+import { acceptProposal, answerOutbound, CORE_MIGRATIONS, declineProposal, enqueueOutbound, listEvents, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, tidyWorld, updateSettings, type World } from "@zirma/core";
+import { applyStep, assistantTools, deliverQueued, invokeOp, runTools, ServiceError, type GoogleAiService, type GoogleService } from "@zirma/module-kit";
 import { buildRaw, checkAddress, listSent, mailModule, syncMail, type MailSnapshot } from "../src/index.ts";
+import { aiOver } from "./google-ai.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
 const signal = new AbortController().signal;
@@ -35,8 +36,8 @@ function fakeGmail(options: { capabilities?: string[]; answers?: Array<{ status:
   return { google, sent };
 }
 
-async function propose(w: World, params: Record<string, unknown>): Promise<string> {
-  const tool = assistantTools(w, [mailModule]).find((candidate) => candidate.name === "propose")!;
+async function propose(w: World, params: Record<string, unknown>, googleAi: GoogleAiService = aiOver(fakeGmail().google)): Promise<string> {
+  const tool = assistantTools(w, [mailModule], () => ({ googleAi })).find((candidate) => candidate.name === "propose")!;
   return splitAnswer(await tool.execute({ title: "Reply to Leo?", summary: "", calls: [{ tool: "mail_send", params }] }, signal)).text;
 }
 const accept = (w: World) => acceptProposal(w, listOpenProposals(w)[0].id, (step) => { applyStep(w, [mailModule], step); });
@@ -57,7 +58,7 @@ test("nothing is sent without the user's yes: no run can call mail_send, it can 
   const { google, sent } = fakeGmail();
   await syncMail(w, { google });
   assert.deepEqual(runTools(w, [mailModule], { askFor: ["irreversible", "batch"] }).map((tool) => tool.name), ["mail_list", "mail_read"]);
-  assert.match(String(mailModule.tools.find((tool) => tool.name === "mail_send")!.execute(w, {} as never)), /never done directly/);
+  assert.match(String(mailModule.tools.find((tool) => tool.name === "mail_send")!.execute(w, {} as never, { services: {} })), /never done directly/);
 
   assert.match(await propose(w, { reply_to: "m1", body: "Friday works." }), /^Proposed/);
   await deliverQueued(w, mailModule, { google }, signal);
@@ -73,22 +74,24 @@ test("with two accounts that can send, a new email goes from the one named, a re
   const w = world();
   await syncMail(w, { google: fakeGmail().google });
   w.db.prepare("INSERT INTO mail_sources (account, can_read, can_send) VALUES ('lab@school.example', 0, 1), ('quiet@example.com', 1, 0)").run();
+  const every = { ...aiOver(fakeGmail().google), accounts: () => ["me@example.com", "lab@school.example", "quiet@example.com"].map((email) => ({ email, capabilities: ["mailRead", "mailSend"], broken: false })) };
+  const from = (params: Record<string, unknown>) => propose(w, params, every);
   const step = () => { const [proposal] = listOpenProposals(w); const { input, detail } = proposal.steps[0]; declineProposal(w, proposal.id); return [(input as { account: string }).account, detail?.split("\n")[0]]; };
 
-  await propose(w, { to: ["ana@example.com"], subject: "Lab", body: "See you Monday.", from: "Lab@School.example" });
+  await from({ to: ["ana@example.com"], subject: "Lab", body: "See you Monday.", from: "Lab@School.example" });
   assert.deepEqual(step(), ["lab@school.example", "From: lab@school.example"]);
-  await propose(w, { to: ["ana@example.com"], subject: "Hi", body: "Hi Ana" });
+  await from({ to: ["ana@example.com"], subject: "Hi", body: "Hi Ana" });
   assert.deepEqual(step(), ["lab@school.example", "From: lab@school.example"], "none named: the first that can send, as the Mail page's own new email");
-  await propose(w, { reply_to: "m1", body: "Friday works." });
+  await from({ reply_to: "m1", body: "Friday works." });
   assert.deepEqual(step(), ["me@example.com", "From: me@example.com"]);
 
-  assert.match(await propose(w, { reply_to: "m1", body: "Friday works.", from: "lab@school.example" }), /reply goes from the account the message came to, me@example\.com/);
-  assert.match(await propose(w, { to: ["ana@example.com"], subject: "Hi", body: "Hi", from: "someone@else.example" }), /can send from: lab@school\.example, me@example\.com/);
-  assert.match(await propose(w, { to: ["ana@example.com"], subject: "Hi", body: "Hi", from: "quiet@example.com" }), /has not let Zirma send/);
+  assert.match(await from({ reply_to: "m1", body: "Friday works.", from: "lab@school.example" }), /reply goes from the account the message came to, me@example\.com/);
+  assert.match(await from({ to: ["ana@example.com"], subject: "Hi", body: "Hi", from: "someone@else.example" }), /can send from: lab@school\.example, me@example\.com/);
+  assert.match(await from({ to: ["ana@example.com"], subject: "Hi", body: "Hi", from: "quiet@example.com" }), /has not let Zirma send/);
   assert.equal(listOpenProposals(w).length, 0, "nothing proposed from an account it cannot send from");
 
   updateSettings(w, { locale: "zh" });
-  await propose(w, { to: ["ana@example.com"], subject: "Monday", body: "See you Monday.", from: "me@example.com" });
+  await from({ to: ["ana@example.com"], subject: "Monday", body: "See you Monday.", from: "me@example.com" });
   assert.deepEqual(step(), ["me@example.com", "发件人：me@example.com"]);
 });
 
@@ -102,42 +105,79 @@ test("the proposal detail includes the whole body up to the send limit", async (
   assert.ok(step.detail?.endsWith(body));
 });
 
-test("a reply, accepted: sent once in its thread, threaded for every mail program, and told", async () => {
+test("a reply, accepted: sent once in its thread by Google's server for an AI, never straight to Gmail", async () => {
   const w = world();
-  const { google, sent } = fakeGmail();
+  const { google, sent } = fakeGmail(), googleAi = aiOver(google);
   await syncMail(w, { google });
   updateSettings(w, { locale: "zh" });
-  await propose(w, { reply_to: "m1", body: "Sure — I’ll sign it and send it by Friday." });
+  await propose(w, { reply_to: "m1", body: "Sure — I’ll sign it and send it by Friday." }, googleAi);
   const accepted = accept(w);
   assert.equal(accepted.state, "executed");
   assert.equal(accepted.outcome?.deliveryQueued, true);
-  assert.equal(sent.length, 0, "approval did not confirm Gmail delivery");
+  assert.equal(googleAi.sent().length, 0, "approval did not confirm Gmail delivery");
   assert.equal(listOutbound(w)[0].preview, "回复 leo@studio.example：Re: Contract v2");
 
-  await deliverQueued(w, mailModule, { google }, signal);
-  await deliverQueued(w, mailModule, { google }, signal);
-  assert.equal(sent.length, 1, "exactly once");
-  assert.equal(sent[0].body.threadId, "t1");
-  const message = decode(sent[0].body.raw);
-  assert.match(message, /^To: leo@studio\.example\r\n/);
-  assert.match(message, /In-Reply-To: <leo-1@studio\.example>/);
-  assert.equal(bodyOf(message), "Sure — I’ll sign it and send it by Friday.");
+  await deliverQueued(w, mailModule, { google, googleAi }, signal);
+  await deliverQueued(w, mailModule, { google, googleAi }, signal);
+  assert.deepEqual(googleAi.sent(), [{ to: ["leo@studio.example"], subject: "Re: Contract v2", body: "Sure — I’ll sign it and send it by Friday.", includeSignature: false, replyThreadId: "t1" }], "exactly once");
+  assert.equal(sent.length, 0);
   assert.deepEqual([listOutbound(w)[0].state, listOutbound(w)[0].result], ["done", { id: "s1", threadId: "t1" }]);
 });
 
-test("when Gmail's answer is unclear the email is not sent again: the user is asked to check", async () => {
-  for (const [answer, state] of [[{ status: 200, body: {} }, "unknown"], [{ status: 200, body: { id: "   " } }, "unknown"], [{ status: 503 }, "unknown"], [new ServiceError("unavailable", "connection reset"), "unknown"], [{ status: 400, body: { error: { message: "Invalid To header" } } }, "failed"], [{ status: 429 }, "failed"]] as const) {
-    const w = world();
-    const { google, sent } = fakeGmail({ answers: [answer] });
+test("Google asks the user before it sends: the email waits for their own word, and goes once, or not at all", async () => {
+  for (const [choice, sends] of [["ALLOW_ONCE", 1], ["DENY_ONCE", 0]] as const) {
+    const w = world(), { google } = fakeGmail(), googleAi = aiOver(google, { asks: "Send “Hello” to ana@example.com?" });
     await syncMail(w, { google });
-    await propose(w, { to: ["ana@example.com"], subject: "Hello", body: "Hi Ana" });
+    await propose(w, { to: ["ana@example.com"], subject: "Hello", body: "Hi Ana" }, googleAi);
     accept(w);
-    await deliverQueued(w, mailModule, { google }, signal);
-    await deliverQueued(w, mailModule, { google }, signal);
-    assert.equal(sent.length, 1);
+    await deliverQueued(w, mailModule, { google, googleAi }, signal);
+    await deliverQueued(w, mailModule, { google, googleAi }, signal);
+    const [waiting] = listOutbound(w);
+    assert.deepEqual([waiting.state, waiting.question?.message, googleAi.sent().length], ["queued", "Send “Hello” to ana@example.com?", 0]);
+    assert.deepEqual(listSent(w).map((sent) => [sent.state, sent.asking]), [["queued", true]], "the mail page says whom it waits for");
+    answerOutbound(w, waiting.id, choice);
+    assert.equal(listSent(w)[0].asking, undefined);
+    await deliverQueued(w, mailModule, { google, googleAi }, signal);
+    assert.deepEqual([googleAi.sent().length, listOutbound(w)[0].state], [sends, sends ? "done" : "failed"]);
+    assert.deepEqual(listNotices(w).filter((notice) => notice.kind === "outbound"), []);
+  }
+});
+
+test("when Google's answer is unclear the email is not sent again: the user is asked to check", async () => {
+  const unavailable = (message: string, status?: number) => new ServiceError("unavailable", message, status);
+  for (const [answer, state] of [
+    [{}, "unknown"], [{ id: "   " }, "unknown"], [unavailable("Google answered 503", 503), "unknown"], [unavailable("connection reset"), "unknown"],
+    [unavailable("Invalid To header", 400), "failed"], [unavailable("Google's limit on what an AI may ask for today is used up", 429), "failed"],
+  ] as const) {
+    const w = world();
+    const { google, sent } = fakeGmail(), googleAi = aiOver(google, { answers: [answer] });
+    await syncMail(w, { google });
+    await propose(w, { to: ["ana@example.com"], subject: "Hello", body: "Hi Ana" }, googleAi);
+    accept(w);
+    await deliverQueued(w, mailModule, { google, googleAi }, signal);
+    await deliverQueued(w, mailModule, { google, googleAi }, signal);
+    assert.deepEqual([googleAi.sent().length, sent.length], [1, 0]);
     assert.equal(listOutbound(w)[0].state, state);
     const receipt = listNotices(w).find((notice) => notice.kind === "outbound")!;
     assert.equal(receipt.payload.account, "me@example.com", "the user can check the sending account");
+  }
+  // Out of reach before anything was sent: a plain failure, with the reason.
+  const w = world(), { google } = fakeGmail();
+  await syncMail(w, { google });
+  await propose(w, { to: ["ana@example.com"], subject: "Hello", body: "Hi Ana" });
+  accept(w);
+  await deliverQueued(w, mailModule, { google, googleAi: aiOver(google, { down: unavailable("Google could not be reached: fetch failed") }) }, signal);
+  assert.deepEqual([listOutbound(w)[0].state, listOutbound(w)[0].error], ["failed", "Google could not be reached: fetch failed"]);
+});
+
+test("when Gmail's answer to an email of the user's own is unclear it is not sent again either", async () => {
+  for (const [answer, state] of [[{ status: 200, body: {} }, "unknown"], [{ status: 503 }, "unknown"], [new ServiceError("unavailable", "connection reset"), "unknown"], [{ status: 400, body: { error: { message: "Invalid To header" } } }, "failed"], [{ status: 429 }, "failed"]] as const) {
+    const w = world(), { google, sent } = fakeGmail({ answers: [answer] });
+    await syncMail(w, { google });
+    invokeOp(w, [mailModule], { op: "mail.send", requestId: "own", input: { account: "me@example.com", to: ["ana@example.com"], cc: [], subject: "Hello", body: "Hi Ana" } });
+    await deliverQueued(w, mailModule, { google, googleAi: aiOver(google) }, signal);
+    await deliverQueued(w, mailModule, { google, googleAi: aiOver(google) }, signal);
+    assert.deepEqual([sent.length, listOutbound(w)[0].state], [1, state]);
   }
 });
 
@@ -147,33 +187,39 @@ test("no permission to send: not proposable, and an accepted email whose permiss
   await syncMail(w, { google: readOnly.google });
   assert.match(await propose(w, { reply_to: "m1", body: "Friday works." }), /has not let Zirma send/);
 
-  await syncMail(w, { google: fakeGmail().google });
+  // The account may send, but the user has not let Zirma's AI: it may not.
+  const { google, sent } = fakeGmail();
+  await syncMail(w, { google });
+  const readsOnly = aiOver(google, { capabilities: ["mailRead"] });
+  assert.match(await propose(w, { to: ["ana@example.com"], subject: "Hi", body: "Hi Ana" }, readsOnly), /turn on “Let Zirma see and change it”/);
   await propose(w, { reply_to: "m1", body: "Friday works." });
   accept(w);
-  await deliverQueued(w, mailModule, { google: readOnly.google }, signal);
-  assert.equal(readOnly.sent.length, 0);
+  await deliverQueued(w, mailModule, { google, googleAi: readsOnly }, signal);
+  assert.deepEqual([readsOnly.sent().length, sent.length], [0, 0]);
   assert.equal(listOutbound(w)[0].state, "failed");
 });
 
 test("the mail page hears what was sent from here: Zirma's draft once accepted, and a reply the user wrote themself", async () => {
   const w = world();
-  const { google, sent } = fakeGmail();
+  const { google, sent } = fakeGmail(), googleAi = aiOver(google);
   await syncMail(w, { google });
   const page = () => (mailModule.snapshot!(w) as MailSnapshot).sent.map((mail) => [mail.replyTo, mail.to.join(), mail.body, mail.state]);
   await propose(w, { reply_to: "m1", body: "Friday works." });
   assert.deepEqual(page(), [], "a draft is not sent mail");
   accept(w);
   assert.deepEqual(page(), [["m1", "leo@studio.example", "Friday works.", "queued"]]);
-  await deliverQueued(w, mailModule, { google }, signal);
+  await deliverQueued(w, mailModule, { google, googleAi }, signal);
   assert.deepEqual(page(), [["m1", "leo@studio.example", "Friday works.", "done"]]);
 
   // The user's own words, sent by their click: the same operation a proposal's yes runs, with no proposal.
   const own = { account: "me@example.com", to: ["leo@studio.example"], cc: [], subject: "Re: Contract v2", body: "One more thing: who signs first?", replyTo: { id: "m1", threadId: "t1" } };
   assert.ok((invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-1", input: own }).result as { queued?: string }).queued);
   invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-1", input: own });
-  await deliverQueued(w, mailModule, { google }, signal);
-  assert.equal(sent.length, 2, "a retried click does not send twice");
-  assert.equal(bodyOf(decode(sent[1].body.raw)), "One more thing: who signs first?");
+  await deliverQueued(w, mailModule, { google, googleAi }, signal);
+  assert.equal(googleAi.sent().length, 1);
+  assert.equal(sent.length, 1, "a retried click does not send twice");
+  assert.match(decode(sent[0].body.raw), /In-Reply-To: <leo-1@studio\.example>/, "threaded for every mail program");
+  assert.equal(bodyOf(decode(sent[0].body.raw)), "One more thing: who signs first?");
   assert.deepEqual(page().map((mail) => mail[3]), ["done", "done"]);
   assert.throws(() => invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-2", input: { ...own, to: ["Leo <leo@studio.example>"] } }), { name: "Refused", code: "invalid", message: /plain email addresses/ });
   assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM core_commands WHERE request_id = 'own-2'").get()!.n, 0, "a refused send is not recorded as done");

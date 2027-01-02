@@ -5,6 +5,7 @@
  */
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { GUARDED } from "./account-things.ts";
 import { appendEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { findProject, getProject, ProjectError } from "./projects.ts";
@@ -60,7 +61,7 @@ export function cleanTitle(text: string): string | null {
   return [...bare].length > 60 ? `${[...bare].slice(0, 59).join("")}…` : bare;
 }
 
-const SELECT = `SELECT c.*,
+const SELECT = `SELECT c.*, ${GUARDED("c.id")} AS guarded,
   EXISTS (SELECT 1 FROM core_automations a WHERE a.conversation_id = c.id
     AND NOT EXISTS (SELECT 1 FROM core_runs r WHERE r.conversation_id = c.id AND
       (r.automation_id IS NOT a.id OR EXISTS (SELECT 1 FROM core_events e WHERE e.run_id = r.id
@@ -82,6 +83,7 @@ function toConversation(row: Record<string, unknown>): Conversation {
     unreadReplyId: (row.unread_reply_id as string | null) ?? null,
     lastState: (row.last_state as RunState | null) ?? null,
     automationOnly: row.automation_only === 1,
+    guarded: row.guarded === 1,
     lastGoal: row.last_goal ? String(row.last_goal).slice(0, 120) : null,
     firstGoal: row.first_goal ? String(row.first_goal).slice(0, 120) : null,
     projectId: (row.project_id as string | null) ?? null,

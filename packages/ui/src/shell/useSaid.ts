@@ -16,6 +16,7 @@ import { useClient } from "../client.tsx";
 import { quietly } from "../failure.ts";
 import { t } from "../i18n/index.ts";
 import type { PageLine } from "./about.ts";
+import { calendarRefusal } from "./calendarRefusal.ts";
 import { needsDetails } from "./ProposalSteps.tsx";
 import { standing } from "./ask.ts";
 import { lands, readLine } from "./read.ts";
@@ -121,7 +122,7 @@ export function useSaidLine(input: SaidInput): Said {
           ...added.map((one) => api.op("todo.delete", { id: one.id, revision: one.revision })),
           ...waiting.map((proposal) => api.decline(proposal.id)),
           ...written.flatMap((slip) => (slip.made ? [api.op("calendar.delete", slip.made)] : [])),
-        ]).then(() => tell.say({ text: t("said.undone") }), (error: unknown) => tell.failed(error));
+        ]).then(() => tell.say({ text: t("said.undone") }), (error: unknown) => tell.failed(calendarRefusal(error)));
       };
       const text = written.length < automatic.length ? t("said.checkCalendar") : toldText(added, now.current.today, { written: written.length > 0, away: now.current.away && !slips.length });
       tell.say({ text, undo });

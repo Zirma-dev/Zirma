@@ -109,6 +109,18 @@ test("a change outside that failed or may not have happened reaches the phone; o
   } finally { close(); world.close(); }
 });
 
+test("what Google asks before a change reaches the phone, opening where it is answered", async () => {
+  const sent: Array<{ title: string; body: string; url: string; ack: boolean }> = [];
+  const { world, push, phone, watch, close } = setUp(async (_subscription, payload) => { sent.push(JSON.parse(payload)); });
+  try {
+    push.subscribe(phone.id, APPLE);
+    watch();
+    const asking = notice(world, "outbound", { state: "asking", preview: "Email ana@example.com: Plan", question: { message: "Send it?", choices: [{ value: "ALLOW_ONCE" }] } });
+    await wait(150);
+    assert.deepEqual(sent.map(({ title, body, url, ack }) => [title, body, url, ack]), [["Google wants your OK", "Email ana@example.com: Plan", `/#p=core.today&item=n%3A${asking.id}`, false]]);
+  } finally { close(); world.close(); }
+});
+
 test("nothing is claimed when no push went out, and a gone subscription is dropped", async () => {
   const { world, push, phone, watch, close } = setUp(async () => { throw Object.assign(new Error("Gone"), { statusCode: 410 }); });
   try {

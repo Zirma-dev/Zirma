@@ -7,6 +7,7 @@
  *   npm run package:mac -- --no-dmg
  *   npm run package:mac -- --allow-uncommitted   (a trial build; never the one to use every day)
  *   npm run package:mac -- --release             (signed and notarized: the disk image to publish)
+ *   ZIRMA_GOOGLE_CLIENTS=<folder> npm run …      (with the publisher's Google clients inside, so users need none)
  *
  * The app is production (core stage.ts), so it is built only from committed code: the commit goes into its
  * Info.plist (ZirmaCommit), and uncommitted changes to what goes inside stop the build.
@@ -18,13 +19,14 @@
  * (docs/packaging.md §7); nothing of either is in this file.
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { appIconPixels } from "../packages/desktop/src/icon-art.ts";
 import { notaryAnswer, signingOrder } from "../packages/desktop/src/sign-app.ts";
+import { loadGoogleClients } from "../packages/server/src/google.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: string; homepage?: string; description?: string; license?: string };
@@ -182,6 +184,25 @@ for (const dir of workspaces) {
   cpSync(join(root, dir, "package.json"), join(appDir, dir, "package.json"));
   for (const part of RUNTIME[dir] ?? ["src"]) {
     if (existsSync(join(root, dir, part))) cpSync(join(root, dir, part), join(appDir, dir, part), { recursive: true, verbatimSymlinks: true });
+  }
+}
+
+// The Google clients the app connects with (docs/design/google-mcp.md §4), from a folder outside the repository: an app
+// built without them asks each user for a client of their own, as a fork does. Google counts the secret of a desktop
+// client as no secret, but which project it is belongs to whoever publishes, so the files are never committed.
+const googleClients = process.env.ZIRMA_GOOGLE_CLIENTS;
+if (googleClients) {
+  step("Adding the Google clients");
+  const clients = loadGoogleClients([], googleClients);
+  if (!clients?.ai || clients.ai.id === clients.pages.id) {
+    console.error(`${googleClients} needs two clients: google-oauth-client.json for the pages and google-ai-client.json for the AI.`);
+    process.exit(1);
+  }
+  mkdirSync(join(appDir, "google-clients"));
+  for (const file of ["google-oauth-client.json", "google-ai-client.json"]) {
+    cpSync(join(googleClients, file), join(appDir, "google-clients", file));
+    // Whoever publishes keeps them to themselves; in the app every user of the Mac it is installed on reads them.
+    chmodSync(join(appDir, "google-clients", file), 0o644);
   }
 }
 

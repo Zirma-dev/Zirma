@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { CORE_MIGRATIONS, declineProposal, listOpenProposals, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
 import { assistantTools, runTools, type GoogleService } from "@zirma/module-kit";
 import { mailModule, syncMail, type MailSnapshot } from "../src/index.ts";
+import { aiOver } from "./google-ai.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...mailModule.migrations]);
 const signal = new AbortController().signal;
@@ -43,13 +44,13 @@ function fakeGoogle(emails: string[] = Object.keys(BOXES)): GoogleService {
 
 /** A mail tool as a run calls it: a refusal comes back as words. */
 async function call(w: World, name: string, params: Record<string, unknown>): Promise<string> {
-  const tool = runTools(w, [mailModule]).find((candidate) => candidate.name === name)!;
+  const tool = runTools(w, [mailModule], { services: () => ({ googleAi: aiOver(fakeGoogle()) }) }).find((candidate) => candidate.name === name)!;
   return splitAnswer(await tool.execute(params, signal)).text;
 }
 
 /** Proposes one email and takes the proposal back: the account it would go from and to whom, or why it was refused. */
 async function proposed(w: World, params: Record<string, unknown>): Promise<string> {
-  const tool = assistantTools(w, [mailModule]).find((candidate) => candidate.name === "propose")!;
+  const tool = assistantTools(w, [mailModule], () => ({ googleAi: aiOver(fakeGoogle()) })).find((candidate) => candidate.name === "propose")!;
   const said = splitAnswer(await tool.execute({ title: "Send?", summary: "", calls: [{ tool: "mail_send", params }] }, signal)).text;
   const [proposal] = listOpenProposals(w);
   if (!proposal) return said;
@@ -98,7 +99,7 @@ test("an id that two mailboxes hold is never guessed at: the run says which mail
   assert.match(read, /^From: Dean <dean@school\.example>\n/);
   assert.match(read, /^Mailbox: school <me@school\.example>$/m);
   assert.match(await call(w, "mail_read", { id: "m2" }), /^From: Ana <ana@example\.com>\n(.*\n)*Mailbox: gmail <me@gmail\.com>\n/, "an id only one mailbox holds needs no mailbox");
-  assert.match(await call(w, "mail_read", { id: "m3", mailbox: "gmail" }), /^No message m3 in the inbox mirror/, "and is not found in another");
+  assert.match(await call(w, "mail_read", { id: "m3", mailbox: "gmail" }), /^No message m3\./, "and is not found in another");
 
   // A reply: `from` says which of the two is answered, and that is where the answer goes from.
   assert.match(await proposed(w, { reply_to: "m1", body: "Yes." }), /Message m1 is in more than one mailbox .*: say which with from\./);

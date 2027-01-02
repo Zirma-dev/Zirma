@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { todoModule } from "@zirma/module-todo";
-import { updateSettings } from "@zirma/core";
+import { submitRun, updateSettings } from "@zirma/core";
 import { createHttpServer, openHome, parseSystemVoices, Speaker, type Home } from "../src/index.ts";
 
 const SAY = fileURLToPath(new URL("./fixtures/fake-say.sh", import.meta.url));
@@ -124,4 +124,23 @@ test("with no voice picked the language's default speaks; a voice the user picke
   assert.equal(await speaker.pick(null, "en"), "system:Samantha");
   assert.equal(await speaker.pick("system:Eddy (Chinese (China mainland))", "zh"), "system:Eddy (Chinese (China mainland))");
   assert.equal(await speaker.pick("system:Daniel", "zh"), "system:Daniel", "a voice of another language is still the user's");
+});
+
+test("a reply of a conversation that read the user's Google account is never said by a speech service on the web", async () => {
+  const said: string[] = [];
+  const cloud = (async (input: string | URL | Request) => { said.push(String(input)); return new Response(Buffer.from("RIFF0000WAVE"), { status: 200 }); }) as typeof fetch;
+  const speaker = new Speaker({ sayCommand: SAY, modelCommand: MODEL, modelPresent: () => false, fetch: cloud, env: { ELEVENLABS_API_KEY: "sk_good" } });
+  const { home, server, base } = await start(speaker);
+  try {
+    updateSettings(home.world, { locale: "en", voice: { voice: "elevenlabs:v1" } });
+    const plain = submitRun(home.world, { requestId: "r1", goal: "hello", profile: "assistant" }).run, read = submitRun(home.world, { requestId: "r2", goal: "my calendar", profile: "assistant" }).run;
+    home.world.db.prepare("INSERT INTO core_account_reads (conversation_id, account, first_run_id, guarded, read_at) VALUES (?, 'me@example.com', ?, 1, '2026-12-01T00:00:00Z')").run(read.conversationId, read.id);
+    await speak(base, { text: "Done.", run: plain.id });
+    const asked = said.length;
+    assert.ok(asked > 0, "the user's own choice of voice");
+    assert.match(Buffer.from(await (await speak(base, { text: "Dentist at ten.", run: read.id })).arrayBuffer()).toString(), /-v Samantha/);
+    assert.equal(said.length, asked);
+  } finally {
+    server.close(); home.close(); speaker.close();
+  }
 });

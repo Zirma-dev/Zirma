@@ -21,6 +21,7 @@ import { test } from "node:test";
 import { getRun, openProposal, updateSettings, withCoreContext } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
 import { todoModule } from "@zirma/module-todo";
+import { aiOver } from "../../../modules/calendar/test/google-ai.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const shots = process.env.SHOTS?.replace(/\/$/, "");
@@ -114,7 +115,7 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
       [words.late]: async () => { throw new Error("no model signed in"); },
       [words.plants]: async () => ({ reply: "ok" }),
     };
-    const { home, base, op } = await serve({ modules: [todoModule, calendarModule], services: () => ({ google }), engine: { submit: async (request) => {
+    const { home, base, op } = await serve({ modules: [todoModule, calendarModule], services: () => ({ google, googleAi: aiOver(google) }), engine: { submit: async (request) => {
       asked.push({ goal: request.goal, landed: !!landed(request) });
       putDown.set(request.goal, landed(request));
       await gates.get(request.goal)?.gate;

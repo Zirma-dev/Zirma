@@ -15,13 +15,15 @@
  * The operations check a change against the mirror and put it together; who then takes it is the account's
  * `CalendarWriter`. Google's puts it in the outbound queue; Zirma's own calendar (own.ts) has it at once.
  */
-import { acceptingProposal, amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localDate, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
+import { acceptingProposal, askedWith, AI_SWITCH, aiMay, amendProposal, asksUser, deliveryState, enqueueOutbound, getProposal, leftOut, listOutbound, localDate, localeOf, localTime, localeTag, mayTell, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices, ServiceError, type ToolReach } from "@zirma/module-kit";
+import { liveEvent, seenAround, type Seen } from "./ai.ts";
+import { eventsBetween } from "./events.ts";
 import { addDays, mapEvent, newEventId, readCalendar, wordsOf, type GoogleEvent } from "./google.ts";
 import { recurrence } from "./ics.ts";
 import { colourOf, colourSeries, everySource, mirrorWindow, putEvent, type MirrorRow } from "./mirror.ts";
-import { dayRefusal, here, ownOnwards, ownRow, ownVersion, ownWriter, undoOwn } from "./own.ts";
+import { dayRefusal, here, ownOnwards, ownRefs, ownRow, ownVersion, ownWriter, undoOwn } from "./own.ts";
 import { beginning, carried, dayOf, daysFrom, isOn, plusDays, ruleOf, sameWhen, timesOf, wallsIn, WEEKDAYS, type Repeat } from "./repeat.ts";
-import { GOOGLE_NOTES_MAX, NOTES_MAX, OWN, type CalendarFields, type CalendarPending, type CalendarWhen, type CalendarWritten } from "./types.ts";
+import { GOOGLE_NOTES_MAX, NOTES_MAX, OWN, type CalendarEvent, type CalendarFields, type CalendarPending, type CalendarWhen, type CalendarWritten } from "./types.ts";
 import { format, SAY } from "./words.ts";
 
 const API = "https://www.googleapis.com/calendar/v3";
@@ -32,7 +34,7 @@ type When = CalendarWhen;
 /** `eventId`: the id the event will have at Google, chosen when it is proposed, so whoever accepts the proposal can
  * name the event it made (to take it back, docs/design/one-line.md 2.7). Left out, one is chosen when it is queued. */
 export interface AddInput { account: string; calendarId: string; calendar: string; title: string; when: When; location?: string; notes?: string; repeat?: Repeat; eventId?: string }
-type NewEvent = AddInput & { eventId: string };
+export type NewEvent = AddInput & { eventId: string };
 /** `before`: when it was as the move was proposed, to compare with Google when the mirror has no version of it. */
 export interface MoveInput { account: string; calendarId: string; eventId: string; title: string; etag: string | null; before?: When; when: When; notify: boolean; attendees: number }
 /** What the user changed of an event, by hand. `title` is what it was called before; `before`, what the fields changed
@@ -86,6 +88,21 @@ function creationOf(world: World, account: string, id: string): Outbound | undef
     const made = outbound.payload as NewEvent;
     return made.account === account && `${made.calendarId}:${made.eventId}` === id;
   });
+}
+
+/** Zirma tried to make this event, and was never told whether it did (ai-write.ts). Which one in the calendar it is, if it is
+ * there, only the user can say. */
+const madeUnsure = (world: World, account: string, id: string): boolean => listOutbound(world, { module: "calendar", action: "add", states: ["unknown"] }).some((outbound) => {
+  const made = outbound.payload as NewEvent;
+  return made.account === account && `${made.calendarId}:${made.eventId}` === id;
+});
+const UNSURE = "Google did not say whether this event was made: look in the calendar, and remove it there if it is";
+
+/** An event's id as Google has it. One that was proposed had an id planned for it, by which whoever accepted it knows it;
+ * Google's server for an AI takes none and gives its own (ai-write.ts). */
+function idAtGoogle(world: World, account: string, id: string): string {
+  const creation = creationOf(world, account, id), made = (creation?.result as { id?: unknown } | null | undefined)?.id;
+  return creation && typeof made === "string" ? `${(creation.payload as NewEvent).calendarId}:${made}` : id;
 }
 
 /** Takes the changes to one account's events, checked already, to where those events are kept. `quiet`: made by the
@@ -168,7 +185,7 @@ export const calendarOps = [
       const locale = userLocale(world);
       const next = step.op === "calendar.add" ? retimed(step.input as AddInput, input.when as When, input.day) : { ...(step.input as MoveInput), when: input.when as When };
       const { repeat } = next as AddInput;
-      const preview = "etag" in next ? withClashes(world, SAY[locale].move(next), next, `${next.calendarId}:${next.eventId}`) : withClashes(world, SAY[locale].add(next), next);
+      const preview = "etag" in next ? clashesOfOwn(world, SAY[locale].move(next), next, `${next.calendarId}:${next.eventId}`) : clashesOfOwn(world, SAY[locale].add(next), next);
       // One line per event the user moved, the newest in place of an older one.
       const lead = SAY[locale].movedLead(next.title);
       const note = SAY[locale].moved(next.title, next.when, repeat);
@@ -245,12 +262,13 @@ export const calendarOps = [
     stillAsProposed: (world, input) => refuseChanged(world, input),
     run(world, input): CalendarWritten {
       refuseOnwards(input);
-      const row = eventIn(world, input.account, input.id);
+      const row = eventIn(world, input.account, input.id) ?? eventIn(world, input.account, idAtGoogle(world, input.account, input.id));
       const locale = userLocale(world);
       const remove = (payload: DeleteInput) => ({ id: input.id, changed: true, ...writerFor(input.account).remove(world, payload, input.from) });
       if (!row) {
         // Added a moment ago and not in the mirror yet: still theirs to take back.
         const creation = creationOf(world, input.account, input.id);
+        if (madeUnsure(world, input.account, input.id)) throw new Refused("state", UNSURE, { unsure: true });
         if (!creation) throw eventGone();
         const made = creation.payload as NewEvent;
         return remove({ account: made.account, calendarId: made.calendarId, eventId: made.eventId, title: made.title, at: format(made.when, locale), notify: false, attendees: 0 });
@@ -355,14 +373,15 @@ export const calendarQueries = [
 /** The calendar changes Google has not answered yet, as the page draws them over the mirror. */
 export function pendingChanges(world: World): CalendarPending[] {
   return listOutbound(world, { module: "calendar", states: ["queued", "sending"] }).flatMap((outbound): CalendarPending[] => {
+    const asking = asksUser(outbound) ? { asking: true } : {};
     if (outbound.action === "add") {
       const add = outbound.payload as AddInput & { eventId: string };
       const k = colourOf(world, add.account, add.calendarId, add.title);
-      return [{ id: `${add.calendarId}:${add.eventId}`, account: add.account, calendarId: add.calendarId, added: true, title: add.title, when: add.when, ...(add.location ? { location: add.location } : {}), ...(k ? { k } : {}) }];
+      return [{ id: `${add.calendarId}:${add.eventId}`, account: add.account, calendarId: add.calendarId, added: true, title: add.title, when: add.when, ...(add.location ? { location: add.location } : {}), ...(k ? { k } : {}), ...asking }];
     }
     if (outbound.action === "move") {
       const move = outbound.payload as MoveInput;
-      return [{ id: `${move.calendarId}:${move.eventId}`, account: move.account, calendarId: move.calendarId, added: false, when: move.when }];
+      return [{ id: `${move.calendarId}:${move.eventId}`, account: move.account, calendarId: move.calendarId, added: false, when: move.when, ...asking }];
     }
     if (outbound.action === "delete") {
       const gone = outbound.payload as DeleteInput;
@@ -373,7 +392,7 @@ export function pendingChanges(world: World): CalendarPending[] {
       const { title, when, location } = edit.changes;
       const k = title !== undefined ? colourOf(world, edit.account, edit.calendarId, title) : undefined;
       return [{ id: `${edit.calendarId}:${edit.eventId}`, account: edit.account, calendarId: edit.calendarId, added: false,
-        ...(title !== undefined ? { title } : {}), ...(when ? { when } : {}), ...(location !== undefined ? { location } : {}), ...(k ? { k } : {}) }];
+        ...(title !== undefined ? { title } : {}), ...(when ? { when } : {}), ...(location !== undefined ? { location } : {}), ...(k ? { k } : {}), ...asking }];
     }
     return [];
   });
@@ -430,6 +449,19 @@ function whenFrom(params: { start?: string; end?: string; date?: string; end_dat
 const eventIn = (world: World, account: string, id: string): MirrorRow | null =>
   world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(account, id) as MirrorRow | undefined ?? (account === OWN ? ownRow(world.db, id) : null);
 const eventIdOf = (row: MirrorRow) => row.id.slice(row.calendar_id.length + 1);
+/** What a run calls the event picked on the page its message came from. An event's id can hold the account's address, so a
+ * request never says it (server turn-prompt.ts). */
+export const SELECTED = "selected";
+/** An event's id as a run names it. */
+function idOf(world: World, named: string): string {
+  const id = named.trim().replace(/^calendar:/, "");
+  if (id !== SELECTED) return id;
+  const picked = askedWith(world)?.selection?.id;
+  if (!picked?.startsWith("calendar:")) throw new Refused("missing", "No event was selected on the page this message came from. Use calendar_list for ids.");
+  return picked.slice("calendar:".length);
+}
+/** What the user reads of the event a call names. */
+const titleOf = (world: World, named: string): string => eventRow(world, named)?.title ?? (named === SELECTED ? "" : named);
 const eventRow = (world: World, ref: string): MirrorRow | null =>
   world.db.prepare("SELECT * FROM calendar_events WHERE id = ? ORDER BY account LIMIT 1").get(ref) as MirrorRow | undefined ?? ownRow(world.db, ref);
 const whenIn = (row: MirrorRow): When => (row.start_at
@@ -441,24 +473,44 @@ function whenWas(row: MirrorRow, locale: Locale): string {
     : row.start_date;
 }
 const source = (world: World, account: string) => everySource(world).find((candidate) => candidate.account === account) ?? null;
-/** The user's timed events that run into a time (not ones they declined). `except`: the event being changed, or all the
- * times of one. */
-function overlapping(world: World, when: When, except = ""): Array<{ title: string; time: string }> {
+/** What a run may propose to change: in a calendar the page may change, of an account the user let Zirma's AI change. */
+const writableByAi = (world: World, reach: ToolReach, { account, calendar_id: id }: MirrorRow) => !!writableCalendar(world, account, id) && (account === OWN || aiMay(reach.services, account, "calWrite"));
+/** The timed events of `events` that run into a time (not ones the user declined). `except`: the event being changed, or
+ * all the times of one. */
+function overlapping(events: readonly CalendarEvent[], when: When, except?: string): Array<{ title: string; time: string }> {
   if ("date" in when) return [];
-  return world.db.prepare(`SELECT title, start_at, end_at FROM calendar_events WHERE all_day = 0 AND start_at < ? AND end_at > ?
-    AND (response IS NULL OR response != 'declined') AND id IS NOT ? AND recurring IS NOT ? ORDER BY start_at LIMIT 3`)
-    .all(Date.parse(when.end), Date.parse(when.start), except, except)
-    .map((row) => ({ title: row.title as string, time: `${localTime(row.start_at as number)}–${localTime(row.end_at as number)}` }));
+  const from = Date.parse(when.start), to = Date.parse(when.end);
+  return events.filter((event) => event.start && event.end && Date.parse(event.start) < to && Date.parse(event.end) > from && event.response !== "declined"
+    && (!except || (event.id !== except && event.recurring !== except))).slice(0, 3)
+    .map((event) => ({ title: event.title, time: `${localTime(event.start!)}–${localTime(event.end!)}` }));
+}
+/** The days a time, or every time of an event that repeats, is looked at for what it runs into: of one that repeats,
+ * those the mirror holds. */
+function daysOf(world: World, { when, repeat }: { when: When; repeat?: Repeat }): { from: string; to: string } {
+  if (repeat) return mirrorWindow(localDate(world.now()));
+  return "date" in when ? { from: when.date, to: when.endDate } : { from: localDate(when.start), to: localDate(when.end) };
 }
 /** A step's words with the events it would overlap, so both the user and the run see a clash without anyone having to
- * spot it. Every time of one that repeats is looked at, in the days the mirror holds. */
-function withClashes(world: World, preview: string, { when, repeat }: { when: When; repeat?: Repeat }, except?: string, zone = here()): string {
+ * spot it. */
+function withClashes(world: World, preview: string, { when, repeat }: { when: When; repeat?: Repeat }, events: readonly CalendarEvent[], except?: string, zone = here()): string {
   const { from, to } = mirrorWindow(localDate(world.now()));
   const times = repeat ? timesOf({ when, repeat }, zone, from, to).map((time) => time.when) : [when];
-  const clashes = times.flatMap((time) => { const events = overlapping(world, time, except); return events.length ? [{ time, events }] : []; });
+  const clashes = times.flatMap((time) => { const met = overlapping(events, time, except); return met.length ? [{ time, events: met }] : []; });
   if (!clashes.length) return preview;
-  const [{ time, events }] = clashes;
-  return preview + SAY[userLocale(world)].clash({ events, ...(repeat ? { day: time } : {}), times: clashes.length, until: to });
+  const [{ time, events: met }] = clashes;
+  return preview + SAY[userLocale(world)].clash({ events: met, ...(repeat ? { day: time } : {}), times: clashes.length, until: to });
+}
+/** The same for a step a run proposes: against the calendar as it is now, and saying so when it could not be read. */
+async function clashesNow(world: World, reach: ToolReach, preview: string, event: { when: When; repeat?: Repeat }, except?: string, zone?: string): Promise<string> {
+  if ("date" in event.when) return preview;
+  const { from, to } = daysOf(world, event), seen = await seenAround(world, reach, from, to);
+  return withClashes(world, preview, event, seen.events, except, zone) + (seen.left || seen.unread.some((one) => one.why !== "off") ? SAY[userLocale(world)].unchecked : "");
+}
+/** And for one the user puts at another time by hand, on the page that draws them all. Its words are read by the run
+ * too, so they name only events Zirma keeps itself. */
+function clashesOfOwn(world: World, preview: string, event: { when: When; repeat?: Repeat }, except?: string): string {
+  const { from, to } = daysOf(world, event);
+  return withClashes(world, preview, event, eventsBetween(world, from, to).filter((one) => one.account === OWN), except);
 }
 
 /** Words that say what kind of thing it is, not which one: two meetings are not the same for both being 开会. */
@@ -478,30 +530,58 @@ export function sameTitle(a: string, b: string): boolean {
   return shared.some((part) => part.startsWith("w:")) || shared.length >= 2;
 }
 
-/** An event of the mirror the new one would repeat: one with a title naming the same thing, starting the same
+/** An event there already that the new one would repeat: one with a title naming the same thing, starting the same
  * minute (timed) or on the same days (all-day). Declined ones do not count; another meeting at that time is a clash,
  * which the step names, not a twin. */
-function sameEvent(world: World, title: string, when: When): { title: string; at: string } | null {
-  if ("date" in when) {
-    const rows = world.db.prepare(`SELECT title FROM calendar_events WHERE all_day = 1 AND start_date = ? AND end_date = ?
-      AND (response IS NULL OR response != 'declined')`).all(when.date, when.endDate);
-    const row = rows.find((candidate) => sameTitle(title, candidate.title as string));
-    return row ? { title: row.title as string, at: when.date } : null;
-  }
-  const row = world.db.prepare(`SELECT title, start_at, end_at, start_date FROM calendar_events WHERE all_day = 0 AND start_at = ?
-    AND (response IS NULL OR response != 'declined')`).all(Date.parse(when.start)).find((candidate) => sameTitle(title, candidate.title as string));
-  return row ? { title: row.title as string, at: `${row.start_date} ${localTime(row.start_at as number)}–${localTime(row.end_at as number)}` } : null;
+function sameEvent(events: readonly CalendarEvent[], title: string, when: When): { title: string; at: string } | null {
+  const twin = events.find((event) => event.response !== "declined" && sameTitle(title, event.title) && ("date" in when
+    ? event.allDay && event.startDate === when.date && event.endDate === when.endDate
+    : !!event.start && Date.parse(event.start) === Date.parse(when.start)));
+  if (!twin) return null;
+  return { title: twin.title, at: twin.start ? `${twin.startDate} ${localTime(twin.start)}–${localTime(twin.end!)}` : twin.startDate };
 }
 
-const NO_WRITE = "The user has not let Zirma change this calendar. Tell them they can turn on “Calendar: add and change” for the account in Settings.";
+const NO_WRITE = `The user has not let you change this calendar. Tell them they can turn on “Calendar: add and change” and ${AI_SWITCH} for the account in Settings → Accounts.`;
 const PROPOSE_ONLY = "Changing the calendar is never done directly: put this call in `propose`, and it happens when the user accepts.";
 
-/** An event of Zirma's own calendar, which is the only one a run may propose to change or delete. */
-function ownEvent(world: World, ref: string): MirrorRow {
-  const row = eventRow(world, ref);
-  if (!row) throw new Refused("missing", `No event ${ref} in the calendar. Use calendar_list for ids.`);
-  if (row.account !== OWN) throw new Refused("no_permission", "This event is in the user's Google Calendar, and only one Zirma keeps itself can be changed or deleted from here. calendar_move can propose another time for it; for anything else, tell them they can do it on the Calendar page.");
+/** The event a run names, as it is now: one of Zirma's own, or one Google is asked for. Its id may come as a page or a
+ * todo gives it, with the module's name before it. */
+export async function eventNow(world: World, reach: ToolReach, named: string): Promise<MirrorRow> {
+  const ref = idOf(world, named);
+  let row: MirrorRow | null;
+  try { row = ownTold(world, ref) ?? await liveEvent(world, reach, ref); } catch (error) {
+    if (!(error instanceof ServiceError)) throw error;
+    throw new Refused("state", `The event could not be read in Google Calendar just now (${error.message}).`);
+  }
+  if (!row) throw new Refused("missing", `No event ${ref} in a calendar you may read. Use calendar_list for ids.`);
   return row;
+}
+
+/** The calendars a run may propose to put something in, the user's main one first: those the page may change too, by the
+ * names Google gave for them just now. One that could not be read goes by its account. */
+function writableNow(world: World, reach: ToolReach, seen: Seen): Array<{ account: string; id: string; name: string }> {
+  return everySource(world).filter((one) => one.canWrite && (one.account === OWN || aiMay(reach.services, one.account, "calWrite"))).flatMap(({ account, calendars }) =>
+    calendars.filter((calendar) => calendar.writable).flatMap(({ id, name }) => {
+      if (account === OWN) return [{ account, id, name }];
+      const live = seen.calendars.find((calendar) => calendar.account === account && calendar.id === id);
+      return live ? [live] : id === account ? [{ account, id, name: account }] : [];
+    }));
+}
+
+/** One of Zirma's own events by its id, as a run is told of it; refused when its service may not be (core `mayTell`). */
+function ownTold(world: World, ref: string): MirrorRow | null {
+  const row = ownRow(world.db, ref);
+  if (row && !mayTell(world, ...ownRefs(row))) throw new Refused("no_permission", leftOut(1, "event")[0]!);
+  return row;
+}
+
+/** An event of Zirma's own calendar, which is the only one a run may propose to change or delete. */
+function ownEvent(world: World, named: string): MirrorRow {
+  const ref = idOf(world, named);
+  const row = ownTold(world, ref);
+  if (row) return row;
+  if (ref.startsWith(`${OWN}:`)) throw new Refused("missing", `No event ${ref} in the calendar. Use calendar_list for ids.`);
+  throw new Refused("no_permission", "This event is in the user's Google Calendar, and only one Zirma keeps itself can be changed or deleted from here. calendar_move can propose another time for it; for anything else, tell them they can do it on the Calendar page.");
 }
 /** The version a proposed change to one of Zirma's own events is held against at the yes. */
 const versionOf = (world: World, row: MirrorRow, onwards: boolean) => {
@@ -539,14 +619,15 @@ export const calendarWriteTools = [
     }),
     describe: (_world, params) => params.title,
     execute: () => PROPOSE_ONLY,
-    pin(world, params) {
+    async pin(world, params, reach) {
       const asked = whenFrom(params, DEFAULT_MINUTES);
       refuseBadTime(asked);
       const { when, repeat } = begun({ when: asked, repeat: repeatFrom(params) });
+      const { from, to } = daysOf(world, { when }), seen = await seenAround(world, reach, from, to);
       // A model that did not read the calendar first would add what is there already ("meet Sam on Friday at 2 pm").
-      const twin = params.again ? null : sameEvent(world, params.title, when);
+      const twin = params.again ? null : sameEvent(seen.events, params.title, when);
       if (twin) throw new Refused("exists", `Not proposed: the calendar already has “${twin.title}” ${twin.at}. If that is the event the user means, propose nothing and tell them it is there. Only if it is another event, call calendar_add again with again: true.`);
-      const options = everySource(world).filter((one) => one.canWrite).flatMap(({ account, calendars }) => calendars.filter((calendar) => calendar.writable).map((calendar) => ({ account, ...calendar })));
+      const options = writableNow(world, reach, seen);
       const target = params.calendar
         ? options.find((calendar) => calendar.name.toLowerCase() === params.calendar!.toLowerCase()) ?? options.find((calendar) => calendar.name.toLowerCase().includes(params.calendar!.toLowerCase()))
         : options[0];
@@ -556,7 +637,7 @@ export const calendarWriteTools = [
         ...(params.location ? { location: params.location } : {}), ...(params.notes ? { notes: params.notes } : {}), ...(repeat ? { repeat } : {}),
         eventId: newEventId(),
       };
-      return { op: "calendar.add", input, preview: withClashes(world, SAY[userLocale(world)].add(input), input) };
+      return { op: "calendar.add", input, preview: await clashesNow(world, reach, SAY[userLocale(world)].add(input), input) };
     },
   }),
   defineTool({
@@ -565,12 +646,11 @@ export const calendarWriteTools = [
     description: "Move an event the user organizes to another time (guests are told); of one that repeats, only that time. Only through `propose`. The event is its id in brackets from calendar_list. For someone else's meeting, propose an answer with calendar_respond instead.",
     level: "external",
     parameters: Type.Object({ event: Type.String({ description: "The event's id from calendar_list" }), ...Times }),
-    describe: (world, params) => eventRow(world, params.event)?.title ?? params.event,
+    describe: (world, params) => titleOf(world, params.event),
     execute: () => PROPOSE_ONLY,
-    pin(world, params) {
-      const row = eventRow(world, params.event);
-      if (!row) throw new Refused("missing", `No event ${params.event} in the calendar mirror. Use calendar_list for ids.`);
-      if (!writableCalendar(world, row.account, row.calendar_id)) throw new Refused("no_permission", NO_WRITE);
+    async pin(world, params, reach) {
+      const row = await eventNow(world, reach, params.event);
+      if (!writableByAi(world, reach, row)) throw new Refused("no_permission", NO_WRITE);
       if (row.organizer_self !== 1) throw new Refused("no_permission", "The user does not organize this event, so it cannot be moved for everyone. Propose an answer (calendar_respond), or suggest they ask the organizer.", { organizer: false });
       const when = whenFrom(params);
       refuseBadTime(when);
@@ -578,7 +658,7 @@ export const calendarWriteTools = [
         account: row.account, calendarId: row.calendar_id, eventId: eventIdOf(row), title: row.title, etag: row.etag, before: fieldsOf(world, row).when, when,
         notify: row.attendees > 1, attendees: row.attendees,
       };
-      return { op: "calendar.move", input, preview: withClashes(world, SAY[userLocale(world)].move(input), input, row.id) };
+      return { op: "calendar.move", input, preview: await clashesNow(world, reach, SAY[userLocale(world)].move(input), input, row.id) };
     },
   }),
   defineTool({
@@ -594,9 +674,9 @@ export const calendarWriteTools = [
       location: Type.Optional(Type.String({ maxLength: 300, description: "\"\" takes it away" })),
       notes: Type.Optional(Type.String({ maxLength: NOTES_MAX, description: "The whole new description; \"\" takes it away" })),
     }),
-    describe: (world, params) => eventRow(world, params.event)?.title ?? params.event,
+    describe: (world, params) => titleOf(world, params.event),
     execute: () => PROPOSE_ONLY,
-    pin(world, params) {
+    async pin(world, params, reach) {
       const row = ownEvent(world, params.event), now = whenIn(row);
       const lasts = "start" in now ? (Date.parse(now.end) - Date.parse(now.start)) / 60_000 : DEFAULT_MINUTES;
       const when = params.start || params.date || params.end ? whenFrom({ ...params, start: params.start ?? ("start" in now ? localMinute(now.start) : undefined) }, lasts) : undefined;
@@ -611,7 +691,7 @@ export const calendarWriteTools = [
       const words = SAY[userLocale(world)].change({ title: row.title, at: now, onwards: !!later, changes, ...(later?.days ? { days: later.days } : {}), ...(later?.clock ? { clock: true } : {}) });
       return {
         op: "calendar.edit", input: { account: row.account, id: row.id, ...versionOf(world, row, !!later), ...changes, ...(later ? { from: "onwards" } : {}) },
-        preview: !changes.when ? words : later ? withClashes(world, words, later.asked, later.series, later.zone) : withClashes(world, words, { when: changes.when }, row.id),
+        preview: !changes.when ? words : later ? await clashesNow(world, reach, words, later.asked, later.series, later.zone) : await clashesNow(world, reach, words, { when: changes.when }, row.id),
         ...(changes.notes ? { detail: changes.notes } : {}),
       };
     },
@@ -622,7 +702,7 @@ export const calendarWriteTools = [
     description: "Delete an event Zirma keeps itself (its id starts with zirma:). For one that repeats, that time only (\"no class next Wednesday\"), or with onwards that time and every later one (\"I dropped that class\"). Only through `propose`.",
     level: "external",
     parameters: Type.Object({ event: Type.String({ description: "The event's id from calendar_list: of one that repeats, the time to take out, or the first one" }), onwards: Onwards }),
-    describe: (world, params) => eventRow(world, params.event)?.title ?? params.event,
+    describe: (world, params) => titleOf(world, params.event),
     execute: () => PROPOSE_ONLY,
     pin(world, params) {
       const row = ownEvent(world, params.event), onwards = !!params.onwards && !!row.recurring;
@@ -638,13 +718,12 @@ export const calendarWriteTools = [
     description: "Accept, decline, or answer maybe to an invitation in the user's calendar (the organizer is told). Only through `propose`. The event is its id in brackets from calendar_list.",
     level: "external",
     parameters: Type.Object({ event: Type.String({ description: "The event's id from calendar_list" }), response: Type.Union(RESPONSES.map((response) => Type.Literal(response))) }),
-    describe: (world, params) => eventRow(world, params.event)?.title ?? params.event,
+    describe: (world, params) => titleOf(world, params.event),
     execute: () => PROPOSE_ONLY,
-    pin(world, params) {
-      const row = eventRow(world, params.event);
-      if (!row) throw new Refused("missing", `No event ${params.event} in the calendar mirror. Use calendar_list for ids.`);
+    async pin(world, params, reach) {
+      const row = await eventNow(world, reach, params.event);
       if (!row.response || row.organizer_self === 1) throw new Refused("state", "This is not an invitation the user can answer.");
-      if (!writableCalendar(world, row.account, row.calendar_id)) throw new Refused("no_permission", NO_WRITE);
+      if (!writableByAi(world, reach, row)) throw new Refused("no_permission", NO_WRITE);
       const locale = userLocale(world);
       const at = whenWas(row, locale);
       const input: RespondInput = { account: row.account, calendarId: row.calendar_id, eventId: eventIdOf(row), title: row.title, response: params.response, at };
@@ -653,13 +732,18 @@ export const calendarWriteTools = [
   }),
 ];
 
-/** A repeating event for Google: its rule, the days it leaves out, and its times with the home node's time zone, which
- * Google needs to repeat a timed event across a daylight-saving change. */
-function repeating(when: When, repeat: Repeat) {
-  const timeZone = here(), walls = wallsIn(when, timeZone), first = dayOf(walls.starts), rule = ruleOf(repeat, first), time = googleTime(when);
+/** How an event repeats, for Google: its rule and the days it leaves out. */
+export function rulesOf(when: When, repeat: Repeat): string[] {
+  const timeZone = here(), walls = wallsIn(when, timeZone), first = dayOf(walls.starts), rule = ruleOf(repeat, first);
   const { on: _own, ...plain } = rule;
+  return recurrence(repeat.on || repeat.every === "weekday" ? rule : plain, walls, timeZone, [...new Set(repeat.skip)].filter((day) => day >= first && isOn(rule, first, day)));
+}
+/** A repeating event for Google: with the home node's time zone, which it needs to repeat a timed event across a
+ * daylight-saving change. */
+function repeating(when: When, repeat: Repeat) {
+  const timeZone = here(), time = googleTime(when);
   return {
-    recurrence: recurrence(repeat.on || repeat.every === "weekday" ? rule : plain, walls, timeZone, [...new Set(repeat.skip)].filter((day) => day >= first && isOn(rule, first, day))),
+    recurrence: rulesOf(when, repeat),
     ...("date" in when ? time : { start: { ...time.start, timeZone }, end: { ...time.end, timeZone } }),
   };
 }
@@ -672,7 +756,7 @@ const googleTime = (when: When) => "date" in when
 const patchTime = (when: When) => "date" in when
   ? { start: { date: when.date, dateTime: null, timeZone: null }, end: { date: addDays(when.endDate, 1), dateTime: null, timeZone: null } }
   : { start: { dateTime: when.start, date: null }, end: { dateTime: when.end, date: null } };
-const sameTime = (event: Record<string, unknown>, when: When) => {
+export const sameTime = (event: Record<string, unknown>, when: When) => {
   const time = googleTime(when);
   const start = event.start as { date?: string; dateTime?: string } | undefined, end = event.end as typeof start;
   return "date" in when
@@ -695,7 +779,7 @@ const reason = (body: Record<string, unknown>) => {
 
 /** The event as Google answered a change with, written into the mirror at once: the page shows it without waiting
  * for the next read. An answer that is not a whole event (a test's, a 409) is left to that read. */
-function store(world: World, account: string, calendarId: string, body: Record<string, unknown>): void {
+export function store(world: World, account: string, calendarId: string, body: Record<string, unknown>): void {
   const name = source(world, account)?.calendars.find((calendar) => calendar.id === calendarId)?.name;
   const row = name ? mapEvent(body as GoogleEvent, calendarId, name) : null;
   if (!row) return;
@@ -719,7 +803,9 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
     }
     return unsent(answer);
   }
-  const input = outbound.payload as MoveInput | EditInput | DeleteInput | RespondInput;
+  const given = outbound.payload as EditInput | DeleteInput;
+  if (madeUnsure(world, given.account, `${given.calendarId}:${given.eventId}`)) return { state: "failed", error: UNSURE };
+  const input = { ...given, eventId: idAtGoogle(world, given.account, `${given.calendarId}:${given.eventId}`).slice(given.calendarId.length + 1) };
   const url = `${API}/calendars/${encodeURIComponent(input.calendarId)}/events/${encodeURIComponent(input.eventId)}`;
   if (outbound.action === "delete") {
     // Gone already (deleted in Google, or by an earlier try of this) is what was asked for.
@@ -759,45 +845,7 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
     if (answer.status === 404 || answer.status === 410) return { state: "failed", error: "The event is no longer in the calendar" };
     return unsent(answer);
   }
-  if (outbound.action === "move") {
-    const move = input as MoveInput;
-    const patch = (etag: string) => session.send("PATCH", `${url}?sendUpdates=${move.notify ? "all" : "none"}`, googleTime(move.when), { signal, headers: { "If-Match": etag } });
-    let answer = move.etag ? await patch(move.etag) : null;
-    if (!answer || answer.status === 412) {
-      // Changed in Google since it was proposed; maybe by an earlier try of this very move. One proposed while the mirror
-      // had no version of it (calendar:8) is made only when the event is still where it was then.
-      const current = await readCalendar(session, url, signal);
-      if (current.status === "cancelled") return { state: "failed", error: "The event is no longer in the calendar" };
-      if (sameTime(current, move.when)) return { state: "done" };
-      if (answer || !move.before || !sameTime(current, move.before) || typeof current.etag !== "string" || !current.etag) {
-        return { state: "failed", error: "The event changed in Google since this was proposed" };
-      }
-      answer = await patch(current.etag);
-      if (answer.status === 412) return { state: "unclear", error: "The event changed during the move" };
-    }
-    if (answer.status < 300) {
-      store(world, input.account, input.calendarId, answer.body);
-      return { state: "done" };
-    }
-    if (answer.status === 404 || answer.status === 410) return { state: "failed", error: "The event is no longer in the calendar" };
-    return unsent(answer);
-  }
-  const respond = input as RespondInput;
-  const current = await readCalendar(session, url, signal);
-  const attendees = (current.attendees as Array<Record<string, unknown>> | undefined) ?? [];
-  const self = attendees.find((attendee) => attendee.self);
-  if (!self) return { state: "failed", error: "The user is not a guest of this event" };
-  if (self.responseStatus === respond.response) return { state: "done" };
-  const answer = await session.send("PATCH", `${url}?sendUpdates=all`,
-    { attendees: attendees.map((attendee) => attendee.self ? { ...attendee, responseStatus: respond.response } : attendee) },
-    { signal, ...(typeof current.etag === "string" ? { headers: { "If-Match": current.etag } } : {}) });
-  if (answer.status < 300) {
-    store(world, input.account, input.calendarId, answer.body);
-    return { state: "done" };
-  }
-  // Changed in Google between reading and writing it: read again in a later pass.
-  if (answer.status === 412) return { state: "unclear", error: `Google answered ${answer.status}` };
-  return unsent(answer);
+  return { state: "failed", error: `No such change by hand: ${outbound.action}` };
 }
 
 /** Google did not make the change. Every calendar change is safe to deliver again (its own id, or the state it sets),
@@ -808,7 +856,7 @@ function unsent(answer: { status: number; body: Record<string, unknown> }): Deli
     : { state: "failed", error: `Google refused (${answer.status}) ${reason(answer.body)}`.trim() };
 }
 
-/** Delivers one accepted calendar change to Google (the module's `deliver`). A session that cannot be had is thrown
+/** Delivers a change the user made by hand to Google; what Zirma's AI proposed goes another way (ai-write.ts). A session that cannot be had is thrown
  * on: the queue reads that as it does for every module. */
 export async function deliverCalendar(world: World, outbound: Outbound, services: ModuleServices, signal?: AbortSignal): Promise<Delivered> {
   const google = services.google;

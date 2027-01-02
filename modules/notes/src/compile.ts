@@ -7,11 +7,12 @@
  * Each pass is a job ticket (core job-tickets.ts, docs/design/job-runs.md J4), done once its run completes: a pass may
  * rightly change nothing. When the last pass came off is its done ticket's; one that did not come off moves nothing,
  * so its pages are the next pass's too, and the next is tried a while later (`retryAt`), not a week on. */
-import { latestTicket, retryAt, type JobClock, type JobRun, type Migration, type World } from "@zirma/module-kit";
+import { latestTicket, notNamed, retryAt, type JobClock, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { NOTE_MODULE } from "./follow.ts";
 import { inJots, jotsPage } from "./jots-page.ts";
 import { ABOUT } from "./layer.ts";
 import type { Locale } from "./kept-format.ts";
+import { pagesSeen } from "./told.ts";
 
 /** A pass's run is a job ticket now (J4): the table keeps no run of its own. */
 export const COMPILE_TICKET_MIGRATIONS: Migration[] = [{ id: "note:26", sql: "ALTER TABLE note_compile DROP COLUMN run;" }];
@@ -151,7 +152,8 @@ export function compileDue(world: World, input: { now: number; locale: Locale })
     lines.push(`This is your first pass. See the user's pages with note_list, read the ones that say most about the person (what they work on, plan, care about), and write the page ${about}.`);
   } else {
     lines.push(kind === "asked" ? "The user asked for this pass." : "Your weekly pass.");
-    lines.push(`The user's pages changed since your last pass: ${linked(ids.slice(0, 40))}${ids.length > 40 ? `, and ${ids.length - 40} more (note_list shows them all)` : ""}. Read the page ${about} first, then these; keep it up to date with what they show about the person.`);
+    const named = pagesSeen(world, ids.map((id) => ({ id }))).map(({ id }) => id);
+    lines.push(`The user's pages changed since your last pass: ${[linked(named.slice(0, 40)) || "none named here", ...notNamed(ids.length - named.length, "pages", "note_list")].join("; ")}${named.length > 40 ? `, and ${named.length - 40} more (note_list shows them all)` : ""}. Read the page ${about} first, then these; keep it up to date with what they show about the person.`);
   }
   lines.push(`When you are done, reply with one short line saying what you changed, in ${input.locale === "zh" ? "Chinese" : "English"}.`);
   return { kind, goal: lines.join("\n\n"), at };

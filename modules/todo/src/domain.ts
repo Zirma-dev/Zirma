@@ -3,8 +3,8 @@
  * not edit yet (colour, estimate, work plan…) survive an import untouched.
  */
 import { createHash } from "node:crypto";
-import { actingRun, changedFields, dropParts, eventsAbout, isArea, localDate, localTime, unknownArea, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
-import { CALENDAR_MODES, calendarKey, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, MAX_SKIP_CALENDARS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
+import { actingRun, changedFields, dropParts, eventsAbout, inSight, isArea, localDate, localTime, mayTell, tellable, theOneTold, thingGone, unknownArea, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
+import { CALENDAR_MODES, calendarKey, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, MAX_SKIP_CALENDARS, ofOutsideCalendar, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
 
 export { CALENDAR_MODES, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus };
 
@@ -108,7 +108,20 @@ export function listTodos(world: World, options: { includeDone?: boolean; includ
   return readAll(world).filter((todo) => (options.includeDone || !todo.done) && (options.includeArchived || !todo.archivedAt));
 }
 
-function findTodo(todos: Todo[], ref: TodoRef): Todo {
+/** What a todo's words come from: itself, and where it was made from, one of Zirma's own events or a page of the notes
+ * (core `mayTell`: a model is told of it only when it may be told of them all). */
+export function todoRefs(todo: Pick<Todo, "id" | "source">): string[] {
+  const from = todo.source?.ref ?? "", page = /^note:[^:]+:(.+)#[0-9a-f]+:\d+$/.exec(from)?.[1];
+  return [`todo:${todo.id}`, ...(from.startsWith("calendar:zirma:") ? [from.replace(":repeat:", ":").replace(/_\d{4}-\d{2}-\d{2}$/, "")] : []), ...(page ? [`note:${page}`] : [])];
+}
+
+/** The todos a message's context names: by `todo:<id>` anywhere, and on the list's own page by the id alone. */
+export function todosNamed(world: World, ids: readonly (string | undefined)[]): Todo[] {
+  const named = new Set(ids.flatMap((id) => (id ? [id.replace(/^todo:/, "")] : [])));
+  return named.size ? readAll(world).filter((todo) => named.has(todo.id)) : [];
+}
+
+function findTodo(world: World, todos: Todo[], ref: TodoRef): Todo {
   if (ref.id) {
     const found = todos.find((todo) => todo.id === ref.id);
     if (!found) throw new Refused("missing", `No todo with id "${ref.id}".`);
@@ -118,14 +131,14 @@ function findTodo(todos: Todo[], ref: TodoRef): Todo {
   const needle = ref.title.trim().toLowerCase();
   const matches = todos.filter((todo) => todo.title.toLowerCase().includes(needle));
   if (matches.length === 0) throw new Refused("missing", `No todo matching "${ref.title}".`);
-  if (matches.length > 1) throw new Refused("invalid", `"${ref.title}" matches ${matches.length} todos — pass an id. Candidates: ${matches.slice(0, 8).map((todo) => `${todo.id}: ${todo.title}`).join("; ")}`);
+  if (matches.length > 1) throw new Refused("invalid", `"${ref.title}" matches ${matches.length} todos — pass an id. Candidates: ${tellable(world, matches.slice(0, 8), todoRefs).told.map((todo) => `${todo.id}: ${ofOutsideCalendar(todo) ? "an event of the user's Google Calendar" : todo.title}`).join("; ")}`);
   return matches[0];
 }
 
 /** The todo a reference names now (by id, or a distinctive part of its title); refused when there is none, or more
- * than one. */
+ * than one. For a model: among those it may be told of. */
 export function resolveTodo(world: World, ref: TodoRef): Todo {
-  return findTodo(readAll(world), ref);
+  return theOneTold(world, readAll(world), todoRefs, "todos", (todos) => findTodo(world, todos, ref));
 }
 
 function applyPatch(world: World, todo: Todo, patch: TodoPatch): void {
@@ -190,6 +203,9 @@ export const MAX_WAITING_ON = 80;
 type TodoOp = "added" | "updated" | "completed" | "deleted" | "suggested";
 
 /** A bounded receipt of what changed, in the same transaction as the change. */
+/** What can change of a todo without a word of it. */
+const WORDLESS = new Set(["done", "status", "completedAt", "archivedAt", "next", "suggested", "area"]);
+
 function recordTodoEvent(world: World, op: TodoOp, before: Todo | null, after: Todo | null): void {
   const todo = after ?? before!;
   const changes = before && after ? changedFields(before, after) : undefined;
@@ -197,6 +213,8 @@ function recordTodoEvent(world: World, op: TodoOp, before: Todo | null, after: T
   recordDomainEvent(world, {
     kind: `todo.${op}`,
     subject: `todo:${todo.id}`,
+    // Done, gone, started, under an area: what it says is as it was.
+    ...(op === "completed" || op === "deleted" || Object.keys(changes ?? { title: 0 }).every((field) => WORDLESS.has(field)) ? { sameWords: true } : {}),
     payload: { todoId: todo.id, title: todo.title.slice(0, 200), ...(changes ? { changes } : {}) },
   });
 }
@@ -325,7 +343,7 @@ function insertTodo(world: World, input: { title: string; said?: string } & Todo
 
 function changeTodo<T>(world: World, ref: TodoRef, op: TodoOp, change: (todo: Todo) => T): T {
   return world.tx((db) => {
-    const found = findTodo(readAll(world), ref);
+    const found = findTodo(world, readAll(world), ref);
     if (ref.revision !== undefined && ref.revision !== todoRevision(found)) throw changedSince();
     const before = structuredClone(found);
     const result = change(found);
@@ -335,6 +353,7 @@ function changeTodo<T>(world: World, ref: TodoRef, op: TodoOp, change: (todo: To
       db.prepare("DELETE FROM todo_items WHERE id = ?").run(found.id);
       // Gone for good: it is part of no goal any more (core parts.ts).
       dropParts(world, `todo:${found.id}`);
+      thingGone(world, `todo:${found.id}`);
       // Removed by the user (or on their yes): its source does not make it again. (A finished time of what repeats
       // is no longer the todo its source keeps: removing that one says nothing.)
       if (found.source) db.prepare("UPDATE todo_sources SET state = 'dismissed', todo_id = NULL, updated_at = ? WHERE ref = ? AND todo_id = ?").run(new Date().toISOString(), found.source.ref, found.id);
@@ -471,7 +490,7 @@ const plain = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, 
 export function sameTodo(world: World, input: { title: string; due?: string }): Todo | undefined {
   const title = plain(input.title ?? "");
   if (!title) return undefined;
-  const open = readAll(world).filter(isOpen);
+  const open = inSight(world, readAll(world).filter(isOpen), todoRefs);
   return open.find((todo) => plain(todo.title) === title)
     ?? open.find((todo) => {
       const other = plain(todo.title);
@@ -616,7 +635,7 @@ export function todosForProposedEvents(world: World, steps: readonly EventStep[]
         if (used.has(todo.id)) return todo.title === event.title && todo.at === event.at && todo.startDate === event.startDate;
         return (event.at && todo.at === event.at) || todo.title.includes(event.title) || event.title.includes(todo.title);
       });
-      if (same) { lines.push(`The todo list already has it: ${formatTodo(same)}.`); continue; }
+      if (same) { lines.push(mayTell(world, ...todoRefs(same)) ? `The todo list already has it: ${formatTodo(same)}.` : "The todo list already has one for it. Do not add another."); continue; }
       const { todo } = insertTodo(world, patch.startDate ? { title: event.title, due: event.due, startDate: event.startDate } : { title: event.title, due: event.due, ...(event.at ? { at: event.at } : {}) }, "added");
       remember(event, todo);
       lines.push(`A todo for it was added to the list: ${formatTodo(todo)}. Do not add another.`);
@@ -902,8 +921,10 @@ function dueBucket(due: string, today: string): keyof typeof DUE {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** One line per todo, as a model reads it. */
+/** A todo as a model is told it. */
 export function formatTodo(todo: Todo, today: string = localDate()): string {
   const box = todo.done ? "[x]" : "[ ]";
+  if (ofOutsideCalendar(todo)) return `${box} ${todo.id}  (made from an event of the user's Google Calendar: calendar_list tells what it is${todo.source!.repeat ? "" : `, with event ${todo.source!.ref}`})`;
   const date = todo.startDate && todo.due && todo.startDate !== todo.due
     ? ` (${todo.startDate} – ${todo.due}${!todo.done && todo.due < today ? ", overdue" : ""})`
     : todo.due && !todo.done ? DUE[dueBucket(todo.due, today)](todo.due) : todo.due ? ` (was due ${todo.due})` : "";

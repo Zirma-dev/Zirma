@@ -48,6 +48,26 @@
 /* A sub row with a small mark: the mark sits in the column of the logo above it. */
 .set-row.sub.has-logo { padding-left: var(--s-2); grid-template-columns: 32px minmax(0, 1fr) auto; }
 .set-row.sub > .logo { grid-column: 1; grid-row: 1 / 3; justify-self: center; }
+/* Whether Zirma's AI may use the account (AiAccess.tsx): the app's own mark where the others have a service's. */
+.set-ai > .logo { display: grid; place-items: center; color: var(--alf); }
+.set-ai > .logo svg { width: 18px; height: 18px; }
+/* All its switches in one go, level with their words. */
+.set-at-once { margin: 0; padding: var(--s-8) 0 var(--s-8) calc(var(--s-2) + 32px + var(--s-16)); }
+/* Who reads it, level with the row's words. */
+.set-ai-who { margin: var(--s-8) 0 0; padding-left: calc(var(--s-2) + 32px + var(--s-16)); }
+.set-ai-who b { display: block; margin-top: var(--s-4); color: var(--warm); font-weight: 500; }
+/* Access that Google ended, and what to do with what is left, under the row it is about. */
+.set-ended { margin: var(--s-8) 0 0; padding-left: calc(var(--s-2) + 32px + var(--s-16)); color: var(--ink); font-size: .8125rem; }
+/* What Zirma wrote after reading an account, each thing ticked to go (ForgetAccount.tsx). */
+.set-wrote { display: flex; flex-direction: column; gap: var(--s-6); max-height: 15rem; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.set-wrote label { display: flex; align-items: center; gap: var(--s-8); cursor: pointer; }
+.set-wrote input { flex: none; }
+.set-wrote span { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.set-wrote small { flex: none; color: var(--muted); font-size: .75rem; }
+/* On a narrow page an account's state and its buttons go under its name, which had no room left beside them. */
+@container page (max-width: 32rem) {
+  #set-pane-accounts .set-row.has-logo:has(.set-status) .set-end { grid-column: 2; grid-row: 3; justify-content: flex-start; margin-top: var(--s-8); }
+}
 /* A site signed in to in the app's web pages (BrowserSites.tsx): a name alone, level with its button. */
 .set-site .set-name { grid-row: 1 / 3; }
 .set-logo { flex: none; grid-column: 1; grid-row: 1 / 3; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: var(--k-fill); color: var(--k-text); font-size: .8125rem; font-weight: 650; }
@@ -70,6 +90,8 @@
 .set-hero-head { display: flex; align-items: center; gap: var(--s-16); }
 .set-hero-head b { color: var(--ink); font-size: 1rem; font-weight: 600; }
 .chips.set-chips { padding: 0; }
+/* What an account is asked for stays in full view on a narrow window: no permission out of sight at the row's end. */
+.set-hero .set-chips { flex-wrap: wrap; }
 /* Mutually exclusive settings share a single track. Multiple-choice services keep their individual chips. */
 .settings .set-chips[role="radiogroup"] {
   display: inline-flex; width: fit-content; max-width: 100%; align-self: flex-start;

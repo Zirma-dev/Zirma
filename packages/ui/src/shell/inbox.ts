@@ -106,7 +106,7 @@ export function inboxItems(state: StateResponse): InboxItem[] {
     } else if (notice.kind === "outbound") {
       // A change outside Zirma (an event, an email) after the user's yes: how it went. Unknown needs them to check.
       const status = notice.payload.state, module = notice.payload.module;
-      const summary = status === "unknown"
+      const summary = status === "asking" ? t("inbox.asking") : status === "unknown"
         ? t(module === "mail" ? "inbox.mail.unknown" : module === "calendar" ? "inbox.calendar.unknown" : "inbox.sent.unknown")
         // Several a proposal made, told together: where they came from.
         : status === "done" && typeof notice.payload.count === "number" && notice.payload.count > 1

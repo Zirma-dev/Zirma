@@ -98,7 +98,7 @@ export function WeekGrid({ period, single, today, now, timeline, empty, canPlace
               return (
                 <button type="button" key={eventKey(event)} className="ev" {...chipProps(event)} data-past={(!event.draft && Date.parse(event.end!) < now) || undefined}
                   data-movable={movable(event) || undefined} data-carried={(carry.now && same(carry.now.event, event)) || undefined} {...carry.handle(event)}
-                  title={event.pending ? t("cal.pending") : undefined} onClick={() => { if (!carry.endedHere()) onOpen(event); }}
+                  title={event.pending ? t(event.asking ? "cal.asking" : "cal.pending") : undefined} onClick={() => { if (!carry.endedHere()) onOpen(event); }}
                   style={{ top: top(start), height: Math.max(18, length / 60 * HOUR - 2), left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}>
                   {event.title}<small>{time}{!event.draft && event.location && ` · ${event.location}`}</small>
                 </button>

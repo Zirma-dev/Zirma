@@ -84,7 +84,7 @@ export function idOf(path: string): string {
   return path.split(sep).join("/").replace(/\.md$/i, "");
 }
 
-const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
+export const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 export const parentOf = (id: string): string | null => (id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null);
 
 export class Library {

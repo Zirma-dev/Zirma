@@ -48,7 +48,7 @@ test("the modules' background jobs get exactly these tools, each its own", (t) =
   const all = open(t);
   const jobs = Object.fromEntries(Object.entries(all).filter(([name]) => name !== AUTOMATION_PROFILE && all[name]!.unattended).map(([name, profile]) => [name, given(profile)]));
   assert.deepEqual(jobs, {
-    "goal-tidy": ["goal_note", "goal_page"],
+    "goal-tidy": ["goal_note", "goal_page", "goal_work"],
     "link-file": ["link_area", "link_file"],
     "note-compile": ["note_about", "note_list", "note_read", "note_search"],
     "note-connect": ["note_connect_write", "note_conversation_read", "note_list", "note_read", "note_search"],

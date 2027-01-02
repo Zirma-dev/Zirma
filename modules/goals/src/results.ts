@@ -1,7 +1,8 @@
 /** What a goal's automations came back with (docs/design/desk.md §17.3). Each automation keeps its own conversation, where
  * every one of its runs is; the main thread shows a line for each result, which opens it there, and Zirma is told the
  * latest of each when it is talked to in the main thread. */
-import { automationName, listAutomationRuns, listAutomations, partsOf, userLocale, type World } from "@zirma/module-kit";
+import { automationName, hasReadAccount, listAutomationRuns, listAutomations, partsOf, tellable, userLocale, type World } from "@zirma/module-kit";
+import { chatAddress } from "@zirma/protocol";
 import type { GoalResult } from "./types.ts";
 
 /** The runs of each automation that are looked at. */
@@ -39,15 +40,17 @@ export function resultsOf(world: World, goal: string): GoalResult[] {
   }).sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** The same as Zirma is told in the main thread: each automation with what it last came back with; "" with none. */
+/** The same as Zirma is told in the main thread: each automation with what it last came back with; "" with none. One it
+ * may not be told of is among the goal's work that is left out (reading.ts). */
 export function formatResults(world: World, goal: string): string {
   const locale = userLocale(world);
-  return automationsOn(world, goal).map((automation) => {
+  return tellable(world, automationsOn(world, goal), (one) => [`automation:${one.id}`]).told.map((automation) => {
     const run = listAutomationRuns(world, automation.id, null, RUNS).runs.find((one) => one.state === "completed" && one.outcome?.reply);
     const reply = run?.outcome?.reply?.trim() ?? "";
     return [
       `- ${automationName(automation, locale)} (automation:${automation.id})${automation.enabled ? "" : ", switched off"}: ${run ? `last came back ${run.updatedAt.slice(0, 10)}, with:` : "nothing yet"}`,
-      ...(reply ? [`<result>\n${reply.replace(/<\/?result>/gi, "").slice(0, TOLD_MAX)}${reply.length > TOLD_MAX ? "\n…" : ""}\n</result>`] : []),
+      ...(run && hasReadAccount(world, run.conversationId) ? [`  (It read an account the user connected, so the result is not here: read ${chatAddress(run.conversationId)} when you need it.)`]
+        : reply ? [`<result>\n${reply.replace(/<\/?result>/gi, "").slice(0, TOLD_MAX)}${reply.length > TOLD_MAX ? "\n…" : ""}\n</result>`] : []),
     ].join("\n");
   }).join("\n");
 }

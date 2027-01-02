@@ -17,6 +17,7 @@ import type { NoteFile } from "./material.ts";
 import { BATCH_MAX, nextBatchRun, type StartBatch, startBatch } from "./batch.ts";
 import { askConnect, connectStarted, retryConnect, type ConnectAsk } from "./connect.ts";
 import { mediaType } from "./media.ts";
+import { pageRefs } from "./told.ts";
 
 /** Pages larger than this are not saved through the editor. */
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -97,7 +98,7 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   host.startJob("tidy", {
     requestId: `note-tidy:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `整理：${asked.title}` : `Tidying: ${asked.title}`,
     // If the run cannot start, nothing of the permit is kept.
-    subject: asked.permit.page, started: (_run, ticket) => tidyStarted(world, asked, ticket),
+    subject: asked.permit.page, about: pageRefs(asked.permit.page), started: (_run, ticket) => tidyStarted(world, asked, ticket),
   });
   return { ok: true, id: asked.id };
 }
@@ -131,7 +132,7 @@ function startConnect(world: World, asked: ConnectAsk | { ok: false; reason: "no
   if (!asked.ok) throw no(asked.reason);
   startJob("connect", {
     requestId: `note-connect:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `存成一页：${asked.title}` : `Saving as a page: ${asked.title}`,
-    subject: asked.id,
+    subject: asked.id, about: [...asked.save.pages, ...(asked.save.into ? [asked.save.into] : [])].flatMap(pageRefs),
     started: (_run, ticket) => connectStarted(world, asked, ticket),
   });
   return { status: 200, json: { ok: true, id: asked.id } };

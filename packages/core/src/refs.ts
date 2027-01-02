@@ -5,6 +5,7 @@
  * arrives, from its ViewContext; a module records `wrote`, and moves its things' refs when they are renamed, through
  * module-kit. A thing's conversations are read here, never by querying a run's JSON. */
 import type { DatabaseSync } from "node:sqlite";
+import { followThings, ownWords, wordsIn } from "./account-things.ts";
 import { actingRun } from "./context.ts";
 import { iso } from "./ids.ts";
 import type { World } from "./world.ts";
@@ -27,6 +28,20 @@ const moduleOfView = (view: string): string | null => {
 /** The module whose things a context's ids name: the one it says (`things`, a page showing another module's things),
  * else its view's. */
 const moduleOfThings = (context: ViewContext): string | null => (context.things && MODULE.test(context.things) ? context.things : moduleOfView(context.view));
+
+/** The name a saved link goes by where only its address is known (a message's `links`): the links module records a link's
+ * changes under it too. */
+export const addressRef = (url: string): string => `link-at:${url}`.slice(0, MAX_ID);
+
+/** Everything whose words a message's context carries, by ref: what is open and what is beside it, what was picked, the
+ * pages and links brought along. Of what holds the open thing (`containerId`) it has the name alone: the module tells of it
+ * in the run's instructions. And what a page has of other things is carried only as words picked on it. */
+export function thingsIn(context: ViewContext | null): string[] {
+  if (!context) return [];
+  const module = moduleOfThings(context), words = context.selection?.text ? wordsIn : ownWords;
+  const ids = [context.open?.id, context.open?.beside, context.selection?.id, ...(context.scope?.pages ?? [])].filter((id) => id !== undefined);
+  return [...ids.flatMap((id) => [id, ...(module ? words(`${module}:${id}`) : [])]), ...(context.links ?? []).map((link) => addressRef(link.url))];
+}
 
 function put(db: DatabaseSync, conversationId: string, ref: string, how: RefHow, now: number): void {
   db.prepare(`INSERT INTO core_conversation_refs (conversation_id, ref, how, at) VALUES (?, ?, ?, ?)
@@ -84,6 +99,7 @@ export function followRefs(world: World, module: string, move: { from: string; t
   if (from === to) return;
   const prefix = `${from}/`;
   world.tx((db) => {
+    followThings(db, from, to, move.under ? prefix : null);
     const rows = db.prepare(`SELECT conversation_id, ref, how, at FROM core_conversation_refs
       WHERE ref = ? OR (? AND substr(ref, 1, length(?)) = ?)`).all(from, move.under ? 1 : 0, prefix, prefix);
     const remove = db.prepare("DELETE FROM core_conversation_refs WHERE conversation_id = ? AND ref = ? AND how = ?");

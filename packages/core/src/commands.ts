@@ -43,6 +43,43 @@ export function runCommand<T>(
   });
 }
 
+const ID = /^[A-Za-z0-9_-]{12}$/, TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/, CODE = /^[a-z_]{1,30}$/;
+/** Where an answer names a change, a run or a conversation, and where it says how one stands. */
+const NAMES = new Set(["queued", "runId", "conversationId", "proposalId", "outboundId"]), STANDS = new Set(["state", "status"]);
+
+/** An answer without its words: what it is about, how that stands, numbers and times. */
+function bare(value: unknown, known: ReadonlySet<string>, key = ""): unknown {
+  if (typeof value === "string") return known.has(value) || TIME.test(value) || (NAMES.has(key) && ID.test(value)) || (STANDS.has(key) && CODE.test(value)) ? value : "";
+  if (Array.isArray(value)) return value.map((one) => bare(one, known, key));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([name]) => /^\w{1,40}$/.test(name)).map(([name, one]) => [name, bare(one, known, name)]));
+  return value;
+}
+function says(value: unknown, which: (text: string) => boolean): boolean {
+  if (typeof value === "string") return which(value);
+  return !!value && typeof value === "object" && Object.values(value).some((one) => says(one, which));
+}
+
+/** What these things (`todo:<id>`, `proposal:<id>`, …) were, and what came from this account, may not be kept any more
+ * (account-clear.ts, events.ts `forgetEvents`): the answers that name one lose their words. That the command was carried
+ * out is still known, so a device asking again does not do it twice; the answers about anything else stay whole. */
+export function forgetAnswers(world: World, { subjects = [], account }: { subjects?: readonly string[]; account?: string }): void {
+  const ids = new Set<string>(), named = new Map<string, Set<string>>();
+  for (const subject of subjects) {
+    const cut = subject.indexOf(":"), id = subject.slice(cut + 1);
+    if (ID.test(id)) ids.add(id);
+    // A page's id is its name: only its own module's answers mean the page by it.
+    else named.set(subject.slice(0, cut), (named.get(subject.slice(0, cut)) ?? new Set<string>()).add(id));
+  }
+  if (!ids.size && !named.size && !account) return;
+  world.tx((db) => {
+    const write = db.prepare("UPDATE core_commands SET result = ? WHERE request_id = ?");
+    for (const row of db.prepare("SELECT request_id, command, result FROM core_commands").all()) {
+      const result = JSON.parse(row.result as string) as unknown, pages = named.get((row.command as string).split(".")[0]);
+      if (says(result, (text) => ids.has(text) || !!pages?.has(text) || (!!account && text.toLowerCase().includes(account.toLowerCase())))) write.run(JSON.stringify(bare(result, ids)), row.request_id as string);
+    }
+  });
+}
+
 /** Reserve a steer before the asynchronous handoff. An unanswered reservation survives a restart:
  * it may have reached the engine, so it must never be handed over a second time. */
 export function reserveSteer(world: World, requestId: string, runId: string, text: string) {

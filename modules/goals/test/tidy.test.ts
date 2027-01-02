@@ -249,7 +249,7 @@ test("the job's tools act only for the run that is tidying, and read only that g
   const folder = detail(ml).pages.folder, elsewhere = detail(other).pages.folder;
   write(`${folder}/Chapter 3`, "Backprop.\n");
   write(`${elsewhere}/Résumé`, "Private.\n");
-  assert.deepEqual(tools.map((one) => one.name).sort(), ["goal_note", "goal_page"]);
+  assert.deepEqual(tools.map((one) => one.name).sort(), ["goal_note", "goal_page", "goal_work"]);
 
   const stray = submitRun(world, { requestId: "stray", goal: "x", profile: "goal-tidy" }).run.id;
   world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + HOUR).toISOString(), stray);

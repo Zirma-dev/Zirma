@@ -8,9 +8,9 @@
  * list first and read back there, and only then to the workbench. An interruption between the two leaves a row more,
  * never one less (§17.8). */
 import { existsSync } from "node:fs";
-import { recordDomainEvent, Refused, type World } from "@zirma/module-kit";
+import { recordDomainEvent, Refused, withWordsOf, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
-import { benchIdIn, benchPageText, holding, itemsOf, nameOf, pagesIn, overviewItems, titleOf, linkGroupsIn, withName, withOrder, withArchived, withLinkGroup, withLinkGroupNamed, withLinkGroupsInOrder, withoutItems, withoutLinkGroup, withItems, withItemsInOrder, withItemsPlaced, type ItemList, type ItemPlace } from "./bench-page.ts";
+import { benchIdIn, benchPageText, holding, itemRefs, itemsOf, nameOf, pagesIn, overviewItems, titleOf, linkGroupsIn, withName, withOrder, withArchived, withLinkGroup, withLinkGroupNamed, withLinkGroupsInOrder, withoutItems, withoutLinkGroup, withItems, withItemsInOrder, withItemsPlaced, type ItemList, type ItemPlace } from "./bench-page.ts";
 import { checkedPages, ensurePage, findPage, goalOf, goalPages, indexGoals, rewrite } from "./domain.ts";
 import { UNNAMED } from "./names.ts";
 import { isOwn, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalItems } from "./types.ts";
@@ -27,16 +27,17 @@ function benchOf(library: Library, goal: GoalSummary, id: string): GoalBench {
   return bench;
 }
 
-/** One change to a goal's benches, all of it or none: its pages, the index of them, and the word to the devices. */
-function changing(world: World, notes: NotesPages, id: string, change: (goal: GoalSummary, library: Library) => void): BenchesAnswer {
-  world.tx(() => {
+/** One change to a goal's benches, all of it or none: its pages, the index of them, and the word to the devices. `items`:
+ * what is put there, whose names its pages then have (told.ts). */
+function changing(world: World, notes: NotesPages, id: string, items: readonly BenchItem[], change: (goal: GoalSummary, library: Library) => void): BenchesAnswer {
+  withWordsOf(items.flatMap(itemRefs), () => world.tx(() => {
     // As its files are now: a page renamed in another app a moment ago is found.
     indexGoals(world, notes);
     checkedPages(world, notes, id);
     change(goalOf(world, id), notes.library(world).library);
     indexGoals(world, notes);
-    recordDomainEvent(world, { kind: "goal.benches", subject: `goal:${id}`, payload: { id } });
-  });
+    recordDomainEvent(world, { kind: "goal.benches", sameWords: true, subject: `goal:${id}`, payload: { id } });
+  }));
   return { benches: goalOf(world, id).benches };
 }
 
@@ -58,7 +59,7 @@ interface NewBench { id: string; name: string; items?: readonly BenchItem[] }
 /** A new bench, after the others. Its id is the device's (packages/ui benches.ts): asked again with the same one, as after a
  * connection lost before the answer, there is still one. */
 export function makeBench(world: World, notes: NotesPages, id: string, input: NewBench): BenchesAnswer {
-  return changing(world, notes, id, (goal, library) => {
+  return changing(world, notes, id, input.items ?? [], (goal, library) => {
     if (goal.benches.some((one) => one.id === input.id)) return;
     const items = input.items ?? [];
     keptByTheGoal(world, notes, goal, library, items);
@@ -73,7 +74,7 @@ export function makeBench(world: World, notes: NotesPages, id: string, input: Ne
 /** What is on a bench is these now. What a bench of two held is the goal's already, unless the user has taken it off
  * since; more than two, as another app may write, was written nowhere else, so it is the goal's first. */
 export function holdOnBench(world: World, notes: NotesPages, id: string, input: { bench: string; items: readonly BenchItem[] }): BenchesAnswer {
-  return changing(world, notes, id, (goal, library) => {
+  return changing(world, notes, id, input.items, (goal, library) => {
     const { page } = benchOf(library, goal, input.bench);
     const read = library.read(page);
     if (!read) throw new Refused("missing", "The workbench's page is gone");
@@ -87,7 +88,7 @@ interface BenchChange { bench: string; name?: string; archived?: boolean }
 
 /** A bench's name (its page's, and so its file's), or whether it is archived. */
 export function changeBench(world: World, notes: NotesPages, id: string, input: BenchChange): BenchesAnswer {
-  return changing(world, notes, id, (goal, library) => {
+  return changing(world, notes, id, [], (goal, library) => {
     const bench = benchOf(library, goal, input.bench);
     const name = input.name === undefined ? undefined : oneLine(input.name) || UNNAMED;
     let page = bench.page;
@@ -104,7 +105,7 @@ export function changeBench(world: World, notes: NotesPages, id: string, input: 
 
 /** The benches in this order. Those it leaves out keep their turn after it; an id that is none of them is passed over. */
 export function orderBenches(world: World, notes: NotesPages, id: string, ids: readonly string[]): BenchesAnswer {
-  return changing(world, notes, id, (goal) => {
+  return changing(world, notes, id, [], (goal) => {
     if (!goal.benches.length) return;
     const now = goal.benches.map((one) => one.id), wanted = [...new Set(ids)].filter((one) => now.includes(one));
     const overview = ensurePage(world, notes, id, "overview").page;
@@ -117,7 +118,7 @@ export function orderBenches(world: World, notes: NotesPages, id: string, ids: r
  * is moved up first: only the one the user let go goes. */
 export function removeBench(world: World, notes: NotesPages, id: string, bench: string): BenchesAnswer & { entry: string | null } {
   let entry: string | null = null;
-  const answer = changing(world, notes, id, (goal, library) => {
+  const answer = changing(world, notes, id, [], (goal, library) => {
     const { page } = benchOf(library, goal, bench), up = page.slice(0, page.lastIndexOf("/"));
     for (const under of pagesIn(library, page)) {
       // Under its own name while that is free, whatever is in it.
@@ -131,20 +132,20 @@ export function removeBench(world: World, notes: NotesPages, id: string, bench: 
   return { ...answer, entry };
 }
 export const restoreBench = (world: World, notes: NotesPages, id: string, entry: string): BenchesAnswer =>
-  changing(world, notes, id, () => { notes.restore(world, entry); });
+  changing(world, notes, id, [], () => { notes.restore(world, entry); });
 
 /* ── The goal's own lists, on its overview ── */
 
-/** One change to the overview, made when the folder has none. */
-const changingOverview = (world: World, notes: NotesPages, id: string, change: (library: Library, folder: string, text: string) => string): BenchesAnswer =>
-  changing(world, notes, id, (goal, library) => {
+/** One change to the overview, made when the folder has none. `items`: what is put there by it. */
+const changingOverview = (world: World, notes: NotesPages, id: string, change: (library: Library, folder: string, text: string) => string, items: readonly BenchItem[] = []): BenchesAnswer =>
+  changing(world, notes, id, items, (goal, library) => {
     const overview = ensurePage(world, notes, id, "overview").page;
     rewrite(world, notes, overview, (text) => change(library, goal.folder, text));
   });
 
 /** More items in a list, after what it holds or before one of them; one it holds already is not put there twice. */
 export const addItems = (world: World, notes: NotesPages, id: string, { list, items, ...place }: { list: ItemList; items: readonly BenchItem[] } & ItemPlace): BenchesAnswer =>
-  changingOverview(world, notes, id, (library, folder, text) => withItems(library, folder, text, list, items, placeSaid(place)));
+  changingOverview(world, notes, id, (library, folder, text) => withItems(library, folder, text, list, items, placeSaid(place)), items);
 /** Items taken off a list. What they lead to stays where it is. */
 export const takeItems = (world: World, notes: NotesPages, id: string, input: { list: ItemList; items: readonly BenchItem[] }): BenchesAnswer =>
   changingOverview(world, notes, id, (library, folder, text) => withoutItems(library, folder, text, input.list, input.items));
@@ -156,7 +157,7 @@ export const sortItems = (world: World, notes: NotesPages, id: string, input: { 
 
 /** Links dragged to another place among the goal's: before one, or last in a group. */
 export const placeLinks = (world: World, notes: NotesPages, id: string, { items, ...place }: { items: readonly BenchItem[] } & ItemPlace): BenchesAnswer =>
-  changingOverview(world, notes, id, (library, folder, text) => withItemsPlaced(library, folder, text, items, placeSaid(place)));
+  changingOverview(world, notes, id, (library, folder, text) => withItemsPlaced(library, folder, text, items, placeSaid(place)), items);
 
 function groupName(said: string): string {
   const name = oneLine(said);
@@ -167,7 +168,7 @@ const placeSaid = ({ group, ...place }: ItemPlace): ItemPlace => (group === unde
 /** A group, after the others or at a place among them, and the links that are in it from the start. One of that name is
  * that group: asked twice, it is made once. */
 export const makeLinkGroup = (world: World, notes: NotesPages, id: string, input: { name: string; at?: number; items?: readonly BenchItem[] }): BenchesAnswer =>
-  changingOverview(world, notes, id, (library, folder, text) => withLinkGroup(library, folder, text, { ...input, name: groupName(input.name) }));
+  changingOverview(world, notes, id, (library, folder, text) => withLinkGroup(library, folder, text, { ...input, name: groupName(input.name) }), input.items);
 /** Another name for a group. One that is gone by now has none to change. */
 export const renameLinkGroup = (world: World, notes: NotesPages, id: string, input: { name: string; to: string }): BenchesAnswer =>
   changingOverview(world, notes, id, (library, folder, text) => {

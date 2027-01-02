@@ -15,7 +15,7 @@ export const calendarUsed = (sources: ReadonlyArray<Pick<CalendarSource, "used">
 export interface Proposed { id: string; step: number; steps: number; day?: string }
 /** An event as the page draws it: one of the mirror's, one on its way to Google, the one being typed, or
  * words typed in the line under the page that Zirma is still reading (`reading`: at the top of today). */
-export type Shown = CalendarEvent & { pending?: boolean; draft?: boolean; reading?: boolean; proposed?: Proposed };
+export type Shown = CalendarEvent & { pending?: boolean; asking?: boolean; draft?: boolean; reading?: boolean; proposed?: Proposed };
 
 /** When an event is, as the fields of an event. */
 export const whenFields = (when: CalendarWhen) => "date" in when
@@ -31,7 +31,7 @@ export function withPending(events: readonly CalendarEvent[], pending: readonly 
     if (change.removed) { const at = shown.findIndex((event) => same(event, change)); if (at >= 0) shown.splice(at, 1); continue; }
     const fields = {
       ...(change.title !== undefined ? { title: change.title } : {}), ...(change.location !== undefined ? { location: change.location || undefined } : {}),
-      ...(change.when ? whenFields(change.when) : {}), ...(change.k ? { k: change.k } : {}), ...(change.account === OWN ? {} : { pending: true }),
+      ...(change.when ? whenFields(change.when) : {}), ...(change.k ? { k: change.k } : {}), ...(change.account === OWN ? {} : { pending: true, asking: change.asking }),
     };
     const index = shown.findIndex((event) => same(event, change));
     if (index >= 0) shown[index] = { ...shown[index], ...fields };

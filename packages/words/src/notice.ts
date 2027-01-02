@@ -111,6 +111,8 @@ export function noticeLines(notice: Notice, locale: Locale = getLocale()): Notic
       const error = notice.payload.error ? String(notice.payload.error) : "";
       return { title: say("mac.outbound.failed"), body: error ? say("mac.outbound.failedBody", { preview, error }) : preview, mood: "error", closesOnOpen: false, action: look };
     }
+    // The service asked first, and it is made only once they have answered.
+    if (state === "asking") return { title: say("mac.outbound.asking"), body: preview, mood: "notice", closesOnOpen: false, action: say("presence.action.answer") };
     return { title: say("mac.outbound.unknown"), body: say("mac.outbound.unknownBody", { preview }), mood: "notice", closesOnOpen: false, action: look };
   }
   const status = notice.payload.status;

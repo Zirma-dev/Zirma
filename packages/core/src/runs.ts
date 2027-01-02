@@ -63,6 +63,7 @@ export function viewContext(input: unknown): ViewContext | null {
   const open = value.open as Record<string, unknown> | undefined;
   if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000
     || (open.containerId !== undefined && (typeof open.containerId !== "string" || !open.containerId.trim() || open.containerId.length > 64))
+    || (open.beside !== undefined && (typeof open.beside !== "string" || !open.beside || open.beside.length > 1000))
     || (open.at !== undefined && (typeof open.at !== "string" || !open.at || open.at.length > 64)))) throw new Error("Invalid view context");
   if (value.things !== undefined && (typeof value.things !== "string" || !THINGS.test(value.things))) throw new Error("Invalid view context");
   const panes = value.panes as Record<string, unknown> | undefined;
@@ -90,7 +91,7 @@ export function viewContext(input: unknown): ViewContext | null {
       ...(selection.action !== undefined ? { action: selection.action as SelectedAction } : {}),
       ...(selection.to !== undefined ? { to: selection.to as "zh" | "en" } : {}),
     } } : {}),
-    ...(open ? { open: { id: open.id as string, ...(open.containerId !== undefined ? { containerId: open.containerId as string } : {}), ...(open.title !== undefined ? { title: text(open.title, 200) } : {}), ...(open.at !== undefined ? { at: open.at as string } : {}) } } : {}),
+    ...(open ? { open: { id: open.id as string, ...(open.containerId !== undefined ? { containerId: open.containerId as string } : {}), ...(open.beside !== undefined ? { beside: open.beside as string } : {}), ...(open.title !== undefined ? { title: text(open.title, 200) } : {}), ...(open.at !== undefined ? { at: open.at as string } : {}) } } : {}),
     ...(value.things !== undefined ? { things: value.things as string } : {}),
     ...(panes?.asked || panes?.beside ? { panes: { ...(panes.asked ? { asked: panes.asked as string } : {}), ...(panes.beside ? { beside: panes.beside as string } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
@@ -802,6 +803,6 @@ export function conversationBefore(world: World, run: Run, options: { turns?: nu
     ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(run.conversationId, run.id, run.createdAt, options.turns ?? 6).map(toRun).reverse();
   return rows.flatMap((past) => [
     { role: "user" as const, text: past.goal.slice(0, chars) },
-    { role: "assistant" as const, text: (past.outcome?.reply ?? `(${past.state}${past.outcome?.error ? `: ${past.outcome.error}` : ""})`).slice(0, chars) },
+    { role: "assistant" as const, text: (past.outcome?.reply ?? (past.outcome?.removed ? "(This answer was deleted: it had read an account you may no longer read.)" : undefined) ?? `(${past.state}${past.outcome?.error ? `: ${past.outcome.error}` : ""})`).slice(0, chars) },
   ]);
 }

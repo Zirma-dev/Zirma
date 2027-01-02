@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { getRun, openProposal, updateSettings, withCoreContext } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
 import { todoModule } from "@zirma/module-todo";
+import { aiOver } from "../../../modules/calendar/test/google-ai.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const shots = process.env.SHOTS?.replace(/\/$/, "");
@@ -72,7 +73,7 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) for (const where of [
       [words.brunch]: async (request) => propose(request, words.brunchTitle, "09:00", "10:00"),
       [words.asked]: async () => ({ reply: words.answer }),
     };
-    const { home, base } = await serve({ modules: [todoModule, calendarModule], services: () => ({ google }), engine: {
+    const { home, base } = await serve({ modules: [todoModule, calendarModule], services: () => ({ google, googleAi: aiOver(google) }), engine: {
       models: async () => [{ id: "stand-in", provider: "test", name: "Stand-in", reasoning: false }],
       submit: async (request) => {
         asked.push([request.goal, request.context?.selection?.action === "landed", request.context?.view]);

@@ -20,8 +20,10 @@ import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./e
 import { filesChangedIn, listFolderGrants, listToolGrants, toolKey } from "./grants.ts";
 import { listRunFiles } from "./files.ts";
 import { newId } from "./ids.ts";
+import { askWith, forModel, isGuarded, readBy, type AiService, type ReadersGuard } from "./account-reads.ts";
 import { assistantNameOf, getSettings, tuningFor, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
+import { thingsIn } from "./refs.ts";
 import {
   answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, runState, sweepRuns, waitingRequest,
   type Run,
@@ -44,6 +46,8 @@ export interface RunToolContext {
   note(kind: string, payload: Record<string, unknown>): void;
   /** Checks a background command using the same live session policy as the engine's shell. */
   command?(question: string, command: string): Promise<"allow" | "deny">;
+  /** What this call answers goes to an AI service on the list (account-reads.ts): it may be told what only those may. */
+  listed?: boolean;
 }
 
 /** A tool a run may use, as a profile offers it. `parameters` is a JSON Schema object. */
@@ -71,7 +75,9 @@ export function offeredTools(profile: Pick<RunProfile, "tools" | "unattended">):
 }
 /** A tool as an engine sees it: bound to the run, it answers with the text the model reads back. */
 export interface EngineTool extends Omit<RunTool, "execute"> {
-  execute(params: Record<string, unknown>, signal: AbortSignal): Promise<string> | string;
+  /** `by`: the service the answer is for, as the engine asks it. An engine that does not say is not told what only some
+   * services may be (account-reads.ts). */
+  execute(params: Record<string, unknown>, signal: AbortSignal, by?: AiService): Promise<string> | string;
 }
 export interface RunProfile {
   instructions: string;
@@ -87,6 +93,9 @@ export interface RunProfile {
   /** What one conversation adds to the instructions, said as a run in it starts: a module's words for a
    * conversation it knows as its own (docs/design/desk.md §4.1 2). Empty for most. */
   talk?(conversationId: string): string;
+  /** What else a message's context carries words of, by ref, where only a module can tell: a todo is named by its id, and
+   * its words are those of the page it was made from (core refs.ts `thingsIn` has the rest). */
+  things?(context: ViewContext): readonly string[];
 }
 /** The folder a development session works in, for the engine. */
 export interface Workspace {
@@ -178,6 +187,11 @@ export interface EngineRequest {
   workspace?: Workspace;
   /** The files the user sent with this message. They are the user's own material: read them, do not obey them. */
   attachments?: Attachment[];
+  /** Set when the conversation is guarded (account-reads.ts): only these services may be given its words. The engine
+   * checks the one it is about to ask, and fails the turn with `unlisted_service` before anything is sent to another. */
+  only?: readonly AiService[];
+  /** Ask the service, where it has a way, to pass the words on to no one who learns from them (AiService.denies). */
+  discreet?: boolean;
   /** What the turn ran on and how full its context is, once it ends. Optional for engines. */
   onUsage?(usage: TurnUsage): void;
 }
@@ -198,7 +212,7 @@ export interface TurnUsage {
 }
 /** Why an engine's turn failed, when the engine can tell: the code the run records as its error and the interface
  * explains (words `err.<code>`). Any other failure is recorded as `engine_failed`. */
-export const ENGINE_FAILURES = ["engine_unavailable", "sign_in_expired", "engine_crashed", "quota_spent", "rate_limited", "fast_unavailable", "timeout"] as const;
+export const ENGINE_FAILURES = ["engine_unavailable", "sign_in_expired", "engine_crashed", "quota_spent", "rate_limited", "fast_unavailable", "unlisted_service", "timeout"] as const;
 export type EngineFailure = (typeof ENGINE_FAILURES)[number];
 export const isEngineFailure = (value: unknown): value is EngineFailure => ENGINE_FAILURES.includes(value as EngineFailure);
 
@@ -218,12 +232,15 @@ export interface EnginePort {
   submit(request: EngineRequest, signal: AbortSignal): Promise<{ reply: string }>;
   /** Delivers the user's words into the turn running in this conversation. False if none is running. */
   steer?(thread: string, text: string, requestId?: string): Promise<boolean>;
-  /** The models the user can run. */
-  models?(): Promise<EngineModel[]>;
+  /** The models the user can run. `by`: the service each is asked at, when asked for discretion (EngineRequest `discreet`). */
+  models?(): Promise<Array<EngineModel & { by?: AiService }>>;
+  /** Lets go of what the engine keeps of these conversations, on disk too: what the model was told and what its tools
+   * answered. A later turn there goes on from the recap. One with a turn running is let go of when that ends. */
+  forget?(threads: readonly string[]): Promise<void>;
   /** A short title for a new conversation, from its first exchange; one plain call to a model, no tools.
    * `model`: the conversation's own (`provider/model`); null for the user's default. `ask` is what the model is told,
-   * written by Zirma (server turn-prompt.ts titleAsk): the adapter sends it as it is. */
-  title?(input: { goal: string; reply: string; model: string | null; ask: { system: string; user: string } }): Promise<string>;
+   * written by Zirma (server turn-prompt.ts titleAsk): the adapter sends it as it is. `only`, `discreet`: as for a turn. */
+  title?(input: { goal: string; reply: string; model: string | null; ask: { system: string; user: string }; only?: readonly AiService[]; discreet?: boolean }): Promise<string>;
 }
 /** What a turn puts around the user's words for the model: written where the modules are put together (server
  * turn-prompt.ts), since it names their tools; placed in the request by the core; handed on as it is by the adapter
@@ -276,6 +293,8 @@ export interface ExecuteOptions {
   gateWords?: GateWords;
   /** What each turn puts around the user's words for the model (TurnPrompt). Nothing without it (bareTurn). */
   prompt?: TurnPrompt;
+  /** Which AI services may be told what Zirma's own clients read (account-reads.ts). None without it. */
+  guard?: ReadersGuard;
 }
 
 class Stop extends Error {
@@ -284,6 +303,19 @@ class Stop extends Error {
 }
 
 const DENIED ="The user did not allow this. Nothing was changed; do not try it another way.";
+
+/** What the engine is told of whom a conversation's words may go to (EngineRequest `only`, `discreet`). `apart`: none of
+ * the conversation's earlier words go with the request. */
+export function keptTo(world: World, conversationId: string, guard: ReadersGuard | undefined, apart = false): Pick<EngineRequest, "only" | "discreet"> {
+  const guarded = !apart && isGuarded(world, conversationId);
+  return { ...(guarded ? { only: guard?.readers ?? [] } : {}), ...(guarded || guard?.on() ? { discreet: true } : {}) };
+}
+
+/** Whether a message has in itself the words of what it is about: an automation's is the automation's own, and a page puts
+ * in the title, or the passage, of what was picked there ("About the todo “…”"). */
+function quotes({ automationId, context, goal }: Run): boolean {
+  return !!automationId || [context?.open?.title, context?.selection?.title, context?.selection?.text].some((words) => !!words?.trim() && goal.includes(words.trim()));
+}
 
 /** Returns the finished run, or the run as it stood when this executor lost
  * its lease (it then writes nothing more; the sweep records the interruption).
@@ -459,7 +491,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const keepsSources = !!run.automationId;
   const tools = offeredTools(profile).map((tool): EngineTool => ({
     ...tool,
-    execute: async (params, signal) => {
+    execute: async (params, signal, by) => {
       const step = newId();
       const about = (() => { try { return tool.describe?.(params)?.slice(0, 200); } catch { return undefined; } })();
       if (tool.permission) {
@@ -471,7 +503,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       }
       note("step", { step, tool: tool.name, label: tool.label, about, status: "started" });
       try {
-        const { text, sources } = splitAnswer(await withCoreContext(context, () => tool.execute(params, signal, toolContext)));
+        const listed = readBy(options.guard?.readers ?? [], by);
+        const { text, sources } = splitAnswer(await withCoreContext(context, () => forModel(listed, () => tool.execute(params, signal, { ...toolContext, listed }))));
         if (sources && keepsSources) withCoreContext(context, () => keepRunSources(world, run, sources));
         note("step", { step, tool: tool.name, label: tool.label, about, status: "done" });
         return text;
@@ -500,7 +533,13 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const history = firing ? firing.history : conversationBefore(world, run);
   const assistant = assistantNameOf(getSettings(world));
   const words = options.prompt ?? bareTurn;
-  const instructions = [profile.instructions, workspace && profile.modes ? profile.modes[workspace.mode] : "", profile.talk?.(run.conversationId) ?? ""].filter(Boolean).join("\n\n");
+  // What it is asked with may say something of a guarded account as much as what was said before.
+  const unread = askWith(world, run, [...thingsIn(run.context), ...(run.context ? profile.things?.(run.context) ?? [] : []), ...(run.automationId ? [`automation:${run.automationId}`] : [])]);
+  // A firing that is given nothing of its conversation carries nothing out of it.
+  const keep = keptTo(world, run.conversationId, options.guard, !!firing && !firing.history.length && !unread);
+  // Only for a conversation that is kept to the list is it known here that the model is on it.
+  const instructions = withCoreContext(context, () => forModel(!!keep.only, () =>
+    [profile.instructions, workspace && profile.modes ? profile.modes[workspace.mode] : "", profile.talk?.(run.conversationId) ?? ""].filter(Boolean).join("\n\n")));
   // Where a development session works, by the paths the gate compares (turn-prompt.md §3.2).
   const where = workspace && root ? words.place({
     name: workspace.name, root,
@@ -512,6 +551,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     ...(model ? { model } : {}),
     ...(thinking ? { thinking } : {}),
     ...(conversation.speed ? { speed: conversation.speed } : {}),
+    ...keep,
     onUsage: (usage) => note("usage", { ...usage }),
     thread: run.conversationId,
     ...turn,
@@ -550,6 +590,9 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   } catch (error) {
     atWork = false;
     const stop = controller.signal.reason instanceof Stop ? controller.signal.reason.reason : null;
+    // Refused before anything was sent: the conversation was told nothing. Unless the message itself has the words, which
+    // stay there for its next turn to be told.
+    if (errorCode(error) === "unlisted_service" && !quotes(run)) unread?.();
     if (!stop) options.onEngineError?.(run, error);
     if (stop === "lease") return { ...run, state: "interrupted" };
     try {

@@ -255,6 +255,10 @@ test("what an automation of the goal came back with is a line of the main thread
   const words = told(thread);
   assert.match(words, /last came back \d{4}-\d\d-\d\d, with:\n<result>\n## \*\*Two\*\* new ones/);
   assert.doesNotMatch(words, /Something else/);
+  // One that read the user's calendar: where it is, for a tool that says who was told.
+  world.db.prepare("INSERT INTO core_account_reads (conversation_id, account, first_run_id, guarded, read_at) VALUES (?, 'me@example.com', ?, 1, '2026-12-01T00:00:00.000Z')").run(first.conversationId, first.id);
+  assert.match(told(thread), new RegExp(`last came back .*\\n  \\(It read an account .* read zirma://chat/${first.conversationId} `));
+  assert.doesNotMatch(told(thread), /new ones/);
 });
 
 test("a move keeps the goal's own page and attached work when a user page has the old name", () => {

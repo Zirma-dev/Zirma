@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptProposal, CORE_MIGRATIONS, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
+import { acceptProposal, answerOutbound, CORE_MIGRATIONS, listNotices, listOpenProposals, listOutbound, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, runQuery, runTools, ServiceError, type GoogleService } from "@zirma/module-kit";
 import { calendarModule, listEvents, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
 import type { CalendarWritten } from "../src/types.ts";
-import { sameTitle, type AddInput } from "../src/write.ts";
+import { pendingChanges, sameTitle, type AddInput } from "../src/write.ts";
+import { aiOver, type AiGoogle } from "./google-ai.ts";
 
 const snapshotOf = (w: World) => calendarModule.snapshot!(w) as CalendarSnapshot;
 
@@ -50,9 +51,10 @@ function fakeGoogle(options: { capabilities?: string[]; answers?: Array<{ status
   return { google, sent };
 }
 
+const proposing = (w: World, googleAi?: AiGoogle) => assistantTools(w, [calendarModule], () => (googleAi ? { googleAi } : {})).find((tool) => tool.name === "propose")!;
 /** Zirma proposes `calls` the way a run does (the propose tool), and the user accepts. */
-async function proposeAndAccept(w: World, calls: Array<{ tool: string; params: Record<string, unknown> }>): Promise<void> {
-  const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
+async function proposeAndAccept(w: World, googleAi: AiGoogle, calls: Array<{ tool: string; params: Record<string, unknown> }>): Promise<void> {
+  const propose = proposing(w, googleAi);
   const said = splitAnswer(await propose.execute({ title: "Calendar changes?", summary: "", calls }, signal)).text;
   assert.match(said, /^Proposed/, said);
   const [proposal] = listOpenProposals(w);
@@ -70,7 +72,7 @@ test("Google asking to wait (429) puts a change off to the next pass; it is not 
   const w = world();
   const { google, sent } = fakeGoogle({ answers: [{ status: 429, body: { error: { message: "Rate Limit Exceeded" } } }, { status: 200 }] });
   await syncCalendar(w, { google });
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Plan", start: local(at(2, 14)), end: local(at(2, 15)) } }]);
+  byHand(w, "calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: "Plan", when: { start: at(2, 14).toISOString(), end: at(2, 15).toISOString() } });
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual([listOutbound(w)[0].state, listOutbound(w)[0].error], ["queued", "Google answered 429"]);
   await deliverQueued(w, calendarModule, { google }, signal);
@@ -78,160 +80,249 @@ test("Google asking to wait (429) puts a change off to the next pass; it is not 
   assert.equal(sent.length, 2);
 });
 
-test("holding time: proposed in the user's words, accepted, created under its own id, and safe to deliver twice", async () => {
+test("holding time: proposed in the user's words, accepted, and made through Google's server for an AI, once even when a reply was lost", async () => {
   const w = world();
-  const { google, sent } = fakeGoogle({ answers: [{ status: 503 }, { status: 409 }] });
+  const { google, sent } = fakeGoogle();
+  const googleAi = aiOver(google, { answers: [new ServiceError("unavailable", "no network")] });
   await syncCalendar(w, { google });
   updateSettings(w, { locale: "zh" });
   const start = at(2, 14), end = at(2, 16);
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Write the proposal", start: local(start), end: local(end) } }]);
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Write the proposal", start: local(start), end: local(end) } }]);
   const [outbound] = listOutbound(w);
   assert.match(outbound.preview, /^在「Me」加「Write the proposal」：.* 14:00–16:00$/);
   assert.equal(outbound.state, "queued");
 
-  await deliverQueued(w, calendarModule, { google }, signal);
+  await deliverQueued(w, calendarModule, { google, googleAi }, signal);
   assert.equal(listOutbound(w)[0].state, "queued", "Google was down: tried again next pass");
-  await deliverQueued(w, calendarModule, { google }, signal);
-  assert.equal(listOutbound(w)[0].state, "done", "409 on the second try: the first had made it");
-  assert.equal(sent.length, 2);
-  const body = sent[0].body as { id: string; summary: string; start: { dateTime: string } };
-  assert.equal(sent[0].method, "POST");
-  assert.equal(sent[0].url, "/calendars/me%40example.com/events?sendUpdates=none");
-  assert.match(body.id, /^isocline[0-9a-v]{20}$/, "base32hex, so the prefix is still isocline");
-  assert.equal((sent[1].body as { id: string }).id, body.id, "the same event id both times");
-  assert.deepEqual([body.summary, Date.parse(body.start.dateTime)], ["Write the proposal", start.getTime()]);
+  const before = googleAi.calls.length;
+  await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+  assert.equal(listOutbound(w)[0].state, "done");
+  assert.equal(googleAi.calls[before].tool, "list_events", "looked for first: the lost try may have made it");
+  assert.deepEqual(googleAi.changes().at(-1), { tool: "create_event", params: {
+    calendarId: "me@example.com", summary: "Write the proposal", startTime: `${local(start)}:00`, endTime: `${local(end)}:00`, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, notificationLevel: "NONE",
+  } });
+  assert.equal(googleAi.changes().length, 2);
+  assert.equal(event(w, "Write the proposal").id, "me@example.com:google1", "on the page at once, by the id Google gave it");
+  assert.deepEqual(sent, [], "nothing of the AI's goes by the pages' way");
 });
 
-test("a proposed event has its id from the start, so whoever accepts the proposal can name the event to take it back", async () => {
+test("a new event whose answer was lost is never made twice, nor taken for one like it: the user is asked to look", async () => {
+  const asked = { title: "Standup", start: local(at(1, 9, 30)), end: local(at(1, 9, 45)), again: true };
+  const settled = async (options: Parameters<typeof aiOver>[1], google: GoogleService, params: Record<string, unknown> = asked) => {
+    const w = world(), googleAi = aiOver(google, options);
+    await syncCalendar(w, { google });
+    await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params }]);
+    for (let pass = 0; pass < 2; pass++) await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+    const [{ state, result, payload }] = listOutbound(w);
+    return { w, googleAi, state, result, made: googleAi.changes().length, step: payload as { account: string; calendarId: string; eventId: string } };
+  };
+  const own = (created?: string, more: object = {}): GoogleService => {
+    const { google } = fakeGoogle();
+    return { ...google, session: async (account) => {
+      const session = await google.session(account);
+      return { ...session, get: async (url) => {
+        const body = await session.get(url);
+        const items = body.items as Array<{ id: string }> | undefined;
+        return items ? { ...body, items: items.map((item) => (item.id === "standup" ? { ...item, ...(created ? { created } : {}), ...more } : item)) } : body;
+      } };
+    } };
+  };
+  const down = [new ServiceError("unavailable", "no network")], longAgo = "2026-01-01T00:00:00Z";
+
+  // It never arrived, and the one of the same name there is older than the change: another one is made.
+  const never = await settled({ answers: [...down] }, own(longAgo));
+  assert.deepEqual([never.state, never.result, never.made], ["done", { id: "google1", link: "https://calendar.google.com/e" }, 2]);
+  // The same when the older one is a time of a repeating event.
+  const series = await settled({ answers: [...down] }, own(longAgo, { recurringEventId: "oldseries" }));
+  assert.deepEqual([series.state, series.result], ["done", { id: "google1", link: "https://calendar.google.com/e" }]);
+
+  // Made, but the answer never came; it is not made again, and no id is taken for its own. Nor when it repeats, nor
+  // when Google does not say how old one like it is.
+  const { google } = fakeGoogle();
+  const lost = [
+    await settled({ lost: 1 }, google, { title: "Write", start: local(at(2, 14)), end: local(at(2, 15)) }),
+    await settled({ lost: 1 }, google, { title: "Class", start: local(at(2, 14)), end: local(at(2, 15)), repeat: "week" }),
+    await settled({ answers: [...down] }, google),
+  ];
+  for (const one of lost) {
+    assert.deepEqual([one.state, one.result, one.made], ["unknown", null, 1]);
+    const [notice] = listNotices(one.w);
+    assert.deepEqual([notice.payload.state, notice.payload.module], ["unknown", "calendar"]);
+    // Nothing is known to take back: neither now, nor by an undo that was waiting behind it.
+    const { account, calendarId, eventId } = one.step;
+    assert.throws(() => byHand(one.w, "calendar.delete", { account, id: `${calendarId}:${eventId}` }), { name: "Refused", code: "state", message: /look in the calendar/ });
+  }
+
+  const w = world(), { google: pages, sent } = fakeGoogle(), googleAi = aiOver(pages, { lost: 1 });
+  await syncCalendar(w, { google: pages });
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Write", start: local(at(2, 14)), end: local(at(2, 15)) } }]);
+  const { account, calendarId, eventId } = listOutbound(w)[0].payload as { account: string; calendarId: string; eventId: string };
+  byHand(w, "calendar.delete", { account, id: `${calendarId}:${eventId}` });
+  for (let pass = 0; pass < 2; pass++) await deliverQueued(w, calendarModule, { google: pages, googleAi }, signal);
+  assert.deepEqual([listOutbound(w).map((one) => one.state), sent], [["unknown", "failed"], []], "the undo that waited deletes nothing by guess");
+});
+
+test("a new event that never gets a clear answer ends as not known, not as failed", async () => {
+  const end = async (answers: Error[], then?: (options: { revoked: boolean }) => void) => {
+    const w = world(), { google } = fakeGoogle(), made = aiOver(google, { answers }), options = { revoked: false };
+    const googleAi: AiGoogle = { ...made, accounts: () => made.accounts().map((one) => (options.revoked ? { ...one, capabilities: [] } : one)) };
+    await syncCalendar(w, { google });
+    await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Write", start: local(at(2, 14)), end: local(at(2, 15)) } }]);
+    for (let pass = 0; pass < 6; pass++) {
+      await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+      then?.(options);
+    }
+    return [listOutbound(w)[0].state, made.changes().length];
+  };
+  const timedOut = () => new ServiceError("unavailable", "timed out");
+  assert.deepEqual(await end([timedOut(), timedOut(), timedOut(), timedOut(), timedOut()]), ["unknown", 5]);
+  // The calendar was looked at and did not have it, so a clear no of the next try is the whole answer.
+  assert.deepEqual(await end([timedOut(), new ServiceError("unavailable", "Invalid time range", 400)]), ["failed", 2]);
+  assert.deepEqual(await end([new ServiceError("unavailable", "Invalid time range", 400)]), ["failed", 1]);
+  // Access taken away in between: whether the first try made it can no longer be seen.
+  assert.deepEqual(await end([timedOut()], (options) => { options.revoked = true; }), ["unknown", 1]);
+});
+
+test("a proposed event has an id planned from the start, by which whoever accepts the proposal takes back the one Google made", async () => {
   const w = world();
   const { google, sent } = fakeGoogle();
+  const googleAi = aiOver(google);
   await syncCalendar(w, { google });
-  const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  await propose.execute({ title: "Add it?", summary: "", calls: [{ tool: "calendar_add", params: { title: "Meet Alex", start: local(at(1, 15)), end: local(at(1, 16)) } }] }, signal);
-  const [proposal] = listOpenProposals(w);
-  const step = proposal.steps[0].input as { account: string; calendarId: string; eventId: string };
-  assert.match(step.eventId, /^isocline[0-9a-v]{20}$/);
-  assert.equal(acceptProposal(w, proposal.id, (one) => { applyStep(w, [calendarModule], one); }).state, "executed");
-  assert.equal((listOutbound(w)[0].payload as { eventId: string }).eventId, step.eventId, "queued under the id the proposal showed");
+  const accepted = async (title: string, hour: number) => {
+    await proposing(w, googleAi).execute({ title: "Add it?", summary: "", calls: [{ tool: "calendar_add", params: { title, start: local(at(1, hour)), end: local(at(1, hour + 1)) } }] }, signal);
+    const [proposal] = listOpenProposals(w);
+    const step = proposal.steps[0].input as { account: string; calendarId: string; eventId: string };
+    assert.match(step.eventId, /^isocline[0-9a-v]{20}$/);
+    assert.equal(acceptProposal(w, proposal.id, (one) => { applyStep(w, [calendarModule], one); }).state, "executed");
+    return { account: step.account, id: `${step.calendarId}:${step.eventId}` };
+  };
+  const undo = (input: object, n: number) => invokeOp(w, [calendarModule], { op: "calendar.delete", requestId: `undo-000${n}-aaaaaaaa`, input }).result as { queued?: string };
+  // Taken back before Google has heard of it: the delete waits behind the add, and is for the event that add made.
+  const early = await accepted("Meet Alex", 15);
   assert.equal(listOutbound(w)[0].quiet, false, "one from a proposal is told when it is done");
-  // Taken back before Google has heard of it: the delete waits behind the add, for that very event.
-  const undone = invokeOp(w, [calendarModule], { op: "calendar.delete", requestId: "undo-0001-aaaaaaaa", input: { account: step.account, id: `${step.calendarId}:${step.eventId}` } }).result as { queued?: string; error?: string };
-  assert.ok(undone.queued, JSON.stringify(undone));
-  await deliverQueued(w, calendarModule, { google }, signal);
-  assert.deepEqual(sent.map((one) => one.method), ["POST", "DELETE"]);
-  assert.equal((sent[0].body as { id: string }).id, step.eventId);
-  assert.ok(sent[1].url.includes(`/events/${step.eventId}`), sent[1].url);
+  assert.ok(undo(early, 1).queued);
+  await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+  assert.deepEqual([googleAi.changes().length, sent.map((one) => [one.method, one.url])], [1, [["DELETE", "/calendars/me%40example.com/events/google1?sendUpdates=none"]]]);
+  // Taken back once it is there.
+  const late = await accepted("Meet Kim", 17);
+  await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+  assert.ok(event(w, "Meet Kim"));
+  assert.ok(undo(late, 2).queued);
+  await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+  assert.ok(sent[1].url.includes("/events/google2?"), sent[1].url);
+  assert.equal(event(w, "Meet Kim"), undefined);
 });
 
 test("a repeating event is one event with Google's rule and the time zone; a step names the events it overlaps", async () => {
   const w = world();
-  const { google, sent } = fakeGoogle();
+  const { google } = fakeGoogle();
+  const googleAi = aiOver(google), reach = { services: { googleAi } };
   await syncCalendar(w, { google });
   updateSettings(w, { locale: "zh" });
   const add = calendarModule.tools.find((tool) => tool.name === "calendar_add")!;
   // Over the standup (9:30–9:45 tomorrow).
-  const over = add.pin!(w, { title: "Team meeting", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { preview: string };
+  const over = await add.pin!(w, { title: "Team meeting", start: local(at(1, 9)), end: local(at(1, 10)) } as never, reach) as { preview: string };
   assert.match(over.preview, /（和「Standup」09:30–09:45重叠）$/);
-  const free = add.pin!(w, { title: "Team meeting", start: local(at(1, 11)), end: local(at(1, 12)) } as never) as { preview: string };
+  const free = await add.pin!(w, { title: "Team meeting", start: local(at(1, 11)), end: local(at(1, 12)) } as never, reach) as { preview: string };
   assert.doesNotMatch(free.preview, /重叠/);
-  assert.throws(() => add.pin!(w, { title: "x", start: local(at(1, 11)), until: "2027-01-01" } as never), { name: "Refused", message: /only for an event that repeats/ });
+  await assert.rejects(async () => add.pin!(w, { title: "x", start: local(at(1, 11)), until: "2027-01-01" } as never, reach), { name: "Refused", message: /only for an event that repeats/ });
 
   const last = at(30, 0);
   const until = `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`;
-  const words = (params: object) => (add.pin!(w, { title: "Class", start: "2027-03-01T10:00", end: "2027-03-01T11:30", ...params } as never) as { preview: string }).preview;
-  assert.equal(words({ on: ["MO", "WE", "FR"], until: "2027-05-08", skip: ["2027-03-15/2027-03-21", "2027-04-05"] }), "在「Me」加「Class」：3月1日周一 10:00–11:30，每周一、三、五重复到 2027-05-08，跳过 3月15日–3月21日、4月5日");
-  assert.equal(words({ every_weeks: 2, on: ["TH"] }), "在「Me」加「Class」：3月4日周四 10:00–11:30，每 2 周的周四重复，没说到哪天为止");
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Team meeting", start: local(at(2, 15)), end: local(at(2, 16)), repeat: "week", until } }]);
+  const words = async (params: object) => (await add.pin!(w, { title: "Class", start: "2027-03-01T10:00", end: "2027-03-01T11:30", ...params } as never, reach) as { preview: string }).preview;
+  assert.equal(await words({ on: ["MO", "WE", "FR"], until: "2027-05-08", skip: ["2027-03-15/2027-03-21", "2027-04-05"] }), "在「Me」加「Class」：3月1日周一 10:00–11:30，每周一、三、五重复到 2027-05-08，跳过 3月15日–3月21日、4月5日");
+  assert.equal(await words({ every_weeks: 2, on: ["TH"] }), "在「Me」加「Class」：3月4日周四 10:00–11:30，每 2 周的周四重复，没说到哪天为止");
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Team meeting", start: local(at(2, 15)), end: local(at(2, 16)), repeat: "week", until } }]);
   assert.match(listOutbound(w)[0].preview, new RegExp(`15:00–16:00，每周重复到 ${until}$`));
-  await deliverQueued(w, calendarModule, { google }, signal);
-  const body = sent[0].body as { recurrence: string[]; start: { dateTime: string; timeZone: string }; end: { timeZone: string } };
-  assert.match(body.recurrence[0], /^RRULE:FREQ=WEEKLY;UNTIL=\d{8}T\d{6}Z$/);
-  assert.equal(body.start.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
-  assert.equal(body.end.timeZone, body.start.timeZone);
-  assert.equal(Date.parse(body.start.dateTime), at(2, 15).getTime());
+  await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+  const params = googleAi.changes()[0].params as { recurrenceData: string[]; startTime: string; timeZone: string };
+  assert.match(params.recurrenceData[0], /^RRULE:FREQ=WEEKLY;UNTIL=\d{8}T\d{6}Z$/);
+  assert.deepEqual([params.startTime, params.timeZone], [`${local(at(2, 15))}:00`, Intl.DateTimeFormat().resolvedOptions().timeZone]);
 });
 
-test("moving: only events the user organizes, guests told, refused when Google's copy changed in between", async () => {
-  const w = world();
-  const { google, sent } = fakeGoogle({ answers: [{ status: 412 }], current: { start: { dateTime: at(1, 11).toISOString() } } });
-  await syncCalendar(w, { google });
-  const move = calendarModule.tools.find((tool) => tool.name === "calendar_move")!;
-  const demo = event(w, "Vendor demo"), standup = event(w, "Standup");
-  assert.deepEqual([standup.editable, standup.invited, demo.editable, demo.invited], [true, false, false, true]);
-  assert.throws(() => move.pin!(w, { event: demo.id, start: local(at(1, 16)), end: local(at(1, 17)) } as never), { name: "Refused", message: /does not organize/ });
-
-  await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: standup.id, start: local(at(1, 10)), end: local(at(1, 10, 15)) } }]);
-  assert.match(listOutbound(w)[0].preview, /tells 2 other guests/);
-  await deliverQueued(w, calendarModule, { google }, signal);
-  assert.deepEqual([sent[0].method, sent[0].url, sent[0].headers], ["PATCH", "/calendars/me%40example.com/events/standup?sendUpdates=all", { "If-Match": "\"e1\"" }]);
-  assert.deepEqual([listOutbound(w)[0].state, listOutbound(w)[0].error], ["failed", "The event changed in Google since this was proposed"]);
-});
-
-test("a move cut off after Google made it counts as done, not as a conflict", async () => {
-  const w = world();
-  const target = { start: local(at(1, 10)), end: local(at(1, 10, 15)) };
-  const { google } = fakeGoogle({ answers: [{ status: 412 }], current: { start: { dateTime: at(1, 10).toISOString() }, end: { dateTime: at(1, 10, 15).toISOString() } } });
-  await syncCalendar(w, { google });
-  await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: event(w, "Standup").id, ...target } }]);
-  await deliverQueued(w, calendarModule, { google }, signal);
-  assert.equal(listOutbound(w)[0].state, "done");
-});
-
-test("a move proposed while the mirror has no version of the event is made only if it is still where it was", async () => {
-  const time = (from: number) => ({ start: { dateTime: at(1, from, 30).toISOString() }, end: { dateTime: at(1, from, 45).toISOString() } });
-  const target = { start: local(at(1, 12)), end: local(at(1, 12, 15)) };
-  const move = async (current: Record<string, unknown>, answers: Array<{ status: number }> = []) => {
+test("moving: only events the user organizes, guests told; not when the event is elsewhere by then, and done when it is there already", async () => {
+  const time = (from: number, minutes = 30) => ({ start: { dateTime: at(1, from, minutes).toISOString() }, end: { dateTime: at(1, from, minutes + 15).toISOString() } });
+  const moved = async (now?: Record<string, unknown>) => {
     const w = world();
-    const { google, sent } = fakeGoogle({ current, answers });
+    const { google, sent } = fakeGoogle();
     await syncCalendar(w, { google });
-    w.db.exec("UPDATE calendar_events SET etag = NULL");
-    await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: event(w, "Standup").id, ...target } }]);
-    await deliverQueued(w, calendarModule, { google }, signal);
+    const googleAi = aiOver(google), demo = event(w, "Vendor demo"), standup = event(w, "Standup");
+    assert.deepEqual([standup.editable, standup.invited, demo.editable, demo.invited], [true, false, false, true]);
+    const move = calendarModule.tools.find((tool) => tool.name === "calendar_move")!;
+    await assert.rejects(async () => move.pin!(w, { event: demo.id, start: local(at(1, 16)), end: local(at(1, 17)) } as never, { services: { googleAi } }), { name: "Refused", message: /does not organize/ });
+    await proposeAndAccept(w, googleAi, [{ tool: "calendar_move", params: { event: standup.id, start: local(at(1, 10)), end: local(at(1, 10, 15)) } }]);
+    assert.match(listOutbound(w)[0].preview, /tells 2 other guests/);
+    const then = aiOver(google, { now: now ? { standup: now } : {} });
+    await deliverQueued(w, calendarModule, { google, googleAi: then }, signal);
     const [{ state, error }] = listOutbound(w);
+    assert.deepEqual(sent, []);
+    const at10 = state === "done" && listEvents(w, "0000-01-01", "9999-12-31").find((one) => one.title === "Standup")!.start === at(1, 10).toISOString();
     w.close();
-    return { state, error, versions: sent.map((one) => one.headers?.["If-Match"]) };
+    return { state, error, at10, changes: then.changes() };
   };
-  assert.deepEqual(await move({ ...time(9), etag: '"e2"' }), { state: "done", error: null, versions: ['"e2"'] });
-  assert.deepEqual(await move({ ...time(14), etag: '"e2"' }), { state: "failed", error: "The event changed in Google since this was proposed", versions: [] });
-  assert.deepEqual(await move({ ...time(9), etag: '"e2"', status: "cancelled" }), { state: "failed", error: "The event is no longer in the calendar", versions: [] });
-  assert.deepEqual((await move({ ...time(9), etag: '"e2"' }, [{ status: 412 }])).versions, ['"e2"'], "changed in that very moment: not written, tried again later");
+  assert.deepEqual(await moved(), { state: "done", error: null, at10: true, changes: [{ tool: "update_event", params: {
+    calendarId: "me@example.com", eventId: "standup", startTime: `${local(at(1, 10))}:00`, endTime: `${local(at(1, 10, 15))}:00`, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, notificationLevel: "ALL",
+  } }] });
+  assert.deepEqual(await moved(time(14)), { state: "failed", error: "The event changed in Google since this was proposed", at10: false, changes: [] });
+  assert.deepEqual(await moved({ status: "cancelled" }), { state: "failed", error: "The event is no longer in the calendar", at10: false, changes: [] });
+  assert.deepEqual(await moved(time(10, 0)), { state: "done", error: null, at10: true, changes: [] }, "an earlier try had made it: guests are not told twice");
 });
 
-test("a move queued by an earlier version with no version of the event does not write over one that is elsewhere now", async () => {
-  const w = world();
-  const { google, sent } = fakeGoogle({ current: { start: { dateTime: at(1, 14).toISOString() }, end: { dateTime: at(1, 15).toISOString() }, etag: '"e2"' } });
-  await syncCalendar(w, { google });
-  await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: event(w, "Standup").id, start: local(at(1, 12)), end: local(at(1, 13)) } }]);
-  w.db.exec("UPDATE core_outbound SET payload = json_remove(json_set(payload, '$.etag', NULL), '$.before')");
-  await deliverQueued(w, calendarModule, { google }, signal);
-  assert.deepEqual([sent, listOutbound(w)[0].state], [[], "failed"]);
-  w.close();
-});
-
-test("answering an invitation: only the user's own answer changes, and the organizer is told", async () => {
+test("answering an invitation: the answer goes to the organizer, once", async () => {
   const w = world();
   const { google, sent } = fakeGoogle();
+  const googleAi = aiOver(google);
   await syncCalendar(w, { google });
-  await proposeAndAccept(w, [{ tool: "calendar_respond", params: { event: event(w, "Vendor demo").id, response: "declined" } }]);
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_respond", params: { event: event(w, "Vendor demo").id, response: "declined" } }]);
   assert.match(listOutbound(w)[0].preview, /^Decline “Vendor demo”/);
-  await deliverQueued(w, calendarModule, { google }, signal);
-  assert.equal(sent[0].url, "/calendars/me%40example.com/events/demo?sendUpdates=all");
-  assert.deepEqual(sent[0].body, { attendees: [{ email: "vendor@x.com", organizer: true }, { email: "me@example.com", self: true, responseStatus: "declined" }] });
-  assert.equal(listOutbound(w)[0].state, "done");
+  await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+  assert.deepEqual(googleAi.changes(), [{ tool: "respond_to_event", params: { calendarId: "me@example.com", eventId: "demo", responseStatus: "declined", notificationLevel: "ALL" } }]);
+  assert.deepEqual([listOutbound(w)[0].state, sent], ["done", []]);
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_respond", params: { event: event(w, "Vendor demo").id, response: "declined" } }]);
+  const answered = aiOver(google, { now: { demo: { attendees: [{ self: true, responseStatus: "declined" }] } } });
+  await deliverQueued(w, calendarModule, { google, googleAi: answered }, signal);
+  assert.deepEqual([listOutbound(w)[1].state, answered.changes()], ["done", []]);
+});
+
+test("what Google asks before a change others hear of waits for the user's own answer, and only that answer goes back", async () => {
+  for (const choice of ["ALLOW_ONCE", "DENY_ONCE"]) {
+    const w = world();
+    const { google } = fakeGoogle();
+    const googleAi = aiOver(google, { asks: "Zirma wants to change **Standup** (2 guests)" }), services = { google, googleAi };
+    await syncCalendar(w, { google });
+    await proposeAndAccept(w, googleAi, [{ tool: "calendar_move", params: { event: event(w, "Standup").id, start: local(at(1, 10)), end: local(at(1, 10, 15)) } }]);
+    await deliverQueued(w, calendarModule, services, signal);
+    const [asked] = listOutbound(w), [notice] = listNotices(w).filter((one) => one.kind === "outbound");
+    assert.deepEqual([asked.state, asked.attempts, asked.question?.message, notice.payload.state, notice.class], ["queued", 0, "Zirma wants to change **Standup** (2 guests)", "asking", "needs_you"]);
+    assert.deepEqual(pendingChanges(w).map((change) => [change.added, change.asking]), [[false, true]], "the page says whom it waits for");
+    const calls = googleAi.calls.length;
+    await deliverQueued(w, calendarModule, services, signal);
+    assert.equal(googleAi.calls.length, calls, "not asked about again while it waits");
+
+    assert.throws(() => answerOutbound(w, asked.id, "ALLOW_EVERYTHING"), { name: "OutboundAnswerError", code: "invalid" });
+    answerOutbound(w, asked.id, choice);
+    assert.throws(() => answerOutbound(w, asked.id, choice), { name: "OutboundAnswerError", code: "gone" });
+    await deliverQueued(w, calendarModule, services, signal);
+    assert.equal(listOutbound(w)[0].state, choice === "ALLOW_ONCE" ? "done" : "failed");
+    assert.equal(googleAi.calls.length > calls, choice === "ALLOW_ONCE", "a no is not taken to Google: nothing was changed there");
+    assert.deepEqual(listNotices(w).filter((one) => one.kind === "outbound"), [], "their own no is no news");
+    w.close();
+  }
 });
 
 test("an event with only a start is proposed as one hour; moving one still needs both ends", async () => {
   const w = world();
-  await syncCalendar(w, { google: fakeGoogle().google });
+  const { google } = fakeGoogle(), reach = { services: { googleAi: aiOver(google) } };
+  await syncCalendar(w, { google });
   updateSettings(w, { locale: "zh" });
   const add = calendarModule.tools.find((tool) => tool.name === "calendar_add")!;
-  const pinned = add.pin!(w, { title: "Final", start: local(at(3, 16)) } as never) as { preview: string; input: { when: { start: string; end: string } } };
+  const pinned = await add.pin!(w, { title: "Final", start: local(at(3, 16)) } as never, reach) as { preview: string; input: { when: { start: string; end: string } } };
   assert.match(pinned.preview, /16:00–17:00$/);
   assert.equal(Date.parse(pinned.input.when.end) - Date.parse(pinned.input.when.start), 60 * 60_000);
-  assert.throws(() => add.pin!(w, { title: "Final", end: local(at(3, 17)) } as never), { name: "Refused", message: /Give start and end/ });
+  await assert.rejects(async () => add.pin!(w, { title: "Final", end: local(at(3, 17)) } as never, reach), { name: "Refused", message: /Give start and end/ });
 
   const move = calendarModule.tools.find((tool) => tool.name === "calendar_move")!;
-  assert.throws(() => move.pin!(w, { event: event(w, "Standup").id, start: local(at(3, 16)) } as never), { name: "Refused", message: /Give start and end/ });
+  await assert.rejects(async () => move.pin!(w, { event: event(w, "Standup").id, start: local(at(3, 16)) } as never, reach), { name: "Refused", message: /Give start and end/ });
 });
 
 test("an event made by hand can be taken back at once: the delete goes after the add, and the page shows neither", async () => {
@@ -288,11 +379,10 @@ test("upgrading an outstanding add repeats an undo that was delivered prematurel
 
 test("a proposed event is the user's to move before they say yes: the step takes the new time, and accepting adds it there", async () => {
   const w = world();
-  const { google, sent } = fakeGoogle({ answers: [{ status: 200, body: {} }] });
+  const { google } = fakeGoogle(), googleAi = aiOver(google);
   await syncCalendar(w, { google });
   updateSettings(w, { locale: "zh" });
-  const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
-  await propose.execute({ title: "Add the exam to the calendar?", summary: "Exam on December 2 at 16:00.", calls: [{ tool: "calendar_add", params: { title: "Final", start: local(at(3, 16)), end: local(at(3, 17)) } }] }, signal);
+  await proposing(w, googleAi).execute({ title: "Add the exam to the calendar?", summary: "Exam on December 2 at 16:00.", calls: [{ tool: "calendar_add", params: { title: "Final", start: local(at(3, 16)), end: local(at(3, 17)) } }] }, signal);
   const [proposal] = listOpenProposals(w);
   const when = { start: at(4, 9).toISOString(), end: at(4, 10, 30).toISOString() };
 
@@ -313,8 +403,8 @@ test("a proposed event is the user's to move before they say yes: the step takes
   assert.throws(() => acceptProposal(w, proposal.id, apply, { expectedUpdatedAt: proposal.updatedAt }), { name: "ProposalConflictError" });
   assert.equal(listOutbound(w).length, 0);
   assert.equal(acceptProposal(w, moved.id, apply, { expectedUpdatedAt: moved.updatedAt }).state, "executed");
-  await deliverQueued(w, calendarModule, { google }, signal);
-  assert.deepEqual((sent[0].body as { start: unknown; end: unknown }).start, { dateTime: when.start });
+  await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+  assert.equal(googleAi.changes()[0].params.startTime, `${local(at(4, 9))}:00`);
   assert.throws(() => byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when }), { name: "Refused", code: "missing" }, "decided: nothing left to move");
 });
 
@@ -323,21 +413,28 @@ test("without the user's permission to change the calendar: nothing is proposed 
   const readOnly = fakeGoogle({ capabilities: ["calRead"] });
   await syncCalendar(w, { google: readOnly.google });
   const add = calendarModule.tools.find((tool) => tool.name === "calendar_add")!;
-  const pinned = add.pin!(w, { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { input: AddInput };
-  assert.equal(pinned.input.account, "zirma", "it goes to Zirma's own calendar instead");
+  const goesTo = async (googleAi: AiGoogle) => (await add.pin!(w, { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } as never, { services: { googleAi } }) as { input: AddInput }).input.account;
+  assert.equal(await goesTo(aiOver(readOnly.google)), "zirma", "it goes to Zirma's own calendar instead");
+  const { google } = fakeGoogle(), googleAi = aiOver(google);
+  await syncCalendar(w, { google });
+  assert.equal(await goesTo(googleAi), "me@example.com");
+  assert.equal(await goesTo(aiOver(google, { capabilities: ["calRead"] })), "zirma", "nor where the page may change it and Zirma's AI may not");
 
   // Allowed when proposed, taken away before delivery: refused, nothing sent.
-  await syncCalendar(w, { google: fakeGoogle().google });
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } }]);
-  await deliverQueued(w, calendarModule, { google: readOnly.google }, signal);
-  assert.equal(readOnly.sent.length, 0);
+  const shutOut = aiOver(google, { capabilities: [] });
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } }]);
+  await deliverQueued(w, calendarModule, { google, googleAi: shutOut }, signal);
+  assert.deepEqual(shutOut.calls, []);
   assert.equal(listOutbound(w)[0].state, "failed");
 
   // Google stops honouring the account mid-delivery: failed, and says to reconnect.
-  const revoked = fakeGoogle({ answers: [new ServiceError("reconnect", "Google refused the account's access")] });
-  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Focus 2", start: local(at(1, 11)), end: local(at(1, 12)) } }]);
-  await deliverQueued(w, calendarModule, { google: revoked.google }, signal);
-  assert.deepEqual(listOutbound(w).map((outbound) => [outbound.state, outbound.error?.slice(0, 22)]), [["failed", "No permission to chang"], ["failed", "Google refused the acc"]]);
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Focus 2", start: local(at(1, 11)), end: local(at(1, 12)) } }]);
+  await deliverQueued(w, calendarModule, { google, googleAi: aiOver(google, { down: new ServiceError("reconnect", "Google refused the access") }) }, signal);
+  // Google's tool itself says no: told in its words, not tried again.
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Focus 3", start: local(at(1, 12)), end: local(at(1, 13)) } }]);
+  await deliverQueued(w, calendarModule, { google, googleAi: aiOver(google, { answers: [new ServiceError("unavailable", "Invalid time range", 400)] }) }, signal);
+  assert.deepEqual(listOutbound(w).map((outbound) => [outbound.state, outbound.error?.slice(0, 33)]),
+    [["failed", "Zirma may not change this calenda"], ["failed", "Google refused the access"], ["failed", "Google refused: Invalid time range"]].map(([state, error]) => [state, error.slice(0, 33)]));
 });
 
 let request = 0;
@@ -504,7 +601,7 @@ test("an event already in the calendar at that minute is not proposed again, unl
   const w = world();
   const { google } = fakeGoogle();
   await syncCalendar(w, { google });
-  const propose = assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!;
+  const propose = proposing(w, aiOver(google));
   const ask = async (params: Record<string, unknown>) => splitAnswer(await propose.execute({ title: "Add?", summary: "", calls: [{ tool: "calendar_add", params }] }, signal)).text;
   const twin = await ask({ title: "Daily standup", start: local(at(1, 9, 30)) });
   assert.match(twin, /already has “Standup”.*again: true/);
@@ -562,7 +659,12 @@ test("calendar_respond refuses an invitation on a read-only calendar even when t
   w.db.prepare(`INSERT INTO calendar_events (account, id, calendar_id, calendar, title, all_day, start_date, end_date, start_at, end_at, organizer_self, attendees, response)
     VALUES ('me@example.com', 'team:readonly-invite', 'team', 'Team', 'Shared review', 0, '2026-12-22', '2026-12-22', ?, ?, 0, 2, 'needsAction')`).run(at(1, 16).getTime(), at(1, 17).getTime());
   const respond = calendarModule.tools.find((tool) => tool.name === "calendar_respond")!;
-  assert.throws(() => respond.pin!(w, { event: "team:readonly-invite", response: "accepted" } as never), { name: "Refused", code: "no_permission", message: /has not let Zirma change this calendar/ });
+  const invite = { id: "readonly-invite", summary: "Shared review", start: { dateTime: at(1, 16).toISOString() }, end: { dateTime: at(1, 17).toISOString() }, organizer: { email: "a@x.com" }, attendees: [{ self: true, responseStatus: "needsAction" }] };
+  const team: GoogleService = { accounts: google.accounts, session: async () => ({ get: async () => ({ items: [invite] }), send: async () => { throw new Error("no writes in this test"); } }) };
+  const answer = (googleAi?: AiGoogle) => (async () => respond.pin!(w, { event: "team:readonly-invite", response: "accepted" } as never, { services: googleAi ? { googleAi } : {} }));
+  await assert.rejects(answer(aiOver(team)), { name: "Refused", code: "no_permission", message: /has not let you change this calendar/ });
+  await assert.rejects(answer(aiOver(team, { capabilities: [] })), { name: "Refused", code: "missing" }, "an account the AI is not let in to is not asked");
+  await assert.rejects(answer(aiOver(team, { down: new ServiceError("unavailable", "no network") })), { name: "Refused", code: "state", message: /could not be read/ });
   w.close();
 });
 
@@ -726,14 +828,14 @@ test("an edit Google was too busy for goes out on the next try, whatever its wor
 test("an event Google answers nothing about is not read as one without words: an edit or a move waits, neither made nor refused", async () => {
   for (const kind of ["edit", "move"]) {
     const w = world();
-    const { google, sent } = fakeGoogle({ notes: "Old notes", answers: [{ status: kind === "edit" ? 503 : 412 }], current: {} });
+    const { google, sent } = fakeGoogle({ notes: "Old notes", answers: [{ status: 503 }], current: {} });
     await syncCalendar(w, { google });
-    const { account, id } = event(w, "Standup");
+    const { account, id } = event(w, "Standup"), nothing = aiOver(google, { now: { standup: { id: undefined } } });
     if (kind === "edit") byHand(w, "calendar.edit", { account, id, notes: "" });
-    else await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: id, start: local(at(1, 10)), end: local(at(1, 10, 15)) } }]);
-    await deliverQueued(w, calendarModule, { google }, signal);
-    if (kind === "edit") await deliverQueued(w, calendarModule, { google }, signal);
-    assert.deepEqual([sent.length, listOutbound(w)[0].state], [1, "queued"], kind);
+    else await proposeAndAccept(w, aiOver(google), [{ tool: "calendar_move", params: { event: id, start: local(at(1, 10)), end: local(at(1, 10, 15)) } }]);
+    await deliverQueued(w, calendarModule, { google, googleAi: nothing }, signal);
+    await deliverQueued(w, calendarModule, { google, googleAi: nothing }, signal);
+    assert.deepEqual([sent.length + nothing.changes().length, listOutbound(w)[0].state], [kind === "edit" ? 1 : 0, "queued"], kind);
     w.close();
   }
 });

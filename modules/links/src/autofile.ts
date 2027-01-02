@@ -6,7 +6,7 @@
  * the user filed is one they want left there. Only the first kind is ever filed on its own. Who chose the area a
  * category sits in is kept the same way (`area_by`, links-autofile.md §3.1).
  */
-import { carryTicket, listAreas, localDate, recordDomainEvent, TICKET_KEY, type Migration, type World } from "@zirma/module-kit";
+import { carryTicket, inSight, listAreas, localDate, recordDomainEvent, TICKET_KEY, type Migration, type World } from "@zirma/module-kit";
 import { LINK_MODULE, type AutoFileState } from "./types.ts";
 
 export type FiledBy = "user" | "zirma";
@@ -73,8 +73,9 @@ export function setAutoFile(world: World, enabled: boolean): AutoFileState {
  * those kept before this moment. */
 export function waitingToFile(world: World, limit = 20, savedBefore = Infinity): Array<{ id: string; kind: "place" | "clip" }> {
   if (!autoFileOn(world)) return [];
-  return world.db.prepare(`SELECT id, kind FROM link_items WHERE file_queue = 1 AND topic_id IS NULL AND filed_by IS NULL
-    AND (kind = 'place' OR fetch != 'pending') AND (? IS NULL OR saved_at < ?) ORDER BY saved_at, rowid LIMIT ?`).all(...before(savedBefore), limit)
+  // One whose words not every AI service may be told waits for the user, or for a conversation that may (told.ts).
+  return inSight(world, world.db.prepare(`SELECT id, kind FROM link_items WHERE file_queue = 1 AND topic_id IS NULL AND filed_by IS NULL
+    AND (kind = 'place' OR fetch != 'pending') AND (? IS NULL OR saved_at < ?) ORDER BY saved_at, rowid`).all(...before(savedBefore)), (row) => [`link:${row.id}`]).slice(0, limit)
     .map((row) => ({ id: row.id as string, kind: row.kind as "place" | "clip" }));
 }
 
@@ -82,8 +83,8 @@ export function waitingToFile(world: World, limit = 20, savedBefore = Infinity):
  * the user put in no area, nor one Zirma looked at and left. None when the user has no areas to put them in. */
 export function waitingForArea(world: World, limit = 20, madeBefore = Infinity): string[] {
   if (!autoFileOn(world) || !listAreas(world).length) return [];
-  return world.db.prepare(`SELECT id FROM link_topics WHERE parent_id IS NULL AND area IS NULL AND area_by IS NULL
-    AND (? IS NULL OR created_at < ?) ORDER BY created_at, rowid LIMIT ?`).all(...before(madeBefore), limit).map((row) => row.id as string);
+  return inSight(world, world.db.prepare(`SELECT id FROM link_topics WHERE parent_id IS NULL AND area IS NULL AND area_by IS NULL
+    AND (? IS NULL OR created_at < ?) ORDER BY created_at, rowid`).all(...before(madeBefore)), (row) => [`link-topic:${row.id}`]).slice(0, limit).map((row) => row.id as string);
 }
 /** A moment as the two parameters of `(? IS NULL OR at < ?)`: none for "any time". */
 const before = (at: number): [string | null, string | null] => {
@@ -108,7 +109,7 @@ export function recordFix(world: World, fix: { itemId: string; title: string; si
 
 /** Newest first. */
 export function listFixes(world: World): Fix[] {
-  return world.db.prepare("SELECT * FROM link_fixes ORDER BY seq DESC").all().map((row) => ({
+  return inSight(world, world.db.prepare("SELECT * FROM link_fixes ORDER BY seq DESC").all(), (row) => [`link:${row.item_id}`]).map((row) => ({
     title: row.title as string, site: row.site as string, at: row.at as string,
     ...(row.from_path ? { from: row.from_path as string } : {}), ...(row.to_path ? { to: row.to_path as string } : {}),
   }));

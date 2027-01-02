@@ -9,7 +9,8 @@
  *   it took) stays.
  * - a command's answer kept for a retry with the same request id (`core_commands`). Ordinary answers expire after
  *   `COMMAND_DAYS`. A receipt for a non-idempotent delivery must live as long as the outbound it identifies:
- *   another device window may still be holding a draft whose send response never arrived.
+ *   another device window may still be holding a draft whose send response never arrived. It lives on when that change
+ *   was let go of with its account (account-clear.ts): only the receipt still says that it went out.
  * A module's job tickets go here too, once long settled (job-tickets.ts `pruneTickets`).
  */
 import { iso } from "./ids.ts";
@@ -44,8 +45,8 @@ export function tidyWorld(world: World, options: { now?: number; outputDays?: nu
       db.prepare("UPDATE core_upkeep SET trimmed_seq = ? WHERE id = 1").run(upTo);
     }
     const commands = Number(db.prepare(`DELETE FROM core_commands WHERE at < ?
-      AND NOT EXISTS (SELECT 1 FROM core_outbound
-        WHERE id = json_extract(core_commands.result, '$.queued') AND idempotent = 0)`).run(commandBefore).changes);
+      AND (json_extract(result, '$.queued') IS NULL OR EXISTS (SELECT 1 FROM core_outbound
+        WHERE id = json_extract(core_commands.result, '$.queued') AND idempotent = 1))`).run(commandBefore).changes);
     // A module's job tickets: those long settled, and those whose run is gone (job-tickets.ts).
     const tickets = pruneTickets(db, iso(now - TICKET_DAYS * DAY_MS), now);
     return { outputs, thoughts, commands, tickets };

@@ -12,7 +12,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { coreContext, withCoreContext, withDefaultActor } from "./context.ts";
-import { latestEventSeq, recordDomainEvent, toEvent } from "./events.ts";
+import { forgetEvents, latestEventSeq, recordDomainEvent, toEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { createNotice, settleNotices } from "./notices.ts";
 import type { World } from "./world.ts";
@@ -53,6 +53,19 @@ function revisingOf(db: DatabaseSync, id: string): Proposal["revising"] {
     JOIN core_runs r ON r.id = p.revising_run_id WHERE p.id = ? AND p.state = 'open'`).get(id);
   if (!row || runIs(row.runState as string, "stopped")) return undefined;
   return { runId: row.runId as string, request: (row.request as string | null) ?? "" };
+}
+
+/** What these runs proposed, whatever came of it. */
+export const proposalsMadeBy = (world: World, runs: readonly string[]): Proposal[] =>
+  world.db.prepare("SELECT id FROM core_proposals WHERE run_id IN (SELECT value FROM json_each(?)) ORDER BY rowid").all(JSON.stringify(runs)).map((row) => load(world.db, row.id as string));
+
+/** Lets go of proposals whose words may not be kept (account-reads.ts): them, what was recorded of them and the notices.
+ * A change one of them made stays made. */
+export function deleteProposals(world: World, ids: readonly string[]): void {
+  world.tx((db) => {
+    forgetEvents(world, { subjects: ids.map((id) => `proposal:${id}`) });
+    db.prepare("DELETE FROM core_proposals WHERE id IN (SELECT value FROM json_each(?))").run(JSON.stringify(ids));
+  });
 }
 
 /** Has anything these subjects name changed since `seq`? */

@@ -28,6 +28,7 @@ import { LEVEL_ORDER_MIGRATIONS, levelOrders } from "./level-orders.ts";
 import { jotsState } from "./jots.ts";
 import { JOTS_MIGRATIONS } from "./jots-page.ts";
 import { NOTE_MODULE } from "./follow.ts";
+import { takeNotes, wroteNotes } from "./forget.ts";
 import { notesContext, type NotesOptions } from "./context.ts";
 import { notesOps } from "./ops.ts";
 import { notesTools } from "./tools.ts";
@@ -98,6 +99,12 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     };
   };
 
+  /** With the folder on a disk that is not there every page would look gone, which is not the same as having none. */
+  const there = (world: World) => {
+    // Looked for before `ready`, which makes the folder it does not find.
+    if (!open(world).library.exists()) throw new Error("The notes' folder cannot be reached");
+    return ready(world).library;
+  };
   const libraryOf = (world: World) => { const { library, id } = ready(world); return { library, id }; };
   /** A page was saved from the editor: the to-dos ticked or unticked by it are told to whoever listens. */
   const saved = (world: World, page: string, before: string, after: string) => {
@@ -132,6 +139,10 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     // A video in a page plays in its site's own player, loaded when the user presses play.
     frames: PLAYER_HOSTS,
     snapshot,
+    forget: {
+      wrote: (world, work) => wroteNotes(world, there(world), work),
+      take: (world, work, refs) => takeNotes(world, there(world), work, refs),
+    },
     snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
     // Default starters follow the language. Job tickets open alongside run.queued and close on job.ended.
     snapshotAfter: ["settings.changed", "run.queued", "job.ended"],

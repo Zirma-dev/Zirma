@@ -294,6 +294,11 @@ class PageFiles {
   }
 }
 
+/** Empties one place in the trash for good: what it holds may not be kept (forget.ts). */
+export function emptyTrash(library: Library, place: string): void {
+  if (library.inTrash(place)) rmSync(join(library.root, place), { recursive: true, force: true });
+}
+
 /* ── What a proposal changed, if the process goes away halfway ── */
 
 /** A proposed change can be one of several writes under one SQLite decision, so each leaves a record beside the
