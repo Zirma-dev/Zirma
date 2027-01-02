@@ -145,12 +145,11 @@ for (const [locale, width, colorScheme] of [["zh", 1360, "light"], ["en", 1360, 
     for (let n = 7; n <= 20; n++) { await add(); await ask(said.nth(n), n); await page.locator(".conversation").getByText(said.nth(n)).first().waitFor(); }
     await world.side();
     await becomes(names, [...Array.from({ length: 14 }, (_, n) => said.nth(20 - n)), said.called, said.page, said.second]);
-    const kids = page.locator(`.gl-group[aria-label="${said.chats}"] .gl-kids`);
-    await becomes(() => kids.getAttribute("data-more"), "end");
     await tidy("many of them");
     await shot("5-many");
-    await kids.evaluate((box) => { box.scrollTop = box.scrollHeight; });
-    await becomes(() => kids.getAttribute("data-more"), "start");
+    const last = world.row(said.second);
+    await last.hover();
+    await tidy("the last of them");
     await page.reload();
     await page.locator(".dk-sheet.dk-talk").waitFor();
     assert.equal(await thread(), main.thread, "the main thread is still the first");

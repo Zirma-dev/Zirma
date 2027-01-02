@@ -7,21 +7,19 @@ import { useEffect, useRef, type CSSProperties, type DragEventHandler, type Reac
 import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { useInPlace } from "../../shell/inPlace.ts";
-import { useMoreSides } from "../../shell/useMoreSides.ts";
 import type { DropProps } from "./drag.ts";
 import type { Fold } from "./folds.ts";
 
-/** How near an edge of what scrolls a row still counts as out of sight: the edge fades it (side.css). */
-const EDGE = 24;
-function bringInto(box: Element | null, row: Element): void {
-  if (!box) return;
+/** How far from the edge of what scrolls a row is brought to. */
+const EDGE = 8;
+function bringInto(box: Element, row: Element): void {
   const at = row.getBoundingClientRect(), { top, bottom } = box.getBoundingClientRect();
   if (at.top < top + EDGE) box.scrollTop -= top + EDGE - at.top;
   else if (at.bottom > bottom - EDGE) box.scrollTop += at.bottom - (bottom - EDGE);
 }
 
-/** An open goal's. All of it shows while the window is high enough; else each group too long for its part of the height
- * scrolls by itself, so the ones under it stay in sight. */
+/** An open goal's. Where the window is too low for all of it, it scrolls as one, as the notes' side does, wherever the
+ * pointer is in it (the user, 2027-01-02). */
 export function Side({ label, back, onBack, end, used, children }: {
   label: string;
   /** What is in use: its row comes into sight when that changes, as soon as there is one. */
@@ -37,11 +35,10 @@ export function Side({ label, back, onBack, end, used, children }: {
   // After every drawing: the row may come later, with the lists, or once the page it is under has unfolded.
   useEffect(() => {
     if (last.current !== used) last.current = sought.current = used;
-    const row = sought.current === null ? null : scroll.current?.querySelector(".gl-kids [data-current]");
-    if (!row) return;
+    const box = scroll.current, row = sought.current === null ? null : box?.querySelector(".gl-kids [data-current]");
+    if (!box || !row) return;
     sought.current = null;
-    bringInto(row.closest(".gl-kids"), row);
-    bringInto(scroll.current, row);
+    bringInto(box, row);
   });
   return (
     <nav className="gl-nav" aria-label={label}>
@@ -49,7 +46,7 @@ export function Side({ label, back, onBack, end, used, children }: {
         <button type="button" className="side-back gl-back" onClick={onBack} title={back}><Icon name="back" /><span>{back}</span></button>
         {end}
       </div>
-      <div className="gl-nav-scroll" data-fits="" ref={scroll}><div className="gl-fits">{children}</div></div>
+      <div className="gl-nav-scroll" ref={scroll}>{children}</div>
     </nav>
   );
 }
@@ -59,12 +56,6 @@ export const SideLabel = ({ children }: { children: ReactNode }) => <p className
 
 /** What is under one of the first rows. */
 export const SideKids = ({ children }: { children: ReactNode }) => <div className="gl-kids" role="group">{children}</div>;
-
-/** The same under a group, which scrolls by itself where there is no room for all of it. */
-function GroupKids({ children }: { children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null), more = useMoreSides(box, 1, true);
-  return <div className="gl-kids" role="group" data-more={more ?? undefined} ref={box}><div>{children}</div></div>;
-}
 
 const Twist = () => <Icon name="forward" />;
 
@@ -93,7 +84,7 @@ export function SideGroup({ icon, hue, name, add, adds, onAdd, acts, drop, fold,
         {has && fold.open && acts}
         <button type="button" className="nt-ib" aria-haspopup={adds && "dialog"} onClick={(event) => onAdd(event.currentTarget)} aria-label={add} title={add}><Icon name="plus" /></button>
       </div>
-      {has && fold.open && <GroupKids>{children}</GroupKids>}
+      {has && fold.open && <SideKids>{children}</SideKids>}
     </section>
   );
 }

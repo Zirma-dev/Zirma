@@ -1,10 +1,10 @@
 /** The side of an open goal where there is much in it (docs/design/desk.md §17.1), in a browser. The links in groups of the
  * user's: made from ＋ and from a link's ···, filled by dragging and by an address from elsewhere, renamed, put in order,
  * folded, let go and brought back, and after a reload as they were, as the overview's file says. A page taken from elsewhere
- * with the pages under it, which are only looked at there. And where the window is too low for all of it, each group too
- * long for its part scrolls by itself, the ones under it in sight, with the row of what is opened brought into view. In
- * Chinese and English, light and dark, wide and with the side folded into a drawer; nothing overlaps. Run with Chrome
- * installed and ZIRMA_UI_DIR pointing at a Vite build. */
+ * with the pages under it, which are only looked at there. And where the window is too low for all of it, the side scrolls
+ * as one, wherever the pointer is in it, with the row of what is opened brought into view. In Chinese and English, light
+ * and dark, wide and with the side folded into a drawer; nothing overlaps. Run with Chrome installed and ZIRMA_UI_DIR
+ * pointing at a Vite build. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { goalWorld, SITES } from "./goalWorld.mjs";
@@ -152,54 +152,54 @@ for (const [locale, width, colorScheme] of [["zh", 1360, "light"], ["en", 1360, 
     assert.deepEqual(world.broke, []);
   });
 
-  test(`where there is more than the window holds, a long group scrolls by itself and the ones under it stay in sight ${where}`, async (t) => {
+  test(`where there is more than the window holds, the side scrolls as one, wherever the pointer is in it ${where}`, async (t) => {
     const world = await goalWorld(t, { locale, width, colorScheme, shots: "goal-side-groups" }), said = SAID[locale];
     const { page, w, goal, becomes, tidy, shot } = world;
     const nth = (n) => `${w.papers} ${n}`;
     for (let n = 1; n <= 24; n++) await world.op("note.create", { parent: world.folder, title: nth(n), body: `${w.sentence}\n` });
     await world.op("goal.link_group_make", { id: goal, name: said.course });
     await world.op("goal.list_add", { id: goal, list: "kept", group: said.course, items: Array.from({ length: 24 }, (_, n) => ({ kind: "web", url: `https://site-${n + 1}.example.org/` })) });
-    const sizes = () => page.evaluate(() => {
-      const scroll = document.querySelector(".gl-nav-scroll"), whole = scroll.getBoundingClientRect();
-      return { whole: scroll.scrollHeight > scroll.clientHeight + 1, groups: [...document.querySelectorAll(".gl-fits > .gl-group")].map((one) => {
-        const head = one.querySelector(".gl-group-h").getBoundingClientRect(), kids = one.querySelector(".gl-kids");
-        return { seen: head.top >= whole.top - 1 && head.bottom <= whole.bottom + 1, scrolls: !!kids && kids.scrollHeight > kids.clientHeight + 1, more: kids?.getAttribute("data-more") ?? null, height: kids ? Math.round(kids.getBoundingClientRect().height) : 0 };
-      }) };
+    const side = page.locator(".gl-nav-scroll"), headings = page.locator(".gl-nav-scroll .gl-group-h"), at = () => side.evaluate((box) => Math.round(box.scrollTop));
+    const scrolls = () => side.evaluate((box) => box.scrollHeight > box.clientHeight + 1);
+    /** Whether all of it is between the edges of the side. */
+    const seen = (one) => one.evaluate((row) => {
+      const a = row.getBoundingClientRect(), b = row.closest(".gl-nav-scroll").getBoundingClientRect();
+      return a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
     });
+    /** Turned over the middle of it, down and back. */
+    const turn = async (one, what) => {
+      const { x, y, width: wide, height } = await one.boundingBox();
+      await page.mouse.move(x + wide / 2, y + height / 2);
+      await page.mouse.wheel(0, 200);
+      await becomes(at, 200, `over ${what}`);
+      await page.mouse.wheel(0, -200);
+      await becomes(at, 0, `over ${what}, back`);
+    };
     await world.go();
     await page.locator(".ov").first().waitFor();
     await world.side();
-    await becomes(async () => (await sizes()).groups.map(({ scrolls, more, seen }) => [scrolls, more, seen]), [[true, "end", true], [true, "end", true], [false, null, true]], "two are long, and every heading is in sight");
-    const { whole, groups: [notes, links] } = await sizes();
-    assert.equal(whole, false);
-    assert.ok(Math.abs(notes.height - links.height) <= 1, `they share the height: ${notes.height}, ${links.height}`);
-    await tidy("two long groups");
+    await becomes(() => page.locator(".gl-kids .nt-node").count().then((rows) => rows > 48), true);
+    assert.equal(await scrolls(), true);
+    assert.equal(await page.locator(".gl-kids").evaluateAll((all) => all.some((box) => box.scrollHeight > box.clientHeight + 1)), false, "no group scrolls by itself");
+    await turn(page.locator(".gl-nav-scroll .gl-row").first(), "the overview's row");
+    await turn(headings.first(), "a heading");
+    await turn(page.locator(".gl-kids .nt-node").nth(4), "a note");
+    await tidy("a long side");
     await shot("4-long");
-    // The row of what is opened is brought into view, wherever it is in its group.
+    // All the way down, to what is last in it.
+    await page.mouse.wheel(0, 9000);
+    await becomes(() => seen(headings.last()), true);
+    await tidy("its end");
+    await shot("5-end");
+    // The row of what is opened is brought into view, wherever it is.
     await world.go(`${goal}/p/${nth(24)}`);
     await world.sheet(nth(24)).waitFor();
     await world.side();
-    const sight = () => page.evaluate(() => {
-      const on = document.querySelector(".gl-kids [data-current]");
-      if (!on) return null;
-      const a = on.getBoundingClientRect(), b = on.closest(".gl-kids").getBoundingClientRect();
-      return a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
-    });
-    await becomes(sight, true);
-    // One folded: the other has the room it gives.
-    await page.locator(`.gl-group[aria-label="${w.notes}"] .gl-group-fold`).click();
-    await becomes(async () => (await sizes()).groups[0].height, 0);
-    assert.ok((await sizes()).groups[1].height > links.height + 100);
-    await tidy("one folded");
-    await page.locator(`.gl-group[aria-label="${w.notes}"] .gl-group-fold`).click();
-    // So low that three groups would have a few rows each: the whole side scrolls.
-    await page.setViewportSize({ width, height: 420 });
-    await becomes(async () => (await sizes()).whole, true);
-    await tidy("a low window");
-    await shot("5-low");
+    await becomes(() => page.locator(".gl-kids [data-current]").count(), 1);
+    await becomes(() => seen(page.locator(".gl-kids [data-current]")), true);
     // So high that all of it fits: nothing scrolls.
     await page.setViewportSize({ width, height: 2400 });
-    await becomes(async () => { const now = await sizes(); return [now.whole, ...now.groups.map((one) => one.scrolls)]; }, [false, false, false, false]);
+    await becomes(scrolls, false);
     await tidy("a high window");
     assert.deepEqual(world.broke, []);
   });
