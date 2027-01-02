@@ -45,7 +45,7 @@ const words = (text: string | null) => text?.replace(/^---\ncreated: \d{4}-\d{2}
 test("a day has a page from its first words on, and nothing is made before", async (t) => {
   const { root, world, write, send, days, jots, text, library } = setup(t);
   assert.deepEqual(days(), { page: null, days: [], more: false });
-  assert.deepEqual(jots(), { page: null, home: true });
+  assert.deepEqual(jots(), { page: null, under: "Jots", home: true }, "where the first one will go is known before it is there");
   for (const [body, code, reason] of [
     [{ date: "2026-12-30", text: " \n\n " }, "invalid", "empty"], [{ date: "2026-02-30", text: "Rain" }, "invalid", "date"], [{ date: "Rain", text: "Rain" }, "invalid", "date"],
     [{ library: "elsewhere", date: "2026-12-30", text: "Rain" }, "state", "library"],
@@ -57,7 +57,7 @@ test("a day has a page from its first words on, and nothing is made before", asy
   assert.equal(words(text(made.id)), "Split the mint.\n\n- three pots\n");
   assert.equal(made.text, text(made.id));
   assert.equal(made.fp, library().library.read(made.id)!.fp, "the editor goes on from this version");
-  assert.deepEqual(jots(), { page: "Jots", home: true });
+  assert.deepEqual(jots(), { page: "Jots", under: "Jots", home: true });
   assert.deepEqual(listHistory(world, made.id).map((entry) => [entry.kind, entry.actor]), [["create", "user"]]);
 });
 
@@ -164,9 +164,9 @@ test("the jots' page is found wherever it goes, and another page can be it", asy
   assert.throws(() => op("note.jots", { page: "Nowhere" }), { name: "Refused", code: "missing" });
   assert.throws(() => op("note.jots", { page: "zirma_notes/About you" }), { name: "Refused", code: "no_permission" });
   op("note.jots", { home: false });
-  assert.deepEqual(jots(), { page: "Log", home: false });
+  assert.deepEqual(jots(), { page: "Log", under: "Log", home: false });
   op("note.jots", { page: null });
-  assert.deepEqual(jots(), { page: null, home: false }, "none chosen, and none by the jots' own name");
+  assert.deepEqual(jots(), { page: null, under: "Jots", home: false }, "none chosen, and none by the jots' own name");
 });
 
 test("a page known as the jots' by its name alone is still theirs under another", async (t) => {

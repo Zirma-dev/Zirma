@@ -46,15 +46,27 @@ const blockKey = (node: PmNode) => JSON.stringify(node.toJSON());
 const blocksOf = (doc: PmNode) => { const out: PmNode[] = []; doc.forEach((node) => out.push(node)); return out; };
 const docOf = (parsed: ParsedPage) => blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed));
 
+/** `blocks` without the empty lines at their end, which no file has. */
+function written(blocks: readonly PmNode[]): PmNode[] {
+  const last = blocks.findLastIndex((node) => node.type.name !== "paragraph" || node.content.size > 0);
+  return blocks.slice(0, last + 1);
+}
+
 /** The file changed elsewhere since this page read it: its changes are put into the editor where they touch none of
  * the user's (merge.ts), as one step outside ⌘Z, the cursor staying in its words, and the page then stands on that
- * version of the file. False, with nothing changed, when they touch the same blocks: the user chooses (SaveBanner). */
+ * version of the file. An empty line at the end with the cursor on it is none of the user's words: what was written
+ * elsewhere at the end comes in above it, and the user writes on from there. False, with nothing changed, when they touch
+ * the same blocks: the user chooses (SaveBanner). */
 function bringIn(editor: EditorView, current: Standing, theirs: { text: string; fp: string }): boolean {
   const theirsParsed = parsePage(theirs.text);
   const base = blocksOf(docOf(current.parsed)), mine = blocksOf(editor.state.doc), elsewhere = blocksOf(docOf(theirsParsed));
-  const taken = mergeBlocks(base.map(blockKey), mine.map(blockKey), elsewhere.map(blockKey));
-  if (!taken?.length) return false;
-  const merged = taken.map((one) => (one.side === "mine" ? mine : elsewhere)[one.at]);
+  const words = written(mine), onEmpty = editor.hasFocus() && editor.state.selection.$from.index(0) >= words.length;
+  const sides = onEmpty ? [written(base), words, written(elsewhere)] : [base, mine, elsewhere];
+  const [was, ours, theirsNow] = sides.map((side) => side.map(blockKey));
+  const taken = mergeBlocks(was, ours, theirsNow);
+  if (!taken) return false;
+  const merged = [...taken.map((one) => (one.side === "mine" ? mine : elsewhere)[one.at]), ...(onEmpty ? mine.slice(words.length) : [])];
+  if (!merged.length) return false;
   const runs = changedRuns(mine.map(blockKey), merged.map(blockKey));
   if (!runs) return false;
   // Where each of the editor's blocks starts; the runs come last first, so each place still holds when its turn comes.

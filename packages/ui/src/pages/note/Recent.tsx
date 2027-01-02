@@ -1,7 +1,7 @@
-/** Recent, where the notes open when no page is: the pages last written in, a line each, grouped by day (today, the
- * six days before, earlier), with the page each is in before its name (the tree keeps the shape) and a small mark for
- * each kind of thing put in it (a PDF, a video, a recording, a picture). Above them: a batch of files put at the top,
- * Connect, and how many suggestions wait.
+/** Recent, where the notes open when no page is, under the sheet for today (Today.tsx): the pages last written in, a
+ * line each, grouped by day (today, the six days before, earlier), with the page each is in before its name (the tree
+ * keeps the shape) and a small mark for each kind of thing put in it (a PDF, a video, a recording, a picture). Above
+ * them: a batch of files put at the top, Connect, and how many suggestions wait.
  *
  * Files dropped anywhere on it become pages, one each, with the file in it (notes-interaction.md §4.1); nothing is
  * asked of a model until the user says so on the page (Notes' keep line). */
@@ -27,7 +27,9 @@ export const Kinds = ({ of }: { of: readonly Material[] }) => (
 /** Whether what is dragged over is files (not words or a link picked on the page). */
 const carriesFiles = (event: DragEvent) => [...event.dataTransfer.types].includes("Files");
 
-export function Recent({ pages, jots, limit, any, side, waiting, firstWaiting, compiling, above, onOpen, onNew, onMore, onDrop, onLinks }: {
+export function Recent({ today, pages, jots, limit, any, side, waiting, firstWaiting, compiling, above, onOpen, onNew, onMore, onDrop, onLinks }: {
+  /** Today's jot, the first thing on the page: what comes under it has a smaller heading. Nothing when it is taken off. */
+  today: ReactNode;
   /** The pages with a file, last written first; the jots' days are not among them (listed.ts). */
   pages: NotePage[];
   /** The page the jots' days are under. */
@@ -50,6 +52,7 @@ export function Recent({ pages, jots, limit, any, side, waiting, firstWaiting, c
   /** "Import from Links": links saved in Links, each to be a page (links-notes.md §2); absent without Links. */
   onLinks?(): void;
 }) {
+  const Heading = today ? "h2" : "h1";
   const rows = pages.slice(0, limit).map((one) => ({ one, ...dayOf(one.mtime) }));
   const [over, setOver] = useState(false);
   const drag = {
@@ -67,8 +70,9 @@ export function Recent({ pages, jots, limit, any, side, waiting, firstWaiting, c
   return (
     <div className="nt-doc-wrap nt-home" data-over={over || undefined} {...drag}>
       {over && <div className="nt-home-drop" aria-hidden="true"><Icon name="putin" />{t("notes.home.drop")}</div>}
+      {today}
       <div className="nt-recent-head">
-        <h1 className="nt-title-static">{t("notes.recent")}</h1>
+        <Heading className="nt-title-static">{t("notes.recent")}</Heading>
         {/* The tree beside it has a New page row; folded into the drawer, the page needs its own. */}
         <span className="nt-recent-acts">
           {onLinks && <button type="button" className="nt-btn" onClick={onLinks}><Icon name="link" />{t("notes.links.import")}</button>}

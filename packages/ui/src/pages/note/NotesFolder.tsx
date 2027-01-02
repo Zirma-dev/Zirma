@@ -7,7 +7,8 @@ import type { StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { notesAddresses } from "./addresses.ts";
 import { t } from "../../i18n/index.ts";
-import { snapshotOf } from "../../modules.ts";
+import { pagesOfGoals, snapshotOf } from "../../modules.ts";
+import { JotsSettings } from "./JotsSettings.tsx";
 import { OldRules, Starters } from "./StartSettings.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -68,6 +69,7 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
         <p className="set-note" role={error ? "alert" : undefined}>{error ?? t("notes.folder.note")}</p>
       </div>
     </section>
+    <JotsSettings notes={notes} hidden={pagesOfGoals(state).hidden} />
     {/* Starting a page (writing-style.md v0.4): the ways to start one are all there is to set; a page is changed by
         talking on it. Words on writing saved before v0.4 still count, and can be read and removed here. */}
     <section className="set-group" aria-labelledby="settings-notes-writing">

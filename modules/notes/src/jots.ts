@@ -16,8 +16,12 @@ import type { JotDays, Material } from "./types.ts";
 /** How much of a day's words its line in the contents gets: more than two lines hold on the widest page. */
 const LINE_CHARS = 200;
 
-/** Which page the days are under, and whether today's jot is on the notes' first page, for the snapshot. */
-export const jotsState = (world: World): { page: string | null; home: boolean } => ({ page: jotsPage(world), home: onFirstPage(world) });
+/** Which page the days are under, where a day written now goes, and whether today's jot is on the notes' first page, for
+ * the snapshot. */
+export function jotsState(world: World): { page: string | null; under: string; home: boolean } {
+  const page = jotsPage(world);
+  return { page, under: page ?? ownPage(world), home: onFirstPage(world) };
+}
 
 /** Another page for the days (null: the one Zirma makes), or today's jot on or off the first page. The pages stay as
  * they are: only where days are looked for and written changes. */

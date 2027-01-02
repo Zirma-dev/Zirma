@@ -49,8 +49,9 @@ export interface NotesSnapshot {
   starters?: string[];
   /** How each device orders each level of pages (level-orders.ts): a device reads its own rows. */
   orders?: LevelOrder[];
-  /** The page the user's jots are under (jots.ts; null: none yet), and whether today's is on the notes' first page. */
-  jots?: { page: string | null; home: boolean };
+  /** The page the user's jots are under (jots.ts; null: none yet), the one a day written now goes under (there or not),
+   * and whether today's is on the notes' first page. */
+  jots?: { page: string | null; under: string; home: boolean };
 }
 
 /** The jots' contents (query `note.days`): the days with a page, the newest first. */

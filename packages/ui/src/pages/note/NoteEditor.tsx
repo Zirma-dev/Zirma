@@ -78,8 +78,9 @@ export interface EditorHandle {
   /** The page as it read right after words were pasted into it while it was empty (Markdown), or null: what tidying
    * them may reshape. A line not in it is one the user wrote since. */
   pastedAs(): string | null;
-  /** The version of the file this page last read or saved. */
+  /** The version of the file this page last read or saved, and its text. */
   fp(): string | null;
+  text(): string;
   /** Whether there are words not saved yet. */
   dirty(): boolean;
   /** The asked words as they read now (plain), or null when they are no longer marked: changed since they were asked
@@ -310,6 +311,7 @@ export function NoteEditor(props: NoteEditorProps) {
     copied() { saving.copied(view.current?.state.doc ?? null); },
     pastedAs: () => pastedAs.current,
     fp: () => saving.page.current.fp,
+    text: () => saving.page.current.text,
     dirty: saving.dirty,
     askedSource() {
       const editor = view.current;
@@ -537,10 +539,13 @@ export function NoteEditor(props: NoteEditorProps) {
     }
     // Opened from a source number on one of the assistant's pages: the line it came from flashes.
     if (flash && typeof flash === "object" && "end" in flash) {
-      // Opened to be written in: the cursor is after its last word.
+      // Opened to be written in: the cursor is on a line of its own after the last words, since what comes next is
+      // another thing. The empty line is no change to the page: left as it is, nothing is saved.
       if (editable) {
         editor.focus();
-        editor.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)).scrollIntoView());
+        const tr = editor.state.tr, last = tr.doc.lastChild;
+        if (last?.type.name !== "paragraph" || last.content.size) tr.insert(tr.doc.content.size, schema.nodes.paragraph.create()).setMeta("addToHistory", false).setMeta(ELSEWHERE, true);
+        editor.dispatch(tr.setSelection(TextSelection.atEnd(tr.doc)).scrollIntoView());
       }
     } else if (flash) {
       // Or, opened from a link to one of its headings (`[[page#heading]]`), that heading.
