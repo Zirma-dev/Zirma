@@ -135,7 +135,7 @@ for (const locale of ["en", "zh"]) {
     await page.locator(".chats > .ch-list .ch-row").first().click();
     await page.locator(".chats .ch-open .turns .turn").first().waitFor();
     // The open conversation covers the dock, so its foot stops above the home bar by itself.
-    const foot = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".chats .ch-open :is(.composer, .session-settings)")].map((el) => el.getBoundingClientRect().bottom)));
+    const foot = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".chats .ch-open .composer")].map((el) => el.getBoundingClientRect().bottom)));
     assert.ok(foot <= 800 - HOME_BAR, `the composer and what is under it clear the home bar (${foot})`);
     await shot("phone-open");
     await page.locator(".chats .talk-head > .icon-btn").click();

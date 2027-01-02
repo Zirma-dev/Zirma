@@ -90,8 +90,8 @@ function SessionUsage({ sample }: { sample?: CoreEvent["payload"] }) {
   );
 }
 
-type TuningPatch = { model?: string | null; thinking?: ThinkingLevel | null; speed?: Speed | null; mode?: SessionMode };
-/** What the row under the composer shows: a conversation's own choices, or those picked for one not started yet. */
+export type TuningPatch = { model?: string | null; thinking?: ThinkingLevel | null; speed?: Speed | null; mode?: SessionMode };
+/** What a conversation runs on: its own choices, or those picked for one not started yet. */
 export type Tuned = Pick<ConversationDetail["conversation"], "model" | "thinking" | "speed" | "mode" | "projectId">;
 /** Before the first message nothing has been picked: the defaults. */
 export const UNTUNED: Tuned = { model: null, thinking: null, speed: null, mode: null, projectId: null };

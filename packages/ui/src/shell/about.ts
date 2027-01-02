@@ -2,7 +2,7 @@
  * mail to answer, a draft to change. The words then go to that thing, not to Zirma as a new question, so every
  * page has one place to write (shell/AskBar.tsx) and nothing on a page needs a field of its own. */
 import type { ReactNode } from "react";
-import type { ViewContext } from "@zirma/protocol";
+import type { SubmitRunRequest, ViewContext } from "@zirma/protocol";
 import type { PageTalks } from "./pageTalks.ts";
 import type { PageOffer } from "./pagePick.ts";
 import type { PutIn } from "./putIn.ts";
@@ -45,7 +45,7 @@ export interface AskPlace {
   slot?: HTMLElement | null;
   /** What the empty field says: what a question asked there is about ("Ask about this page…"). */
   hint?: string;
-  /** Put after the field, before the bar's own buttons (a web page's eye). */
+  /** Put after the field, before the bar's own buttons (a web page's eye, what a conversation runs on). */
   extra?: ReactNode;
   /** Plain words typed in the bar (nothing picked, no files), before they are said to Zirma: the page may put them
    * down itself, as they stand (a todo, docs/design/one-line.md 2.2). It answers null for words it leaves to Zirma.
@@ -62,6 +62,8 @@ export interface TalkHold {
   /** What the next question is asked about, where that is not what the page says is open: a goal's main thread is known
    * by it (modules.ts `mainAbout`). Null: nothing. */
   open?: { id: string; title: string } | null;
+  /** What a new one runs on, as picked before its first question, which carries it. */
+  tuning?: Pick<SubmitRunRequest, "model" | "thinking" | "speed">;
   /** The question went to this conversation: the page puts it out. */
   take(conversationId: string): void;
   /** The conversation the page shows, if any: its turns are the page's to show, one that failed too (the card stays

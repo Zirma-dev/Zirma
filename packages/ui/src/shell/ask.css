@@ -40,7 +40,7 @@ html.desktop .ask { -webkit-app-region: no-drag; }
 .ask-door[data-landing] { opacity: 0; }
 :is(.ask-form, .composer)[data-arriving] { border-color: var(--alf); animation: door-lift 520ms var(--ease) both, door-ring 900ms var(--ease) 120ms both; }
 /* In the panel's input the label has a row of its own, over the words, as pages and files brought there do. */
-.composer-door { display: flex; flex: 0 0 100%; min-width: 0; padding: 2px 0 2px; }
+.composer-door { display: flex; flex: none; width: 100%; min-width: 0; padding: 2px 0 2px; }
 .composer:has(> .composer-door) { flex-wrap: wrap; }
 .composer-door .ask-about { max-width: 100%; }
 @keyframes door-lift { 0% { transform: translateY(10px) scale(.985); } 60% { transform: translateY(-3px); } 100% { transform: none; } }

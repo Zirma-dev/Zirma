@@ -265,7 +265,7 @@ for (const locale of ["zh", "en"]) {
     // asking about it, with its eye shut: Zirma does not read a site it was not let.
     await world.until(async () => (await world.item()) === `${world.goal}/w/${SITES[0]}`, "the address names the web page in use");
     await page.locator(".dk-web .dk-ask .dk-eye").waitFor();
-    assert.equal(await page.locator(".dk-web .dk-ask [role=combobox]").getAttribute("placeholder"), w.hint);
+    assert.equal(await page.locator(".dk-web .dk-ask textarea").getAttribute("placeholder"), w.hint);
     assert.equal(await page.locator(".dk-eye").getAttribute("aria-pressed"), "false");
     assert.match(await page.locator(".dk-eye").getAttribute("aria-label"), w.see);
     // And it settles: nothing at its foot changes while nothing is done (a callback made anew each time it was drawn
@@ -488,7 +488,7 @@ for (const [locale, width, colorScheme] of [["zh", 1440, "light"], ["en", 1360, 
     /** What a question asked now carries: caught on its way, and not answered. */
     const asks = async (words) => {
       const caught = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/runs");
-      await page.locator(".dk-ask [role=combobox]").fill(words);
+      await page.locator(".dk-ask textarea").fill(words);
       await page.keyboard.press("Enter");
       return (await caught).postDataJSON().context;
     };
@@ -504,7 +504,7 @@ for (const [locale, width, colorScheme] of [["zh", 1440, "light"], ["en", 1360, 
     assert.deepEqual((await asks("?")).panes, { asked: ids[0], beside: ids[1] });
     // What did not get through is said over the bar, and the pane keeps clear of it until it is put away.
     await page.locator(".ask-over").waitFor();
-    await page.locator(".dk-ask [role=combobox]").fill("");
+    await page.locator(".dk-ask textarea").fill("");
     await page.keyboard.press("Escape");
     await page.locator(".ask-over").waitFor({ state: "detached" });
     await laidOver(world);

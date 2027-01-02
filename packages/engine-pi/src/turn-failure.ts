@@ -22,8 +22,14 @@ export const SIGN_IN_EXPIRED = /^OAuth refresh failed for\b.*(?:invalid_grant|un
  * does, so it is told apart from a rate limit. */
 export const FAST_UNAVAILABLE = /\bfast mode\b/i;
 
-/** What a provider says when it will not take more requests for now: too many, busy, or the quota is spent. */
-export const RATE_LIMITED = /\b429\b|\b529\b|rate[ _-]?limit|too many requests|overloaded|quota|resource[ _-]?exhausted|usage limit/i;
+/** What a provider says when the plan or the credit this account pays with is used up, which waiting a moment does not
+ * cure: ChatGPT's and the coding plans' usage limits, Claude's extra usage, OpenAI's `insufficient_quota`, a balance at
+ * nothing. Several answer 429, as they do when merely busy, so this is looked for first. Google's "quota" is often one
+ * minute's, and Claude's plan may say only "rate limit": both stay `rate_limited`, which says it may be either. */
+export const QUOTA_SPENT = /usage[ _-]?limit|insufficient[ _]quota|exceeded your current quota\b(?!.*(?:per ?minute|retry in))|out of (?:extra usage|budget|credits?)|draw from your extra usage|allowance reached|available balance|insufficient (?:account )?(?:balance|credits?|funds)|credit balance is too low|\b402\b.*(?:payment|balance|credit)|"code"\s*:\s*"?1308(?!\d)/is;
+
+/** What a provider says when it will not take more requests for now: too many, busy, or a quota it does not say more of. */
+export const RATE_LIMITED = /\b429\b|\b529\b|rate[ _-]?limit|too many requests|overloaded|quota|resource[ _-]?exhausted/i;
 
 /** The error a turn ended with, when its last message is the model's failed answer; null when it went through. */
 export function turnFailure(messages: readonly unknown[]): Error | null {
@@ -42,6 +48,7 @@ export function failureCode(error: unknown): EngineFailure | undefined {
   if (NO_MODEL.test(error.message)) return "engine_unavailable";
   if (SIGN_IN_EXPIRED.test(error.message)) return "sign_in_expired";
   if (FAST_UNAVAILABLE.test(error.message)) return "fast_unavailable";
+  if (QUOTA_SPENT.test(error.message)) return "quota_spent";
   if (RATE_LIMITED.test(error.message)) return "rate_limited";
   return undefined;
 }

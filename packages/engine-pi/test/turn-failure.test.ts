@@ -30,7 +30,6 @@ test("a failed turn travels to the home node as the core's code", () => {
   assert.equal(failureCode(new Error("429 Too Many Requests")), "rate_limited");
   assert.equal(failureCode(new Error("Rate limit exceeded, retry later")), "rate_limited");
   assert.equal(failureCode(new Error("529 Overloaded")), "rate_limited");
-  assert.equal(failureCode(new Error("You exceeded your current quota")), "rate_limited");
   // A 429 that waiting will not cure: the account may not write fast.
   assert.equal(failureCode(new Error('429 {"type":"error","error":{"type":"rate_limit_error","message":"Usage credits are required for fast mode."}}')), "fast_unavailable");
   assert.equal(failureCode(new Error("No API key found for deepseek")), "engine_unavailable");
@@ -38,6 +37,25 @@ test("a failed turn travels to the home node as the core's code", () => {
   assert.equal(failureCode(Object.assign(new Error("aborted"), { name: "AbortError" })), "timeout");
   assert.equal(failureCode(new Error("500 Internal Server Error")), undefined);
   assert.equal(failureCode("not an error"), undefined);
+});
+
+test("a quota that is used up is told apart from a model that is merely busy", () => {
+  for (const said of [
+    "You have hit your ChatGPT usage limit (plus plan). Try again in ~180 min.",
+    '429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}',
+    "429 You exceeded your current quota, please check your plan and billing details.",
+    '429 {"error":{"code":"insufficient_quota"}}',
+    "400 You're out of extra usage. Add more at claude.ai/settings/usage and keep going.",
+    "400 Your credit balance is too low to access the Anthropic API.",
+    "402 Insufficient Balance",
+    '429 {"error":{"code":"1308","message":"limit reached"}}',
+  ]) assert.equal(failureCode(new Error(said)), "quota_spent", said);
+  for (const said of [
+    "429 This request would exceed your account's rate limit. Please try again later.",
+    "You exceeded your current quota. Quota exceeded for metric: GenerateRequestsPerMinutePerProject. Please retry in 31s.",
+    "RESOURCE_EXHAUSTED",
+    "529 Overloaded",
+  ]) assert.equal(failureCode(new Error(said)), "rate_limited", said);
 });
 
 test("a subscription the provider will not renew is told as an ended sign-in; one it could not be asked about is not", async (t) => {

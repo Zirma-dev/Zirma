@@ -24,7 +24,7 @@ const WORDS = {
     ask1: "这件事现在到哪了？", reply1: "计划里有一段打底。", askPicture: "帮我写一页世界观", drafted: "写好了世界观的草稿。",
     draft1: "想弄明白大模型为什么能工作，不只是会用它。\n\n做到能把注意力讲给别人听，算好。\n\n不追新论文，先把原论文和它背后的基础弄扎实。\n\n每周留两个晚上，一次读一节。",
     change: "加一句：能自己写一个小的", draft2: "想弄明白大模型为什么能工作，不只是会用它。\n\n做到两件事算好：能把注意力讲给别人听；能自己写一个小的。",
-    changeSay: "世界观哪里要改？说一句…", revisePrefix: "修改你之前的提议", agreed: "世界观定下了", undo: "撤销",
+    changeSay: "哪里要改？", revisePrefix: "修改你之前的提议", agreed: "世界观定下了", undo: "撤销",
     over: "总览", main: "主线", newChat: "新对话", askNew: "换个话题：先读哪篇？", replyNew: "先读原论文。", askAgain: "那之后呢？", replyAgain: "再写一个小的。",
   },
   en: {
@@ -32,7 +32,7 @@ const WORDS = {
     ask1: "Where does this stand?", reply1: "The plan has a part on basics.", askPicture: "Write me a big picture page", drafted: "Drafted the big picture.",
     draft1: "I want to see why large models work, not only use them.\n\nGood: I can explain attention to someone.\n\nNo chasing new papers. The original paper and the basics under it first.\n\nTwo evenings a week, one part at a time.",
     change: "Add: I can write a small one", draft2: "I want to see why large models work, not only use them.\n\nGood: I can explain attention, and write a small one.",
-    changeSay: "What should change in the big picture? Say it…", revisePrefix: "Change your earlier proposal", agreed: "Big picture agreed", undo: "Undo",
+    changeSay: "What should change?", revisePrefix: "Change your earlier proposal", agreed: "Big picture agreed", undo: "Undo",
     over: "Overview", main: "Main thread", newChat: "New conversation", askNew: "Another thing: which paper first?", replyNew: "The original paper.", askAgain: "And after that?", replyAgain: "Write a small one.",
   },
 };
@@ -116,10 +116,10 @@ async function open(t, locale, width, height = 820) {
   return {
     page, base, w, broke, goal, folder, asked,
     /** The bar under the overview, while that is what shows. */
-    field: page.locator("main.page > .ask .ask-form [role=combobox]"),
+    field: page.locator("main.page > .ask .ask-form textarea"),
     /** The main thread, open in the middle, and the bar at its foot. */
     chat: page.locator(".dk-sheet.dk-talk"),
-    chatField: page.locator(".dk-sheet.dk-talk > .dk-ask .ask-form [role=combobox]"),
+    chatField: page.locator(".dk-sheet.dk-talk > .dk-ask .ask-form textarea"),
     item: () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item")),
     /** A page of the folder as its file says, without its properties; empty while there is none. */
     file: (name) => { const path = join(dataDir, "Notes", `${folder}/${name}.md`); return existsSync(path) ? readFileSync(path, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "") : ""; },

@@ -59,6 +59,7 @@ test("each way a provider refuses is recorded on the run as the core's code, not
   const cases = [
     { status: 429, message: "Rate limit exceeded", code: "rate_limited" },
     { status: 529, message: "Overloaded", code: "rate_limited" },
+    { status: 429, message: "You exceeded your current quota, please check your plan and billing details.", code: "quota_spent" },
     // A 429 that waiting will not cure: this account may not write fast.
     { status: 429, message: "Usage credits are required for fast mode.", code: "fast_unavailable" },
     { status: 401, message: "No API key found for fixture", code: "engine_unavailable" },

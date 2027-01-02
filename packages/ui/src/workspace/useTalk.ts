@@ -148,7 +148,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     const placed = at && here?.open ? { ...here, open: { ...here.open, at } } : here;
     // Saved links brought to it ("From Links"): this message's only.
     const context = links?.length ? { ...(placed ?? { view: "core.chat" }), links: [...links] } : placed;
-    const done = await unsent.deliver(api, box, () => ({ id: newRequestId(), text, conversation: target ?? undefined, context, files: attachments, into })).catch((reason: unknown) => {
+    const done = await unsent.deliver(api, box, () => ({ id: newRequestId(), text, conversation: target ?? undefined, context, files: attachments, tuning: target ? undefined : held?.tuning, into })).catch((reason: unknown) => {
       if (held && shown) dropSent(shown);
       throw reason;
     });
