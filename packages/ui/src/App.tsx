@@ -368,7 +368,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                 // The column stays the page's while the user looks at the pages list: it only slides out of view.
                 go: goTo, onSearch: openPalette, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots, bar: frame.bar,
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },
-                chat: { selected, onSelect: chats.openHere, arriving: chats.arriving, onArrived: chats.arrived, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
+                chat: { selected, onSelect: chats.openHere, arriving: chats.arriving, onArrived: chats.arrived, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, preferredModel: state.settings?.model ?? null, pageTitle, automationTitle: automationOf, onEvent, onView },
               })}</CrashGuard></div>
               {/* Under the page: the page's own controls are at its top, Zirma and search at its foot; a request that
                   did not work is said just above the bar. */}
@@ -386,7 +386,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
           <PutInContext.Provider value={talk.putIn}>
           <DoorContext.Provider value={doorPort}>
             <ZirmaPanel selected={selected} title={state.conversations.find((one) => one.id === selected)?.title} figure={figure} phone={phone} leaving={panelMode === "closed"}
-              highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
+              highlighted={chats.highlighted} preferredModel={state.settings?.model} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
               onOpenChats={() => phone ? openPage("core.chat") : chats.openInChats(selected)} onClose={arrangement.closeZirma}
               talks={talk.talks} />
           </DoorContext.Provider>

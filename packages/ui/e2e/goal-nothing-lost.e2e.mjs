@@ -6,7 +6,7 @@
  * Vite build. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { goalWorld } from "./goalWorld.mjs";
+import { goalWorld, SITES } from "./goalWorld.mjs";
 
 /** The home node answers `path` only once the test says so; `asked`: how many times it was asked. */
 async function slow(page, path) {
@@ -193,14 +193,14 @@ test("By the keyboard (en, 1280px): once a row's menu, a name's field or the sea
 for (const locale of ["zh", "en"]) {
   test(`The open overview follows another device's list and merges independent edits (${locale})`, async (t) => {
     const world = await goalWorld(t, { locale, width: 1180, shots: "goal-consistency" });
-    const { page, op, goal, w, hand, inFolder, becomes } = world;
+    const { page, op, goal, w, becomes } = world, links = () => world.group(w.linksIn);
     await world.go();
-    await becomes(async () => (await hand()).length, 3);
-    const items = [{ kind: "page", page: inFolder(w.loss) }];
-    await op("goal.list_add", { id: goal, list: "hand", items });
-    await becomes(async () => (await hand()).includes(w.loss), true);
-    await op("goal.list_take", { id: goal, list: "hand", items });
-    await becomes(async () => (await hand()).includes(w.loss), false);
+    await becomes(links, [w.links[0], w.links[1]]);
+    const items = [{ kind: "web", url: SITES[2] }];
+    await op("goal.list_add", { id: goal, list: "kept", items });
+    await becomes(links, w.links);
+    await op("goal.list_take", { id: goal, list: "kept", items });
+    await becomes(links, [w.links[0], w.links[1]]);
 
     await page.locator(".gl-settings").click();
     const card = page.locator(".gl-card");
@@ -293,9 +293,9 @@ test("A to-do said while another is not answered yet (en, 1180px): the same word
 
 test("an acknowledged add with a lost reply cannot reverse a later removal after reload", async (t) => {
   const world = await goalWorld(t, { locale: "en", width: 1180 });
-  const { page, goal, op, w, hand, inFolder, becomes } = world;
+  const { page, goal, op, w, becomes } = world, links = () => world.group(w.linksIn);
   await world.go();
-  await becomes(async () => (await hand()).length, 3);
+  await becomes(links, [w.links[0], w.links[1]]);
   const path = "**/api/ops/goal.list_add";
   const ids = [];
   let lost = true;
@@ -305,22 +305,22 @@ test("an acknowledged add with a lost reply cannot reverse a later removal after
     if (ids.length === 1) await route.fetch();
     await route.abort();
   });
-  await page.locator(".ov-h .nt-ib").click();
-  await page.locator(".gl-pick-row", { hasText: w.papers }).first().click();
+  await page.locator(`.gl-group[aria-label="${w.linksIn}"] .gl-group-h .nt-ib`).click();
+  await page.locator(".gl-pick-row", { hasText: w.links[2] }).first().click();
   await page.keyboard.press("Escape");
   await becomes(async () => ids.length >= 3, true);
-  const items = [{ kind: "page", page: inFolder(w.papers) }];
-  const hasPage = async () => (await world.items()).hand.some((one) => one.page === items[0].page);
-  assert.equal(await hasPage(), true);
-  await op("goal.list_take", { id: goal, list: "hand", items });
-  assert.equal(await hasPage(), false);
+  const items = [{ kind: "web", url: SITES[2] }];
+  const hasLink = async () => (await world.items()).kept.some((one) => one.url === SITES[2]);
+  assert.equal(await hasLink(), true);
+  await op("goal.list_take", { id: goal, list: "kept", items });
+  assert.equal(await hasLink(), false);
   lost = false;
   const replay = page.waitForResponse((r) => r.url().endsWith("/api/ops/goal.list_add"));
   await page.reload();
   assert.equal((await (await replay).json()).replayed, true);
   assert.equal(new Set(ids).size, 1);
-  await becomes(hand, [w.derive, w.outside, w.links[0]]);
-  assert.equal(await hasPage(), false);
+  await becomes(links, [w.links[0], w.links[1]]);
+  assert.equal(await hasLink(), false);
   assert.deepEqual(world.broke, []);
 });
 

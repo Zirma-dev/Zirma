@@ -111,6 +111,9 @@ function Decide({ proposal, onLook, onDecided }: { proposal: Proposal; onLook():
 
 interface CardProps {
   run: Run;
+  /** The model its conversation is set to, and the home node's own choice. */
+  ranOn?: string | null;
+  preferredModel?: string | null;
   unread: boolean;
   live?: string;
   /** What it is doing right now, from its steps. */
@@ -129,7 +132,7 @@ interface CardProps {
 }
 
 /** The newest turn: what was asked, in one quiet line, and Zirma's side of it. */
-function AskCard({ run, unread, live, doing, receipts, proposal, hand, decided, onOpen, onProposal, onDecided, onClose, onHover }: CardProps) {
+function AskCard({ run, ranOn, preferredModel, unread, live, doing, receipts, proposal, hand, decided, onOpen, onProposal, onDecided, onClose, onHover }: CardProps) {
   const api = useClient();
   const tell = useTell();
   const body = useRef<HTMLDivElement>(null);
@@ -152,7 +155,7 @@ function AskCard({ run, unread, live, doing, receipts, proposal, hand, decided, 
         {where === "busy" && !live && <p className="working" role="status"><span className="working-label">{doing ?? (run.state === "queued" ? t("run.queued") : doingLabel(modelDoing, undefined))}</span></p>}
         {live && !outcome && <Markdown className="reply-text live" text={live} />}
         {outcome?.reply && <ConversationReply text={outcome.reply} conversationId={run.conversationId} runId={run.id} unread={unread} />}
-        <RunFailure run={run} />
+        <RunFailure run={run} retry={run.automationId || receipts.length ? undefined : { ranOn, preferredModel, again: () => api.again(run.id) }} />
         {run.state === "cancelled" && <p className="quiet">{t("run.cancelled")}</p>}
         {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}
         {where !== "busy" && hand.map((one) => <HandOffCard key={one.id} hand={one} />)}
@@ -261,6 +264,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
   const hovered = useRef(false);
 
   const run = newestRun(state.runs, selected);
+  const chat = run && state.conversations.find((one) => one.id === run.conversationId);
   const stopTarget = selected && !about ? stoppableRun(state.runs.filter((item) => item.conversationId === selected).reverse()) : undefined;
   const where = run ? standing(run) : null;
   // A quiet proposal is shown where its module shows it (a fact to note, on the line under the reply), not as a card.
@@ -500,7 +504,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
           {pages && <div className="ask-pick"><PagePicker where="bar" onDone={() => field.current?.focus()} /><PageChips /></div>}
           {!about && (attachments.items.length > 0 || brought.length > 0) && <div className="ask-files"><BroughtChips where="bar" />{attachments.items.length > 0 && <AttachChips attachments={attachments} />}</div>}
           {showCard && !about && (
-            <AskCard key={run.id} run={run} unread={state.conversations.find((chat) => chat.id === run.conversationId)?.unreadReplyId === run.id} live={words} doing={doing?.runId === run.id ? doing.label : undefined} receipts={receipts} proposal={proposal} hand={hand}
+            <AskCard key={run.id} run={run} ranOn={chat?.model} preferredModel={state.settings?.model} unread={chat?.unreadReplyId === run.id} live={words} doing={doing?.runId === run.id ? doing.label : undefined} receipts={receipts} proposal={proposal} hand={hand}
               decided={decided?.runId === run.id ? decided.text : undefined}
               onOpen={onOpen} onProposal={onProposal} onDecided={(text) => { if (text) setDecided({ runId: run.id, text }); }} onClose={() => setCard(false)} onHover={(over) => { hovered.current = over; }} />
           )}

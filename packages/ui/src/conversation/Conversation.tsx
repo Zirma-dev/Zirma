@@ -26,7 +26,8 @@ import { sends } from "../prefs.ts";
 import { dropSent, handSent, handedSent, landed, onSent, type SentTurn } from "./sentTurn.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { SentTurnView, Turn, type TurnLinks, type TurnVersions } from "./Turn.tsx";
-import { ConversationHead, SessionSettings, UNTUNED, type SessionToolbar, type Tuned } from "./SessionBar.tsx";
+import { ConversationHead, SessionSettings, UNTUNED, type SessionToolbar, type Tuned, type TuningPatch } from "./SessionBar.tsx";
+import { TalkTuning } from "./TalkTuning.tsx";
 
 /** The same empty list each time, so a turn with nothing recorded is not redrawn for a new one. */
 const NO_EVENTS: CoreEvent[] = [];
@@ -56,12 +57,10 @@ export interface ConversationProps {
   /** Opens a module's page: the user clicked a link to it (one a run put under its reply, or the scope line). */
   onView(module: string, view: string): void;
   onStarted(conversationId: string): void;
-  /** In Zirma's panel beside a daily page: the words and what was done, and nothing about the model. No title and
-   * usage row, no model and thinking under the composer, and suggestions only before the first question. */
+  /** A conversation with Zirma, in its panel or on the Chats page: the words and what was done. No title and usage
+   * row, the model, thinking and speed in the input itself (a new one picks them before its first message, which
+   * carries them), and suggestions only before the first question. */
   slim?: boolean;
-  /** The model, thinking and speed under the composer even when slim (the Chats page). A new conversation picks
-   * them before its first message, which carries them. */
-  tuning?: boolean;
   sessionToolbar?: SessionToolbar;
   /** Its words are written in the ask bar at its foot (a conversation on a goal's desk or its overview,
    * docs/design/workbench.md §16.17 6, 7): no composer of its own and nothing offered to ask, and words picked in a
@@ -82,7 +81,7 @@ export interface ConversationProps {
   said?(runId: string): string | undefined;
 }
 
-export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, pickAction, head, under, drawn, said }: ConversationProps) {
+export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, sessionToolbar, outside, pickAction, head, under, drawn, said }: ConversationProps) {
   const api = useClient();
   const [unsent] = useState(resending);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
@@ -403,6 +402,11 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     requestAnimationFrame(() => el?.setSelectionRange(text.length, text.length));
   };
   const hint = useHint(pick?.offer);
+  const tune = (patch: TuningPatch) => {
+    if (!id) { setPending((now) => ({ ...now, ...patch })); return; }
+    setError(null);
+    api.updateConversation(id, patch).catch((reason: Error) => setError(reason));
+  };
   // A conversation about some pages of the notes (Connect): it answers only from them, every turn, so it says so above
   // its turns; saving it as a page is done on the notes page.
   const scope = scopeNow(runs, id);
@@ -433,7 +437,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
               files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sentNow} held={!!waitingOn && waitingOn.id !== run.id}
               versions={index === runs.length - 1 ? lastVersions : undefined} links={links} slim={slim}
-              pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} said={said?.(run.id)} drawn={drawn} />
+              pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} said={said?.(run.id)} drawn={drawn}
+              ranOn={detail?.conversation.model} preferredModel={preferredModel} />
           )).flatMap((turn, index) => {
             const run = runs[index]!;
             const below = under?.({ run, receipts: detail?.receipts[run.id] ?? NO_EVENTS, next: runs[index + 1], first: index === 0 && !detail?.nextCursor });
@@ -456,7 +461,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           {chips.map((text) => <button type="button" key={text} className="suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => (begin ? send(text) : fill(text))}>{text}</button>)}
         </div>
       )}
-      {!outside && <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={dropping.onDrop} onDragOver={dropping.onDragOver}>
+      {!outside && <form className="composer" data-written={!!draft || undefined} onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={dropping.onDrop} onDragOver={dropping.onDragOver}>
         {pick && <PagePicker where="panel" onDone={() => field.current?.focus()} />}
         {pick && <PageChips />}
         <BroughtChips where="panel" />
@@ -469,11 +474,12 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           onValueChange={(value) => { setDraft(value); if (pick?.editing === "panel") pick.edit(null); }}
           onKeyDown={onKey}
           rows={Math.min(6, Math.max(1, draft.split("\n").length))}
-          placeholder={door ? door.hint : answerTarget ? t("composer.answer") : steerTarget ? t("composer.working") : id ? t("composer.continue") : hint ?? t("composer.new")}
+          placeholder={door ? door.hint : answerTarget ? t("composer.answer") : steerTarget ? t("composer.working") : id ? undefined : hint ?? undefined}
           aria-label={door ? door.label : t("composer.label")}
           maxLength={MESSAGE_LIMIT}
         />
         <div className="composer-bar">
+          {slim && <TalkTuning tuned={id ? detail?.conversation ?? UNTUNED : pending} loading={!!id && !detail} preferredModel={preferredModel} onChange={tune} />}
           <span className="grow" />
           <AddButton attachments={attachments} where="panel" onDone={() => field.current?.focus()} />
           <MicButton onText={(words) => { setDraft((now) => appendDictation(now, words)); field.current?.focus(); }} />
@@ -488,10 +494,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           </span>
         </div>
       </form>}
-      {!outside && (!slim || tuning) && (id ? detail && <SessionSettings conversation={detail.conversation} preferredModel={preferredModel} onChange={(patch) => {
-        setError(null);
-        api.updateConversation(id, patch).catch((reason: Error) => setError(reason));
-      }} /> : <SessionSettings conversation={pending} preferredModel={preferredModel} onChange={(patch) => setPending((now) => ({ ...now, ...patch }))} />)}
+      {!outside && !slim && (!id || detail) && <SessionSettings conversation={detail?.conversation ?? pending} preferredModel={preferredModel} onChange={tune} />}
       {error && <p className="problem small composer-error" role="alert">{error}</p>}
     </section>
   );

@@ -28,6 +28,7 @@ import {
   arrived, asked, benchOfPair, benchOut, besideOf, cleared, middleScope, filled, goesOnAt, halfOf, hasRoom, inUse, isAnswer, isPage, isChat, isItem, isWeb, entryOf, entriesOf,
   laid, namedOf, NEW_CHAT, setAside, THREAD_ITEM, pairOf, placed, chatOf, chatItem, itemFrom, turned, webAt, webItem, withBlank, type MiddleState, type Sheet,
 } from "./middle.ts";
+import { NextNow } from "./NextNow.tsx";
 import { Overview } from "./Overview.tsx";
 import type { SheetChat, ChatToNotes } from "./ChatSheet.tsx";
 import { unfoldGroup } from "./folds.ts";
@@ -43,6 +44,7 @@ import { useThreadDrafts, type ThreadPageKind } from "./ThreadDrafts.tsx";
 import { GivenIn, Results, resultsBetween, ThreadTurn, useResults } from "./ThreadTurn.tsx";
 import { useBenches } from "./useBenches.ts";
 import { useMiddle } from "./useMiddle.ts";
+import { useTalkTuning } from "./useTalkTuning.tsx";
 import { WebEye } from "./WebEye.tsx";
 import { hasPanes, usePanesClosed } from "./webPanes.ts";
 
@@ -191,9 +193,9 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   };
 
   const opened = useMemo<OpenGoal>(() => ({ ...has, goal, middle: state, there, open, beside, browse }), [has, goal, state, there, open, beside, browse]);
-  /** What the goal has, what is at hand first: its main thread, its pages (the latest first), what it has from elsewhere. */
+  /** What the goal has: its main thread, its pages (the latest first), what it has from elsewhere. */
   const all = useMemo(() => [...new Set([
-    THREAD_ITEM, ...lists.hand.map(itemFrom),
+    THREAD_ITEM,
     ...(pages ?? NO_PAGES).filter((one) => ownPage(one, goal, covers)).sort((a, b) => b.mtime - a.mtime).map((one) => one.id),
     ...lists.kept.map(itemFrom),
   ])].filter((one) => !isPage(one) || there(one)), [lists, pages, goal, covers, there]);
@@ -258,11 +260,12 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
 
   /* ── The ask bar ── */
   // It is drawn at the foot of the one in use, and says what a question there is about; on a web page the Mac app shows, it
-  // has the page's eye. On the overview, and in the main thread, a question goes to the main thread; under anything else,
-  // to the last conversation about it, or a new one, which opens beside it (`asked`).
+  // has the page's eye, and in a conversation what that one runs on, with no words in it: what is written goes on there.
+  // On the overview, and in the main thread, a question goes to the main thread; under anything else, to the last
+  // conversation about it, or a new one, which opens beside it (`asked`).
   const [askSlot, setAskSlot] = useState<HTMLDivElement | null>(null);
   const toMain = used === null || used === THREAD_ITEM;
-  const hint = t(used === null || (used === THREAD_ITEM && !thread) ? "ask.hint.thing" : used === NEW_CHAT ? "ask.hint.new" : isChat(used) ? "ask.hint.more" : isWeb(used) ? "ask.hint.web" : "ask.hint.page");
+  const hint = used === null || (used === THREAD_ITEM && !thread) ? t("ask.hint.thing") : used === NEW_CHAT || isChat(used) ? "" : t(isWeb(used) ? "ask.hint.web" : "ask.hint.page");
   const site = used !== null && isWeb(used) && hasPanes ? siteOf(webAt(state, used)) : null;
   const sees = !!site && !!reads?.includes(site);
   // The eye goes to the ask bar, and the bar taking something new draws the app, this goal with it, again: so the eye is
@@ -277,8 +280,10 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
       if (sites) await set(see ? [...sites.filter((one) => one !== site), site] : sites.filter((one) => one !== site));
     }} />
     : undefined), [site, sees, readsKnown]);
-  const placeAsk = line?.placeAsk, holdTalks = line?.holdTalks;
-  useEffect(() => placeAsk?.({ slot: onOverview ? null : askSlot, hint, extra: eye }), [placeAsk, onOverview, askSlot, hint, eye]);
+  const talking = used !== null && isChat(used) ? used : null;
+  const { chip, tuning } = useTalkTuning({ item: talking, id: talking && idOf(talking), conversations, preferredModel: chat.preferredModel });
+  const placeAsk = line?.placeAsk, holdTalks = line?.holdTalks, extra = eye ?? chip;
+  useEffect(() => placeAsk?.({ slot: onOverview ? null : askSlot, hint, extra }), [placeAsk, onOverview, askSlot, hint, extra]);
   // Asked on the overview: the bar is drawn anew at the foot of the main thread, which comes in its place. The cursor goes
   // there too, for the next words, once the bar is (a frame or two from now).
   // A new goal starts in its main thread, with its line to answer; and so does another conversation, wherever it is begun.
@@ -297,14 +302,14 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   const holding = seen ? idOf(seen) : null;
   const about = useMemo(() => (toMain ? mainAbout(goal, pages ?? NO_PAGES) : undefined), [toMain, goal, pages]);
   useEffect(() => holdTalks?.({
-    goesOn, holding, open: about,
+    goesOn, holding, open: about, tuning,
     take: (id) => {
       if (!toMain) { apply((was) => (inUse(was) === used ? asked(was, id) : was)); return; }
       if (id !== thread) { setBegun({ was: read, id }); reread(); }
       writesOn.current = used === null;
       apply((was) => (namedOf(was) === null ? arrived(was, THREAD_ITEM) : was));
     },
-  }), [holdTalks, goesOn, holding, about, toMain, used, thread, read, reread, apply]);
+  }), [holdTalks, goesOn, holding, about, tuning, toMain, used, thread, read, reread, apply]);
 
   /* ── Drawn ── */
   /** The middle's own width says whether two items can show side by side: not the window's (the side stands beside it, and
@@ -326,14 +331,16 @@ export function Inside({ actions, refresh, goal, main, reread, problem, where, n
   const last = state.last && !benchOfPair(state.last, rows.filter((one) => !one.archived)) ? state.last : null;
   return (
     <ThreadContext value={mainThread}>
-      <GoalBar bar={bar} name={goal.name} icon={icon} hue={goal.hue} bench={out ? out.name || t("thing.desk") : null} called={called} onSave={(name) => { if (pair) benchActs.save(name, pair); }} />
+      <GoalBar bar={bar} name={goal.name} icon={icon} hue={goal.hue} bench={out ? out.name || t("thing.desk") : null} called={called} onSave={(name) => { if (pair) benchActs.save(name, pair); }}>
+        {!onOverview && <NextNow goal={goal} />}
+      </GoalBar>
       <FolderFrame name={goal.name} host={side} drawer={drawer} part="side" orders={own.orders} cards={own.card}
         side={<GoalSide opened={opened} own={own} chats={chats} tuck={tuck} fresh={fresh} settings={settings} onOverview={toOverview} onAll={onAll} />}>
         <LibraryMissing notes={notes} />
         <div className="nt-scroll">
           <div ref={sized} className="dk">
             {onOverview ? (
-              <Overview opened={opened} words={main?.words ?? ""} refresh={refresh} overview={overview} icon={icon} near={all.filter((one) => !isChat(one))} failed={failed}
+              <Overview opened={opened} words={main?.words ?? ""} refresh={refresh} overview={overview} icon={icon} failed={failed}
                 problem={problem} start={lead} status={own.status} work={{ last, benches: rows, acts: benchActs, onLast: () => apply((was) => laid(was, was.last ?? [], there)), onBench: openBench }} />
             ) : <>
               {own.status}

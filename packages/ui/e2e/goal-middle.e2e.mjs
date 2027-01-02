@@ -26,7 +26,7 @@ const SAID = {
   },
 };
 /** The bar at the foot of the sheet in use. */
-const field = (page) => page.locator(".dk-sheet[data-use] > .dk-ask .ask-form [role=combobox]");
+const field = (page) => page.locator(".dk-sheet[data-use] > .dk-ask .ask-form textarea");
 /** The places an item held over the middle can go, left first. */
 const zones = (page) => page.locator(".dk-zone").evaluateAll((all) => all.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((one) => one.querySelector("b").textContent));
 
@@ -247,6 +247,10 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     assert.deepEqual([await world.top(), (await benches()).at(-1)], [[w.name], [said.named, w.derive, w.symbols]]);
     // From the overview: the same two, the same sides.
     await press(w.overview);
+    await world.becomes(world.pictures, [said.last, w.benches.first, w.benches.second, said.named], "what was open last, though it is one page after two");
+    await world.picture(said.named).locator(".ov-card-main").click();
+    await shows([`${w.derive}:use`, w.symbols]);
+    await press(w.overview);
     await world.becomes(world.pictures, [w.benches.first, w.benches.second, said.named], "the last two are a workbench: \"Last time\" does not say them twice");
     await world.picture(said.named).locator(".ov-card-main").click();
     await shows([`${w.derive}:use`, w.symbols]);
@@ -305,7 +309,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     // From the overview: the main thread, which opens; asked again there, it goes on.
     await press(w.overview);
     await page.locator(".ov").waitFor();
-    const bar = page.locator("main.page > .ask .ask-form [role=combobox]");
+    const bar = page.locator("main.page > .ask .ask-form textarea");
     assert.equal(await bar.getAttribute("placeholder"), said.tell);
     await bar.fill(w.askMore);
     await bar.press("Enter");

@@ -3,7 +3,7 @@
  * done to them here that the home node has not written yet is stored on this device (`owed`): it shows at once, and is sent
  * in the order it was done (useBenches.ts). So what is done with no connection, or in a window closed before the answer,
  * is not lost and is not done twice: a workbench is made by the id it was given here. */
-import { isOwn, MAIN_THREAD, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalItems } from "@zirma/module-goals/types";
+import { inOrder as namesInOrder, isOwn, MAIN_THREAD, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalItems, type KeptItem } from "@zirma/module-goals/types";
 import { readValue, writeValue } from "./deviceStore.ts";
 import { THREAD_ITEM, chatItem, itemFrom } from "./middle.ts";
 
@@ -11,7 +11,7 @@ export type GoalBenches = Pick<GoalSummary, "id" | "folder" | "benches" | "libra
 /** A workbench as this device lists it. */
 export type Bench = Pick<GoalBench, "id" | "name" | "archived" | "items">;
 /** Which of a goal's lists: what it has from outside its folder, or what is at hand. */
-export type ListOf = keyof GoalItems;
+export type ListOf = "kept" | "hand";
 
 /** One thing done to a goal's workbenches or lists, as the operation that does it there (modules/goals benches.ts). */
 export type Done =
@@ -20,8 +20,17 @@ export type Done =
   | { op: "goal.bench_order"; benches: string[] }
   | { op: "goal.bench_hold"; bench: string; items: BenchItem[] }
   | ListDone;
-type ListDone = { op: "goal.list_add"; list: ListOf; items: BenchItem[]; before?: BenchItem } | { op: "goal.list_take" | "goal.list_sort"; list: ListOf; items: BenchItem[] };
-const ofList = (done: Done): done is ListDone => done.op === "goal.list_add" || done.op === "goal.list_take" || done.op === "goal.list_sort";
+/** Where among what the goal has: before one of them, or last in a group of its links; neither, last of those in none. */
+interface Place { before?: BenchItem; group?: string }
+type ListDone =
+  | ({ op: "goal.list_add"; list: ListOf; items: BenchItem[] } & Place)
+  | { op: "goal.list_take" | "goal.list_sort"; list: ListOf; items: BenchItem[] }
+  | ({ op: "goal.link_place"; items: BenchItem[] } & Place)
+  | { op: "goal.link_group_make"; name: string; at?: number; items: BenchItem[] }
+  | { op: "goal.link_group_rename"; name: string; to: string }
+  | { op: "goal.link_group_order"; names: string[] }
+  | { op: "goal.link_group_remove"; name: string };
+const ofList = (done: Done): done is ListDone => done.op.startsWith("goal.list_") || done.op.startsWith("goal.link_");
 
 const key = (goal: string) => `zirma.benches.v1.${goal}`;
 
@@ -41,6 +50,11 @@ function isDone(value: unknown): value is Done {
     case "goal.bench_change": return named;
     case "goal.bench_hold": return named && items;
     case "goal.list_add": case "goal.list_take": case "goal.list_sort": return items && (one.list === "kept" || one.list === "hand");
+    case "goal.link_place": return items;
+    case "goal.link_group_make": return typeof one.name === "string" && items;
+    case "goal.link_group_rename": return typeof one.name === "string" && typeof one.to === "string";
+    case "goal.link_group_order": return Array.isArray(one.names) && one.names.every((name) => typeof name === "string");
+    case "goal.link_group_remove": return typeof one.name === "string";
     default: return false;
   }
 }
@@ -74,9 +88,26 @@ const withMore = (list: readonly BenchItem[], items: readonly BenchItem[], befor
   return list.toSpliced(at === -1 ? list.length : at, 0, ...fresh);
 };
 const without = (list: readonly BenchItem[], items: readonly BenchItem[]): BenchItem[] => list.filter((one) => !has(items, one));
+const withName = (groups: string[], name: string, at = groups.length): string[] => (groups.includes(name) ? groups : groups.toSpliced(at, 0, name));
+/** What the goal has with these in their place, a group there is none of yet made by what goes in it. The ones of a group
+ * need not stand together here: only the order among them is shown (modules/goals bench-page.ts `withRow` is the same on
+ * the page). */
+function withThese(lists: GoalItems, items: readonly BenchItem[], { before, group }: Place = {}): GoalItems {
+  if (!items.length) return lists;
+  const { kept, groups = [] } = lists;
+  const at = before ? kept.findIndex((one) => sameItem(one, before) && (group === undefined || one.group === group)) : -1, home = at === -1 ? group : kept[at]!.group;
+  const all = kept.toSpliced(at === -1 ? kept.length : at, 0, ...items.map((one): KeptItem => ({ ...one, group: home })));
+  return { ...lists, kept: all, ...(home === undefined ? {} : { groups: withName(groups, home) }) };
+}
+/** The same with ones it has already, from where they were; what it has not is passed over. */
+const withPlaced = (was: GoalItems, items: readonly BenchItem[], place: Place): GoalItems => items.reduce((lists, item) => {
+  const mine = lists.kept.find((one) => sameItem(one, item));
+  return !mine || (place.before && sameItem(mine, place.before)) ? lists : withThese({ ...lists, kept: lists.kept.filter((one) => one !== mine) }, [mine], place);
+}, was);
+
 /** The ones named in the order they are named, in the places they have there now; the rest stays where it is, as the home
  * node does it (modules/goals bench-page.ts `withItemsInOrder`). */
-function inOrder(list: readonly BenchItem[], named: readonly BenchItem[]): BenchItem[] {
+function inOrder<Item extends BenchItem>(list: readonly Item[], named: readonly BenchItem[]): Item[] {
   const wanted = named.flatMap((entry) => list.find((one) => sameItem(one, entry)) ?? []);
   let next = 0;
   return list.map((one) => (has(wanted, one) ? wanted[next++]! : one));
@@ -103,19 +134,33 @@ export function after(rows: readonly Bench[], done: Done): readonly Bench[] {
 }
 /** The goal's lists after one thing was done. What is put on a workbench or at hand is the goal's too; taken off the goal,
  * it is not at hand either. */
-export function listsAfter({ kept, hand }: GoalItems, done: Done, folder: string): GoalItems {
+export function listsAfter(lists: GoalItems, done: Done, folder: string): GoalItems {
+  const { kept, hand, groups = [] } = lists;
   const outside = (items: readonly BenchItem[] = []) => items.filter((entry) => !isOwn(entry, folder));
+  /** More of what the goal has: what it has already is passed over. */
+  const more = (items: readonly BenchItem[], place?: Place) => withThese(lists, outside(items).filter((one) => !has(kept, one)), place);
   switch (done.op) {
     case "goal.bench_make": case "goal.bench_hold":
-      return { kept: withMore(kept, outside(done.items)), hand };
+      return more(done.items);
     case "goal.list_add":
-      return done.list === "kept" ? { kept: withMore(kept, outside(done.items), done.before), hand } : { kept: withMore(kept, outside(done.items)), hand: withMore(hand, done.items, done.before) };
+      return done.list === "kept" ? more(done.items, done) : { ...more(done.items), hand: withMore(hand, done.items, done.before) };
     case "goal.list_take":
-      return done.list === "kept" ? { kept: without(kept, done.items), hand: without(hand, outside(done.items)) } : { kept, hand: without(hand, done.items) };
+      return done.list === "kept" ? { ...lists, kept: without(kept, done.items), hand: without(hand, outside(done.items)) } : { ...lists, hand: without(hand, done.items) };
     case "goal.list_sort":
-      return done.list === "kept" ? { kept: inOrder(kept, done.items), hand } : { kept, hand: inOrder(hand, done.items) };
+      return done.list === "kept" ? { ...lists, kept: inOrder(kept, done.items) } : { ...lists, hand: inOrder(hand, done.items) };
+    case "goal.link_place":
+      return withPlaced(lists, done.items, done);
+    case "goal.link_group_make":
+      return withPlaced({ ...lists, groups: withName(groups, done.name, done.at) }, done.items, { group: done.name });
+    case "goal.link_group_rename":
+      return { ...lists, kept: kept.map((one) => (one.group === done.name ? { ...one, group: done.to } : one)), groups: groups.map((one) => (one === done.name ? done.to : one)) };
+    case "goal.link_group_order":
+      return { ...lists, groups: namesInOrder(groups, done.names) };
+    case "goal.link_group_remove":
+      // What was in it is in none, after the others, as it stood among itself.
+      return withThese({ ...lists, kept: kept.filter((one) => one.group !== done.name), groups: groups.filter((one) => one !== done.name) }, kept.filter((one) => one.group === done.name));
     default:
-      return { kept, hand };
+      return lists;
   }
 }
 
@@ -144,7 +189,7 @@ export const NO_LISTS: GoalItems = { kept: [], hand: [] };
 /** Done here: it shows at once, and is owed to the home node. */
 export function doHere(target: string | Pick<GoalSummary, "id" | "library">, ...done: Done[]): void {
   const { id: goal, library } = typeof target === "string" ? { id: target, library: undefined } : target;
-  const more = done.filter((one) => !("items" in one) || one.op === "goal.bench_make" || one.items?.length);
+  const more = done.filter((one) => !("items" in one) || one.op === "goal.bench_make" || one.op === "goal.link_group_make" || one.items?.length);
   if (!more.length) return;
   storeOwed(goal, [...owedOf(goal), ...more.map((one) => ({ ...one, library, requestId: crypto.randomUUID() }))]);
   tellAll();

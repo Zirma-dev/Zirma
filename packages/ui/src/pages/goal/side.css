@@ -18,6 +18,26 @@
 .gl-up .side-back { flex: 1; min-width: 0; margin: 0; }
 .gl-up .side-back svg { width: 16px; height: 16px; }
 .gl-nav-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 2px 8px 16px; }
+/* An open goal's (Side.tsx): its two rows, then its groups. While all of it fits, all of it shows. Where it does not, the
+   height left is dealt out evenly: a group that needs less than its part has what it needs and the others the rest, and
+   one too long for its part scrolls by itself. In a side so low that three groups would have a few rows each, all of it
+   scrolls as one. */
+.gl-nav-scroll[data-fits] { container-type: size; }
+.gl-fits { height: 100cqh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; grid-auto-rows: minmax(0, max-content); align-content: start; }
+@container (max-height: 479px) { .gl-fits { height: auto; } }
+.gl-fits > .gl-group { min-height: 0; display: flex; flex-direction: column; }
+.gl-fits .gl-group-h { flex: none; }
+/* Its bar stands in the side's own margin, so the rows are as wide as the ones over them. Where it goes on past an edge it
+   fades there (`data-more`), and a row the edge cuts reads as more to scroll to. */
+.gl-fits .gl-kids { min-height: 0; margin-right: -8px; padding-right: 8px; overflow: hidden auto; scrollbar-width: thin; }
+/* (What scrolls cuts off what is drawn around a row: the cursor's ring is inside it.) */
+.gl-fits .gl-kids :is(.nt-node-main, .nt-tw, .nt-add):focus-visible { outline-offset: -2px; }
+.gl-fits .gl-kids[data-more] {
+  --gl-mask: linear-gradient(to bottom, transparent, #000 var(--gl-before, 0px), #000 calc(100% - var(--gl-after, 0px)), transparent);
+  -webkit-mask-image: var(--gl-mask); mask-image: var(--gl-mask);
+}
+.gl-fits .gl-kids:is([data-more="start"], [data-more="both"]) { --gl-before: 24px; }
+.gl-fits .gl-kids:is([data-more="end"], [data-more="both"]) { --gl-after: 24px; }
 /* With no goal's name over it (the shelf's side), as far from the top as the app's own rows. */
 .gl-nav-scroll:first-child { padding-top: var(--s-8); }
 .gl-group { margin-top: 8px; }
@@ -43,7 +63,7 @@
 /* The order the notes are in: its icon is enough beside their name; it says the rest under the pointer. */
 .gl-group-h .nt-order { flex: none; width: 24px; height: 24px; margin: 0; padding: 0; justify-content: center; }
 .gl-group-h .nt-order :is(.choice-value, .caret) { display: none; }
-.gl-nav svg[data-icon="more"], :is(.ov-card-more, .ov-hand-more) svg[data-icon="more"] { stroke-width: 2.6; }
+.gl-nav svg[data-icon="more"], .ov-card-more svg[data-icon="more"] { stroke-width: 2.6; }
 .gl-row .nt-node-main .gl-mark svg { color: inherit; }
 .gl-row .nt-node-main .gl-mark[data-k] { color: var(--k-solid); }
 /* The notes' own tree, its icons in the notes' colour as everywhere else in a theme. */

@@ -3,13 +3,15 @@ import type { Run } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
 import { createFigure, drawFigurePose } from "../entity/tesseract.js";
 import { t } from "../i18n/index.ts";
+import { ApiOffer, type TryAgain } from "./ApiOffer.tsx";
 import { errorText } from "./receipts.ts";
 import { Icon } from "../shell/icons.tsx";
 import { openSettings } from "../shell/settingsTab.ts";
 import { useTell } from "../shell/Tell.tsx";
 
-/** A turn that fails in view shakes briefly. Reading an old turn paints the same crossed beams at rest. */
-export function RunFailure({ run }: { run: Run }) {
+/** A turn that fails in view shakes briefly. Reading an old turn paints the same crossed beams at rest.
+ * `retry`: given where the turn can be tried again, to offer another model when this one has no quota left. */
+export function RunFailure({ run, retry }: { run: Run; retry?: TryAgain }) {
   const api = useClient();
   const tell = useTell();
   const [standard, setStandard] = useState(false);
@@ -71,6 +73,7 @@ export function RunFailure({ run }: { run: Run }) {
           toStandard();
         }}>{t("run.standardSpeed")}</button>
       )}
+      {retry && (outcome?.error === "quota_spent" || outcome?.error === "rate_limited") && <ApiOffer run={run} {...retry} />}
     </div>
   );
 }

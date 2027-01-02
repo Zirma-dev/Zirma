@@ -92,7 +92,7 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
     const about: About = {
       key: key ?? `${ASKED}${a.page}:${a.n}:${++count.current}`,
       label: a.label,
-      placeholder: t(asked ? "notes.ask.more" : "notes.ask.placeholder"),
+      placeholder: asked ? "" : t("notes.ask.placeholder"),
       chips: asked ? [t("notes.ask.chip.simpler"), t("notes.ask.chip.example"), t("notes.ask.chip.why")] : [t("notes.ask.chip.short"), t("notes.ask.chip.rephrase"), t("notes.ask.chip.bullets")],
       stays: true,
       send: async (words) => {

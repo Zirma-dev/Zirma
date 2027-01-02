@@ -44,7 +44,7 @@ function setup(locale: "zh" | "en" = "en", links?: GoalLinks, browser?: GoalBrow
   return { world, notes, library, todos, op, goal, detail, write, tool };
 }
 
-test("a goal is read as it stands: its to-dos, what is at hand, its links, its workbenches, and the folder's pages", async () => {
+test("a goal is read as it stands: its to-dos, its links, its workbenches, and the folder's pages", async () => {
   const { world, library, todos, op, goal, detail, write, tool } = setup();
   const id = goal("Cover the common patterns before March", "Interviews");
   const folder = detail(id).folder, overview = detail(id).pages.overview!;
@@ -68,8 +68,7 @@ test("a goal is read as it stands: its to-dos, what is at hand, its links, its w
   const reading = readingOf(world, { library, todos }, id);
   assert.equal(reading.overview, overview);
   assert.equal(reading.open, null, "read from nowhere in it: nothing is open");
-  // A doors block of before is the goal's links: a door to a site is one kept at hand, a door to a page of the folder a page at hand.
-  assert.deepEqual(reading.hand, ["Problem bank → https://problems.example.com/all", `Plan → [page:${folder}/Plan]`]);
+  // A doors block of before is the goal's links: a door to a page of the folder is none, as the page is listed in the folder.
   assert.deepEqual([reading.links, reading.borrowed], [["Problem bank → https://problems.example.com/all"], ["Sorting → [page:Sorting]"]]);
   assert.deepEqual(reading.benches, [{ name: "Write the cache", holds: [`LRU write-up → [page:${folder}/LRU write-up]`, "the main thread"] }], "one put away is not listed");
   assert.deepEqual(reading.pages, [`${folder}/LRU write-up`, `${folder}/Plan`, `${folder}/Sub/Deeper`], "the goal's own file and its overview are not pages to list");
@@ -79,9 +78,6 @@ test("a goal is read as it stands: its to-dos, what is at hand, its links, its w
     "Next, its open to-dos:",
     `  - todo:${lru}  Finish 146: eviction in put (due ${saidDay("2026-12-20")})`,
     `  - todo:${wait}  Referral (waiting on a senior, 0 day(s))`,
-    "Kept at hand by the user:",
-    "  - Problem bank → https://problems.example.com/all",
-    `  - Plan → [page:${folder}/Plan]`,
     "Its links, in the user's order:",
     "  - Problem bank → https://problems.example.com/all",
     "Pages it has from elsewhere in the notes:",
@@ -140,7 +136,6 @@ test("a goal's links are read as their rows say them, with what Links says of ea
   ];
   const reading = readingOf(world, { library, links }, id);
   assert.deepEqual(reading.links, said, "a row that leads nowhere is left out; one Links does not hold says only what its row does");
-  assert.deepEqual(reading.hand, said.slice(0, 1));
   // Without Links (a home node put together without it), the rows alone.
   assert.deepEqual(readingOf(world, { library }, id).links.slice(0, 2), ["https://course.example.edu/lecture-9 → https://course.example.edu/lecture-9", "My name for it → https://blog.example.org/lru-ways"]);
   assert.ok((await tool("goal_read", { goal: id })).includes(`Its links, in the user's order:\n  - ${said[0]}\n`), "the tool reads Links too");

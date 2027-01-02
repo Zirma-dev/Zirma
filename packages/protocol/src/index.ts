@@ -471,9 +471,10 @@ export interface UpdateConversationRequest {
 
 export interface SteerRequest { requestId: string; text: string }
 
-/** A model an engine can run, for choosing one per conversation. */
+/** A model an engine can run, for choosing one per conversation. `subscription`: it is signed in to with an account and
+ * uses that account's plan; without it, an API that is paid for by itself (or a model on this computer). */
 export interface EngineModel {
-  id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number;
+  id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number; subscription?: boolean;
   /** Its service may be told what Zirma's own Google client reads (docs/design/google-mcp.md §3), so it can go on with a
    * conversation that is `guarded`. Absent from a home node older than this field. */
   listed?: boolean;

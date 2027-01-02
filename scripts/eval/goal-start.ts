@@ -17,7 +17,7 @@ import { getRun, listAutomations, listOpenProposals, listRunReceipts, partsOf, s
 import { createPiEngine } from "@zirma/engine-pi";
 import { createGoal, createGoalsModule, goalDetail, type FoundItem, type GoalDetail, type LinkLike } from "@zirma/module-goals";
 import { createNotesModule, createPage } from "@zirma/module-notes";
-import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
+import { addTodo, deleteTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { openHome } from "@zirma/server";
 
 /** A page or a link of the made-up user's. `for`: the goals it truly fits; `near`: those it may be shown for or not. */
@@ -149,7 +149,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
   const links = scenario.has.filter((mine) => mine.url).map((mine): LinkLike => ({ url: mine.url!, title: mine.name, state: "unread", description: mine.text, topic: mine.topic }));
   const goals = createGoalsModule({
     notes, links: () => links, todos: (world) => listTodos(world, { includeDone: true }),
-    todoList: { add: (world, todo) => addTodo(world, todo).todo, remove: (world, id) => { deleteTodo(world, { id }); } },
+    todoList: { add: (world, todo) => addTodo(world, todo).todo, mark: (world, id, status) => { updateTodo(world, { id }, { status }); }, remove: (world, id) => { deleteTodo(world, { id }); } },
   });
   const home = openHome({ dataDir: options.root, engine, modules: [todoModule, notes, goals], log: () => undefined });
   const { world } = home, turns: Outcome[] = [];

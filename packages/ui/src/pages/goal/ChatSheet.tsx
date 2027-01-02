@@ -23,7 +23,7 @@ import { ThreadContext } from "./thread.ts";
 import { drawnHere, givenHere } from "./ThreadTurn.tsx";
 
 /** What a conversation on the folder is drawn with (the Chats page's own, PageProps.chat). */
-export type SheetChat = Pick<ChatProps, "highlighted" | "pageTitle" | "automationTitle" | "onEvent" | "onView" | "onArchive">;
+export type SheetChat = Pick<ChatProps, "highlighted" | "preferredModel" | "pageTitle" | "automationTitle" | "onEvent" | "onView" | "onArchive">;
 
 /** Where "Keep in notes" saves it: the notes' library, the pages the saving reads besides the conversation (what it was
  * about), what the page is first called after, and the page it goes under. */

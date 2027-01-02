@@ -1,5 +1,5 @@
 /** What the user folded or unfolded in the goals' sides (Side.tsx), stored on this device: the shelf's tree (ShelfTree.tsx),
- * a goal's notes, its links and its conversations (GoalSide.tsx). A row nobody touched is as it starts. */
+ * a goal's notes, its links, the groups its links are in, and its conversations (GoalSide.tsx). A row nobody touched is as it starts. */
 import { useMemo, useSyncExternalStore } from "react";
 import { readValue, writeValue } from "./deviceStore.ts";
 
@@ -30,8 +30,9 @@ export function useFolds(): (row: string, starts: boolean) => Fold {
 type Group = "chat" | "page" | "web";
 const GROUPS: Record<Group, string> = { chat: "chats", page: "notes", web: "links" };
 export const groupRow = (goal: string, kind: Group): string => `${GROUPS[kind]}:${goal}`;
-/** Something came to a group: it is unfolded, so it is seen there. */
-export function unfoldGroup(goal: string, kind: Group): void {
-  const row = groupRow(goal, kind);
-  if (said()[row] === false) set(row, true);
+/** One of the groups the user put a goal's links in, by its name. */
+export const linkGroupRow = (goal: string, name: string): string => `${groupRow(goal, "web")}:${name}`;
+/** Something came to a group, and there to one of the user's own (`inside`): they are unfolded, so it is seen there. */
+export function unfoldGroup(goal: string, kind: Group, inside?: string): void {
+  for (const row of [groupRow(goal, kind), ...(inside === undefined ? [] : [linkGroupRow(goal, inside)])]) if (said()[row] === false) set(row, true);
 }

@@ -7,13 +7,7 @@ import type { NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
 import { startAgain, stopForArchive } from "./archive.ts";
 import { goalOf, indexGoals, listGoals, saveOwn } from "./domain.ts";
-
-/** A list with the ones named put in that order, each in a place one of them had: what is not named stays where it is. */
-function inOrder(now: readonly string[], named: readonly string[]): string[] {
-  const wanted = [...new Set(named)].filter((one) => now.includes(one)), taken = new Set(wanted);
-  let next = 0;
-  return now.map((one) => (taken.has(one) ? wanted[next++]! : one));
-}
+import { inOrder } from "./types.ts";
 
 /** A group's name as it is kept: the name of one there is, however a file has it; of a new one, on one line. */
 function groupName(said: string, now: readonly string[]): string {

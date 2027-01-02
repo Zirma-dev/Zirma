@@ -1,0 +1,31 @@
+/* The model, thinking and speed in a conversation's input (TalkTuning.tsx). The chips are the composer's (styles.css
+   `.pick`): plain words until pointed at. */
+.talk-tuning { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--s-2); }
+.talk-tuning[data-loading] { visibility: hidden; }
+.talk-tuning .choice-long { display: none; }
+.talk-tuning .choice-short { display: inline; }
+.talk-tuning > .session-tuning { flex: none; margin: 0; }
+.talk-tuning > .session-tuning > span { display: none; }
+/* Thinking and speed, above the whole input: what is being written stays in sight while they are chosen. */
+.composer:has(.talk-tuning) { position: relative; }
+.talk-tuning > .session-tuning-options:not([hidden]) {
+  position: absolute; z-index: 6; left: 0; bottom: calc(100% + var(--s-8)); flex-wrap: nowrap; gap: var(--s-4); padding: var(--s-4);
+  border: 0; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft);
+}
+.talk-tuning > .session-tuning-options > .pick { flex: none; height: 32px; }
+/* While a turn is at work and words are typed, "send after this turn" needs the row: in the panel, as on a narrow page
+   (styles.css), the buttons then take a line of their own under the model. */
+.zirma:not(.ch-open) .composer-bar:has(.send-after) { flex-wrap: wrap; row-gap: var(--s-2); }
+.zirma:not(.ch-open) .composer-bar:has(.send-after) > .grow { flex-basis: 100%; height: 0; }
+.zirma:not(.ch-open) .composer-bar:has(.send-after) > .composer-send-actions { margin-left: auto; }
+/* The one-time tip over the + (page-pick.css) stands above the input, clear of its one line, and goes once there are words. */
+.composer:has(.talk-tuning) .pick-tip { bottom: calc(100% + 50px); }
+.composer[data-written]:has(.talk-tuning) .pick-tip { display: none; }
+/* In the ask bar it stands at the far end, and the words keep most of the bar. */
+.ask-form .talk-tuning { max-width: 42%; }
+.ask-form .talk-tuning > .session-tuning-options:not([hidden]) { left: auto; right: 0; }
+/* A narrow sheet of a goal: the model by its mark alone (its name is in the button's title), so the words have room. */
+@container page (max-width: 520px) { .ask-form .talk-tuning > .model-picker .choice-value { display: none; } }
+/* The Chats page has room to say what the second button is for. */
+@container page (min-width: 720px) { .composer .talk-tuning > .session-tuning > span { display: inline; } }
+@media (pointer: coarse) { .talk-tuning .pick { min-height: 44px; } .talk-tuning > .session-tuning { min-width: 44px; justify-content: center; } }

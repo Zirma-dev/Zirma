@@ -109,7 +109,7 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
     if (!line) return;
     line.attach({
       key: `draft:${proposal.id}`, label: t(kind === "picture" ? "thread.changing.picture" : "thread.changing.route"),
-      placeholder: t(kind === "picture" ? "thread.changeSay.picture" : "thread.changeSay.route"),
+      placeholder: t("thread.changeSay"),
       send: async (text) => {
         const runId = await line.revise(proposal.id, text, { id: proposal.id, title: proposal.title.slice(0, 200) });
         if (runId) setChanged((was) => [...was, { runId, request: text.trim() }]);

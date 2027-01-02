@@ -110,8 +110,8 @@ export interface TurnLinks { open(module: string, view: string): void; title(key
  * `slim`: a chat, which does not list its steps: what the turn thought is one line over the reply.
  * `said`: what the user said, when the turn's message is more than that (a change asked of a draft carries the draft with
  * it; pages/goal/ThreadDrafts.tsx). `drawn`: the receipts its page draws under it, which it does not list
- * (Conversation.tsx `under`). */
-export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, links, slim, said, drawn, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; links?: TurnLinks; slim?: boolean; said?: string; drawn?(event: CoreEvent): boolean; onGrow(): void }) {
+ * (Conversation.tsx `under`). `ranOn`: the conversation's own model, for a turn that did not record what it ran on. */
+export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, links, slim, said, drawn, ranOn, preferredModel, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; links?: TurnLinks; slim?: boolean; said?: string; drawn?(event: CoreEvent): boolean; ranOn?: string | null; preferredModel?: string | null; onGrow(): void }) {
   const api = useClient();
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
@@ -207,7 +207,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
               </p>
             )}
             {!working && handOffs(activity).map((hand) => <HandOffCard key={hand.id} hand={hand} />)}
-            <RunFailure run={run} />
+            <RunFailure run={run} retry={versions?.again && editing === null ? { ranOn: model ?? ranOn, preferredModel, again: regenerate } : undefined} />
             {run.state === "cancelled" && <p className="quiet">{t("run.cancelled")}</p>}
             {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}
             {listed.length > 0 && (

@@ -18,15 +18,24 @@
  * elsewhere, conversations), and what the user keeps at hand (`| pin`), each in its own order (`overviewItems`). The benches'
  * order is one line of it (`benches: b3f…, b81…`).
  *
+ * The groups the user put the links in (§17.1) are blocks of their own, each with its name, in the groups' order; one
+ * with no rows is a group with nothing in it. A block that says none holds what is in no group:
+ *
+ * ```zirma
+ * widget: links
+ * group: Applications
+ * - https://jobs.example.org
+ * ```
+ *
  * What a device has open, how wide, and where it was read to is that device's own and never comes here. The pages are
  * the truth; `goal_goals.benches` is the index of the benches, read again with the folder (domain.ts `indexGoals`).
  * What the user does to them is benches.ts. */
 import { existsSync, readdirSync } from "node:fs";
 import { localDate, newId, type Migration, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
-import { asLinks, benchText, kindNow, newWidget, parsePage, readLink, rowsOf, setProperty, WIDGET_LANG, widgetOf, withRows, writeLink, writeWidget, type DeskLink, type DoorTo } from "@zirma/module-notes/markdown";
+import { asLinks, benchText, kindNow, newWidget, parsePage, propOf, readLink, readWidget, rowsOf, setProperty, WIDGET_LANG, widgetOf, withProp, withRows, writeLink, writeWidget, type DeskLink, type DoorTo } from "@zirma/module-notes/markdown";
 import { OLD_UNNAMED, UNNAMED } from "./names.ts";
-import { rowUrl, sameItem, type BenchItem, type GoalBench, type GoalItems } from "./types.ts";
+import { inOrder, rowUrl, sameItem, type BenchItem, type GoalBench, type GoalItems, type KeptItem } from "./types.ts";
 
 export const BENCHES_MIGRATIONS: Migration[] = [{
   id: "goal:4",
@@ -82,41 +91,63 @@ function itemOf(library: Library, folder: string, { name, to, found }: DeskLink)
 /** One row of a page's lists: its words, the item it leads to (null: none of the user's), and whether it is marked as
  * kept at hand. */
 interface Row { text: string; item: BenchItem | null; pin: boolean }
-/** A page's lists, each its rows in order. A `doors` block of before is read as the links it is. */
-function listsIn(library: Library, folder: string, text: string): Row[][] {
-  return parsePage(text).blocks.flatMap(({ block }) => {
-    const widget = widgetOf(block);
-    if (!widget || kindNow(widget.kind) !== "links") return [];
-    return [rowsOf(asLinks(widget)).map((row): Row => { const link = readLink(row); return { text: row, item: link && itemOf(library, folder, link), pin: !!link?.pin }; })];
-  });
-}
+/** The setting of a list that makes it a group of the user's links: what they called it. */
+const GROUP = "group";
+/** One of a page's lists: the group it is (null: none), and its rows in order. `at`: which of the lists in the page it
+ * is; one not written yet has none. */
+interface List { at?: number; group: string | null; rows: Row[] }
+
+/** The blocks of a page that are lists. A `doors` block of before is read as the links it is. */
+const listBlocks = (body: string) => parsePage(body).blocks.flatMap((source) => {
+  const widget = widgetOf(source.block);
+  return widget && kindNow(widget.kind) === "links" ? [{ source, widget: asLinks(widget) }] : [];
+});
+/** A page's lists, in order. */
+const listsIn = (library: Library, folder: string, text: string): List[] => listBlocks(text).map(({ widget }, at) => ({
+  at, group: propOf(widget, GROUP) || null,
+  rows: rowsOf(widget).map((row): Row => { const link = readLink(row); return { text: row, item: link && itemOf(library, folder, link), pin: !!link?.pin }; }),
+}));
+const allRows = (lists: readonly List[]): Row[] => lists.flatMap((list) => list.rows);
 const rowFor = (item: BenchItem, pin = false): Row => ({ text: writeLink({ name: item.name ?? "", to: doorOf(item), pin }), item, pin });
 
-/** The page with the rows of its lists as `change` leaves them; every other character stays as it was. A page with no
- * list gets one after everything, once there is a row for it. */
-function changingLists(library: Library, folder: string, text: string, change: (lists: Row[][]) => Row[][]): string {
+/** The page with its lists as `change` leaves them; every other character stays as it was. In another order, they
+ * change places among themselves, and what stands between them stays. A new one is written after the one before it, and
+ * in a page with none, after everything; with nothing to say it is not written. */
+function changingLists(library: Library, folder: string, text: string, change: (lists: readonly List[]) => readonly List[]): string {
   const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
-  const body = text.slice(bom.length), eol = body.includes("\r\n") ? "\r\n" : "\n";
-  const fenced = (words: string) => `\`\`\`${WIDGET_LANG}${eol}${words.split("\n").join(eol)}${eol}\`\`\``;
-  const was = listsIn(library, folder, body);
-  const next = change(was.length ? was : [[]]);
-  if (!was.length) {
-    const end = body.replace(/\s+$/, "");
-    return next[0]?.length ? `${bom}${end}${end ? `${eol}${eol}` : ""}${fenced(newWidget("links", { rows: next[0].map((row) => row.text) }))}${eol}` : text;
-  }
-  const blocks = parsePage(body).blocks.flatMap((source) => { const widget = widgetOf(source.block); return widget && kindNow(widget.kind) === "links" ? [{ source, widget }] : []; });
-  return bom + blocks.reduceRight((out, { source, widget }, nth) => {
-    const rows = next[nth].map((row) => row.text);
-    if (rows.join("\n") === was[nth].map((row) => row.text).join("\n")) return out;
-    return out.slice(0, source.start) + fenced(writeWidget(withRows(asLinks(widget), rows))) + out.slice(source.end);
+  const body = text.slice(bom.length), eol = body.includes("\r\n") ? "\r\n" : "\n", gap = `${eol}${eol}`;
+  const blocks = listBlocks(body), was = listsIn(library, folder, body);
+  const next = change(was).filter((list) => list.at !== undefined || list.group !== null || list.rows.length);
+  /** A list as its block: as it is in the page while nothing in it changed. */
+  const written = (list: List): string => {
+    const old = list.at === undefined ? null : was[list.at], from = list.at === undefined ? null : blocks[list.at];
+    if (old && from && old.group === list.group && old.rows.length === list.rows.length && old.rows.every((row, nth) => row.text === list.rows[nth].text)) return body.slice(from.source.start, from.source.end);
+    const widget = from?.widget ?? readWidget(newWidget("links"))!;
+    const words = writeWidget(withRows((old?.group ?? null) === list.group ? widget : withProp(widget, GROUP, list.group), list.rows.map((row) => row.text)));
+    return `\`\`\`${WIDGET_LANG}${eol}${words.split("\n").join(eol)}${eol}\`\`\``;
+  };
+  const places = next.flatMap((list) => list.at ?? []).sort((a, b) => a - b), into = new Map(places.map((place) => [place, [] as string[]]));
+  let turn = -1;
+  for (const list of next) { if (list.at !== undefined) turn += 1; into.get(places[Math.max(turn, 0)])?.push(written(list)); }
+  const out = blocks.reduceRight((page, { source }, at) => {
+    const here = into.get(at), before = page.slice(0, source.start), after = page.slice(source.end);
+    if (here) return before + here.join(gap) + after;
+    const rest = after.replace(/^(?:[ \t]*\r?\n)+/, "");
+    return rest ? before + rest : `${before.trimEnd()}${eol}`;
   }, body);
+  if (places.length || !next.length) return bom + out;
+  const end = out.trimEnd();
+  return `${bom}${end}${end && gap}${next.map(written).join(gap)}${eol}`;
 }
 
 /* ── A workbench's two ── */
 
+/** Where what is in no group goes while a page has no list for it. */
+const NO_GROUP: List = { group: null, rows: [] };
+
 /** What a page lists, in its order; a row that leads nowhere is left out and stays in the file. */
 export function itemsOf(library: Library, folder: string, text: string): BenchItem[] {
-  return listsIn(library, folder, text).flat().flatMap((row) => (row.item ? [row.item] : []))
+  return allRows(listsIn(library, folder, text)).flatMap((row) => (row.item ? [row.item] : []))
     .filter((item, at, all) => all.findIndex((one) => sameItem(one, item)) === at);
 }
 
@@ -124,10 +155,10 @@ export function itemsOf(library: Library, folder: string, text: string): BenchIt
  * written; a row that leads to nothing of the user's stays, after them. */
 export function holding(library: Library, folder: string, text: string, items: readonly BenchItem[]): string {
   return changingLists(library, folder, text, (lists) => {
-    const rows = lists.flat();
+    const rows = allRows(lists);
     const mine = items.filter((item, at) => items.findIndex((one) => sameItem(one, item)) === at)
       .map((item) => rows.find((row) => row.item && sameItem(row.item, item)) ?? rowFor(item));
-    return lists.map((list, nth) => [...(nth ? [] : mine), ...list.filter((row) => !row.item)]);
+    return (lists.length ? lists : [NO_GROUP]).map((list, nth) => ({ ...list, rows: [...(nth ? [] : mine), ...list.rows.filter((row) => !row.item)] }));
   });
 }
 
@@ -155,68 +186,98 @@ function rowsIn(folder: string, rows: readonly Row[], list: ItemList): number[] 
   return found.sort((a, b) => a - b);
 }
 
-/** What the overview lists, both ways. */
+/** What the overview lists, both ways, and the groups its links are in. */
 export function overviewItems(library: Library, folder: string, overview: string): GoalItems {
-  const rows = listsIn(library, folder, overview).flat();
-  const read = (list: ItemList) => rowsIn(folder, rows, list).map((at) => rows[at].item!);
-  return { kept: read("kept"), hand: read("hand") };
-}
-
-/** The lists' rows as one, changed by `change`, and back in their blocks: a row stays in the block it was in, and a new
- * one is in the block of the row it was put before, else in the first. */
-function changingRows(library: Library, folder: string, overview: string, change: (rows: Row[]) => Row[]): string {
-  return changingLists(library, folder, overview, (lists) => {
-    const blockOf = new Map(lists.flatMap((list, nth) => list.map((row) => [row, nth] as const)));
-    const next = change(lists.flat());
-    const out: Row[][] = lists.map(() => []);
-    next.forEach((row, at) => out[blockOf.get(row) ?? blockOf.get(next.slice(at).find((one) => blockOf.has(one))!) ?? 0].push(row));
-    return out;
-  });
-}
-
-/** The overview with these in one of its lists, before the item `before` there, else after all of them; the ones there
- * already are passed over. What is put at hand is the goal's too, by a row of its own: each list has its own order. */
-export function withItems(library: Library, folder: string, overview: string, list: ItemList, items: readonly BenchItem[], before?: BenchItem): string {
-  const put = (rows: Row[], into: ItemList, item: BenchItem, before?: BenchItem): Row[] => {
-    if (into === "kept" && inFolder(folder, item)) return rows;
-    const mine = rowsIn(folder, rows, into);
-    if (mine.some((at) => sameItem(rows[at].item!, item))) return rows;
-    // Said by the name it goes by already, when it has a row in the other list.
-    const name = item.name ?? rows.find((row) => row.item && sameItem(row.item, item))?.item?.name;
-    const at = (before && mine.find((one) => sameItem(rows[one].item!, before))) ?? rows.length;
-    return rows.toSpliced(at, 0, rowFor({ ...item, ...(name ? { name } : {}) }, into === "hand"));
+  const lists = listsIn(library, folder, overview), rows = allRows(lists), groupAt = lists.flatMap((list) => list.rows.map(() => list.group));
+  const groups = groupsOf(lists);
+  return {
+    kept: rowsIn(folder, rows, "kept").map((at): KeptItem => ({ ...rows[at].item!, ...(groupAt[at] === null ? {} : { group: groupAt[at] }) })),
+    hand: rowsIn(folder, rows, "hand").map((at) => rows[at].item!),
+    ...(groups.length ? { groups } : {}),
   };
-  return changingRows(library, folder, overview, (was) => {
-    const theirs = list === "hand" ? items.reduce((rows, item) => put(rows, "kept", item), was) : was;
-    return items.reduce((rows, item) => put(rows, list, item, before), theirs);
+}
+
+/** Where an item goes in the goal's own list: before another, in the group that one is in; else last in a group, and with
+ * none said, last of those in none. */
+export interface ItemPlace { before?: BenchItem; group?: string }
+
+/** The groups the lists are, each once, in the user's order. */
+const groupsOf = (lists: readonly List[]): string[] => [...new Set(lists.flatMap((list) => list.group ?? []))];
+/** The lists with one for this group, after the others or before the one that is `at` among them; the one for what is in
+ * no group goes first. */
+function withGroup(lists: readonly List[], group: string | null, at?: number): readonly List[] {
+  if (lists.some((list) => list.group === group)) return lists;
+  if (group === null) return [NO_GROUP, ...lists];
+  const next = at === undefined ? undefined : groupsOf(lists)[at], place = next === undefined ? lists.length : lists.findIndex((list) => list.group === next);
+  return lists.toSpliced(place, 0, { group, rows: [] });
+}
+/** The lists with a row put in: before one of `mine`, when that is in the group said or none is; else last in the group. */
+function withRow(lists: readonly List[], row: Row, mine: readonly Row[], { before, group }: ItemPlace): readonly List[] {
+  const next = before && mine.find((one) => sameItem(one.item!, before)), home = next && lists.find((list) => list.rows.includes(next));
+  if (next && home && (group === undefined || home.group === group)) return lists.map((list) => (list === home ? { ...list, rows: list.rows.toSpliced(list.rows.indexOf(next), 0, row) } : list));
+  const all = withGroup(lists, group ?? null), last = all.find((list) => list.group === (group ?? null));
+  return all.map((list) => (list === last ? { ...list, rows: [...list.rows, row] } : list));
+}
+/** The rows of one of the two lists, as they are. */
+const mineIn = (folder: string, lists: readonly List[], list: ItemList): Row[] => { const rows = allRows(lists); return rowsIn(folder, rows, list).map((at) => rows[at]); };
+
+/** The overview with these in one of its lists, each in its place there; the ones there already are passed over. What is
+ * put at hand is the goal's too, by a row of its own: each list has its own order. */
+export function withItems(library: Library, folder: string, overview: string, list: ItemList, items: readonly BenchItem[], place: ItemPlace = {}): string {
+  const put = (lists: readonly List[], into: ItemList, item: BenchItem, where: ItemPlace): readonly List[] => {
+    if (into === "kept" && inFolder(folder, item)) return lists;
+    const mine = mineIn(folder, lists, into);
+    if (mine.some((row) => sameItem(row.item!, item))) return lists;
+    // Said by the name it goes by already, when it has a row in the other list.
+    const name = item.name ?? allRows(lists).find((row) => row.item && sameItem(row.item, item))?.item?.name;
+    return withRow(lists, rowFor({ ...item, ...(name ? { name } : {}) }, into === "hand"), mine, where);
+  };
+  return changingLists(library, folder, overview, (was) => {
+    const theirs = list === "hand" ? items.reduce((lists, item) => put(lists, "kept", item, {}), was) : was;
+    // Before one that is there already, not one of these: put in one at a time, they stay in the order they came in.
+    const { before, group } = place, there = before && mineIn(folder, theirs, list).some((row) => sameItem(row.item!, before));
+    return items.reduce((lists, item) => put(lists, list, item, there ? place : { group }), theirs);
   });
 }
+
+/** The lists with these of what the goal has put in another place of its own list; one it has not is passed over. */
+const placed = (folder: string, was: readonly List[], items: readonly BenchItem[], place: ItemPlace): readonly List[] => items.reduce((lists, item) => {
+  const all = apart(folder, lists), mine = mineIn(folder, all, "kept"), row = mine.find((one) => sameItem(one.item!, item));
+  if (!row || (place.before && sameItem(row.item!, place.before))) return lists;
+  return withRow(all.map((list) => (list.rows.includes(row) ? { ...list, rows: list.rows.filter((one) => one !== row) } : list)), row, mine, place);
+}, was);
+/** The overview with these of what the goal has dragged to another place of its own list. */
+export const withItemsPlaced = (library: Library, folder: string, overview: string, items: readonly BenchItem[], place: ItemPlace): string =>
+  changingLists(library, folder, overview, (was) => placed(folder, was, items, place));
 
 /** The overview without these in one of its lists. Taken off the goal, they are not at hand either; no longer at hand, a
  * web page or a page from elsewhere is still the goal's. */
 export function withoutItems(library: Library, folder: string, overview: string, list: ItemList, items: readonly BenchItem[]): string {
-  return changingRows(library, folder, overview, (rows) => {
+  return changingLists(library, folder, overview, (lists) => {
+    const rows = allRows(lists);
     const gone = (row: Row) => !!row.item && items.some((one) => sameItem(one, row.item!));
-    if (list === "kept") return rows.filter((row) => !gone(row) || inFolder(folder, row.item!));
     const own = (item: BenchItem) => rows.some((row) => row.item && !row.pin && sameItem(row.item, item));
-    return rows.flatMap((row) => {
-      if (!gone(row) || !atHand(folder, row)) return [row];
+    const left = (row: Row): Row[] => {
+      if (!gone(row)) return [row];
+      if (list === "kept") return inFolder(folder, row.item!) ? [row] : [];
+      if (!atHand(folder, row)) return [row];
       return inFolder(folder, row.item!) || own(row.item!) ? [] : [rowFor(row.item!)];
-    });
+    };
+    return lists.map((one) => ({ ...one, rows: one.rows.flatMap(left) }));
   });
 }
 
 /** An overview's lists with a row of its own for everything the goal has: what an overview from before the two orders only marks
  * as at hand gets one, right before that. */
-function apart(folder: string, lists: Row[][]): Row[][] {
-  const rows = lists.flat(), shared = new Set(rowsIn(folder, rows, "kept").map((at) => rows[at]).filter((row) => row.pin));
-  return lists.map((list) => list.flatMap((row) => (shared.has(row) ? [rowFor(row.item!), row] : [row])));
+function apart(folder: string, lists: readonly List[]): List[] {
+  const shared = new Set(mineIn(folder, lists, "kept").filter((row) => row.pin));
+  return lists.map((list) => ({ ...list, rows: list.rows.flatMap((row) => (shared.has(row) ? [rowFor(row.item!), row] : [row])) }));
 }
 /** The overview with these of one of its lists in this order, in the places they have there now; every other row stays
  * where it is. */
 export function withItemsInOrder(library: Library, folder: string, overview: string, list: ItemList, items: readonly BenchItem[]): string {
   return changingLists(library, folder, overview, (was) => {
-    const lists = apart(folder, was), rows = lists.flat(), mine = rowsIn(folder, rows, list);
+    const lists = apart(folder, was), rows = allRows(lists), mine = rowsIn(folder, rows, list);
     const wanted = items.flatMap((item) => mine.find((at) => sameItem(rows[at].item!, item)) ?? []).filter((at, nth, all) => all.indexOf(at) === nth);
     const places = [...wanted].sort((a, b) => a - b);
     // In that order already: nothing is written.
@@ -224,9 +285,37 @@ export function withItemsInOrder(library: Library, folder: string, overview: str
     const next = rows.slice();
     places.forEach((place, nth) => { next[place] = rows[wanted[nth]]; });
     let from = 0;
-    return lists.map((one) => next.slice(from, (from += one.length)));
+    return lists.map((one) => ({ ...one, rows: next.slice(from, (from += one.rows.length)) }));
   });
 }
+
+/* ── The groups of its links (§17.1) ── */
+
+/** The overview with a group of this name, `at` its place among the others, and these of the goal's links in it. */
+export const withLinkGroup = (library: Library, folder: string, overview: string, { name, at, items = [] }: { name: string; at?: number; items?: readonly BenchItem[] }): string =>
+  changingLists(library, folder, overview, (was) => placed(folder, withGroup(was, name, at), items, { group: name }));
+/** The overview with a group called something else. */
+export const withLinkGroupNamed = (library: Library, folder: string, overview: string, name: string, to: string): string =>
+  changingLists(library, folder, overview, (was) => was.map((list) => (list.group === name ? { ...list, group: to } : list)));
+/** The overview with its groups in this order; one the order leaves out keeps its place. */
+export function withLinkGroupsInOrder(library: Library, folder: string, overview: string, names: readonly string[]): string {
+  return changingLists(library, folder, overview, (was) => {
+    const order = inOrder(groupsOf(was), names), grouped = order.flatMap((name) => was.filter((list) => list.group === name));
+    let next = 0;
+    return was.map((list) => (list.group === null ? list : grouped[next++]));
+  });
+}
+/** The overview without a group: what was in it is in none, after what was in none before. */
+export function withoutLinkGroup(library: Library, folder: string, overview: string, name: string): string {
+  return changingLists(library, folder, overview, (was) => {
+    const freed = was.filter((list) => list.group === name), home = was.find((list) => list.group === null) ?? freed[0];
+    if (!home) return was;
+    const rows = allRows([...(home.group === null ? [home] : []), ...freed]);
+    return was.filter((list) => list === home || list.group !== name).map((list) => (list === home ? { ...list, group: null, rows } : list));
+  });
+}
+/** What an overview calls its groups of links, in order. */
+export const linkGroupsIn = (library: Library, folder: string, overview: string): string[] => groupsOf(listsIn(library, folder, overview));
 
 /* ── A bench's page ── */
 

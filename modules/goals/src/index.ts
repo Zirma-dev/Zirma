@@ -11,7 +11,7 @@
  * The module holds no goal of its own: every goal, its words and its deadline are the user's. */
 import { actingTurn, defineModule, defineOp, defineQuery, defineTool, orElse, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { asRefused, type NotesPages } from "@zirma/module-notes";
-import { addItems, changeBench, goalItems, holdOnBench, makeBench, orderBenches, removeBench, restoreBench, sortItems, takeItems } from "./benches.ts";
+import { addItems, changeBench, goalItems, holdOnBench, makeBench, makeLinkGroup, orderBenches, orderLinkGroups, placeLinks, removeBench, removeLinkGroup, renameLinkGroup, restoreBench, sortItems, takeItems } from "./benches.ts";
 import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, LINE_OP, listGoals, MIGRATIONS, NEXT_OP, notePlace, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
 import { CALLED, NAMES } from "./names.ts";
 import { renameOld } from "./old-names.ts";
@@ -19,7 +19,7 @@ import { ASK_THERE, askedFrom, readingOf, EYE, formatOpen, formatReading, READ_N
 import { isItemRef, putItem, takeItem } from "./given.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { lookByLetter, lookFor, offerFound, FOUND_MAX } from "./look.ts";
-import { addNext, proposeNext, takeNext, takeTold, NEXT_MAX, type GoalTodoList } from "./next.ts";
+import { addNext, markNext, proposeNext, takeNext, takeTold, NEXT_MAX, type GoalTodoList } from "./next.ts";
 import { keepPurpose, setLine } from "./purpose.ts";
 import { resultsOf } from "./results.ts";
 import { archiveGoal, listGroups, makeGroup, orderGroups, placeGoals, removeGroup, renameGroup, startReturned, unarchiveGoal } from "./shelf.ts";
@@ -74,7 +74,7 @@ const oneOf = <T extends string>(values: readonly T[]) => Type.Union(values.map(
 /** A workbench's id, made on the device that makes the bench (it is part of the bench's address). */
 const BenchId = Type.String({ pattern: "^[A-Za-z0-9_-]{1,64}$" });
 const BenchName = Type.String({ maxLength: BENCH_MAX });
-/** A group on the shelf, by its name. One a file was given by hand may be longer than one made here. */
+/** A group on the shelf, or of a goal's links, by its name. One a file was given by hand may be longer than one made here. */
 const GroupName = Type.String({ minLength: 1, maxLength: 500 });
 const ItemName = Type.Optional(Type.String({ maxLength: 500 }));
 const Item = Type.Union([
@@ -312,7 +312,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       // The goal's own lists: what it has from outside its folder (`kept`), and what is at hand (`hand`).
       defineOp({
         name: "goal.list_add",
-        input: Type.Object({ ...Target, list: List, items: Items, before: Type.Optional(Item) }),
+        input: Type.Object({ ...Target, list: List, items: Items, before: Type.Optional(Item), group: Type.Optional(GroupName) }),
         run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => addItems(world, options.notes, goal, input)),
       }),
       defineOp({
@@ -325,12 +325,48 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         input: Type.Object({ ...Target, list: List, items: Items }),
         run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => sortItems(world, options.notes, goal, input)),
       }),
+      // The groups a goal's links are in (docs/design/desk.md §17.1): names the user gave, each with links in it or none.
+      defineOp({
+        name: "goal.link_place",
+        input: Type.Object({ ...Target, items: Items, before: Type.Optional(Item), group: Type.Optional(GroupName) }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => placeLinks(world, options.notes, goal, input)),
+      }),
+      defineOp({
+        name: "goal.link_group_make",
+        input: Type.Object({ ...Target, name: GroupName, at: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000 })), items: Type.Optional(Items) }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => makeLinkGroup(world, options.notes, goal, input)),
+      }),
+      defineOp({
+        name: "goal.link_group_rename",
+        input: Type.Object({ ...Target, name: GroupName, to: GroupName }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => renameLinkGroup(world, options.notes, goal, input)),
+      }),
+      defineOp({
+        name: "goal.link_group_order",
+        input: Type.Object({ ...Target, names: Type.Array(GroupName, { maxItems: 1000 }) }),
+        run: (world, input) => inLibrary(world, input.library, () => orderLinkGroups(world, options.notes, input.id, input.names)),
+      }),
+      defineOp({
+        // Its links stay, in no group.
+        name: "goal.link_group_remove",
+        input: Type.Object({ ...Target, name: GroupName }),
+        run: (world, input) => inLibrary(world, input.library, () => removeLinkGroup(world, options.notes, input.id, input.name)),
+      }),
       defineOp({
         name: "goal.todo_add",
         input: Type.Object({ ...Target, title: Type.String({ minLength: 1, maxLength: 500 }) }),
         run: (world, input) => refusing(() => {
           checkedPages(world, options.notes, input.id, input.library);
           return addNext(world, options.todos, options.todoList, { id: input.id, title: input.title });
+        }),
+      }),
+      defineOp({
+        // The to-do the user is at now, one in a goal (next.ts).
+        name: "goal.todo_mark",
+        input: Type.Object({ ...Target, todo: Type.String({ minLength: 1, maxLength: 64 }), doing: Type.Boolean() }),
+        run: (world, input) => refusing(() => {
+          checkedPages(world, options.notes, input.id, input.library);
+          return markNext(world, options.todos, options.todoList, input);
         }),
       }),
       defineOp({
@@ -414,7 +450,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       "The same with a link they saved or a page of their notes: when they tell you to put it on a goal (“put it here”, “add this one”), do it at once with goal_attach, without asking first; a link they have not saved is saved first, with link_save. goal_detach takes one off.",
       "goal_hands says whose hands a goal's work is in now: the user's, someone they wait on, or yours (automations).",
       "Each goal's folder has a short note you keep (Now): where they left off, what happened since, what is next. It is written again by itself after the goal has been left alone for a few minutes; goal_tidy asks for it now, when the user wants it brought up to date.",
-      "Each goal has its own to-dos, notes (the pages of its folder, which are pages of the notes, and some from elsewhere), links, a few items the user keeps at hand, workbenches (a name the user gave two items side by side), and one main thread. When the user asks from the Goals page with a goal open, goal_read, with no goal named, reads what is there and what they have open. Read it before answering what is here, what is next, or where something is, again for each message: what was read for an earlier one is out of date (in the main thread you are told it for every message, and need not). What is next in a goal is first of all its open to-dos: name every one, also those that wait on someone, before you say anything of the page the user has open. Read or change a page itself with the notes' tools. A web page can be open there too (in the Mac app); goal_web reads it, only for a site the user let you read there.",
+      "Each goal has its own to-dos, notes (the pages of its folder, which are pages of the notes, and some from elsewhere), links, workbenches (a name the user gave two items side by side), and one main thread. When the user asks from the Goals page with a goal open, goal_read, with no goal named, reads what is there and what they have open. Read it before answering what is here, what is next, or where something is, again for each message: what was read for an earlier one is out of date (in the main thread you are told it for every message, and need not). What is next in a goal is first of all its open to-dos: name every one, also those that wait on someone, before you say anything of the page the user has open. Read or change a page itself with the notes' tools. A web page can be open there too (in the Mac app); goal_web reads it, only for a site the user let you read there.",
     ].join(" "),
     tools: [
       defineTool({
@@ -491,7 +527,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       }),
       defineTool({
         name: "goal_read", label: "Read a goal", level: "read",
-        description: "Read a goal as the user has it now: its open to-dos and who is waited on, what they keep at hand, its links with where they lead and whether the user has looked at each, its workbenches with the two items each holds, the pages in its folder, and what the user has open there. In the goal's main thread, where you are told all of that, only what is open. Leave `goal` out when the user asks from a goal: it is that one.",
+        description: "Read a goal as the user has it now: its open to-dos and who is waited on, its links with where they lead and whether the user has looked at each, its workbenches with the two items each holds, the pages in its folder, and what the user has open there. In the goal's main thread, where you are told all of that, only what is open. Leave `goal` out when the user asks from a goal: it is that one.",
         parameters: Type.Object({ goal: Type.Optional(Type.String({ description: "The goal's id, or a distinctive part of its name. Left out: the goal the user is asking from" })) }),
         describe: (world, params) => said(() => readingOf(world, { library: notes(world).library, todos: options.todos }, params.goal).goal.name),
         execute: async (world, params) => {

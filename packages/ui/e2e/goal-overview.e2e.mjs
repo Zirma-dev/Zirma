@@ -1,9 +1,9 @@
 /** A goal's overview (docs/design/desk.md §17.1, §17.2): what opening its folder shows first on a wide window (760px
  * and up). Its icon and the user's sentence, both changed in place; then only what the side does not say: "Pick up", a picture
- * for each workbench in the order it is dragged to, renamed and let go from its ···, the archived ones folded; "Next", the
- * goal's own to-dos, the todo list's own, at most five until unfolded, none waited on, a day past as quiet as any; "At hand",
- * the notes and links the user put there, from the ＋, dragged from the side, or from a row's menu. An empty goal draws
- * no more than the names. What cannot be read says so and is tried again.
+ * for each workbench in the order it is dragged to, renamed and let go from its ···, the archived ones folded; and "Next", the
+ * goal's own to-dos, the todo list's own, at most five until unfolded, none waited on, a day past as quiet as any, ticked by
+ * the circle and made the one in progress by the name. What is dragged there from elsewhere becomes the goal's. An empty goal
+ * draws no more than the name. What cannot be read says so and is tried again.
  * A folder's address opens it even while the page's list of goals does not have it yet: one deleted from its card and
  * brought back by the line at the foot. Its page in the notes: goal-overview-in-notes.e2e.mjs.
  * In Chinese and English, light and dark, wide, on a tablet and at 760px; no words overlap.
@@ -15,17 +15,17 @@ import { goalWorld } from "./goalWorld.mjs";
 
 const SAID = {
   zh: {
-    on: "接着做", next: "接下来", hand: "手边", archived: "归档过的 1", more: "还有 2 件", add: "添一件", what: "这件事是为了什么？", sentence: "先把推导写明白", rename: "改名", drop: "不留了", dropped: (name) => `不留《${name}》了`, back: "放回来",
-    put: "放到手边", take: "从手边拿掉", taken: (name) => `从手边拿掉了《${name}》`, renamed: "再推一遍", todo: "问一下作业的格式", trashed: (name) => `已删除「${name}」`, side: "侧栏",
+    on: "接着做", next: "接下来", doing: "进行中", archived: "归档过的 1", more: "还有 2 件", add: "添一件", what: "这件事是为了什么？", sentence: "先把推导写明白", rename: "改名", drop: "不留了", dropped: (name) => `不留《${name}》了`, back: "放回来",
+    keep: "收进这个主题", renamed: "再推一遍", todo: "问一下作业的格式", trashed: (name) => `已删除「${name}」`, side: "侧栏",
   },
   en: {
-    on: "Pick up", next: "Next", hand: "At hand", archived: "Archived 1", more: "2 more", add: "Add one", what: "What is this for?", sentence: "Get the derivation straight first", rename: "Rename", drop: "Don’t keep", dropped: (name) => `“${name}” is no longer kept`, back: "Bring back",
-    put: "Keep at hand", take: "Take off At hand", taken: (name) => `Took “${name}” off At hand`, renamed: "Derive it once more", todo: "Ask about the format", trashed: (name) => `Deleted “${name}”`, side: "Side",
+    on: "Pick up", next: "Next", doing: "In progress", archived: "Archived 1", more: "2 more", add: "Add one", what: "What is this for?", sentence: "Get the derivation straight first", rename: "Rename", drop: "Don’t keep", dropped: (name) => `“${name}” is no longer kept`, back: "Bring back",
+    keep: "Keep in this folder", renamed: "Derive it once more", todo: "Ask about the format", trashed: (name) => `Deleted “${name}”`, side: "Side",
   },
 };
 
 for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
-  test(`The overview (${locale}, 1440px, ${colorScheme}): the sentence, the pictures, the to-dos and what is at hand; each changed where it is, and taken back`, { concurrency: true }, async (t) => {
+  test(`The overview (${locale}, 1440px, ${colorScheme}): the sentence, the pictures and the to-dos; each changed where it is, and taken back`, { concurrency: true }, async (t) => {
     const world = await goalWorld(t, { locale, width: 1440, colorScheme, shots: "overview" });
     const { page, w, goal, row } = world, said = SAID[locale], { first, second, third } = w.benches;
     const todos = async () => (await (await fetch(`${world.base}/api/state`)).json()).modules.todo.todos;
@@ -36,8 +36,9 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await world.becomes(world.item, goal);
     assert.equal(await page.locator(".ov-head h1").textContent(), w.sentence);
     assert.deepEqual(await world.top(), [w.name], "the name is said once, in the top bar");
-    assert.deepEqual(await page.locator(".ov-h").allTextContents(), [said.on, said.next, said.hand]);
-    assert.deepEqual([await world.pictures(), await world.hand()], [[first, second], [w.derive, w.outside, w.links[0]]]);
+    assert.deepEqual(await page.locator(".ov-h").allTextContents(), [said.on, said.next]);
+    assert.deepEqual(await world.pictures(), [first, second]);
+    assert.equal(await page.locator(".gl-now").count(), 0, "the list is on the page: the top bar does not say it again");
     assert.deepEqual(await page.locator(".ov-card").first().locator(".ov-thumb > i > span:last-child").allTextContents(), [w.derive, w.outside]);
     // In a small window the two are in the middle and level, however many lines a name takes.
     assert.deepEqual(await page.locator(".ov-thumb").evaluateAll((all) => all.map((one) => {
@@ -82,7 +83,7 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     assert.equal(late, soon, "a day past is as quiet as one to come");
     await page.locator(".ov-more-line", { hasText: said.more }).click();
     await world.becomes(world.todos, w.todos);
-    await world.todo(w.todos[2]).click();
+    await world.tick(w.todos[2]);
     await world.becomes(world.todos, w.todos.filter((_, n) => n !== 2));
     assert.equal((await todos()).find((one) => one.title === w.todos[2]).done, true);
     await world.told(w.todos[2], true);
@@ -117,51 +118,50 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     await world.becomes(async () => (await world.benches()).find((one) => one.name === third).archived, false);
     await world.becomes(() => page.locator(".ov-more-line", { hasText: said.archived }).count(), 0);
 
-    // At hand: from the ＋, a row's menu, and dragged from the side; another order; taken off and taken back.
-    await page.locator(".ov-h .nt-ib").click();
-    await page.locator(".gl-pick").waitFor();
-    await world.tidy("choosing what is at hand");
-    await page.locator(".gl-pick-row", { hasText: w.papers }).first().click();
-    await page.keyboard.press("Escape");
-    await world.becomes(world.hand, [w.derive, w.outside, w.links[0], w.papers]);
-    await world.menu(row(w.week));
-    await world.choose(said.put);
-    await world.becomes(async () => (await world.hand()).at(-1), w.week);
-    await world.drag(row(w.links[1]), page.locator(".ov"), [0.5, 0.5], async () => {
-      assert.equal(await page.locator(".dk-zone b").textContent(), said.put);
-      assert.equal(await page.locator(".dk-zone").evaluate((one) => one.closest("[data-k]").className), "page", "where it can go is not in the folder's colour");
-      await world.shot("2-held");
-    });
-    await world.becomes(async () => (await world.hand()).at(-1), w.links[1]);
-    await world.drag(world.tile(w.outside), world.tile(w.derive), [0.1, 0.3]);
-    await world.becomes(async () => (await world.hand()).slice(0, 2), [w.outside, w.derive]);
-    const before = await world.hand();
-    await world.menu(world.tile(w.derive));
-    await world.choose(said.take);
-    await world.becomes(world.hand, before.filter((one) => one !== w.derive));
-    await world.told(said.taken(w.derive), true);
-    await world.becomes(world.hand, before);
-    await world.becomes(async () => (await world.items()).hand.length, 6);
-    // A tile pressed opens it, alone. (A link, here, in the user's own browser.)
-    await world.tile(w.links[0]).locator(".ov-hand-main").click();
-    await world.becomes(async () => world.opened.length, 1);
-    await world.tile(w.derive).locator(".ov-hand-main").click();
-    await world.shows([`${w.derive}:use`]);
+    // Its name pressed, a to-do is the one in progress, and stands first; another takes its place; pressed again, none is.
+    const doing = async () => (await todos()).filter((one) => one.status === "doing").map((one) => one.title), marks = () => page.locator(".ov-doing").allTextContents();
+    await world.mark(w.todos[3]);
+    await world.becomes(async () => (await world.todos())[0], w.todos[3]);
+    await world.becomes(doing, [w.todos[3]]);
+    assert.deepEqual([await marks(), await world.todo(w.todos[3]).locator(".ov-todo-main").getAttribute("aria-pressed")], [[said.doing], "true"]);
+    await world.tidy("one in progress");
+    await world.shot("2-doing");
+    await world.mark(w.todos[1]);
+    await world.becomes(doing, [w.todos[1]]);
+    await world.becomes(marks, [said.doing]);
+    await world.mark(w.todos[1]);
+    await world.becomes(doing, []);
+    await world.becomes(marks, []);
+
+    // Dragged from the side, where it is the goal's already, there is nowhere to let it go; an address and a file from
+    // elsewhere become the goal's, and nothing opens.
+    await world.drag(row(w.links[1]), page.locator(".ov"), [0.5, 0.5], async () => assert.equal(await page.locator(".dk-zone").count(), 0));
+    await world.dropFrom(".ov", { url: "https://notes.example.net/dragged" }, ["dragenter"]);
+    assert.equal(await page.locator(".dk-zone b").textContent(), said.keep);
+    assert.equal(await page.locator(".dk-zone").evaluate((one) => one.closest("[data-k]").className), "page", "where it can go is not in the folder's colour");
+    await world.shot("3-held");
+    await world.dropFrom(".dk-zone", { url: "https://notes.example.net/dragged" }, ["dragover", "drop"]);
+    await world.becomes(async () => (await world.group(w.linksIn)).at(-1), "notes.example.net");
+    await world.dropFrom(".ov", { files: [["Reading.md", "text/markdown", "Words."]] }, ["dragenter"]);
+    await world.dropFrom(".dk-zone", { files: [["Reading.md", "text/markdown", "Words."]] }, ["dragover", "drop"]);
+    await world.becomes(async () => (await world.group(w.notes)).includes("Reading"), true);
+    assert.ok(world.there(world.inFolder("Reading")));
+    assert.equal(await page.locator(".ov").count(), 1);
     assert.deepEqual(world.broke, []);
   });
 }
 
-test("A goal just made (en): two names and a line to write on, a link pasted at the side, a first to-do", { concurrency: true }, async (t) => {
+test("A goal just made (en): a name and a line to write on, a link pasted at the side, a first to-do", { concurrency: true }, async (t) => {
   const world = await goalWorld(t, { locale: "en", width: 1440, shots: "overview" });
   const { page, w } = world, said = SAID.en;
   const other = (await world.op("goal.create", { name: "Running" })).id;
   await world.go(other);
   await page.locator(".ov-for[data-none]", { hasText: said.what }).waitFor();
   await page.locator(".ov-todo-add").waitFor();
-  assert.deepEqual(await page.locator(".ov-h").allTextContents(), [said.next, said.hand], "nothing is drawn for what it does not have");
-  assert.deepEqual([await world.group(w.notes), await world.group(w.linksIn), await page.locator(".ov-more-line, .ov-hand, .ov-card").count()], [[], [], 0]);
+  assert.deepEqual(await page.locator(".ov-h").allTextContents(), [said.next], "nothing is drawn for what it does not have");
+  assert.deepEqual([await world.group(w.notes), await world.group(w.linksIn), await page.locator(".ov-more-line, .ov-card").count()], [[], [], 0]);
   await world.tidy("an overview just made");
-  await world.shot("3-new");
+  await world.shot("4-new");
   await page.locator(`.gl-group[aria-label="${w.linksIn}"] .gl-group-h .nt-ib`).click();
   await page.locator(".gl-pick input").first().fill("https://plans.example.org/weekly");
   await page.keyboard.press("Enter");
@@ -183,7 +183,7 @@ test("Lists that cannot be read (zh): said where they would stand, the rest of t
   for (const query of ["goal.items", "goal.hands"]) await page.unroute(`**/api/queries/${query}`);
   await page.locator(".ov .read-failed button").first().click();
   await page.locator(".ov .read-failed button").last().click().catch(() => undefined);
-  await world.becomes(world.hand, [w.derive, w.outside, w.links[0]]);
+  await world.becomes(() => world.group(w.linksIn), [w.links[0], w.links[1]]);
   await world.becomes(world.todos, w.todos.slice(0, 5));
   await world.becomes(() => page.locator(".ov .read-failed").count(), 0);
   assert.deepEqual(world.broke, []);
@@ -204,7 +204,7 @@ test("Deleted and brought back (en): a folder deleted from its card leaves the f
   await page.locator(".tell button").click();
   await page.locator(".ov-head h1", { hasText: w.sentence }).waitFor();
   assert.equal(new URL(page.url()).hash, `#p=goal.home&item=${goal}`);
-  await world.becomes(world.hand, [w.derive, w.outside, w.links[0]], "with all that was on it");
+  await world.becomes(() => world.group(w.linksIn), [w.links[0], w.links[1]], "with all that was on it");
   assert.deepEqual(world.broke, []);
 });
 
@@ -219,7 +219,7 @@ for (const [locale, colorScheme] of [["zh", "dark"], ["en", "light"]]) {
     await world.tidy("everything shown, narrow");
     await page.locator(".ov-scroll").evaluate((one) => one.scrollTo(0, one.scrollHeight));
     await world.tidy("and its end");
-    await world.shot("4-narrow");
+    await world.shot("5-narrow");
     await world.side();
     await world.tidy("the drawer");
     // One opened from the drawer folds it away.
@@ -235,7 +235,7 @@ for (const [locale, colorScheme] of [["zh", "dark"], ["en", "light"]]) {
     await page.locator(".sidebar").first().waitFor();
     await world.tidy("with the app's sidebar");
     assert.ok((await page.locator(".ov").boundingBox()).width < 560);
-    await world.shot("5-with-sidebar");
+    await world.shot("6-with-sidebar");
     assert.deepEqual(world.broke, []);
   });
 
@@ -247,7 +247,6 @@ for (const [locale, colorScheme] of [["zh", "dark"], ["en", "light"]]) {
     assert.ok(await page.evaluate(() => matchMedia("(hover: none)").matches), "a screen with no hover");
     const shown = (one) => one.evaluate((el) => { let seen = el.getClientRects().length > 0; for (let up = el; up; up = up.parentElement) if (getComputedStyle(up).opacity === "0" || getComputedStyle(up).pointerEvents === "none") seen = false; return seen; });
     assert.ok(await shown(world.picture(w.benches.first).locator(".ov-card-more")), "a picture's ···");
-    assert.ok(await shown(world.tile(w.outside).locator(".ov-hand-more")), "a tile's ···");
     await world.side();
     assert.ok(await shown(world.row(w.links[0]).locator(".nt-add")), "a row's ···");
     await world.tidy("nothing overlaps with them out");
