@@ -3,12 +3,13 @@ import {
   acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, mailRef, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
   takeBackTodo, updateTodo, type Todo, MAX_WAITING_ON,
 } from "./domain.ts";
-import { isDayOff, type TodoSnapshot } from "./types.ts";
+import { forgetCalendarTodos, takeTodos, wroteTodos } from "./forget.ts";
+import { isDayOff, ofOutsideCalendar, type TodoSnapshot } from "./types.ts";
 
 export * from "./domain.ts";
 export { calendarTodoBridge, noteTodoBridge, type CalendarView, type NoteTasks } from "./bridges.ts";
 export type { TodoSnapshot } from "./types.ts";
-export { calendarKey, isDayOff, offMatcher, SAMPLE_OFF_WORDS } from "./types.ts";
+export { calendarKey, isDayOff, offMatcher, ofOutsideCalendar, SAMPLE_OFF_WORDS } from "./types.ts";
 
 const Ref = {
   id: Type.Optional(Type.String({ description: "Todo id from todo_list" })),
@@ -139,6 +140,7 @@ export const todoModule = defineModule({
     "Words put down as typed: a message may say it was already put down word for word as a todo, and give that todo's id. The todo is there, due today, its title the whole sentence; use the id as given, without listing todos to find it. Make it right in one todo_update: newTitle is only the thing to do, a few words, with no day, no hour, nothing in brackets and no \"要\", \"得\", \"记得\"; due is the day the words name (none named: leave it today; said to be for some time later: an empty due); at its hour; and its area. When the words name several things to do, this todo keeps the first alone and each other thing gets its own todo_add (or its own event). When the thing belongs in the calendar, propose the event and leave this todo's title and day as they are: it becomes the event's todo by itself, titled as the event. Give it only its area, in the same step as proposing (todo_update with area alone). When the words are not something to do (a question, a change to another todo, something reported done), call todo_take_back with that id before anything else.",
   ].join("\n"),
   areaRemoved: (world, id, moveTo) => { moveTodosOutOfArea(world, id, moveTo); },
+  forget: { account: forgetCalendarTodos, wrote: wroteTodos, take: takeTodos },
   proposed: (world, proposal) => todosForProposedEvents(world, proposal.steps, proposal.replaced, landedTodo(world), proposal.id).join("\n") || undefined,
 
   ops: [
@@ -207,15 +209,18 @@ export const todoModule = defineModule({
   tools: [
     defineTool({
       name: "todo_list", label: "List todos", level: "read",
-      description: "List the user's todos with their ids, which the other todo tools accept. States the user's local date.",
+      description: "List the user's todos with their ids, which the other todo tools accept. States the user's local date. Todos made from their Google Calendar are only counted: calendar_list has those.",
       parameters: Type.Object({
         includeDone: Type.Optional(Type.Boolean({ description: "Include completed todos (default false)" })),
       }),
       execute(world, params) {
         const today = localDate();
-        const todos = listTodos(world, { includeDone: params.includeDone });
-        const header = `Today is ${today} (user's local date).`;
-        const text = todos.length ? `${header}\n${todos.map((todo) => formatTodo(todo, today)).join("\n")}` : `${header}\nNo ${params.includeDone ? "" : "open "}todos.`;
+        const all = listTodos(world, { includeDone: params.includeDone }), todos = all.filter((todo) => !ofOutsideCalendar(todo)), events = all.length - todos.length;
+        const text = [
+          `Today is ${today} (user's local date).`,
+          ...(todos.length ? todos.map((todo) => formatTodo(todo, today)) : [`No ${events ? "other " : ""}${params.includeDone ? "" : "open "}todos.`]),
+          ...(events ? [`${events} more made from events of the user's Google Calendar ${events === 1 ? "is" : "are"} on the list and not shown here: calendar_list tells them.`] : []),
+        ].join("\n");
         return { text, sources: { todos: dueBy(world, todos, today) } };
       },
     }),

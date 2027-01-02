@@ -44,7 +44,7 @@ export interface MailSource {
   reconnect: boolean;
   /** Older snapshots include only accounts with inbox access. */
   canRead?: boolean;
-  /** The user let Zirma send from this account (Settings: Gmail: send for you). */
+  /** The user let Zirma send from this account (Settings: Gmail: send). */
   canSend: boolean;
   /** This account allows Zirma to change Gmail stars and archive messages. */
   canModify?: boolean;
@@ -75,6 +75,8 @@ export interface MailSent {
   retry?: SendInput;
   /** `unknown`: Gmail gave no clear answer, and it is never sent again. */
   state: "queued" | "sending" | "done" | "failed" | "unknown";
+  /** Queued until the user has answered what Google asked first. */
+  asking?: boolean;
   error: string | null;
   at: string;
 }

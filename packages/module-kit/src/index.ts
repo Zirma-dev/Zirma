@@ -10,8 +10,8 @@ import {
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
   addArea, deleteAreaRow, describeAreas, listAreas, type Area, type ToolAnswer,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
-  claimOutbound, finishOutbound, retryOutbound, type Outbound,
-  type ReminderEvent, type ReminderTodo, type ReminderMail, type RefusalCode,
+  askOutbound, claimOutbound, finishOutbound, retryOutbound, type Outbound, type OutboundQuestion,
+  type ReminderEvent, type ReminderTodo, type ReminderMail, type RefusalCode, type Work, type Wrote,
 } from "@zirma/core";
 import type { FileKind } from "@zirma/core";
 import { Type, type Static, type TSchema } from "typebox";
@@ -32,21 +32,22 @@ export { Type, type Static, type TSchema };
  * (packages/server/test/module-types.test.ts holds them to both), so the core can change everything else, its
  * tables and run internals included, without touching a module. */
 export {
-  type World, type Migration, type Locale, type Outbound, type Proposal, type ProposalStep,
+  type World, type Migration, type Locale, type Outbound, type OutboundQuestion, type Proposal, type ProposalStep,
   recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate, localTime, localStamp, pad2, ASSISTANT_ACTOR, type AssistantActor,
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
-  enqueueOutbound, listOutbound,
+  enqueueOutbound, listOutbound, asksUser,
   getProposal, proposalsOf, amendProposal, withdrawProposals, withdrawModuleProposals, sameProposal, refusedSteps, ProposalStateError,
   saidHere, whenSaid, plainSaid, type SaidHere,
   carryTicket, closeTicket, doneTicket, getTicket, latestTicket, retryAt, ticketOf, TICKET_KEY, type JobTicket, type TicketEnding,
-  MAX_GOAL, actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
+  MAX_GOAL, actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, carryAccountReads, hasReadAccount, isGuarded, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
   listAutomations, listAutomationRuns, automationName, switchAutomation, type AutomationView,
   eventsAbout, latestEventSeq, containerOf, conversationsAbout, type CoreEvent, type ThingConversation,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn, defaultMailbox, mailboxNames,
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
+  forgetEvents, forgetReminders, type Work, type Wrote,
   REFUSAL_CODES, type RefusalCode,
 } from "@zirma/core";
 export { most } from "./most.ts";
@@ -168,6 +169,15 @@ export interface ModuleOp<P extends TSchema = TSchema> {
   };
 }
 
+/** What a tool may reach beside the world: the outside services the user connected, as they are now. `signal` ends with
+ * the run. `listed`: what it answers goes to an AI service on the core's list (ReadersGuard), which may be told what only
+ * those may. A tool reads one live through it, where a model must not be given the module's own copy
+ * (docs/design/google-mcp.md §2). */
+export interface ToolReach { services: ModuleServices; signal?: AbortSignal; listed?: boolean }
+
+/** What a proposed call stands for: the operation, pinned to what it names now. */
+export type PinnedStep = { op: string; input: unknown; subjects?: string[]; preview?: string; detail?: string } | { error: string };
+
 /** An operation as an agent reaches it: described for a model, answered in text. */
 export interface ModuleTool<P extends TSchema = TSchema> {
   /** `<module>_<verb>`, for example `todo_add`. */
@@ -183,7 +193,7 @@ export interface ModuleTool<P extends TSchema = TSchema> {
   /** Its answer; one that has to wait for something outside the world (the Mac app's browser pane) may come later.
    * A tool that reads the user's things also says what it read, as small records by kind (`ToolAnswer.sources`):
    * the home node keeps them for an automation's run, and its page draws from them, never from the text. */
-  execute(world: World, params: Static<P>): string | ToolAnswer | Promise<string | ToolAnswer>;
+  execute(world: World, params: Static<P>, reach: ToolReach): string | ToolAnswer | Promise<string | ToolAnswer>;
   /** What one call is about, shown as a step ("Hand in report"). */
   describe?(world: World, params: Static<P>): string;
   /** For `irreversible` tools: the question that asks the user to allow this one call. */
@@ -192,9 +202,9 @@ export interface ModuleTool<P extends TSchema = TSchema> {
    * For tools a run may propose instead of doing: the device operation this call stands for, pinned to the exact
    * records it names now (ids and revisions, not a title to search later), and the subjects it touches
    * (`todo:<id>`), so the proposal goes stale if they change. Tools without it cannot be proposed. One that cannot be
-   * pinned says why with `{ error }`, or throws `Refused`.
+   * pinned says why with `{ error }`, or throws `Refused`. It may wait for a service it has to ask first.
    */
-  pin?(world: World, params: Static<P>): { op: string; input: unknown; subjects?: string[]; preview?: string; detail?: string } | { error: string };
+  pin?(world: World, params: Static<P>, reach: ToolReach): PinnedStep | Promise<PinnedStep>;
 }
 
 /** A view a device can open for a module: a pane beside the conversation, or a page. */
@@ -238,6 +248,17 @@ export interface ZirmaModule {
   /** The user removed an area: move what of this module's was in it to `moveTo`, or to no area. Runs in the same
    * transaction as the removal (`removeArea`). */
   areaRemoved?(world: World, id: string, moveTo: string | null): void;
+  /** What the module keeps of an account the user connected, and of what Zirma wrote after reading one: nothing read may
+   * stay once the account is disconnected (core account-clear.ts). Each in a transaction; again, it changes nothing. */
+  forget?: {
+    /** The account is gone: what the module keeps of it, and made of that by itself, goes. */
+    account?(world: World, account: string): void;
+    /** What Zirma wrote in this work that is still here, for the user to say which of it they keep as their own. */
+    wrote?(world: World, work: Work): Wrote[];
+    /** Takes these away (by the refs `wrote` gave), and what is kept of them. One the user has written in since stays,
+     * with what it said before gone: `wrote` still lists it. */
+    take?(world: World, work: Work, refs: ReadonlySet<string>): void;
+  };
   /** A run has just proposed these steps (any module's), replacing the steps of `replaced` if it corrects earlier
    * proposals. A module may act on them at once (a proposed meeting goes on the todo list) and say what it did in
    * a line the run reads. */
@@ -323,14 +344,82 @@ export function deliveryState(status: number, idempotent: boolean): "failed" | "
 
 /** The outside services the user has connected, as the home node hands them to modules' syncs. */
 export interface ModuleServices {
+  /** For the pages and what the user does there: syncs, and changes made by hand. */
   google?: GoogleService;
+  /** For a model: what its tools read and change. */
+  googleAi?: GoogleAiService;
 }
+/** The services as they are now. `listed`: for a run's model to be told what they answer, and whether its service is on
+ * the list (ToolReach); left out, for a pass of the home node's own. */
+export type ServicesNow = (listed?: boolean) => ModuleServices;
 
 /** Google, for reading: the accounts the user connected (ones that need reconnecting are left out), and a session
  * per account that makes authorised GETs. One session per pass: getting it may refresh the account's token. */
 export interface GoogleService {
   accounts(includeBroken?: boolean): Array<{ email: string; capabilities: readonly string[] }>;
   session(email: string): Promise<GoogleSession>;
+}
+
+/** Google's own servers for an AI (MCP): the only way anything of an account may reach a model, or a change a model made
+ * may reach the account (docs/design/google-mcp.md). */
+export interface GoogleAiService {
+  /** Every connected account, and what the user let Zirma's AI do in it (nothing: not let in). `broken`: it must be let
+   * in again. `unlisted`: nothing of it may be told to the AI service that asks; it can still have something added. */
+  accounts(): Array<{ email: string; capabilities: readonly string[]; broken: boolean; unlisted?: boolean }>;
+  /** One connection to one of the servers, for the whole of `work`. */
+  open<T>(email: string, server: GoogleAiServer, work: (session: GoogleAiSession) => Promise<T>, signal?: AbortSignal): Promise<T>;
+}
+export type GoogleAiServer = "calendar" | "gmail";
+/** The switch in Settings → Accounts that lets Zirma's AI in, as the tools name it to the user. */
+export const AI_SWITCH = "“Let Zirma see and change it”";
+/** Whether the user let Zirma's AI do this in an account. */
+export const aiMay = (services: ModuleServices, account: string, capability: string): boolean =>
+  !!services.googleAi?.accounts().find((one) => one.email === account)?.capabilities.includes(capability);
+
+/** Why an account was not read for a model: the user has not let Zirma's AI in, must let it in again, the model's service
+ * may not be told of it, or Google could not be asked just now (its words). */
+export interface Unread { account: string; why: "off" | "reconnect" | "unlisted" | "failed"; error?: string }
+/** What a model on a service that is not on the list is told of what it may not know. */
+export const UNLISTED = "Google data that comes through Zirma's own Google connection is kept from the AI service you run on, as it is not one Zirma knows never to train on it. Say so: the user can ask again in a new conversation with a model through an API key of Anthropic, OpenAI, xAI or OpenRouter, or connect Google with a client of their own. With a ChatGPT plan signed in as OpenAI Codex, they can turn training off in ChatGPT, say so in Settings → Accounts, and ask again right here.";
+/** What a model is told of an account that was not read. `what`: what of it, "calendar" or "mail". */
+export function unreadWords(unread: Unread, what: string): string {
+  if (unread.why === "off") return `Not read: ${unread.account}. The user has not let you see this account's ${what}; they can turn on ${AI_SWITCH} for it in Settings → Accounts.`;
+  if (unread.why === "reconnect") return `Not read: ${unread.account}. Google no longer lets you in; the user can turn ${AI_SWITCH} off and on again for it in Settings → Accounts.`;
+  if (unread.why === "unlisted") return `Not read: ${unread.account}. ${UNLISTED}`;
+  return `Not read: ${unread.account} (${unread.error}).`;
+}
+/** Opens one of Google's servers for an AI at each account the user let it in to, and answers what each came to, with the
+ * accounts that were not read. `may`: what the AI must be let do there. */
+export async function readAccounts<T>({ services, signal }: ToolReach, server: GoogleAiServer, accounts: readonly string[], may: readonly string[],
+  work: (session: GoogleAiSession, account: string) => Promise<T>): Promise<{ read: T[]; unread: Unread[] }> {
+  const google = services.googleAi, letIn = google?.accounts() ?? [], read: T[] = [], unread: Unread[] = [];
+  await Promise.all(accounts.map(async (account) => {
+    const access = letIn.find((one) => one.email === account);
+    if (!google || !access?.capabilities.some((capability) => may.includes(capability))) { unread.push({ account, why: "off" }); return; }
+    if (access.broken) { unread.push({ account, why: "reconnect" }); return; }
+    if (access.unlisted) { unread.push({ account, why: "unlisted" }); return; }
+    try {
+      read.push(await google.open(account, server, (session) => work(session, account), signal));
+    } catch (error) {
+      if (!(error instanceof ServiceError)) throw error;
+      unread.push(error.code === "reconnect" ? { account, why: "reconnect" } : { account, why: "failed", error: error.message.slice(0, 200) });
+    }
+  }));
+  return { read, unread };
+}
+export interface GoogleAiSession {
+  /** Calls one of the server's tools and answers what it found. Throws ServiceError: `reconnect` when the AI must be
+   * let in again; `unavailable` otherwise, with `status` 429 when the day's requests are used up and 400 when the tool
+   * itself said no; ServiceAsks when Google wants the user's own word first, in which case nothing was done. `outbound`:
+   * the change this call makes, with what the user answered if it was asked about before. */
+  call(tool: string, params: Record<string, unknown>, outbound?: Pick<Outbound, "question" | "answer">): Promise<Record<string, unknown>>;
+}
+
+/** The service made no change yet: it asks the user something first. `deliverQueued` passes that on. */
+export class ServiceAsks extends Error {
+  override readonly name = "ServiceAsks";
+  readonly question: OutboundQuestion;
+  constructor(question: OutboundQuestion) { super("The service asks the user first"); this.question = question; }
 }
 export interface GoogleSession {
   /** A read; throws ServiceError unless Google answers 2xx. `{}` when Google answers that it has nothing to send (204):
@@ -375,7 +464,8 @@ function forOnePass(services: ModuleServices): ModuleServices {
 /** One pass over the changes waiting for `module`: each is claimed, handed to the module's `deliver`, and ended as
  * the module says, oldest first, once per pass (one that must wait is tried again in a later pass, not this one).
  * A ServiceError thrown instead of an answer is read the same way for every module: `reconnect` means the account
- * no longer lets Zirma in, so it did not happen; anything else is unclear. Stops between changes when `signal`
+ * no longer lets Zirma in, so it did not happen; anything else is unclear. ServiceAsks: the change waits for the
+ * user's answer. Stops between changes when `signal`
  * says the home node is closing. Returns how many changes it handled. */
 export async function deliverQueued(world: World, module: ZirmaModule, services: ModuleServices, signal: AbortSignal = new AbortController().signal): Promise<number> {
   if (!module.deliver) return 0;
@@ -390,6 +480,7 @@ export async function deliverQueued(world: World, module: ZirmaModule, services:
     try {
       outcome = await module.deliver(world, outbound, pass, signal);
     } catch (error) {
+      if (error instanceof ServiceAsks) { askOutbound(world, outbound.id, error.question); continue; }
       const message = error instanceof Error ? error.message : String(error);
       outcome = error instanceof ServiceError && error.code === "reconnect" ? { state: "failed", error: message } : { state: "unclear", error: message };
     }
@@ -596,11 +687,11 @@ export function invokeOp(
 export function runTools(
   world: World,
   modules: readonly ZirmaModule[],
-  policy: { levels?: readonly PermissionLevel[]; askFor?: readonly PermissionLevel[] } = {},
+  policy: { levels?: readonly PermissionLevel[]; askFor?: readonly PermissionLevel[]; services?: ServicesNow } = {},
 ): RunTool[] {
   const levels = policy.levels ?? RUN_LEVELS;
   const askFor = policy.askFor ?? ["irreversible"];
-  return modules.flatMap((module) => module.tools).filter((tool) => levels.includes(tool.level) || askFor.includes(tool.level)).map((tool) => bindTool(world, tool, levels));
+  return modules.flatMap((module) => module.tools).filter((tool) => levels.includes(tool.level) || askFor.includes(tool.level)).map((tool) => bindTool(world, tool, levels, policy.services));
 }
 
 /** What the run acting now was asked with: the page it came from and what was picked there. Null anywhere but inside
@@ -611,13 +702,13 @@ export function askedWith(world: World): ViewContext | null {
 }
 
 /** The profiles of the modules' background jobs (ZirmaModule.jobs), by name (`<module>-<job>`). */
-export function jobProfiles(world: World, modules: readonly ZirmaModule[]): Record<string, { instructions: string; tools: RunTool[]; unattended: true; web?: "given" }> {
+export function jobProfiles(world: World, modules: readonly ZirmaModule[], services?: ServicesNow): Record<string, { instructions: string; tools: RunTool[]; unattended: true; web?: "given" }> {
   const out: Record<string, { instructions: string; tools: RunTool[]; unattended: true; web?: "given" }> = {};
   for (const module of modules) {
     for (const [name, job] of Object.entries(module.jobs ?? {})) {
       out[`${module.id}-${name}`] = {
         get instructions() { return typeof job.instructions === "function" ? job.instructions(world) : job.instructions; },
-        tools: job.tools.filter((tool) => RUN_LEVELS.includes(tool.level)).map((tool) => bindTool(world, tool, RUN_LEVELS)),
+        tools: job.tools.filter((tool) => RUN_LEVELS.includes(tool.level)).map((tool) => bindTool(world, tool, RUN_LEVELS, services)),
         unattended: true,
         ...(job.web ? { web: job.web } : {}),
       };
@@ -637,13 +728,13 @@ const PLANNING = "Not done: this session is in plan mode, where nothing is writt
 
 /** The modules' tools a development session has (ZirmaModule.session). The mode is read at each call, as it can
  * change in the middle of a run. */
-export function sessionTools(world: World, modules: readonly ZirmaModule[]): RunTool[] {
+export function sessionTools(world: World, modules: readonly ZirmaModule[], services?: ServicesNow): RunTool[] {
   const planning = (): boolean => {
     const run = coreContext()?.run;
     return !run || sessionPermissions(world, getRun(world, run.id).run.conversationId).mode === "plan";
   };
   return modules.flatMap((module) => module.session?.tools ?? []).filter((tool) => RUN_LEVELS.includes(tool.level)).map((tool) => {
-    const bound = bindTool(world, tool, RUN_LEVELS);
+    const bound = bindTool(world, tool, RUN_LEVELS, services);
     if (tool.level === "read") return bound;
     return { ...bound, execute: (params, signal, context) => (planning() ? PLANNING : bound.execute(params, signal, context)) };
   });
@@ -654,7 +745,7 @@ export function sessionGuidance(world: World, modules: readonly ZirmaModule[]): 
   return modules.map((module) => module.session?.guidance(world)).filter(Boolean).join("\n\n");
 }
 
-function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLevel[]): RunTool {
+function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLevel[], services: ServicesNow = () => ({})): RunTool {
   const parse = (params: Record<string, unknown>) => checked(tool.parameters, params, `parameters for ${tool.name}`);
   const safely = (text: () => string | undefined) => { try { return text(); } catch { return undefined; } };
   const runTool: RunTool = {
@@ -663,9 +754,10 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
     description: tool.description,
     parameters: tool.parameters as unknown as Record<string, unknown>,
     // A refusal is the model's to read, in its words, as any answer is (docs/design/refusals.md §3.1).
-    execute: (params) => {
+    execute: (params, signal, context) => {
+      const listed = context?.listed === true;
       try {
-        const answer = tool.execute(world, parse(params));
+        const answer = tool.execute(world, parse(params), { services: services(listed), signal, listed });
         return answer instanceof Promise ? answer.catch(refusedWords) : answer;
       } catch (error) {
         return refusedWords(error);
@@ -789,7 +881,7 @@ export function proposeChange(world: World, input: { title: string; summary: str
 }
 
 /** The everyday assistant's tools for questions, proposals, automations and opening views. */
-export function assistantTools(world: World, modules: readonly ZirmaModule[]): RunTool[] {
+export function assistantTools(world: World, modules: readonly ZirmaModule[], services: ServicesNow = () => ({})): RunTool[] {
   const tools = [askUserTool()];
   const proposable = modules.flatMap((module) => module.tools).filter((tool) => tool.pin && tool.level !== "read");
   if (proposable.length) {
@@ -817,18 +909,19 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
         }, { description: tool.description }))), { minItems: 1, maxItems: 20 }),
       }) as unknown as Record<string, unknown>,
       describe: (params) => String(params.title ?? "").slice(0, 120),
-      execute(params) {
+      async execute(params, signal, context) {
         const calls = Array.isArray(params.calls) ? params.calls as Array<{ tool?: unknown; params?: unknown }> : [];
         if (!calls.length) return "Give at least one call to propose.";
         const steps: ProposalStep[] = [];
         const subjects: string[] = [];
+        const listed = context?.listed === true, reach: ToolReach = { services: services(listed), signal, listed };
         for (const [index, call] of calls.entries()) {
           const tool = proposable.find((candidate) => candidate.name === call.tool);
           if (!tool) return `Call ${index + 1}: ${String(call.tool)} cannot be proposed. Use one of: ${proposable.map((candidate) => candidate.name).join(", ")}.`;
           let parsed: unknown;
           try { parsed = checked(tool.parameters, call.params ?? {}, `parameters for ${tool.name}`); } catch (error) { return `Call ${index + 1}: ${(error as Error).message}`; }
-          let pinned: ReturnType<NonNullable<ModuleTool["pin"]>>;
-          try { pinned = tool.pin!(world, parsed as never); } catch (error) { return `Call ${index + 1}: ${refusedWords(error)}`; }
+          let pinned: PinnedStep;
+          try { pinned = await tool.pin!(world, parsed as never, reach); } catch (error) { return `Call ${index + 1}: ${refusedWords(error)}`; }
           if ("error" in pinned) return `Call ${index + 1}: ${pinned.error}`;
           const op = modules.flatMap((module) => module.ops).find((candidate) => candidate.name === pinned.op);
           if (!op) return `Call ${index + 1}: no operation ${pinned.op}.`;

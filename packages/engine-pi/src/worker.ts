@@ -48,6 +48,7 @@ import {
 import { change, CHANGERS, countPatch, type Change } from "./changing.ts";
 import { zirmaCodemode } from "./codemode.ts";
 import { doingOf, doingSender } from "./doing.ts";
+import { askDiscreetly, discreetPayload, serviceOf } from "./service.ts";
 import { fasterPayload } from "./speed.ts";
 import { ownSkills, zirmaRules } from "./resources.ts";
 import { LOOKERS, lookCall } from "./looking.ts";
@@ -58,8 +59,9 @@ import { Skills } from "./skills.ts";
 import { thoughtReader } from "./thoughts.ts";
 import { titleThinkingLevel } from "./title-thinking.ts";
 import { failureCode, turnFailure } from "./turn-failure.ts";
+import { dropSession, sessionFiles, THREAD } from "./session-files.ts";
 import { placeFor, readRecord, recordEnd } from "./turns.ts";
-import { defaultSecretStore, GATE_TELL, realPath as real, type Attachment, type ExternalCall } from "@zirma/core";
+import { defaultSecretStore, EngineError, GATE_TELL, readBy, realPath as real, type AiService, type Attachment, type ExternalCall } from "@zirma/core";
 import { createCredentialStore } from "./credentials.ts";
 
 const { values } = parseArgs({ options: { cwd: { type: "string" }, sessions: { type: "string" }, config: { type: "string" }, "agent-dir": { type: "string" } } });
@@ -85,7 +87,6 @@ const resourcesDir = join(cwd, "resources");
 for (const dir of [cwd, resourcesDir, skillsDir]) mkdirSync(dir, { recursive: true });
 
 const send = (message: ToParent) => process.send?.(message);
-const THREAD = /^[A-Za-z0-9_-]{1,64}$/;
 /** Tools that only reach other tools: each call a script makes, and each tool a search declares, comes back through
  * the gate on its own. */
 const REACHERS = new Set(["codemode", "tool_search"]);
@@ -109,6 +110,8 @@ interface Warm {
   idle: NodeJS.Timeout | null;
   /** This turn's speed: `fast` asks the provider for it in every request the turn makes. */
   speed: "fast" | null;
+  /** The service this turn's requests go to; `denies`: each asks it for discretion (service.ts). */
+  by: AiService | null;
 }
 const warm = new Map<string, Warm>();
 let busy = false;
@@ -203,7 +206,7 @@ function gate(state: Pick<Warm, "run">, ours: ReadonlySet<string>, root: string 
   };
 }
 
-function zirmaTools(state: { run: string | null }, job: RunJob): ToolDefinition[] {
+function zirmaTools(state: Pick<Warm, "run" | "by">, job: RunJob): ToolDefinition[] {
   return job.tools.map((spec): ToolDefinition => ({
     name: spec.name,
     label: spec.label,
@@ -214,7 +217,7 @@ function zirmaTools(state: { run: string | null }, job: RunJob): ToolDefinition[
     async execute(_toolCallId, params) {
       if (!state.run) throw new Error("No turn is running");
       const call = next();
-      const text = await waitFor<string>(call, { type: "tool", run: state.run, call, name: spec.name, params: params as Record<string, unknown> });
+      const text = await waitFor<string>(call, { type: "tool", run: state.run, call, name: spec.name, params: params as Record<string, unknown>, ...(state.by ? { by: state.by } : {}) });
       return { content: [{ type: "text", text }], details: undefined };
     },
   }));
@@ -245,9 +248,9 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
   if (existing && existing.shape === shape && !options.fresh) return existing;
   if (existing) await close(job.thread);
 
-  const dir = join(sessions, job.thread);
+  const { dir } = sessionFiles(sessions, job.thread);
   mkdirSync(dir, { recursive: true });
-  const state: Warm = { session: null as unknown as AgentSession, shape, development: Boolean(job.workspace), run: null, idle: null, speed: null };
+  const state: Warm = { session: null as unknown as AgentSession, shape, development: Boolean(job.workspace), run: null, idle: null, speed: null, by: null };
   const definitions = zirmaTools(state, job);
   const root = job.workspace ? real(job.workspace.root) : null;
   // The servers, and each one's secrets, read once here: Pi asks for both without waiting.
@@ -306,6 +309,7 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
     const shaped = (await before?.(payload, model)) ?? payload;
     return state.speed === "fast" ? fasterPayload(shaped, model) : shaped;
   };
+  askDiscreetly(session.modelRuntime, () => state.by?.denies === true);
   // Connects MCP servers in the background; they stay connected while the session is warm.
   await session.bindExtensions({});
   warm.set(job.thread, state);
@@ -420,7 +424,7 @@ async function placed(job: RunJob): Promise<Warm> {
   return entry;
 }
 
-const recordPath = (thread: string) => join(sessions, `${thread}.turns.json`);
+const recordPath = (thread: string) => sessionFiles(sessions, thread).record;
 
 async function runTurn(run: string, job: RunJob): Promise<string> {
   if (!THREAD.test(job.thread)) throw new Error("Invalid thread");
@@ -432,6 +436,7 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
   entry.idle = null;
   const { session } = entry;
   await choose(session, job);
+  entry.by = session.model ? await listed(session.modelRuntime, session.model, job) : null;
   entry.run = run;
   entry.speed = job.speed ?? null;
   const sent = await attached(job.attachments ?? [], Array.isArray(session.model?.input) && session.model.input.includes("image"));
@@ -518,6 +523,13 @@ function wordsOf(message: unknown): string {
   return Array.isArray(content) ? content.filter((part) => part?.type === "text").map((part) => String(part.text ?? "")).join("") : "";
 }
 
+/** The service a model is asked at, when the words that go with the request may go there. */
+async function listed(runtime: ModelRuntime, model: NonNullable<AgentSession["model"]>, job: Pick<RunJob, "only" | "discreet">): Promise<AiService> {
+  const by = await serviceOf(runtime, model, job.discreet);
+  if (job.only && !readBy(job.only, by)) throw new EngineError("unlisted_service", `${by.provider} (${by.access}, ${by.origin || "no address"}) may not be given this conversation`);
+  return by;
+}
+
 let currentAbort: (() => void) | null = null;
 
 async function models(): Promise<ModelInfo[]> {
@@ -525,15 +537,16 @@ async function models(): Promise<ModelInfo[]> {
   const settings = SettingsManager.create(cwd, agentDir);
   const available = await runtime.getAvailable();
   const preferred = await engineDefault(runtime, settings);
-  return available.map((model) => ({
+  return Promise.all(available.map(async (model) => ({
+    by: await serviceOf(runtime, model, true),
     id: model.id, provider: model.provider, name: model.name ?? model.id, reasoning: Boolean(model.reasoning), supportsImages: model.input.includes("image"),
     ...(model.id === preferred?.id && model.provider === preferred.provider ? { engineDefault: true } : {}),
     ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
-  }));
+  })));
 }
 
 /** One plain call, no tools and no session: a short title for a new conversation, asked as Zirma wrote it. */
-async function title(job: Pick<Extract<ToWorker, { type: "title" }>, "ask" | "model">): Promise<string> {
+async function title(job: Pick<Extract<ToWorker, { type: "title" }>, "ask" | "model" | "only" | "discreet">): Promise<string> {
   // A home node still running code from before its source changed sends no words to ask with.
   if (!job.ask) throw new Error("The home node is older than this engine worker: restart it");
   const runtime = await ModelRuntime.create(modelOptions);
@@ -541,10 +554,11 @@ async function title(job: Pick<Extract<ToWorker, { type: "title" }>, "ask" | "mo
   const chosen = job.model && slash > 0 ? runtime.getModel(job.model.slice(0, slash), job.model.slice(slash + 1)) : undefined;
   const model = chosen ?? await engineDefault(runtime, SettingsManager.create(cwd, agentDir));
   if (!model) throw new Error("No model to name the conversation with");
+  const { denies } = await listed(runtime, model, job);
   const thinking = titleThinkingLevel(model);
   // Too small and too unique to reuse a cached prefix or to write a cache nobody reads.
   const answer = await runtime.completeSimple(model, { systemPrompt: job.ask.system, messages: [{ role: "user", content: job.ask.user, timestamp: Date.now() }] },
-    { maxTokens: 1024, cacheRetention: "none", signal: AbortSignal.timeout(30_000), ...(thinking !== "off" ? { reasoning: thinking } : {}) });
+    { maxTokens: 1024, cacheRetention: "none", signal: AbortSignal.timeout(30_000), ...(denies ? { onPayload: discreetPayload } : {}), ...(thinking !== "off" ? { reasoning: thinking } : {}) });
   if (answer.stopReason === "error" || answer.stopReason === "aborted") throw new Error(answer.errorMessage ?? "The model did not answer");
   return answer.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 }
@@ -587,6 +601,11 @@ process.on("message", async (message: ToWorker) => {
     }
   } else if (message.type === "release") {
     void close(message.thread);
+  } else if (message.type === "forget") {
+    close(message.thread).then(() => dropSession(sessions, message.thread)).then(
+      () => send({ type: "forgot", id: message.id }),
+      (error: unknown) => send({ type: "forgot", id: message.id, error: error instanceof Error ? error.message : String(error) }),
+    );
   } else if (message.type === "title") {
     title(message).then(
       (text) => send({ type: "title_result", id: message.id, title: text }),

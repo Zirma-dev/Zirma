@@ -162,7 +162,7 @@ for (const locale of ["en", "zh"]) {
     let accounts = [account(HOME, ["calRead", "mailRead", "mailSend"]), account(SCHOOL, ["calRead", "mailRead", "mailSend"])];
     await withoutNode(page, () => stateWith(locale, two, mailboxes));
     const sent = [];
-    await page.route("**/api/connections", (route) => route.fulfill({ json: { google: { client: { configured: true, source: "file" }, accounts } } }));
+    await page.route("**/api/connections", (route) => route.fulfill({ json: { google: { client: { configured: true, source: "file", ai: false, offers: ["calRead", "calWrite", "mailRead", "mailModify", "mailSend"] }, accounts } } }));
     await page.route("**/api/settings", (route) => {
       const { patch } = route.request().postDataJSON();
       sent.push(patch);

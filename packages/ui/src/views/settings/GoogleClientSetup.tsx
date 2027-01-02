@@ -18,6 +18,15 @@ const STEPS: Array<{ key: Key; links: Array<{ label: Key; href: string }> }> = [
   { key: "gclient.step.client", links: [{ label: "gclient.link.client", href: "https://console.cloud.google.com/auth/clients/create" }] },
 ];
 
+/** The one for Zirma's AI, in the project the first was made in (docs/design/google-mcp.md §4). */
+const AI_STEPS: typeof STEPS = [
+  { key: "gclient.ai.step.apis", links: [
+    { label: "gclient.link.calendarMcp", href: "https://console.cloud.google.com/apis/library/calendarmcp.googleapis.com" },
+    { label: "gclient.link.gmailMcp", href: "https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com" },
+  ] },
+  { key: "gclient.ai.step.client", links: [{ label: "gclient.link.client", href: "https://console.cloud.google.com/auth/clients/create" }] },
+];
+
 /** What is wrong with a picked file, before it is sent; null when it looks like a Desktop app client. */
 export function clientProblem(file: unknown): Key | null {
   if (!file || typeof file !== "object") return "gclient.err.notClient";
@@ -30,7 +39,8 @@ export function clientProblem(file: unknown): Key | null {
   return null;
 }
 
-export function GoogleClientSetup({ onSaved }: { onSaved(next: ConnectionsResponse): void }) {
+/** `use`: whose client it is, the pages' or the AI's, which Google wants apart. */
+export function GoogleClientSetup({ use = "pages", onSaved }: { use?: "pages" | "ai"; onSaved(next: ConnectionsResponse): void }) {
   const api = useClient();
   const [open, setOpen] = useState(false);
   const [error, setError] = useProblem();
@@ -45,22 +55,22 @@ export function GoogleClientSetup({ onSaved }: { onSaved(next: ConnectionsRespon
     const problem = clientProblem(parsed);
     if (problem) { setError(t(problem)); return; }
     setBusy(true);
-    api.request<ConnectionsResponse>("/api/connections/google/client", { client: parsed })
+    api.request<ConnectionsResponse>("/api/connections/google/client", { client: parsed, for: use })
       .then(onSaved, (reason: Error) => setError(reason))
       .finally(() => { setBusy(false); if (input.current) input.current.value = ""; });
   };
 
   return (
     <div className="gclient">
-      <p className="small">{t("gclient.lead")}</p>
-      {!open ? (
+      <p className="small">{t(use === "ai" ? "gclient.ai.lead" : "gclient.lead")}</p>
+      {!open && use === "pages" ? (
         <div className="set-actions">
           <button type="button" className="set-button" onClick={() => setOpen(true)}>{t("gclient.start")}</button>
         </div>
       ) : (
         <>
           <ol className="gclient-steps">
-            {STEPS.map((step) => (
+            {(use === "ai" ? AI_STEPS : STEPS).map((step) => (
               <li key={step.key}>
                 <span>{t(step.key)}</span>
                 <span className="gclient-links">

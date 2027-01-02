@@ -12,7 +12,7 @@ import type { Library } from "@zirma/module-notes";
 import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markdown";
 import { overviewItems, titleOf } from "./bench-page.ts";
 import { findPage, listGoals, noteIn } from "./domain.ts";
-import { findGoal, handsOf, saidDay, type GoalTodos } from "./hands.ts";
+import { findGoal, handsOf, saidDay, toldTitle, type GoalTodos } from "./hands.ts";
 import { MAIN_THREAD, type BenchItem, type GoalHands, type GoalSummary } from "./types.ts";
 
 /** What a browser pane of the Mac app shows, as the goals read it: a web page out in the middle of a goal
@@ -94,8 +94,8 @@ function pagesUnder(library: Library, folder: string): string[] {
 }
 
 const todoLines = (hands: GoalHands): string[] => [
-  ...hands.mine.map((one) => `${one.ref}  ${one.title}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${saidDay(one.due)})` : ""}`),
-  ...hands.others.map((one) => `${one.ref}  ${one.title} (waiting on ${one.waitingOn}${one.days === null ? "" : `, ${one.days} day(s)`})`),
+  ...hands.mine.map((one) => `${one.ref}  ${toldTitle(one)}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${saidDay(one.due)})` : ""}`),
+  ...hands.others.map((one) => `${one.ref}  ${toldTitle(one)} (waiting on ${one.waitingOn}${one.days === null ? "" : `, ${one.days} day(s)`})`),
 ];
 
 const LOOKED: Record<string, string> = { unread: "not looked at yet", seen: "looked at", todo: "to act on" };

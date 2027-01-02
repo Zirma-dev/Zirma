@@ -139,12 +139,14 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       const ids = [...changed].slice(0, 64);
       for (const key of ids) changed.delete(key);
       refresh = false;
+      const whole = !fetched;
+      fetched = true;
       try {
-        const next = await api.conversation(id, fetched ? { runs: ids } : undefined);
+        const next = await api.conversation(id, whole ? undefined : { runs: ids });
         if (!alive) return;
-        setDetail((current) => current ? mergeHistory(current, next, false) : next);
-        fetched = true;
+        setDetail((current) => current && !whole ? mergeHistory(current, next, false) : next);
       } catch (reason) {
+        if (whole) fetched = false;
         if (alive) setError(reason instanceof ApiError && reason.code === "needs_dev" ? t("dev.needsScope") : reason);
         // A subsequent event or reconnection retries any missing updates.
         for (const key of ids) changed.add(key);
@@ -159,6 +161,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       // Anything about this conversation or any run may concern it; reloading is cheap and local.
       if (event.subject !== `conversation:${id}` && !event.runId) return;
       if (event.runId) changed.add(event.runId);
+      // Answers in it were taken away, earlier ones too: it is read from the start.
+      if (event.kind === "conversation.cleared") fetched = false;
       refresh = true;
       if (timer === undefined) timer = window.setTimeout(() => { timer = undefined; void load(); }, 100);
     });

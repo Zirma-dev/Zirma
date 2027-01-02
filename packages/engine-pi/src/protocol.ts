@@ -4,7 +4,7 @@
  * they write the world under the run's lease. So a tool call travels to the
  * home node and its result comes back. One worker handles one run at a time.
  */
-import type { Attachment, EngineFailure, ExternalCall, ExternalResult, Workspace } from "@zirma/core";
+import type { AiService, Attachment, EngineFailure, ExternalCall, ExternalResult, Workspace } from "@zirma/core";
 
 /** A tool as the worker sees it: its description only. */
 export interface ToolSpec {
@@ -38,6 +38,10 @@ export interface RunJob {
   thinking?: string;
   /** `fast`: the provider is asked to write faster, where it offers that (protocol fastSpeed). */
   speed?: "fast";
+  /** Only these services may be given the conversation's words, and whether the one asked is to be asked for discretion
+   * (EngineRequest). */
+  only?: readonly AiService[];
+  discreet?: boolean;
   /** A development session's project folder: the session works there, with the file tools its access allows. */
   workspace?: Workspace;
   /** The files the user sent with this turn: images are shown to the model, text is put into the turn (a long one is
@@ -45,7 +49,7 @@ export interface RunJob {
   attachments?: Attachment[];
 }
 
-export type ModelInfo = import("@zirma/core").EngineModel;
+export type ModelInfo = import("@zirma/core").EngineModel & { by?: AiService };
 export interface UsageInfo {
   model?: string; thinking?: string; tokens?: number; contextWindow?: number; percent?: number;
   /** This turn alone: tokens in and out, cache reads and writes, cost in dollars, and how long it took. */
@@ -59,7 +63,8 @@ export type Doing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool";
 export interface Thought { text: string; ms: number; hidden?: true }
 
 export type ToParent =
-  | { type: "tool"; run: string; call: string; name: string; params: Record<string, unknown> }
+  /** `by`: the service the answer is for. */
+  | { type: "tool"; run: string; call: string; name: string; params: Record<string, unknown>; by?: AiService }
   /** One of the engine's own tools is about to be called: the facts, for the core to decide on (core gate.ts). */
   | { type: "before"; run: string; call: string; external: ExternalCall }
   /** How a call the core let through went. */
@@ -74,6 +79,7 @@ export type ToParent =
   | { type: "usage"; run: string; usage: UsageInfo }
   | { type: "steered"; run: string; requestId: string; ok: boolean | null }
   | { type: "models_result"; id: string; models: ModelInfo[]; error?: string }
+  | { type: "forgot"; id: string; error?: string }
   | { type: "title_result"; id: string; title?: string; error?: string }
   | { type: "done"; run: string; reply: string }
   /** `code`: why, when the worker can tell (turn-failure.ts); without one the run records `engine_failed`. */
@@ -90,9 +96,11 @@ export type ToWorker =
   | { type: "steer"; run: string; requestId: string; text: string }
   /** Close this conversation's warm session: another worker takes it over. */
   | { type: "release"; thread: string }
+  /** Close it and remove its files; answered with `forgot`. */
+  | { type: "forget"; id: string; thread: string }
   | { type: "models"; id: string }
   /** Name a new conversation: `ask` is what the model is told, as Zirma wrote it (EnginePort.title). */
-  | { type: "title"; id: string; ask: { system: string; user: string }; model: string | null }
+  | { type: "title"; id: string; ask: { system: string; user: string }; model: string | null; only?: readonly AiService[]; discreet?: boolean }
   /** Close every session (and its MCP servers), then exit. */
   | { type: "shutdown" };
 

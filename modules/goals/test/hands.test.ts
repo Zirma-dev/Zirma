@@ -11,7 +11,7 @@ import { invokeOp, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
 import { addTodo, completeTodo, deleteTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { createGoalsModule, handsOf, type GoalHands } from "../src/index.ts";
-import { saidDay, weekStart } from "../src/hands.ts";
+import { findGoal, formatHands, saidDay, weekStart } from "../src/hands.ts";
 import { READ_NOW } from "../src/reading.ts";
 
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
@@ -173,4 +173,16 @@ test("the assistant reads and changes a goal's work with its tools", () => {
   assert.equal(tool("goal_attach", { goal: "nothing like it", part: `todo:${one}` }), "No such goal");
   assert.match(tool("goal_detach", { part: `todo:${one}` }), /^Took /);
   assert.deepEqual(titles(hands(job).mine), []);
+});
+
+test("a todo made from an event of the user's Google Calendar is on the goal for them, and not named to a model", () => {
+  const { world, op, goal, todo } = setup();
+  const job = goal("A backend offer by March");
+  for (const title of ["Dentist", "Finish the cover letter"]) op("goal.attach", { id: job, part: `todo:${todo(title)}` });
+  const hands = handsOf(world, (w) => listTodos(w, { includeDone: true }).map((one) => (one.title === "Dentist" ? { ...one, unsaid: true } : one)), job);
+  assert.deepEqual(titles(hands.mine).sort(), ["Dentist", "Finish the cover letter"]);
+  const told = formatHands(findGoal(world, job), hands);
+  assert.match(told, /todo:\S+ {2}\(an event of the user's Google Calendar\)/);
+  assert.match(told, /Finish the cover letter/);
+  assert.doesNotMatch(told, /Dentist/);
 });

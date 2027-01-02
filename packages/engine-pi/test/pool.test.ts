@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   answerRequest, CORE_MIGRATIONS, createRunDrain, EngineError, getRun, listEvents, openWorld, recordDomainEvent, requestCancel, submitRun, updateConversation,
-  type EngineRequest, type EngineTool, type World,
+  type EngineRequest, type EngineTool, type RunTool, type World,
 } from "@zirma/core";
 import { createWorkerEngine, type WorkerEngine } from "../src/index.ts";
 
@@ -226,7 +226,7 @@ test("through the core: questions left open keep a bounded number of worker proc
 
 test("through the core: the model's tool writes under the run's lease; a crash keeps what was done and redoes nothing", async () => {
   const w: World = openWorld(":memory:", [...CORE_MIGRATIONS, { id: "toy:1", sql: "CREATE TABLE toys (id TEXT PRIMARY KEY NOT NULL) STRICT;" }]);
-  const add: EngineTool = {
+  const add: RunTool = {
     name: "toy_add", label: "Add toy", description: "", parameters: { type: "object" },
     execute: (params) => { w.tx(() => { w.db.prepare("INSERT INTO toys (id) VALUES (?)").run(String(params.name)); recordDomainEvent(w, { kind: "toy.added", payload: {} }); }); return "added"; },
   };
@@ -308,4 +308,24 @@ test("a late receipt after timeout cannot acknowledge the next steer", async (t)
   await assert.rejects(lost, { name: "EngineError", code: "timeout" });
   assert.equal(await pool.steer!("t1", "refuse this steer"), false);
   assert.equal((await done).reply, "you added: delivered late");
+});
+
+test("a conversation is let go of: by the worker that has it open, or from the disk where none has; one with a turn running, when that ends", async () => {
+  const log = join(mkdtempSync(join(tmpdir(), "zirma-pool-")), "log"), dropped: string[] = [];
+  const pool = createWorkerEngine({ worker, args: ["--log", log], drop: async (thread) => { dropped.push(thread); } });
+  engines.push(pool);
+  const forgotten = () => (existsSync(log) ? readFileSync(log, "utf8") : "").split("\n").filter((line) => line.includes("forget")).map((line) => line.split(" ")[2]);
+  await pool.submit(request("hi"), signal());
+  await pool.forget!(["t1", "cold"]);
+  assert.deepEqual([forgotten(), dropped, pool.holder("t1")], [["t1"], ["cold"], undefined]);
+
+  const abort = new AbortController(), run = pool.submit(request("hang", [], { thread: "t2" }), abort.signal).catch(() => {});
+  await pool.forget!(["t2"]);
+  assert.deepEqual(forgotten(), ["t1"], "not while it runs");
+  abort.abort();
+  await run;
+  await until(() => forgotten().includes("t2"), "let go of after the turn");
+
+  await pool.submit(request("hi", [], { thread: "stuck" }), signal());
+  await assert.rejects(pool.forget!(["stuck"]), /in use/);
 });

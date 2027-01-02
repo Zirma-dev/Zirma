@@ -45,6 +45,7 @@
  *   GET  /api/models                        ModelsResponse (models the engine can run)
  *   POST /api/ops/:op                       OpRequest -> OpResponse
  *   POST /api/notices/:id/(claim|present|acknowledge)   NoticeRequest -> Notice
+ *   POST /api/outbound/:id/answer        { choice } -> { ok }; for a notice of an outbound change whose `state` is `asking`
  *     (the home node hands each notice to one outlet, named in `claimedBy`; that outlet shows it and says `present`.
  *      `claim` is how a device took one for itself before that; it is kept for those devices)
  *   POST /api/proposals/:id/(accept|decline)  ProposalRequest -> ProposalResponse (the user's decision; replays by request id)
@@ -139,6 +140,8 @@ export interface RunOutcome {
   reply?: string;
   /** A compact overview may omit the end. Open the run or conversation to read the full text. */
   replyTruncated?: true;
+  /** What was answered is gone: it was told of an account that is no longer connected (core account-reads.ts). */
+  removed?: true;
   /** A short code, never a raw provider error. */
   error?: string;
   /** Ids of the events the run actually wrote. */
@@ -282,6 +285,9 @@ export interface Conversation {
   lastState?: RunState | null;
   /** An automation's transcript without a user turn. Readable through its result or history. */
   automationOnly?: boolean;
+  /** It was told something of a Google account that only some AI services may hear of: only their models go on with it
+   * (EngineModel `listed`), and it is read aloud by this machine's own voice. */
+  guarded?: boolean;
   /** The project it works in (a development session); null for an everyday conversation. Fixed at creation. */
   projectId: string | null;
   /** A development session's permission mode; null for an everyday conversation. */
@@ -466,7 +472,12 @@ export interface UpdateConversationRequest {
 export interface SteerRequest { requestId: string; text: string }
 
 /** A model an engine can run, for choosing one per conversation. */
-export interface EngineModel { id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number }
+export interface EngineModel {
+  id: string; provider: string; name: string; reasoning: boolean; supportsImages?: boolean; engineDefault?: boolean; contextWindow?: number;
+  /** Its service may be told what Zirma's own Google client reads (docs/design/google-mcp.md §3), so it can go on with a
+   * conversation that is `guarded`. Absent from a home node older than this field. */
+  listed?: boolean;
+}
 export interface ModelsResponse { models: EngineModel[] }
 
 /** A run's reply as it is being written. By default every update carries the full reply so far (`text`).
@@ -869,11 +880,15 @@ export interface ErrorResponse {
 /** Connected accounts (docs/design/settings-and-connections.md). No secret ever appears here.
  *
  *   GET  /api/connections                             ConnectionsResponse
+ *   POST /api/connections/google/client               { client, for?: "ai" } -> ConnectionsResponse (an OAuth client file of the user's own)
+ *   POST /api/connections/google/training             { provider, off } -> ConnectionsResponse (the user's word that a subscription does not train)
  *   POST /api/connections/google/connect              GoogleConnectRequest -> { flow: ConnectStart } (open flow.url in the system browser)
+ *   POST /api/connections/google/:email/ai            { on } -> { flow: ConnectStart } to let Zirma's AI in, { account: GoogleAccount, stayed } to shut it out (GoogleForget too)
  *   GET  /api/connections/flows/:id                   ConnectFlow (poll until it is not `waiting`)
  *   POST /api/connections/flows/:id/cancel            -> ConnectFlow
  *   POST /api/connections/google/:email/disable       { capability } -> GoogleAccount (turning one on is `connect` with `account`)
- *   POST /api/connections/google/:email/disconnect    -> { revoked } (revoked at Google, then forgotten here)
+ *   GET  /api/connections/google/:email/kept          GoogleKept (what is here because the AI read the account)
+ *   POST /api/connections/google/:email/disconnect    GoogleForget -> GoogleDisconnected (revoked at Google, then forgotten here)
  *   GET  /api/connections/google/:email/check         -> GoogleCheck (one small read-only count per capability that is on)
  */
 export type GoogleCapability = "calRead" | "calWrite" | "mailRead" | "mailSend" | "mailModify";
@@ -884,18 +899,39 @@ export interface GoogleAccount {
   connectedAt: string;
   /** Google no longer honours the grant: connect again. */
   broken?: boolean;
+  /** Broken because Google ended the access given to the client that came with the app: what was read went at once. */
+  ended?: true;
+  /** What Zirma's AI may do with the account, never more than the account does: a grant of its own, through Google's
+   * MCP servers (docs/design/google-mcp.md). Absent: the AI is not let in. `broken` and `ended`, as above, are its own. */
+  ai?: { capabilities: GoogleCapability[]; broken?: boolean; ended?: true };
 }
+export interface AiSubscription { provider: string; name: string; setting: string; at: string; off: boolean }
 export interface ConnectionsResponse {
-  google: { client: { configured: boolean; source: string | null }; accounts: GoogleAccount[] };
+  /** `source`: where the OAuth clients come from, `built-in` for the ones that came with the app. `offers`: what they may
+   * ask for. `ai`: there is one for the AI too. `readers`: the AI services that may be told what it reads, by name, with
+   * an API key; absent with the user's own, which are not held to any. `subscriptions`: the ones that may be too once the
+   * user says they turned `setting` off `at` its own settings page (`off`; POST /api/connections/google/training). */
+  google: { client: { configured: boolean; source: "environment" | "file" | "built-in" | null; offers: GoogleCapability[]; ai: boolean; readers?: string[]; subscriptions?: AiSubscription[] }; accounts: GoogleAccount[] };
 }
-/** A new account (no `account`), or more capabilities for one already connected. */
-export interface GoogleConnectRequest { capabilities: GoogleCapability[]; account?: string }
+/** A new account (no `account`), or more capabilities for one already connected. `ai`: Zirma's AI is let in as well; it
+ * needs a sign-in of its own, which the browser goes on to by itself once this one is done. */
+export interface GoogleConnectRequest { capabilities: GoogleCapability[]; account?: string; ai?: boolean }
 export interface ConnectStart { id: string; url: string }
+/** Something Zirma wrote among the user's things after reading an account. `ref`: `<module>:<what it is there>`. */
+export interface Wrote { ref: string; title: string }
+/** What goes with an account (docs/design/google-mcp.md §9): Zirma's answers in this many conversations, by themselves, and
+ * of what it `wrote` whatever the user does not keep. */
+export interface GoogleKept { chats: number; wrote: Wrote[] }
+/** `take`: what Zirma wrote that goes too, by ref. */
+export interface GoogleForget { take?: string[] }
+/** `stayed`: what was to go and did not, since the user has written there too. */
+export interface GoogleDisconnected { revoked: boolean; stayed: Wrote[] }
 /** Events on the primary calendar in the next 7 days, and messages in the mailbox; a device words them. */
 export interface GoogleCheck { calendar?: number; gmail?: number }
+/** `next`: the sign-in the browser went on to, to be watched in its turn. */
 export type ConnectFlow =
   | { id: string; status: "waiting"; url: string }
-  | { id: string; status: "done"; account: string; capabilities: GoogleCapability[]; missing: GoogleCapability[] }
+  | { id: string; status: "done"; account: string; capabilities: GoogleCapability[]; missing: GoogleCapability[]; next?: ConnectStart }
   | { id: string; status: "failed"; error: string }
   | { id: string; status: "cancelled" };
 

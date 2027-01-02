@@ -9,7 +9,7 @@ import { createReadStream, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { brotliCompress, constants as zlib, gzip } from "node:zlib";
 import type {
-  AreaError, AutomationError, ConversationError, DeviceError, FileError, NoticeStateError, PreferenceError, ProjectError, ProposalStateError,
+  AreaError, AutomationError, ConversationError, DeviceError, FileError, NoticeStateError, OutboundAnswerError, PreferenceError, ProjectError, ProposalStateError,
   RunError, SettingsError,
 } from "@zirma/core";
 import type { McpConnectorError, ModelSignInError, SkillError } from "@zirma/engine-pi";
@@ -138,7 +138,7 @@ type CodeOf<E> = E extends { readonly code?: infer C } ? Extract<C, string> : ne
 /** The classes of every refusal the home node's parts throw, under the name each throws by. */
 interface Refused {
   SettingsError: SettingsError; AutomationError: AutomationError; AreaError: AreaError; PreferenceError: PreferenceError;
-  DeviceError: DeviceError; ProjectError: ProjectError; FileError: FileError; RunError: RunError; NoticeStateError: NoticeStateError;
+  DeviceError: DeviceError; ProjectError: ProjectError; FileError: FileError; RunError: RunError; NoticeStateError: NoticeStateError; OutboundAnswerError: OutboundAnswerError;
   ConversationError: ConversationError; UnknownOpError: UnknownOpError; OpInputError: OpInputError; PairingError: PairingError;
   RemoteError: RemoteError; PushError: PushError; UploadError: UploadError; WorkspaceError: WorkspaceError; ProcessError: ProcessError;
   TerminalError: TerminalError; VoiceError: VoiceError; ServiceError: ServiceError; GoogleError: GoogleError;
@@ -165,6 +165,7 @@ const REFUSALS: Refusals = {
   RunError: { by: { invalid: 400, missing: 404 }, otherwise: 409, code: "" },
   NoticeStateError: { by: { missing: 404 }, otherwise: 409, code: "" },
   ConversationError: { by: { invalid: 400, missing: 404 }, otherwise: 409, code: "" },
+  OutboundAnswerError: { by: { invalid: 400 }, otherwise: 409, code: "" },
   // Operations (module-kit).
   UnknownOpError: { otherwise: 404 },
   OpInputError: { otherwise: 400 },
@@ -178,7 +179,7 @@ const REFUSALS: Refusals = {
   TerminalError: { by: { missing: 404, unavailable: 503, too_many: 409 }, otherwise: 400, code: "terminal_" },
   VoiceError: { by: { unavailable: 503, loading: 503, busy: 429 }, otherwise: 502, code: "voice_" },
   ServiceError: { by: { reconnect: 409 }, otherwise: 502, code: "google_" },
-  GoogleError: { by: { unknown_account: 404, no_client: 409, busy: 429 }, otherwise: 502, code: "" },
+  GoogleError: { by: { unknown_account: 404, no_client: 409, same_client: 409, busy: 429 }, otherwise: 502, code: "" },
   // The engine's (skills, model sign-in, connectors).
   SkillError: { by: { not_found: 404, exists: 409, too_large: 413, unreachable: 502 }, otherwise: 400, code: "skill_" },
   ModelSignInError: { by: { unknown_provider: 404, missing: 404, busy: 409, state: 409 }, otherwise: 400, code: "" },

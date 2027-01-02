@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   ASSISTANT_ACTOR, acceptProposal, addProject, createProject, defaultProjectParent, discardProjectFolder, newProjectFolder, listRunReceipts, listRuns, commandReplay, CONVERSATION_MODEL, SPEEDS, THINKING_LEVELS, coreContext, createAutomation, declineProposal, deleteAutomation, getConversation, getProject, findProject,
-  ProjectError, recordCommit, recordPublished, removeProject, requestCancel, resumeRun, useVersion, revokeCommand, runAutomationNow, sessionRoot, startSession, submitRun, getProposal, markRevising, ProposalStateError, trustProject,
+  ProjectError, recordCommit, recordPublished, removeProject, requestCancel, resumeRun, useVersion, revokeCommand, runAutomationNow, sessionRoot, startSession, submitRun, getProposal, markRevising, ProposalStateError, trustProject, answerOutbound,
   addArea, addPreference, removePreference, updatePreference, moveArea, updateArea, updateAutomation, updateConversation, updateSettings, userLocale, withCoreContext, type Locale, type SessionMode, type Speed, type ThinkingLevel, type World,
 } from "@zirma/core";
 import { syncAssistantName } from "./assistant-name.ts";
@@ -72,6 +72,11 @@ const Patch = Type.Record(Type.String(), Type.Unknown());
 const Said = Type.String({ pattern: "\\S" });
 
 const OPS: readonly HarnessOp[] = [
+  // What a service asked the user before it makes a change (core outbound.ts). Nothing goes back but that it was taken.
+  define({
+    name: "outbound.answer", input: Type.Object({ id: Id, choice: Type.String({ minLength: 1, maxLength: 100 }) }),
+    run(home, { id, choice }) { answerOutbound(home.world, id, choice); return { ok: true }; },
+  }),
   // Preferences that are not secrets (the language, the default model). What a patch may hold is the core's to say.
   define({
     name: "settings.update", input: Type.Object({ patch: Patch }),

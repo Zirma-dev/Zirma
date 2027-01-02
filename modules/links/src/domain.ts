@@ -5,7 +5,7 @@
  * web for its title (fetch.ts, later), filed under at most one topic, and marked unread, seen or to do.
  * One address is one place and one clip at most.
  */
-import { changedFields, isArea, newId, unknownArea, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
+import { changedFields, forgetEvents, isArea, newId, unknownArea, recordDomainEvent, Refused, type Migration, type Work, type World, type Wrote } from "@zirma/module-kit";
 import { CLIP_STATES, type Clip, type ClipState, type Place, type PlaceFolder, type Topic } from "./types.ts";
 import { classify, isShortener, nameFromUrl, normalizeUrl, parseShareText, tidyTitle } from "./url.ts";
 import { COVER_MIGRATION, sharedCovers } from "./covers.ts";
@@ -663,6 +663,21 @@ export function removeLink(world: World, id: string): { title: string; kind: "pl
     const { title } = clipTitle(found);
     recordDomainEvent(world, said("removed", id, { title, url: found.url as string, kind: found.kind as string }));
     return { title, kind: found.kind as "place" | "clip" };
+  });
+}
+
+/** What some work saved that is still here, and taking it away with what was recorded of it (module-kit `forget`). */
+export function wroteLinks(world: World, { events }: Work): Wrote[] {
+  const saved = [...new Set(events.flatMap(({ kind, subject }) => (subject && (kind === "link.saved" || kind === "link.pinned") ? [subject] : [])))];
+  const one = world.db.prepare("SELECT kind, title, title_source, shared_title, url FROM link_items WHERE id = ?");
+  return saved.flatMap((ref) => { const found = one.get(ref.slice("link:".length)); return found ? [{ ref, title: clipTitle(found).title }] : []; });
+}
+export function takeLinks(world: World, work: Work, refs: ReadonlySet<string>): void {
+  world.tx(() => {
+    const going = wroteLinks(world, work).map(({ ref }) => ref).filter((ref) => refs.has(ref));
+    for (const ref of going) removeLink(world, ref.slice("link:".length));
+    forgetEvents(world, { subjects: going });
+    if (going.length) recordDomainEvent(world, { kind: "link.forgotten", subject: "link:forgotten", payload: { count: going.length } });
   });
 }
 

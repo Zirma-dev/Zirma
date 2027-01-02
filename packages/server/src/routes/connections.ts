@@ -2,9 +2,9 @@
  * except how much of its subscriptions is used, which a paired device may read. Nothing here returns a secret.
  * Errors are thrown; the listener says a GoogleError, ModelSignInError or McpConnectorError as its status (wire.ts). */
 import { forgetConnectorTools, listToolGrants, revokeTool } from "@zirma/core";
-import type { NewMcpConnector, ConnectionsResponse, McpConnectorsResponse, McpSearchResponse } from "@zirma/protocol";
+import type { NewMcpConnector, ConnectionsResponse, GoogleDisconnected, McpConnectorsResponse, McpSearchResponse, Wrote } from "@zirma/protocol";
 import { Type } from "@zirma/module-kit";
-import { isGoogleCapability } from "../google.ts";
+import { GoogleError, isGoogleCapability } from "../google.ts";
 import { Fault, HttpError } from "../wire.ts";
 import { ANY_OBJECT, json, need, route, type Answer, type Route, type RouteContext } from "./table.ts";
 
@@ -25,6 +25,18 @@ const mcp = (context: RouteContext<unknown>) => need(context.options.mcp);
 const flowState = (state: unknown, gone = "No such sign-in (finished long ago, or the home node restarted)"): Answer => (state ? json(200, state) : json(404, { error: gone }));
 const FLOW = ":flow([A-Za-z0-9_-]{1,32})";
 
+/** Ends what Zirma may do with an account (`end`), with what it kept of it gone first: all of it, or what its AI was told.
+ * What was still reading it then is waited for after the answer. */
+async function forgetting<T>({ body, home, ...rest }: Sent, email: string, all: boolean, end: () => Promise<T>): Promise<T & { stayed: Wrote[] }> {
+  const take = body.take ?? [];
+  if (!Array.isArray(take) || !take.every((ref) => typeof ref === "string")) throw new HttpError(400, "take is a list of refs");
+  if (!need(rest.options.google).status().accounts.some((account) => account.email === email)) throw new GoogleError("unknown_account", `Not connected: ${email}`);
+  const { stayed, finish } = home.forgetter.forget(email, { pages: all, decided: true, take });
+  const ended = await end();
+  finish().catch((error: unknown) => home.log(`google: something read of ${email} is still kept: ${error instanceof Error ? error.message : String(error)}`));
+  return { ...ended, stayed };
+}
+
 /** These services name every refusal of theirs, so a bare Error out of one is the home node's fault (500, logged),
  * not something about what was sent. */
 function faultless(one: Route): Route {
@@ -43,7 +55,16 @@ export const CONNECTION_ROUTES = [
   route({ method: "GET", path: "/api/connections", access: "local", handle: (context) => json(200, { google: google(context).status() } satisfies ConnectionsResponse) }),
   route<Record<string, unknown>>({
     method: "POST", path: "/api/connections/google/client", access: "local", body: sent,
-    handle: (context) => json(200, { google: google(context).saveClient(context.body.client) } satisfies ConnectionsResponse),
+    handle: (context) => json(200, { google: google(context).saveClient(context.body.client, context.body.for === "ai" ? "ai" : "pages") } satisfies ConnectionsResponse),
+  }),
+  route<Record<string, unknown>>({
+    method: "POST", path: "/api/connections/google/training", access: "local", body: sent,
+    handle(context) {
+      const { provider, off } = context.body;
+      if (typeof provider !== "string" || typeof off !== "boolean") return json(400, { error: "provider is an AI service, off is true or false" });
+      google(context).sayTrainingOff(provider, off);
+      return json(200, { google: google(context).status() } satisfies ConnectionsResponse);
+    },
   }),
   route<Record<string, unknown>>({
     method: "POST", path: "/api/connections/google/connect", access: "local", body: sent,
@@ -52,7 +73,7 @@ export const CONNECTION_ROUTES = [
       const capabilities = Array.isArray(body.capabilities) ? body.capabilities : [];
       if (!capabilities.every(isGoogleCapability)) return json(400, { error: "Unknown capability" });
       if (body.account !== undefined && typeof body.account !== "string") return json(400, { error: "account is an email" });
-      return json(200, { flow: await google(context).start({ capabilities, account: body.account }) });
+      return json(200, { flow: await google(context).start({ capabilities, account: body.account, ai: body.ai === true }) });
     },
   }),
   route({ method: "GET", path: `/api/connections/flows/${FLOW}`, access: "local", handle: (context) => flowState(google(context).flow(context.params.flow)) }),
@@ -73,8 +94,24 @@ export const CONNECTION_ROUTES = [
     },
   }),
   route<Record<string, unknown>>({
+    method: "POST", path: "/api/connections/google/:email([^/]{3,200})/ai", access: "local", body: sent,
+    async handle(context) {
+      const email = decodeURIComponent(context.params.email);
+      if (typeof context.body.on !== "boolean") return json(400, { error: "on is true or false" });
+      if (context.body.on) return json(200, { flow: await google(context).startAi(email) });
+      return json(200, await forgetting(context, email, false, () => google(context).stopAi(email).then((account) => ({ account }))));
+    },
+  }),
+  route<Record<string, unknown>>({
     method: "POST", path: "/api/connections/google/:email([^/]{3,200})/disconnect", access: "local", body: sent,
-    handle: async (context) => json(200, await google(context).disconnect(decodeURIComponent(context.params.email))),
+    async handle(context) {
+      const email = decodeURIComponent(context.params.email);
+      return json(200, await forgetting(context, email, true, () => google(context).disconnect(email)) satisfies GoogleDisconnected);
+    },
+  }),
+  route({
+    method: "GET", path: "/api/connections/google/:email([^/]{3,200})/kept", access: "local",
+    handle: (context) => json(200, context.home.forgetter.kept(decodeURIComponent(context.params.email))),
   }),
 
   // Model sign-in: providers, signing in and out, importing keys from Pi.

@@ -554,4 +554,29 @@ CREATE INDEX core_job_tickets_subject ON core_job_tickets(module, job, subject, 
   // nothing, like the notes' weekly one. Its ticket is then done, not ended without a result.
   id: "core:45",
   sql: "ALTER TABLE core_job_tickets ADD COLUMN completes INTEGER NOT NULL DEFAULT 0 CHECK (completes IN (0, 1));",
+}, {
+  // A service may want the user's own word before it makes a change (outbound.ts, docs/design/google-mcp.md §2): what it
+  // asked, as it put it, and what the user chose. A change asked about waits in the queue until there is an answer.
+  id: "core:46",
+  sql: `
+ALTER TABLE core_outbound ADD COLUMN question TEXT CHECK (question IS NULL OR json_valid(question));
+ALTER TABLE core_outbound ADD COLUMN answer TEXT CHECK (answer IS NULL OR length(answer) BETWEEN 1 AND 100);
+`,
+}, {
+  // Which conversations were told something of a connected account, from which run on, and whether only an AI service on
+  // the list may be given their words since (account-reads.ts, docs/design/google-mcp.md §3). `cleared`: what was read,
+  // and what was answered from then on, is gone.
+  id: "core:47",
+  sql: `
+CREATE TABLE core_account_reads (
+  conversation_id TEXT NOT NULL REFERENCES core_conversations(id) ON DELETE CASCADE,
+  account TEXT NOT NULL CHECK (length(account) BETWEEN 1 AND 320),
+  first_run_id TEXT NOT NULL,
+  guarded INTEGER NOT NULL CHECK (guarded IN (0, 1)),
+  read_at TEXT NOT NULL,
+  cleared INTEGER NOT NULL DEFAULT 0 CHECK (cleared IN (0, 1)),
+  PRIMARY KEY (conversation_id, account)
+) STRICT;
+CREATE INDEX core_account_reads_account ON core_account_reads(account);
+`,
 }];

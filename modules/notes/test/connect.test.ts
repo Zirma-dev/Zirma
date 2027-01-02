@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimNextRun, conversationsAbout, CORE_MIGRATIONS, finishRun, interruptOrphanedRuns, openTicket, openWorld, submitRun, tidyWorld, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, conversationsAbout, CORE_MIGRATIONS, finishRun, getRun, interruptOrphanedRuns, isGuarded, openTicket, openWorld, submitRun, tidyWorld, withCoreContext, type RunToolContext, type World } from "@zirma/core";
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
 import { askConnect, connectStarted, connectStates, createNotesModule, type ConnectAsk } from "../src/index.ts";
 import { movePage } from "../src/domain.ts";
@@ -47,8 +47,8 @@ async function setup({ path = ":memory:", locale = "en", migrations }: { path?: 
   };
   const chat = (run: string, name: string, params: Record<string, unknown>) => withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } },
     async () => String(await runTools(world, [module]).find((one) => one.name === name)!.execute(params, new AbortController().signal)));
-  const job = (run: string, name: string, params: Record<string, unknown>) => withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } },
-    async () => String(await jobProfiles(world, [module])["note-connect"].tools.find((one) => one.name === name)!.execute(params, new AbortController().signal)));
+  const job = (run: string, name: string, params: Record<string, unknown>, listed = false) => withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } },
+    async () => String(await jobProfiles(world, [module])["note-connect"].tools.find((one) => one.name === name)!.execute(params, new AbortController().signal, { listed } as RunToolContext)));
   /** A save's run started the way the home node's `startJob` starts it: the run, its ticket, then the module told. */
   const saving = (asked: ConnectAsk, requestId: string) => {
     assert.ok(asked.ok);
@@ -103,6 +103,11 @@ test("saving a conversation: a line without a source is sent back, the page is w
   // It reads the one conversation, and within the pages.
   assert.match(await job(run, "note_conversation_read", {}), /<conversation>\nUser: Why only the support vectors\?\n\S+: Because every other point has a multiplier of zero.\n<\/conversation>/);
   assert.match(await job(run, "note_read", { page: "Machine learning/Lecture 3" }), /is not among the pages/);
+  // One that read the user's Google account is told to an AI service that may hear of it, and to no other.
+  world.db.prepare("INSERT INTO core_account_reads (conversation_id, account, first_run_id, guarded, read_at) VALUES (?, 'me@example.com', ?, 1, '2026-12-01T00:00:00Z')").run(talk.conversationId, talk.id);
+  assert.match(await job(run, "note_conversation_read", {}), /^The conversation read the user's Google account.*cannot be read here/);
+  assert.match(await job(run, "note_conversation_read", {}, true), /<conversation>\nUser: Why only the support vectors/);
+  assert.ok(isGuarded(world, getRun(world, run).run.conversationId), "the save's own has read it then");
 
   const page = [
     "## In one line", "", "- The first two lectures: linear regression and support vector machines [[Machine learning/Lecture 1]]", "",

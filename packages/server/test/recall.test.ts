@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { addProject, claimNextRun, finishRun, startSession, submitRun, trustProject, withCoreContext, type RunTool, type World } from "@zirma/core";
+import { addProject, claimNextRun, finishRun, startSession, isGuarded, noteAccountRead, submitRun, trustProject, withCoreContext, type RunTool, type World } from "@zirma/core";
 import { openHome } from "../src/home.ts";
 import { ASSISTANT_PROFILE, AUTOMATION_PROFILE, DEVELOPER_PROFILE, profiles } from "../src/profiles.ts";
 
@@ -22,8 +22,9 @@ function open(t: TestContext) {
   };
   const all = profiles(home.world, []);
   const tool = (profile: string, name: string): RunTool => all[profile]!.tools.find((candidate) => candidate.name === name)!;
-  const call = (run: string, name: string, params: Record<string, unknown>) =>
-    withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => tool(ASSISTANT_PROFILE, name).execute(params, new AbortController().signal)) as string;
+  /** `listed`: whether the model asks from an AI service that may be told what was read of a Google account. */
+  const call = (run: string, name: string, params: Record<string, unknown>, listed = false) =>
+    withCoreContext({ actor: "alfred", run: { id: run, owner: "home" } }, () => tool(ASSISTANT_PROFILE, name).execute(params, new AbortController().signal, { ask: async () => "", note() {}, listed })) as string;
   /** A development session in a project of its own, not asked anything yet. */
   const session = (name: string, title: string): string => {
     const path = join(dataDir, name);
@@ -42,6 +43,28 @@ test("everyday conversations and automations can look back; a development sessio
     assert.ok(names(profile).includes("session_list"), profile);
   }
   assert.ok(!names(DEVELOPER_PROFILE).some((name) => name.startsWith("chat_") || name === "session_list"));
+});
+
+test("a conversation that read a Google account only some AI services may hear of is found for those alone, and passes that on", (t) => {
+  const { world, say, call } = open(t);
+  const calendar = say(world, "What is on Friday", "The dentist at ten."), plain = say(world, "A good dentist nearby", "Ask your neighbour.");
+  const now = say(world, "That dentist again", "Let me look.");
+  withCoreContext({ actor: "alfred", run: { id: calendar.id, owner: "home" } }, () => noteAccountRead(world, "me@example.com", true));
+
+  const unlisted = call(now.id, "chat_search", { query: "dentist" });
+  assert.match(unlisted, /A good dentist nearby/);
+  assert.doesNotMatch(unlisted, /at ten/);
+  assert.match(unlisted, /\nNot shown: other turns with it, in a conversation that read the user's Google calendar or mail/);
+  assert.doesNotMatch(call(now.id, "chat_search", { query: "neighbour" }), /Not shown/);
+  for (const params of [{ turn: calendar.id }, { chat: `zirma://chat/${calendar.conversationId}` }, { turn: calendar.id, from: 3 }]) {
+    assert.match(call(now.id, "chat_read", params), /^Not read: that conversation read the user's Google calendar or mail/);
+  }
+  assert.ok(!isGuarded(world, now.conversationId), "nothing of it was told");
+
+  assert.match(call(now.id, "chat_read", { turn: plain.id }, true), /neighbour/);
+  assert.ok(!isGuarded(world, now.conversationId));
+  assert.match(call(now.id, "chat_search", { query: "dentist" }, true), /at ten/);
+  assert.ok(isGuarded(world, now.conversationId), "what it was told is in this conversation now");
 });
 
 test("chat_search gives development sessions apart, after the everyday turns and never in their place", (t) => {

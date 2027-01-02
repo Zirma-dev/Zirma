@@ -285,7 +285,7 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
       setAsking(true);
       if (run.request) return;
       const reply = run.outcome?.reply;
-      if (reply && !voiceSettings().muted) void say(api, firstSentences(forSpeech(reply), 2).text, { key: `reply:${run.id}` });
+      if (reply && !voiceSettings().muted) void say(api, firstSentences(forSpeech(reply), 2).text, { key: `reply:${run.id}`, run: run.id });
     },
   });
 

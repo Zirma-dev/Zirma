@@ -6,7 +6,7 @@
  * an empty reply. Kept apart from worker.ts, which starts listening to its parent as soon as it is loaded, so this
  * can be tested on its own.
  */
-import type { EngineFailure } from "@zirma/core";
+import { EngineError, type EngineFailure } from "@zirma/core";
 
 /** What Pi says when no model can be used: none signed in, or no key for the one chosen. */
 export const NO_MODEL = /no api key (?:found|for)|no models? (?:are |is )?available|no model selected|model not available/i;
@@ -37,6 +37,7 @@ export function turnFailure(messages: readonly unknown[]): Error | null {
  * failure (engine_failed). */
 export function failureCode(error: unknown): EngineFailure | undefined {
   if (!(error instanceof Error)) return undefined;
+  if (error instanceof EngineError) return error.code;
   if (error.name === "AbortError" || error.name === "TimeoutError") return "timeout";
   // Nothing to think with yet (no key, no sign-in): the user is told to connect a model, not that it broke.
   if (NO_MODEL.test(error.message)) return "engine_unavailable";

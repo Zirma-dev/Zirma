@@ -83,6 +83,12 @@ export const USER_ROUTES = [
     },
   })),
 
+  // What a service asked them before it makes a change (an outbound notice whose state is `asking`).
+  route<Record<string, unknown>>({
+    method: "POST", path: "/api/outbound/:id/answer", access: "device", body: changes,
+    handle: async (context) => json(200, (await ask(context, "outbound.answer", { id: context.params.id })).result),
+  }),
+
   // A notice a device took to show, showed, or the user put away.
   ...(["claim", "present"] as const).map((step) => route<{ client: string }>({
     method: "POST", path: `/api/notices/:id([A-Za-z0-9_-]+)/${step}`, access: "device", body: { json: Type.Object({ client: Type.String() }) },

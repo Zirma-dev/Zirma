@@ -64,7 +64,7 @@ async function open(t, { locale = "en", width = 1280, old = false, pane = true, 
     if (pathname === "/api/conversations/work") return json({ conversation, runs: [], activity: {}, receipts: {} });
     if (pathname.endsWith("/changes")) return json({ files: [], base: "abc", branch: null });
     if (pathname.endsWith("/processes")) return json({ processes: [server] });
-    if (pathname === "/api/connections") return json({ google: { client: { configured: true }, accounts: [] } });
+    if (pathname === "/api/connections") return json({ google: { client: { configured: true, source: "file", ai: false, offers: ["calRead"] }, accounts: [] } });
     return route.fallback();
   });
   if (pane) await page.addInitScript(standIn, { old, sites });

@@ -118,6 +118,7 @@ export function noticeMessage(notice: { id: string; kind: string; payload: Recor
     const preview = cut(String(notice.payload.preview ?? ""), 120);
     const error = notice.payload.error ? cut(String(notice.payload.error), 100) : "";
     if (notice.payload.state === "failed") return { ...base, title: say("mac.outbound.failed"), body: error ? say("mac.outbound.failedBody", { preview, error }) : preview, url: inbox, ack: false };
+    if (notice.payload.state === "asking") return { ...base, title: say("mac.outbound.asking"), body: preview, url: inbox, ack: false };
     if (notice.payload.state === "unknown") return { ...base, title: say("mac.outbound.unknown"), body: say("mac.outbound.unknownBody", { preview }), url: inbox, ack: false };
     return { ...base, title: say("mac.outbound.done"), body: cut(outboundWhat(notice.payload, say), 120), url: inbox, ack: false };
   }

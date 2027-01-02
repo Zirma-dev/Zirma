@@ -10,7 +10,7 @@ export {
   type AssistantActor, type Actor, type CoreEvent, type RunState, type RunOutcome, type RunRequest, type ViewContext, type Scope, type BroughtLink,
   type ThinkingLevel, type Speed, type RefHow, type ThingConversation, type NoticeState, type NoticeClass, type AwayDigest, type EngineModel,
   type RunDoing, type Proposal, type ProposalState, type ProposalStep, type Locale, type ReminderSettings, type VoiceSettings, type PageLayout,
-  type ReminderItem, type Area, type AreaColour, type Preference, type AutomationTemplate, type Schedule, type SessionMode, type DeviceKind,
+  type ReminderItem, type Wrote, type Area, type AreaColour, type Preference, type AutomationTemplate, type Schedule, type SessionMode, type DeviceKind,
   type DeviceScope, type FileInfo, type FileKind,
 } from "@zirma/protocol";
 export { CORE_MIGRATIONS } from "./schema.ts";
@@ -26,7 +26,7 @@ export {
   addPreference, describePreferences, listPreferences, removePreference, updatePreference, PreferenceError, MAX_PREFERENCE, MAX_PREFERENCES,
 } from "./preferences.ts";
 export {
-  recordDomainEvent, changedFields, listEvents, eventsAbout, latestEventSeq, onEvents, lastChanges, lastChangesOf, listRunReceipts, listRunActivity, RunLeaseLostError,
+  recordDomainEvent, forgetEvents, changedFields, listEvents, eventsAbout, latestEventSeq, onEvents, lastChanges, lastChangesOf, listRunReceipts, listRunActivity, RunLeaseLostError,
   type EventInput, type EventQuery,
 } from "./events.ts";
 export {
@@ -56,9 +56,11 @@ export {
   reportPresence, isReturn, PRESENCE_KINDS, RETURN_AFTER_MS, AWAY_RETURN_MS,
   type PresenceKind, type PresenceOptions, type PresenceResult,
 } from "./presence.ts";
+export { carryAccountReads, chatsThatRead, accountsRead, readsCleared, runsTold, hasReadAccount, isGuarded, noteAccountRead, readBy, type AiService, type ReadersGuard } from "./account-reads.ts";
+export { clearChanges, clearTold, workAfterReading, type Work } from "./account-clear.ts";
 export { ENGINE_FAILURES, EngineError, isEngineFailure, type EngineFailure } from "./executor.ts";
 export {
-  executeNextRun, createRunDrain, offeredTools, bareTurn,
+  executeNextRun, createRunDrain, keptTo, offeredTools, bareTurn,
   type EnginePort, type EngineRequest, type EngineTool, type ExecuteOptions, type TurnFacts, type TurnPlace, type TurnPrompt, type RunDrain, type TurnUsage, type LiveUpdate, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
 } from "./executor.ts";
 export {
@@ -100,8 +102,8 @@ export {
   TICKET_ENDINGS, TICKET_STATES, type JobTicket, type TicketEnding, type TicketState,
 } from "./job-tickets.ts";
 export {
-  enqueueOutbound, claimOutbound, finishOutbound, retryOutbound, interruptOutbound, getOutbound, listOutbound, OUTBOUND_STATES, OUTBOUND_MAX_ATTEMPTS,
-  type Outbound, type OutboundState,
+  enqueueOutbound, claimOutbound, finishOutbound, retryOutbound, interruptOutbound, askOutbound, answerOutbound, asksUser, outboundReady, getOutbound, listOutbound, OUTBOUND_STATES, OUTBOUND_MAX_ATTEMPTS,
+  OutboundAnswerError, type Outbound, type OutboundQuestion, type OutboundState,
 } from "./outbound.ts";
 export { planReminders, localInstant, eventKey, todoKey, mailKey, MAIL_FRESH_MS, type ReminderBatch, type ReminderEvent, type ReminderMail, type ReminderPlan, type ReminderTodo } from "./reminders.ts";
-export { remindersTold, tellReminders } from "./reminder-notices.ts";
+export { forgetReminders, remindersTold, tellReminders } from "./reminder-notices.ts";

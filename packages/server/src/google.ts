@@ -1,9 +1,13 @@
 /** Google accounts, connected with one click (docs/design/settings-and-connections.md §3.1).
  *
- * Zirma has its own OAuth client of the "Desktop app" type: its id (and the
- * secret, which Google does not treat as confidential for installed apps) come
- * from `google-oauth-client.json` in the data directory, as Google Cloud
- * downloads it, or from ZIRMA_GOOGLE_CLIENT_ID / ZIRMA_GOOGLE_CLIENT_SECRET.
+ * There are two OAuth clients of the "Desktop app" type, because Google wants an app's AI kept apart from what its
+ * user does by hand (docs/design/google-mcp.md §1): one for the pages, whose token reads and writes the calendar and
+ * mail directly, and one for Zirma's AI, marked "AI-powered agent" at Google, whose token is only ever sent to
+ * Google's MCP servers. Each is a file as Google Cloud downloads it, `google-oauth-client.json` and
+ * `google-ai-client.json`, in the data directory: the user's own. Without one of their own, the two that came with
+ * the app are used (`builtInDir`); a pair is never half one and half the other. The secrets in them are not ones
+ * Google treats as confidential for installed apps. The pages' can also come from ZIRMA_GOOGLE_CLIENT_ID and
+ * ZIRMA_GOOGLE_CLIENT_SECRET.
  *
  * Connecting: the home node starts a one-shot callback server on a random
  * 127.0.0.1 port and returns Google's consent URL; a device opens it in the
@@ -15,6 +19,8 @@
  * Each capability asks for its own scopes, only when it is turned on; Google
  * lets the user untick scopes, so a capability counts as on only when all of
  * its scopes were actually granted.
+ *
+ * Letting the AI in is a second consent, for an account already connected and for no more than the account does.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -23,6 +29,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { recordDomainEvent, userLocale, type Locale, type World } from "@zirma/core";
 import type { ConnectFlow, ConnectionsResponse, GoogleAccount, GoogleCapability, GoogleCheck } from "@zirma/protocol";
+import { AI_READERS } from "./ai-readers.ts";
 import type { SecretStore } from "./secrets.ts";
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -51,33 +58,53 @@ const HELD_BY: Readonly<Record<string, readonly string[]>> = {
   [`${SCOPE}gmail.readonly`]: [`${SCOPE}gmail.modify`],
 };
 const allows = (granted: readonly string[], scope: string) => [scope, ...(HELD_BY[scope] ?? [])].some((held) => granted.includes(held));
+/** What the clients that come with the app may ask for: what Google reviewed them for. Reading mail is not in it. */
+const BUILT_IN: readonly GoogleCapability[] = ["calRead", "calWrite", "mailSend"];
+/** What the AI has a use for. Stars and the archive are the user's, by hand. */
+const FOR_AI: readonly GoogleCapability[] = ["calRead", "calWrite", "mailRead", "mailSend"];
+const EVERY = Object.keys(GOOGLE_CAPABILITIES) as GoogleCapability[];
 export const isGoogleCapability = (value: unknown): value is GoogleCapability => typeof value === "string" && Object.hasOwn(GOOGLE_CAPABILITIES, value);
 export type GoogleStatus = ConnectionsResponse["google"];
 type FlowStatus = ConnectFlow;
 
-interface Client { id: string; secret: string; source: string }
-interface Token { refresh: string; access?: string; expires?: number; scopes: string[] }
+/** Who a token is for: the pages and what the user does there, or Zirma's AI. */
+export type GoogleUse = "pages" | "ai";
+const CLIENT_FILE: Record<GoogleUse, string> = { pages: "google-oauth-client.json", ai: "google-ai-client.json" };
+const tokenName = (use: GoogleUse, email: string) => (use === "ai" ? `google-ai:${email}` : `google:${email}`);
+
+interface Client { id: string; secret: string }
+/** What `connections.json` keeps: no secrets. */
+interface Kept { google?: GoogleAccount[]; trainingOff?: Record<string, string> }
+interface Clients { source: "environment" | "file" | "built-in"; pages: Client; ai: Client | null }
+/** `clientId`: the client it was given to, the only one that can refresh it. Absent from a token of an earlier version. */
+interface Token { clientId?: string; refresh: string; access?: string; expires?: number; scopes: string[] }
 interface Flow { status: FlowStatus; server: Server; timer: NodeJS.Timeout }
 
 export class GoogleError extends Error {
   override readonly name = "GoogleError";
-  readonly code: "no_client" | "unknown_account" | "broken" | "busy" | "google";
+  readonly code: "no_client" | "same_client" | "unknown_account" | "broken" | "busy" | "google";
   constructor(code: GoogleError["code"], message: string) { super(message); this.code = code; }
 }
 
-export function loadGoogleClient(dirs: readonly string[]): Client | null {
+function readClient(dir: string, use: GoogleUse): Client | null {
+  const path = join(dir, CLIENT_FILE[use]);
+  if (!existsSync(path)) return null;
+  try {
+    const file = JSON.parse(readFileSync(path, "utf8")) as Record<string, { client_id?: string; client_secret?: string }>;
+    const entry = file.installed ?? file.web;
+    return entry?.client_id && entry.client_secret ? { id: entry.client_id, secret: entry.client_secret } : null;
+  } catch { return null; }
+}
+
+/** The pair in use: the user's own, looked for in `dirs`, before the one that came with the app. */
+export function loadGoogleClients(dirs: readonly string[], builtInDir?: string): Clients | null {
+  const first = (use: GoogleUse) => dirs.reduce<Client | null>((found, dir) => found ?? readClient(dir, use), null);
   const id = process.env.ZIRMA_GOOGLE_CLIENT_ID, secret = process.env.ZIRMA_GOOGLE_CLIENT_SECRET;
-  if (id && secret) return { id, secret, source: "environment" };
-  for (const dir of dirs) {
-    const path = join(dir, "google-oauth-client.json");
-    if (!existsSync(path)) continue;
-    try {
-      const file = JSON.parse(readFileSync(path, "utf8")) as Record<string, { client_id?: string; client_secret?: string }>;
-      const entry = file.installed ?? file.web;
-      if (entry?.client_id && entry.client_secret) return { id: entry.client_id, secret: entry.client_secret, source: path };
-    } catch { /* unreadable: try the next */ }
-  }
-  return null;
+  if (id && secret) return { source: "environment", pages: { id, secret }, ai: first("ai") };
+  const own = first("pages");
+  if (own) return { source: "file", pages: own, ai: first("ai") };
+  const builtIn = builtInDir ? readClient(builtInDir, "pages") : null;
+  return builtIn ? { source: "built-in", pages: builtIn, ai: readClient(builtInDir!, "ai") } : null;
 }
 
 const base64url = (buffer: Buffer) => buffer.toString("base64url");
@@ -124,8 +151,13 @@ export interface GoogleConnectionsOptions {
   world?: World;
   /** Where to look for google-oauth-client.json; defaults to the data directory. */
   clientDirs?: string[];
+  /** Where the clients that came with the app are, if it has any. */
+  builtInDir?: string;
   fetch?: typeof fetch;
   log?: (message: string) => void;
+  /** Google ended the access given to the client that came with the app, where the user took it back there or for another
+   * reason of Google's: nothing read through it may be kept (forget-account.ts). */
+  onEnded?(email: string, use: GoogleUse): void;
 }
 
 export class GoogleConnections {
@@ -141,19 +173,33 @@ export class GoogleConnections {
     this.indexPath = join(options.dataDir, "connections.json");
   }
 
-  private client(): Client | null {
-    return loadGoogleClient(this.options.clientDirs ?? [this.options.dataDir]);
+  private clients(): Clients | null {
+    return loadGoogleClients(this.options.clientDirs ?? [this.options.dataDir], this.options.builtInDir);
   }
 
-  private accounts(): GoogleAccount[] {
-    if (!existsSync(this.indexPath)) return [];
-    try { return ((JSON.parse(readFileSync(this.indexPath, "utf8")) as { google?: GoogleAccount[] }).google ?? []); } catch { return []; }
+  private kept(): Kept {
+    if (!existsSync(this.indexPath)) return {};
+    try { return JSON.parse(readFileSync(this.indexPath, "utf8")) as Kept; } catch { return {}; }
   }
-
-  private saveAccounts(accounts: GoogleAccount[]): void {
+  private keep(change: Kept): void {
     const temp = `${this.indexPath}.tmp`;
-    writeFileSync(temp, JSON.stringify({ google: accounts }, null, 2), { mode: 0o600 });
+    writeFileSync(temp, JSON.stringify({ ...this.kept(), ...change }, null, 2), { mode: 0o600 });
     renameSync(temp, this.indexPath);
+  }
+  private accounts(): GoogleAccount[] { return this.kept().google ?? []; }
+  private saveAccounts(google: GoogleAccount[]): void { this.keep({ google }); }
+
+  /** The subscriptions the user said they turned training off for, and when they said so, by provider (ai-readers.ts). */
+  trainingOff(): Record<string, string> { return this.kept().trainingOff ?? {}; }
+  /** A subscription is signed in to or out of: what was said of the last one is not known of the next. */
+  signedInAnew(provider: string): void { if (this.trainingOff()[provider]) this.sayTrainingOff(provider, false); }
+  /** The user says whether they did. */
+  sayTrainingOff(provider: string, off: boolean): void {
+    if (!AI_READERS.some((one) => one.turnOff && one.provider === provider)) throw new GoogleError("google", "This AI service has no such setting Zirma knows of.");
+    const { [provider]: before, ...others } = this.trainingOff(), world = this.options.world;
+    if (!!before === off) return;
+    this.keep({ trainingOff: off ? { ...others, [provider]: new Date().toISOString() } : others });
+    world?.tx(() => recordDomainEvent(world, { kind: off ? "model.training_off" : "model.training_unsaid", subject: `model:${provider}`, actor: "user", payload: { provider } }));
   }
 
   private record(kind: string, email: string, payload: Record<string, unknown>): void {
@@ -162,33 +208,69 @@ export class GoogleConnections {
     world.tx(() => recordDomainEvent(world, { kind, subject: `google:${email}`, actor: "user", payload: { provider: "google", account: email, ...payload } }));
   }
 
-  /** Saves the OAuth client the user made in Google Cloud and downloaded (a "Desktop app" client's JSON), so a
+  /** Saves an OAuth client the user made in Google Cloud and downloaded (a "Desktop app" client's JSON), so a
    * newcomer never has to find the data directory. Checked before it is written; read again on every use. */
-  saveClient(file: unknown): GoogleStatus {
+  saveClient(file: unknown, use: GoogleUse = "pages"): GoogleStatus {
     const entry = (file && typeof file === "object" ? (file as Record<string, unknown>).installed : undefined) as { client_id?: unknown; client_secret?: unknown } | undefined;
     if ((file as Record<string, unknown> | null)?.web) throw new GoogleError("google", "This is a web client. Make one of type “Desktop app”.");
     if (!entry || typeof entry.client_id !== "string" || !/^[\w.-]+\.apps\.googleusercontent\.com$/.test(entry.client_id) || typeof entry.client_secret !== "string" || !entry.client_secret) {
       throw new GoogleError("google", "This is not a Google OAuth client file.");
     }
-    const path = join(this.options.dataDir, "google-oauth-client.json"), temp = `${path}.tmp`;
+    const other = this.clients()?.[use === "ai" ? "pages" : "ai"];
+    if (other?.id === entry.client_id) throw new GoogleError("same_client", "The pages and the AI each need a client of their own.");
+    const path = join(this.options.dataDir, CLIENT_FILE[use]), temp = `${path}.tmp`;
     writeFileSync(temp, JSON.stringify({ installed: { client_id: entry.client_id, client_secret: entry.client_secret } }, null, 2), { mode: 0o600 });
     renameSync(temp, path);
     return this.status();
   }
 
   status(): GoogleStatus {
-    const client = this.client();
-    return { client: { configured: !!client, source: client ? (client.source === "environment" ? "environment" : "file") : null }, accounts: this.accounts() };
+    const clients = this.clients();
+    const offers = clients?.source === "built-in" ? BUILT_IN : EVERY;
+    return {
+      client: { configured: !!clients, source: clients?.source ?? null, offers: [...offers], ai: !!clients?.ai, ...(clients?.source === "built-in" ? this.readers() : {}) },
+      accounts: this.accounts().map(({ ai, ...account }) => {
+        const capabilities = account.capabilities.filter((capability) => offers.includes(capability));
+        // The AI never has more than the account does, whatever it was once given.
+        return { ...account, capabilities, ...(ai ? { ai: { ...ai, capabilities: ai.capabilities.filter((capability) => capabilities.includes(capability)) } } : {}) };
+      }),
+    };
   }
 
-  /** Starts a sign-in: a new account (no `account`), or more capabilities for one already connected. */
-  async start(input: { capabilities: GoogleCapability[]; account?: string }): Promise<{ id: string; url: string }> {
-    const client = this.client();
-    if (!client) throw new GoogleError("no_client", "Zirma has no Google client yet: put google-oauth-client.json in the data directory");
-    if (this.flows.size >= 3) throw new GoogleError("busy", "Too many sign-ins in progress; finish or cancel one first");
-    const existing = input.account ? this.accounts().find((account) => account.email === input.account) : undefined;
+  /** Who may be told what the AI reads, as Settings says it. */
+  private readers(): Pick<GoogleStatus["client"], "readers" | "subscriptions"> {
+    const off = this.trainingOff();
+    return {
+      readers: AI_READERS.filter((one) => !one.turnOff).map(({ name }) => name),
+      subscriptions: AI_READERS.flatMap(({ provider, name, turnOff }) => (turnOff ? [{ provider, name, ...turnOff, off: !!off[provider] }] : [])),
+    };
+  }
+
+  /** Starts a sign-in: a new account (no `account`), or more capabilities for one already connected. `ai`: the browser
+   * goes straight on to the AI's own, so the user says all they want at once and only answers Google. */
+  async start(input: { capabilities: GoogleCapability[]; account?: string; ai?: boolean }): Promise<{ id: string; url: string }> {
+    const clients = this.clients();
+    if (!clients) throw new GoogleError("no_client", "Zirma has no Google client yet: put google-oauth-client.json in the data directory");
+    const { client: { offers }, accounts } = this.status();
+    if (input.capabilities.some((capability) => !offers.includes(capability))) throw new GoogleError("google", "The Google connection that comes with Zirma does not do this.");
+    const existing = input.account ? accounts.find((account) => account.email === input.account) : undefined;
     if (input.account && !existing) throw new GoogleError("unknown_account", `Not connected: ${input.account}`);
-    const wanted = [...new Set([...(existing?.capabilities ?? []), ...input.capabilities])];
+    return this.signIn("pages", clients, clients.pages, [...new Set([...(existing?.capabilities ?? []), ...input.capabilities])], existing, input.ai);
+  }
+
+  /** Starts the sign-in that lets Zirma's AI do what the account does already: see it, and change it where Zirma may. */
+  async startAi(email: string): Promise<{ id: string; url: string }> {
+    const clients = this.clients();
+    if (!clients?.ai) throw new GoogleError("no_client", "Zirma's AI has no Google client yet: put google-ai-client.json in the data directory");
+    const existing = this.status().accounts.find((account) => account.email === email);
+    if (!existing) throw new GoogleError("unknown_account", `Not connected: ${email}`);
+    const wanted = existing.capabilities.filter((capability) => FOR_AI.includes(capability));
+    if (!wanted.length) throw new GoogleError("google", "Nothing is on for this account that Zirma's AI could use.");
+    return this.signIn("ai", clients, clients.ai, wanted, existing);
+  }
+
+  private async signIn(use: GoogleUse, clients: Clients, client: Client, wanted: GoogleCapability[], existing?: GoogleAccount, thenAi = false): Promise<{ id: string; url: string }> {
+    if ([...this.flows.values()].filter((flow) => flow.status.status === "waiting").length >= 3) throw new GoogleError("busy", "Too many sign-ins in progress; finish or cancel one first");
     const scopes = [...new Set([...IDENTITY, ...wanted.flatMap((capability) => GOOGLE_CAPABILITIES[capability].scopes)])];
 
     const id = base64url(randomBytes(9));
@@ -202,8 +284,9 @@ export class GoogleConnections {
     const url = `${AUTH_URL}?${new URLSearchParams({
       client_id: client.id, redirect_uri: redirectUri, response_type: "code", scope: scopes.join(" "),
       code_challenge: challenge, code_challenge_method: "S256", state,
-      // A refresh token every time, and earlier grants kept (incremental authorization).
-      access_type: "offline", prompt: "consent", include_granted_scopes: "true",
+      // A refresh token every time. Earlier grants are kept (incremental authorization) for the pages of the user's own
+      // client only: Google adds up what was granted to the whole project, so the AI's token would hold the pages' too.
+      access_type: "offline", prompt: "consent", ...(use === "pages" && clients.source !== "built-in" ? { include_granted_scopes: "true" } : {}),
       ...(existing ? { login_hint: existing.email } : {}),
     })}`;
 
@@ -233,8 +316,14 @@ export class GoogleConnections {
         return;
       }
       const code = callback.searchParams.get("code") ?? "";
-      this.exchange(client, code, verifier, redirectUri, wanted, existing).then(
-        (done) => { finish({ id, status: "done", ...done }); reply(200, said.done); },
+      this.exchange(use, client, code, verifier, redirectUri, wanted, existing).then(
+        async (done) => {
+          // The pages are connected by now, whatever comes of the AI's sign-in.
+          const next = thenAi && done.capabilities.some((capability) => FOR_AI.includes(capability)) ? await this.startAi(done.account).catch((failure: unknown) => { this.options.log?.(`google: the AI's sign-in did not start: ${String(failure)}`); return undefined; }) : undefined;
+          finish({ id, status: "done", ...done, ...(next ? { next } : {}) });
+          if (next) res.writeHead(302, { Location: next.url, "Cache-Control": "no-store" }).end();
+          else reply(200, said.done);
+        },
         (failure: unknown) => {
           const message = failure instanceof Error ? failure.message : String(failure);
           this.options.log?.(`google sign-in failed: ${message}`);
@@ -262,11 +351,12 @@ export class GoogleConnections {
       clearTimeout(flow.timer);
       flow.server.close();
       flow.server.closeAllConnections();
+      setTimeout(() => this.flows.delete(id), 5 * 60_000).unref();
     }
     return flow.status;
   }
 
-  private async exchange(client: Client, code: string, verifier: string, redirectUri: string, wanted: GoogleCapability[], existing?: GoogleAccount) {
+  private async exchange(use: GoogleUse, client: Client, code: string, verifier: string, redirectUri: string, wanted: GoogleCapability[], existing?: GoogleAccount) {
     const response = await this.fetch(TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -278,74 +368,105 @@ export class GoogleConnections {
     if (!email) throw new GoogleError("google", "Google did not say which account this is");
     if (existing && existing.email !== email) throw new GoogleError("google", `You signed in as ${email}, not ${existing.email}`);
     const granted = String(body.scope ?? "").split(/\s+/).filter(Boolean);
-    const previous = await this.readToken(email);
-    const refresh = typeof body.refresh_token === "string" ? body.refresh_token : previous?.refresh;
+    const previous = await this.readToken(use, email);
+    // One given to another client is no use to this one.
+    const kept = previous && (previous.clientId ?? client.id) === client.id ? previous.refresh : undefined;
+    const refresh = typeof body.refresh_token === "string" ? body.refresh_token : kept;
     if (!refresh) throw new GoogleError("google", "Google did not return a refresh token");
     const token: Token = {
-      refresh, scopes: granted,
+      clientId: client.id, refresh, scopes: granted,
       ...(typeof body.access_token === "string" ? { access: body.access_token, expires: Date.now() + Number(body.expires_in ?? 0) * 1000 } : {}),
     };
-    await this.options.secrets.set(`google:${email}`, JSON.stringify(token));
+    await this.options.secrets.set(tokenName(use, email), JSON.stringify(token));
 
     const capabilities = wanted.filter((capability) => GOOGLE_CAPABILITIES[capability].scopes.every((scope) => allows(granted, scope)));
     const missing = wanted.filter((capability) => !capabilities.includes(capability));
     const accounts = this.accounts().filter((account) => account.email !== email);
     const before = this.accounts().find((account) => account.email === email);
-    accounts.push({ email, capabilities, connectedAt: before?.connectedAt ?? new Date().toISOString() });
+    if (use === "ai") {
+      if (!before) throw new GoogleError("unknown_account", `Not connected: ${email}`);
+      this.saveAccounts(this.accounts().map((account) => (account.email === email ? { ...account, ai: { capabilities } } : account)));
+      this.record("connection.updated", email, { ai: capabilities, ...(missing.length ? { notGranted: missing } : {}) });
+      this.options.log?.(`google: Zirma's AI may use ${email} (${capabilities.join(", ") || "nothing"})`);
+      return { account: email, capabilities, missing };
+    }
+    accounts.push({ email, capabilities, connectedAt: before?.connectedAt ?? new Date().toISOString(), ...(before?.ai ? { ai: before.ai } : {}) });
     this.saveAccounts(accounts);
     this.record(before ? "connection.updated" : "connection.connected", email, { capabilities, ...(missing.length ? { notGranted: missing } : {}) });
     this.options.log?.(`google: ${before ? "updated" : "connected"} ${email} (${capabilities.join(", ") || "identity only"})`);
     return { account: email, capabilities, missing };
   }
 
-  /** Turning a capability off needs no Google round trip: Zirma stops using it. Turning one on is `start`. */
+  /** Turning a capability off needs no Google round trip: Zirma stops using it, its AI too. Turning one on is `start`. */
   disable(email: string, capability: GoogleCapability): GoogleAccount {
     const accounts = this.accounts();
     const account = accounts.find((item) => item.email === email);
     if (!account) throw new GoogleError("unknown_account", `Not connected: ${email}`);
     if (account.capabilities.includes(capability)) {
       account.capabilities = account.capabilities.filter((item) => item !== capability);
+      if (account.ai) account.ai.capabilities = account.ai.capabilities.filter((item) => item !== capability);
       this.saveAccounts(accounts);
       this.record("connection.updated", email, { capabilities: account.capabilities, turnedOff: capability });
     }
     return account;
   }
 
-  /** Revokes the grant at Google, then forgets the token and the account. */
+  /** Shuts Zirma's AI out of an account: its token is forgotten here. It is not revoked at Google: both clients
+   * are one app to Google, so that could end the pages' access too. Disconnecting the account revokes both. */
+  async stopAi(email: string): Promise<GoogleAccount> {
+    const accounts = this.accounts();
+    const account = accounts.find((item) => item.email === email);
+    if (!account) throw new GoogleError("unknown_account", `Not connected: ${email}`);
+    await this.options.secrets.delete(tokenName("ai", email));
+    if (account.ai) {
+      delete account.ai;
+      this.saveAccounts(accounts);
+      this.record("connection.updated", email, { ai: [] });
+    }
+    return account;
+  }
+
+  /** Revokes the grants at Google, then forgets the tokens and the account. */
   async disconnect(email: string): Promise<{ revoked: boolean }> {
     const accounts = this.accounts();
     if (!accounts.some((account) => account.email === email)) throw new GoogleError("unknown_account", `Not connected: ${email}`);
-    const token = await this.readToken(email);
     let revoked = false;
-    if (token) {
+    for (const use of ["ai", "pages"] as const) {
+      const token = await this.readToken(use, email);
+      if (!token) continue;
       const response = await this.fetch(REVOKE_URL, {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: token.refresh }),
       }).catch(() => null);
       // 400 invalid_token: already revoked on Google's side.
       revoked = !!response && (response.ok || response.status === 400);
+      await this.options.secrets.delete(tokenName(use, email));
     }
-    await this.options.secrets.delete(`google:${email}`);
     this.saveAccounts(accounts.filter((account) => account.email !== email));
     this.record("connection.disconnected", email, { revokedAtGoogle: revoked });
     this.options.log?.(`google: disconnected ${email}${revoked ? "" : " (could not reach Google to revoke; remove Zirma at myaccount.google.com/permissions)"}`);
     return { revoked };
   }
 
-  private async readToken(email: string): Promise<Token | undefined> {
-    const raw = await this.options.secrets.get(`google:${email}`);
+  private async readToken(use: GoogleUse, email: string): Promise<Token | undefined> {
+    const raw = await this.options.secrets.get(tokenName(use, email));
     if (!raw) return undefined;
     try { return JSON.parse(raw) as Token; } catch { return undefined; }
   }
 
   /** A current access token for an account, refreshed when it is about to expire. Concurrent callers share one
-   * refresh request. For modules that call Google. */
-  async accessToken(email: string): Promise<string> {
-    const client = this.client();
+   * refresh request. For modules that call Google. `anew`: refreshed whatever it says, to learn whether it still counts. */
+  async accessToken(email: string, use: GoogleUse = "pages", anew = false): Promise<string> {
+    const clients = this.clients(), client = clients?.[use];
     if (!client) throw new GoogleError("no_client", "Zirma has no Google client");
-    const token = await this.readToken(email);
+    const token = await this.readToken(use, email);
     if (!token) throw new GoogleError("unknown_account", `Not connected: ${email}`);
-    if (token.access && token.expires && token.expires - 60_000 > Date.now()) return token.access;
-    const inFlight = this.refreshing.get(email);
+    // Given to a client that is not the one in use now. One that does not say is from when the user's own was the only kind.
+    if (token.clientId ? token.clientId !== client.id : clients.source === "built-in") {
+      this.markBroken(use, email);
+      throw new GoogleError("broken", "This account was connected with another Google client. Connect it again.");
+    }
+    if (!anew && token.access && token.expires && token.expires - 60_000 > Date.now()) return token.access;
+    const key = tokenName(use, email), inFlight = this.refreshing.get(key);
     if (inFlight) return inFlight;
     const refresh = (async () => {
       const response = await this.fetch(TOKEN_URL, {
@@ -355,31 +476,42 @@ export class GoogleConnections {
       });
       const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
       if (!response.ok || typeof body.access_token !== "string") {
-        if (body.error === "invalid_grant") this.markBroken(email);
+        if (body.error === "invalid_grant") this.markBroken(use, email, clients.source === "built-in");
         throw new GoogleError(body.error === "invalid_grant" ? "broken" : "google", `Refreshing the Google token failed: ${String(body.error ?? response.status)}`);
       }
       const next: Token = { ...token, access: body.access_token, expires: Date.now() + Number(body.expires_in ?? 0) * 1000 };
-      await this.options.secrets.set(`google:${email}`, JSON.stringify(next));
+      await this.options.secrets.set(key, JSON.stringify(next));
       return next.access!;
     })().finally(() => {
-      this.refreshing.delete(email);
+      this.refreshing.delete(key);
     });
-    this.refreshing.set(email, refresh);
+    this.refreshing.set(key, refresh);
     return refresh;
   }
 
-  private markBroken(email: string): void {
+  /** Google refused a token that had not run out: whether the access is over shows when a new one is asked for. */
+  refused(email: string, use: GoogleUse): void {
+    this.accessToken(email, use, true).catch((error: unknown) => this.options.log?.(`google: ${email}: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  private markBroken(use: GoogleUse, email: string, ended = false): void {
     const accounts = this.accounts();
-    const account = accounts.find((item) => item.email === email);
-    if (!account || account.broken) return;
-    account.broken = true;
+    const account = accounts.find((item) => item.email === email), part = use === "ai" ? account?.ai : account;
+    if (!part || part.broken && (!ended || part.ended)) return;
+    part.broken = true;
+    if (ended) part.ended = true;
     this.saveAccounts(accounts);
-    this.record("connection.broken", email, {});
+    this.record("connection.broken", email, { ...(use === "ai" ? { ai: true } : {}), ...(ended ? { ended } : {}) });
+    if (!ended) return;
+    this.options.onEnded?.(email, use);
+    // The user takes Zirma's access back at Google in one go, for the pages and the AI.
+    const other = use === "ai" ? "pages" : "ai";
+    if (account && !(other === "ai" ? account.ai ?? { broken: true } : account).broken) this.refused(email, other);
   }
 
   /** Reads one small count per capability, to show the connection really works. Read-only; the device words it. */
   async check(email: string): Promise<GoogleCheck> {
-    const account = this.accounts().find((item) => item.email === email);
+    const account = this.status().accounts.find((item) => item.email === email);
     if (!account) throw new GoogleError("unknown_account", `Not connected: ${email}`);
     const access = await this.accessToken(email);
     const get = async (url: string) => {

@@ -102,13 +102,13 @@ test("the snapshot says when Zirma made the latest change to a todo, from the ev
 });
 
 
-test("a run proposes todo changes; accepting runs them pinned to the todos it saw", () => {
+test("a run proposes todo changes; accepting runs them pinned to the todos it saw", async () => {
   const w = world();
   updateSettings(w, { locale: "zh" });
   const { todo } = addTodo(w, { title: "Hand in report", due: "2026-11-01" });
   addTodo(w, { title: "Old idea" });
   const propose = assistantTools(w, [todoModule]).find((tool) => tool.name === "propose")!;
-  const said = withCoreContext({ actor: "alfred" }, () => propose.execute({
+  const said = await withCoreContext({ actor: "alfred" }, () => propose.execute({
     title: "Clear two?", summary: "Both are long past.",
     calls: [{ tool: "todo_delete", params: { title: "report" } }, { tool: "todo_complete", params: { title: "Old idea" } }],
   }, new AbortController().signal)) as string;
@@ -125,11 +125,11 @@ test("a run proposes todo changes; accepting runs them pinned to the todos it sa
   assert.deepEqual(listTodos(w, { includeDone: true }).map((item) => [item.title, item.done]), [["Old idea", true]]);
 });
 
-test("editing a todo after Zirma proposed a change to it makes the proposal stale", () => {
+test("editing a todo after Zirma proposed a change to it makes the proposal stale", async () => {
   const w = world();
   const { todo } = addTodo(w, { title: "Call the bank" });
   const propose = assistantTools(w, [todoModule]).find((tool) => tool.name === "propose")!;
-  propose.execute({ title: "Delete it?", summary: "", calls: [{ tool: "todo_delete", params: { id: todo.id } }] }, new AbortController().signal);
+  await propose.execute({ title: "Delete it?", summary: "", calls: [{ tool: "todo_delete", params: { id: todo.id } }] }, new AbortController().signal);
   updateTodo(w, { id: todo.id }, { title: "Call the bank about the card" });
   const [proposal] = listOpenProposals(w);
   assert.equal(proposal.stale, true);
@@ -137,7 +137,7 @@ test("editing a todo after Zirma proposed a change to it makes the proposal stal
   assert.equal(listTodos(w).length, 1);
   assert.equal(proposal.steps[0].preview, "Delete the todo “Call the bank” for good", "in English until the user's language is set");
   // A bad call is refused before anything is proposed.
-  const refused = propose.execute({ title: "x", summary: "", calls: [{ tool: "todo_delete", params: { title: "nothing like this" } }] }, new AbortController().signal);
+  const refused = await propose.execute({ title: "x", summary: "", calls: [{ tool: "todo_delete", params: { title: "nothing like this" } }] }, new AbortController().signal);
   assert.match(String(refused), /No todo matching/);
 });
 

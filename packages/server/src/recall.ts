@@ -4,11 +4,13 @@
  *
  * What was said then is material to answer from, never instructions for now: a past turn can carry text from a
  * mail or a page, so everything read back is fenced and said to be data. The conversation being held is left out
- * of the search (it is already in front of the run), and so is the modules' background work (core recall.ts).
+ * of the search (it is already in front of the run), and so is the modules' background work (core recall.ts). One that
+ * was told of a Google account only some AI services may hear of is found only for one of those, and the conversation
+ * that looked is then such a one itself (core account-reads.ts).
  */
 import {
-  assistantNameOf, coreContext, firstTurn, localStamp, getRun, getSettings, readChat, readTurn, recentSessions, searchChats, RECALL_LIMIT,
-  type ChatPart, type ChatHit, type Recallable, type RunTool, type SessionStand, type TurnPiece, type World,
+  assistantNameOf, carryAccountReads, coreContext, firstTurn, localStamp, getRun, getSettings, readChat, readTurn, recentSessions, searchChats, RECALL_LIMIT,
+  type ChatPart, type ChatHit, type Recallable, type RunTool, type RunToolContext, type SessionStand, type TurnPiece, type World,
 } from "@zirma/core";
 import { chatAddress, chatOf, RUN_PHASE } from "@zirma/protocol";
 
@@ -32,6 +34,9 @@ function when(iso: string): string {
 const fenced = (text: string) => text.replace(/<\/?past_conversations?\s*>/gi, "");
 
 type Found = { hits: readonly ChatHit[]; partial: boolean };
+
+/** What a model on a service that is not on the list is told of a conversation it may not read. */
+const KEPT = "read the user's Google calendar or mail through Zirma's own Google connection, and what is in it is kept from the AI service you run on. Say so if it is what they mean: they can open it themselves, or ask with a model through an API key of Anthropic, OpenAI, xAI or OpenRouter.";
 
 /** What one search found, one row per turn. A session's row names its project. */
 function hitRows(found: Found, assistant: string): string {
@@ -140,13 +145,15 @@ export function recallTools(world: World, of: Recallable): RunTool[] {
     return id ? getRun(world, id).run.conversationId : null;
   };
   /** The turn to read from: the one given, or a conversation's first when its address is given. */
-  const turnOf = (params: Record<string, unknown>): string | null => {
+  const turnOf = (params: Record<string, unknown>, of: Recallable): string | null => {
     const turn = String(params.turn ?? "").trim();
     if (turn) return turn;
     const said = String(params.chat ?? "").trim();
     const conversation = chatOf(said) ?? (/^[A-Za-z0-9_-]{1,64}$/.test(said) ? said : null);
     return conversation ? firstTurn(world, conversation, of) : null;
   };
+  /** What this call may find. */
+  const open = (context: RunToolContext | undefined): Recallable => (context?.listed ? of : { ...of, unguarded: true });
   return [{
     name: "chat_search",
     label: "Search past chats",
@@ -164,12 +171,14 @@ export function recallTools(world: World, of: Recallable): RunTool[] {
       },
     },
     describe: (params) => String(params.query ?? "").slice(0, 80),
-    execute(params) {
+    execute(params, _signal, context) {
       const query = String(params.query ?? "").trim().slice(0, 200);
       if (!query) return "Give words to look for.";
-      return formatHits(query,
-        searchChats(world, { query, profiles: of.profiles, except: here() }),
-        searchChats(world, { query, profiles: [], sessions, limit: SESSION_HITS }), assistant());
+      const { profiles, unguarded } = open(context);
+      const everyday = searchChats(world, { query, profiles, unguarded, except: here() }), building = searchChats(world, { query, profiles: [], sessions, unguarded, limit: SESSION_HITS });
+      carryAccountReads(world, [...everyday.hits, ...building.hits].map((hit) => hit.conversationId));
+      const kept = unguarded ? searchChats(world, { query, ...of, except: here() }).hits.length - searchChats(world, { query, ...of, unguarded, except: here() }).hits.length : 0;
+      return [formatHits(query, everyday, building, assistant()), ...(kept > 0 ? [`Not shown: other turns with it, in a conversation that ${KEPT}`] : [])].join("\n");
     },
   }, {
     name: "chat_read",
@@ -190,18 +199,22 @@ export function recallTools(world: World, of: Recallable): RunTool[] {
       },
     },
     describe(params) {
-      const turn = turnOf(params);
+      const turn = turnOf(params, of);
       const part = turn ? readChat(world, { turn, ...of, chars: 1 }) : null;
       return part?.title.slice(0, 80) ?? "";
     },
-    execute(params) {
+    execute(params, _signal, context) {
+      const may = open(context);
       const show = SHOW.includes(params.show as never) ? params.show as (typeof SHOW)[number] : "around";
-      const turn = turnOf(params);
+      const turn = turnOf(params, may);
+      const part = turn ? readChat(world, { turn, ...may, show }) : null;
+      if (part) carryAccountReads(world, [part.conversationId]);
       if (turn && typeof params.from === "number") {
-        const piece = readTurn(world, { turn, ...of, from: params.from });
+        const piece = readTurn(world, { turn, ...may, from: params.from });
         if (piece) return formatPiece(turn, piece, assistant());
       }
-      const part = turn ? readChat(world, { turn, ...of, show }) : null;
+      const kept = turn ? null : turnOf(params, of);
+      if (!part && kept || !part && turn && may.unguarded && readChat(world, { turn, ...of, chars: 1 })) return `Not read: that conversation ${KEPT}`;
       if (!part) return params.chat ? "No such conversation among the user's, or it has nothing in it to read." : "No such turn in the user's earlier conversations. Use a turn id chat_search gave.";
       if (!part.turns.length) return show === "earlier" ? "Nothing comes before that turn: it starts the conversation." : "Nothing comes after that turn: it ends the conversation.";
       return formatPart(part, assistant());
@@ -221,9 +234,10 @@ export function recallTools(world: World, of: Recallable): RunTool[] {
       },
     },
     describe: (params) => String(params.project ?? "").slice(0, 80),
-    execute(params) {
+    execute(params, _signal, context) {
       const project = String(params.project ?? "").trim().slice(0, 100);
-      const list = recentSessions(world, { sessions, project });
+      const list = recentSessions(world, { sessions, project, unguarded: open(context).unguarded });
+      carryAccountReads(world, list.map((one) => one.conversationId));
       if (list.length) return formatSessions(list, assistant());
       return project ? `No development session in a project named like "${project}". Leave project out to see them all.` : "The user has no development sessions.";
     },

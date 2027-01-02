@@ -246,6 +246,8 @@ export function createClient(transport: Transport = browser) {
       return receipt;
     },
     present: (id: string) => post<Notice>(`/api/notices/${id}/present`, { client: deviceId }),
+    /** What a service asked before it makes a change: `choice` is one of the answers it takes. */
+    answerOutbound: (id: string, choice: string) => post<{ ok: true }>(`/api/outbound/${id}/answer`, { requestId: newRequestId(), choice }),
     acknowledge: (id: string) => post<Notice>(`/api/notices/${id}/acknowledge`, {}),
     /** What this window sees (is it being looked at, when was it last used), for the home node to decide who tells the
      * user what; not recorded. `keepalive`: "not looking any more" still gets out when a phone puts the page away. */
@@ -313,9 +315,9 @@ export function createClient(transport: Transport = browser) {
     transcribe: (wav: Blob) => call<{ text: string; ms: number }>("/api/voice/transcribe", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav }),
     /** Text to speech: what voices there are, and which is used now. */
     voice: () => call<VoiceStatus>("/api/voice"),
-    /** The words as a WAV, in the user's voice and pace unless these say otherwise. */
-    speak: async (text: string, voice?: string, rate?: number): Promise<Blob> => {
-      const response = await http("/api/voice/speak", json({ text, ...(voice ? { voice } : {}), ...(rate ? { rate } : {}) }));
+    /** The words as a WAV, in the user's voice and pace unless these say otherwise. `run`: whose reply they are. */
+    speak: async (text: string, voice?: string, rate?: number, run?: string): Promise<Blob> => {
+      const response = await http("/api/voice/speak", json({ text, ...(voice ? { voice } : {}), ...(rate ? { rate } : {}), ...(run ? { run } : {}) }));
       if (!response.ok) return answer<never>(response);
       return response.blob();
     },

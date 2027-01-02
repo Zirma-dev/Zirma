@@ -144,7 +144,10 @@ test("an event that repeats weekly is one todo for its next time; finished, the 
   const gym = listTodos(w)[1];
   assert.deepEqual(gym.source, { kind: "calendar", ref: "calendar:me@example.com:repeat:primary:gym", label: "Personal", link: "https://calendar.example/gym/2026-11-19", repeat: { days: [2, 4], at: "19:00" } });
   assert.equal(listTodos(w)[0].source!.repeat, undefined);
-  assert.match(splitAnswer(await runTools(w, [todoModule], { askFor: [] }).find((tool) => tool.name === "todo_list")!.execute({}, new AbortController().signal)).text, /Gym .*\(from the calendar; repeats Tue, Thu at 19:00, this is its next time\)/);
+  // What came from Google is told to a model by Google's own server alone: here it is counted, never named.
+  const told = splitAnswer(await runTools(w, [todoModule], { askFor: [] }).find((tool) => tool.name === "todo_list")!.execute({}, new AbortController().signal));
+  assert.match(told.text, /\nNo other open todos\.\n2 more made from events of the user's Google Calendar are on the list and not shown here: calendar_list tells them\.$/);
+  assert.ok(!JSON.stringify(told).match(/Gym|Rent/));
   assert.deepEqual(on(TODAY, [...classes(GYM), rent]), { added: 0, updated: 0, removed: 0 }, "again changes nothing");
 
   // The user files it under an area and finishes today's: Tuesday's comes, in that area, and stays Tuesday's.

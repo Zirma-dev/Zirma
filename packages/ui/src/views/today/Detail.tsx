@@ -5,6 +5,7 @@ import type { MailSnapshot } from "@zirma/module-mail/types";
 import { useChanged } from "../../changed.ts";
 import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
+import { Markdown } from "../../markdown/Markdown.tsx";
 import { RunResult } from "../../conversation/RunResult.tsx";
 import { Request } from "../../conversation/Request.tsx";
 import type { PageLine } from "../../shell/about.ts";
@@ -14,7 +15,7 @@ import { when } from "../../shell/when.ts";
 import { editionDate } from "../../shell/automationText.ts";
 import { localTime } from "../../time.ts";
 import "./result-reading.css";
-import { intlLocale, t } from "../../i18n/index.ts";
+import { intlLocale, t, type Key } from "../../i18n/index.ts";
 import { quietly } from "../../failure.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useDecisionProblem } from "../../shell/Problem.tsx";
@@ -33,6 +34,13 @@ function reviewLink(payload: Record<string, unknown>, mail?: MailSnapshot) {
     ? { href: `https://mail.google.com/mail/?authuser=${id}#sent`, label: t("inbox.openSent") }
     : { href: `https://calendar.google.com/calendar/?authuser=${id}`, label: t("inbox.openCalendar") };
 }
+
+/** What an answer to Google's question is called: ours for the ones known, its own for a new one. */
+const ANSWERS: Record<string, Key> = {
+  ALLOW_ONCE: "inbox.asking.ALLOW_ONCE", ALLOW_AUDIENCE_ALWAYS: "inbox.asking.ALLOW_AUDIENCE_ALWAYS",
+  ALLOW_TOOL_ALWAYS: "inbox.asking.ALLOW_TOOL_ALWAYS", DENY_ONCE: "inbox.asking.DENY_ONCE",
+};
+const answerName = (value: string) => (ANSWERS[value] ? t(ANSWERS[value]) : value);
 
 /** One thing, in full, with what can be done about it: what a waiting row, a result or the advice on Today opens into,
  * in a card over the page (Today.tsx; docs/design/status-and-speech.md §6). */
@@ -53,6 +61,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
   const acknowledge = async () => { if (notice) await api.acknowledge(notice.id); };
   const outbound = notice?.kind === "outbound" ? notice.payload : undefined;
   const providerLink = outbound && reviewLink(outbound, mail);
+  const question = outbound?.state === "asking" ? outbound.question as { message: string; choices: Array<{ value: string; refuses?: boolean }> } : undefined;
 
   return (
     <article className="inbox-detail" data-k={kindColour(item.kind)} aria-label={item.title}>
@@ -124,7 +133,22 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
           <ol className="proposal-steps">{outbound.previews.map((preview, n) => <li key={n}><Linked text={String(preview)} /></li>)}</ol>
         </div>
       )}
-      {notice && outbound && (
+      {notice && question && (
+        <>
+          <div className="card">
+            <p className="card-label">{t("inbox.asking.label")}</p>
+            <Markdown className="inbox-asked" text={question.message} />
+          </div>
+          {/* Every answer Google gave, the user's alone to choose (docs/design/google-mcp.md §5). */}
+          <div className="inbox-actions">
+            {question.choices.map(({ value, refuses }, n) => (
+              <button type="button" key={value} className={n || refuses ? "ghost" : undefined} disabled={busy}
+                onClick={() => act(() => api.answerOutbound(String(outbound!.outboundId), value).then(() => undefined))}>{answerName(value)}</button>
+            ))}
+          </div>
+        </>
+      )}
+      {notice && outbound && !question && (
         <div className="inbox-actions">
           {providerLink && <OutLink href={providerLink.href}>{providerLink.label}</OutLink>}
           <button type="button" disabled={busy} onClick={() => act(() => api.acknowledge(notice.id).then(() => undefined))}>

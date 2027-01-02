@@ -28,6 +28,7 @@ import { LEVEL_ORDER_MIGRATIONS, levelOrders } from "./level-orders.ts";
 import { jotsState } from "./jots.ts";
 import { JOTS_MIGRATIONS } from "./jots-page.ts";
 import { NOTE_MODULE } from "./follow.ts";
+import { takeNotes, wroteNotes } from "./forget.ts";
 import { notesContext, type NotesOptions } from "./context.ts";
 import { notesOps } from "./ops.ts";
 import { notesTools } from "./tools.ts";
@@ -132,6 +133,10 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     // A video in a page plays in its site's own player, loaded when the user presses play.
     frames: PLAYER_HOSTS,
     snapshot,
+    forget: {
+      wrote: (world, work) => wroteNotes(world, ready(world).library, work),
+      take: (world, work, refs) => takeNotes(world, ready(world).library, work, refs),
+    },
     snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
     // Default starters follow the language. Job tickets open alongside run.queued and close on job.ended.
     snapshotAfter: ["settings.changed", "run.queued", "job.ended"],

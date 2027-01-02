@@ -10,6 +10,7 @@
  * cannot find; the index comes when a measurement asks for it.
  */
 import type { RunState } from "@zirma/protocol";
+import { GUARDED } from "./account-reads.ts";
 import { inPhase } from "./run-phase.ts";
 import { waitingRequest } from "./runs.ts";
 import type { World } from "./world.ts";
@@ -22,6 +23,8 @@ export interface Recallable {
   profiles: readonly string[];
   /** In development sessions; none when left out. */
   sessions?: readonly string[];
+  /** Not the ones only an AI service on the list may be told of (account-reads.ts). */
+  unguarded?: boolean;
 }
 
 export interface ChatLine {
@@ -157,7 +160,7 @@ const TURNS = `SELECT r.id, r.rowid AS ord, r.conversation_id, r.created_at, r.a
 function within(of: Recallable): { sql: string; values: string[] } {
   const sessions = of.sessions ?? [];
   return {
-    sql: `r.set_aside = 0 AND (CASE WHEN c.project_id IS NULL THEN r.profile IN (${places(of.profiles.length)}) ELSE r.profile IN (${places(sessions.length)}) END)`,
+    sql: `r.set_aside = 0 AND (CASE WHEN c.project_id IS NULL THEN r.profile IN (${places(of.profiles.length)}) ELSE r.profile IN (${places(sessions.length)}) END)${of.unguarded ? ` AND NOT ${GUARDED("r.conversation_id")}` : ""}`,
     values: [...of.profiles, ...sessions],
   };
 }
@@ -220,14 +223,14 @@ export function firstTurn(world: World, conversationId: string, of: Recallable):
 /** Where the development sessions stand, the one last asked something first: what each was last asked, whether that is
  * done, and how the answer starts. For looking back with no words to search by ("how far did last night's get").
  * A session nothing was asked in yet is left out. `project`: only those of projects with this in their name. */
-export function recentSessions(world: World, input: { sessions: readonly string[]; project?: string | null; limit?: number }): SessionStand[] {
+export function recentSessions(world: World, input: { sessions: readonly string[]; project?: string | null; limit?: number; unguarded?: boolean }): SessionStand[] {
   const limit = Math.min(Math.max(Math.trunc(input.limit ?? RECALL_LIMIT), 1), 50);
   const project = input.project?.trim();
   const line = (text: string) => { const flat = text.replace(/\s+/g, " ").trim(); return flat.length > STAND_CHARS ? `${flat.slice(0, STAND_CHARS)}…` : flat; };
   return world.db.prepare(`SELECT turn.*, r.updated_at FROM (${TURNS} WHERE c.project_id IS NOT NULL
       AND r.id = (SELECT last.id FROM core_runs last WHERE last.conversation_id = c.id AND last.set_aside = 0
         AND last.profile IN (${places(input.sessions.length)}) ORDER BY ${inPhase("last.state", "queued")}, last.created_at DESC, last.rowid DESC LIMIT 1)
-      ${project ? "AND p.name LIKE ? ESCAPE '\\'" : ""}) turn JOIN core_runs r ON r.id = turn.id
+      ${project ? "AND p.name LIKE ? ESCAPE '\\'" : ""}${input.unguarded ? ` AND NOT ${GUARDED("c.id")}` : ""}) turn JOIN core_runs r ON r.id = turn.id
     ORDER BY turn.created_at DESC, turn.ord DESC LIMIT ?`)
     .all(...input.sessions, ...(project ? [pattern(project)] : []), limit)
     .map((row) => ({

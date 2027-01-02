@@ -94,6 +94,7 @@
 | 文档 | 讲什么 |
 | --- | --- |
 | [settings-and-connections.md](settings-and-connections.md) | 设置与连接：登录、模型、连接器 |
+| [google-mcp.md](google-mcp.md) | Google 数据分两条路：你点的走原来的接口，AI 看的走 Google 的 MCP；哪些 AI 服务能看 |
 | [mail-accounts.md](mail-accounts.md) | 多个邮箱：先多个 Gmail，再接 IMAP 和 Outlook |
 | [dev-mode.md](dev-mode.md) | 日常对话和开发会话分开：项目、权限模式、worktree、提交和 PR |
 | [dev-terminal-browser.md](dev-terminal-browser.md) | 开发页的终端和浏览器 |

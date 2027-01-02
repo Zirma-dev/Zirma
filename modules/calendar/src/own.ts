@@ -10,7 +10,7 @@
  */
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { acceptingProposal, eventsAbout, localDate, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
+import { acceptingProposal, eventsAbout, forgetEvents, localDate, newId, recordDomainEvent, Refused, withDefaultActor, type Work, type World, type Wrote } from "@zirma/module-kit";
 import { newEventId, type EventRow } from "./google.ts";
 import { fileOf } from "./ics.ts";
 import { colourSeries, mirrorRow, mirrorWindow, OWN_NAME, putEvent, type MirrorRow } from "./mirror.ts";
@@ -218,6 +218,27 @@ export function undoOwn(world: World, id: string): void {
         for (const row of one.was) if ("day" in row) putChange(db, row); else putOwn(db, row, now);
       });
     }
+  });
+}
+
+/** What some work put in this calendar that is still as it was put there (module-kit `forget`): one changed since is the
+ * user's. By the name a todo made of it has for it (`calendar:<account>:<event>`), so that goes with it. */
+function putIn(world: World, { events }: Work): Array<{ ref: string; title: string; root: string; subject: string }> {
+  return events.flatMap(({ kind, subject, payload }) => {
+    const { root, title, after, what } = payload as unknown as Recorded & { what?: string };
+    return kind === "calendar.changed" && subject && what === "added" && digest(keptOf(world.db, root)) === after ? [{ ref: `calendar:${OWN}:${OWN}:${root}`, title, root, subject }] : [];
+  });
+}
+export const wroteOwn = (world: World, work: Work): Wrote[] => putIn(world, work).map(({ ref, title }) => ({ ref, title }));
+export function takeOwn(world: World, work: Work, refs: ReadonlySet<string>): void {
+  world.tx((db) => {
+    const going = putIn(world, work).filter(({ ref }) => refs.has(ref));
+    for (const { root } of going) {
+      for (const piece of piecesOf(db, root)) dropOwn(db, piece.id);
+      mirrorOwn(db, root, world.now());
+    }
+    forgetEvents(world, { subjects: going.map(({ subject }) => subject) });
+    if (going.length) recordDomainEvent(world, { kind: "calendar.synced", subject: `calendar:${OWN}`, payload: { forgotten: going.length } });
   });
 }
 

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { amendProposal, ATTENTION, EngineError, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, offeredTools, recordDomainEvent, splitAnswer, withCoreContext, type EnginePort } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
-import { defineModule } from "@zirma/module-kit";
+import { defineModule, ServiceAsks, type GoogleAiSession } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
 import type { ConversationDetail, CoreEvent, ProposalResponse, Run, RunDetail, SessionChanges, StateResponse, SubmitRunResponse } from "@zirma/protocol";
 import { AUTOMATION_PROFILE, ASSISTANT_PROFILE, createHttpServer, openHome, profiles, type Home } from "../src/index.ts";
@@ -846,6 +846,20 @@ test("calendar and mail changes over HTTP: proposed by a run, delivered right af
       };
     },
   };
+  // What a run proposed goes by Google's server for an AI, never by the pages' own way.
+  const asked: string[] = [];
+  const googleAi = {
+    accounts: () => [{ email: "me@example.com", capabilities: ["calRead", "calWrite", "mailSend"], broken: false }],
+    open: <T>(_email: string, _server: string, work: (session: GoogleAiSession) => Promise<T>) => work({
+      async call(tool, _params, outbound) {
+        if (tool === "list_calendars") return { calendars: [{ id: "primary", summary: "Me" }] };
+        if (tool === "list_events") return {};
+        if (tool === "send_message" && outbound?.answer !== "ALLOW_ONCE") throw new ServiceAsks({ message: "Send to ana@example.com?", choices: [{ value: "ALLOW_ONCE" }, { value: "DENY_ONCE", refuses: true }] });
+        asked.push(tool);
+        return tool === "create_event" ? { id: "x", start: { date: "2026-12-01" }, end: { date: "2026-12-02" } } : { id: "m", threadId: "t" };
+      },
+    }),
+  };
   const proposing: EnginePort = {
     async submit(request) {
       const propose = request.tools.find((tool) => tool.name === "propose")!;
@@ -856,7 +870,7 @@ test("calendar and mail changes over HTTP: proposed by a run, delivered right af
       ] }, new AbortController().signal) };
     },
   };
-  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "alfred-")), engine: proposing, modules: [todoModule, calendarModule, mailModule], services: () => ({ google }) });
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "alfred-")), engine: proposing, modules: [todoModule, calendarModule, mailModule], services: () => ({ google, googleAi }) });
   const { server, base } = await start(home);
   try {
     await home.syncModule("calendar");
@@ -874,16 +888,24 @@ test("calendar and mail changes over HTTP: proposed by a run, delivered right af
     await post(base, "/api/runs", { requestId: "w-1", goal: "Hold tomorrow for the plan and tell Ana" });
     await new Promise((resolve) => setTimeout(resolve, 50));
     await home.idle();
-    assert.equal(sent.length, 0, "proposed only");
+    assert.equal(asked.length, 0, "proposed only");
     const [proposal] = ((await (await fetch(`${base}/api/state`)).json()) as StateResponse).proposals;
     assert.equal(proposal.steps[1].detail, "From: me@example.com\nTo: ana@example.com\nSubject: Plan\n\nI'll have it tomorrow.");
 
     assert.equal((await post(base, `/api/proposals/${proposal.id}/accept`, { requestId: "w-accept" })).status, 200);
-    for (let i = 0; i < 50 && sent.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    // Google asks before the email goes: it waits for the user, who is told, and goes once they have answered.
+    const notices = async () => ((await (await fetch(`${base}/api/state`)).json()) as StateResponse).notices.filter((notice) => notice.kind === "outbound");
+    for (let i = 0; i < 50 && !(await notices()).length; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    const [{ payload, class: kind }] = await notices();
+    assert.deepEqual([payload.state, kind, (payload.question as { message: string }).message, asked], ["asking", "needs_you", "Send to ana@example.com?", ["create_event"]]);
+    const answer = (requestId: string, choice: string) => post(base, `/api/outbound/${String(payload.outboundId)}/answer`, { requestId, choice });
+    assert.equal((await answer("a-1", "ALLOW_ALL")).status, 400);
+    assert.equal((await answer("a-2", "ALLOW_ONCE")).status, 200);
+    assert.equal((await answer("a-3", "DENY_ONCE")).status, 409, "answered already");
+    for (let i = 0; i < 50 && asked.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 20));
     await home.syncModule("calendar");
     await home.syncModule("mail");
-    assert.deepEqual(sent.map((line) => line.split(" ")[0]), ["POST", "POST"]);
-    assert.ok(sent.some((line) => line.includes("/calendars/primary/events")) && sent.some((line) => line.includes("/messages/send")));
+    assert.deepEqual([asked.sort(), sent], [["create_event", "send_message"], []]);
     const after = (await (await fetch(`${base}/api/state`)).json()) as StateResponse;
     // Both went through: nothing is told, the proposal and the pages say so (status-and-speech.md).
     assert.deepEqual(after.notices.filter((notice) => notice.kind === "outbound"), []);

@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { acceptProposal, CORE_MIGRATIONS, listOpenProposals, listOutbound, openWorld, splitAnswer, updateSettings, type World } from "@zirma/core";
 import { applyStep, assistantTools, deliverQueued, invokeOp, type GoogleService } from "@zirma/module-kit";
-import { calendarModule, describeEvents, listEvents, syncCalendar, type CalendarEvent } from "../src/index.ts";
+import { calendarModule, listEvents, syncCalendar, type CalendarEvent } from "../src/index.ts";
 import type { AddInput } from "../src/write.ts";
+import { aiOver, listed, type AiGoogle } from "./google-ai.ts";
 
 /** 2027-01-18, a Monday: the mirror holds 2026-12-25 to 2027-03-07. */
 const NOW = new Date(2027, 0, 18, 8, 0).getTime();
@@ -27,7 +28,15 @@ const on = (w: World, day: string) => listEvents(w, day, day).find((event) => ev
 
 type Call = [tool: string, params: Record<string, unknown>];
 /** What the run is answered when it proposes these. */
-const said = async (w: World, ...calls: Call[]) => splitAnswer(await assistantTools(w, [calendarModule]).find((tool) => tool.name === "propose")!
+/** Google as Zirma's AI reaches it in a world that is connected to one. */
+const connected = new WeakMap<World, AiGoogle>();
+async function connect(w: World, service: GoogleService): Promise<AiGoogle> {
+  await syncCalendar(w, { google: service }, undefined, NOW);
+  const googleAi = aiOver(service);
+  connected.set(w, googleAi);
+  return googleAi;
+}
+const said = async (w: World, ...calls: Call[]) => splitAnswer(await assistantTools(w, [calendarModule], () => ({ googleAi: connected.get(w) })).find((tool) => tool.name === "propose")!
   .execute({ title: "Calendar?", summary: "As you said.", calls: calls.map(([tool, params]) => ({ tool, params })) }, signal)).text;
 async function propose(w: World, ...calls: Call[]) {
   const text = await said(w, ...calls);
@@ -61,7 +70,7 @@ test("a class said once is one step that says all of it, and one yes puts every 
   assert.deepEqual(steps.map((step) => step.preview), ["Add “Algebra” to Zirma: Wed, Jan 20 10:00–11:30 at Room 3, repeating every Mon, Wed and Fri until 2027-02-12, except Feb 1–Feb 5"], "it was said for a Tuesday: it begins on the Wednesday");
   assert.equal(accept(w, id), "executed");
   assert.deepEqual(lines(w).map((one) => one.slice(0, 5)), ["01-20", "01-22", "01-25", "01-27", "01-29", "02-08", "02-10", "02-12"]);
-  assert.match(describeEvents(w, "2027-01-20", "2027-01-20"), /10:00–11:30 Algebra \(Room 3; repeats\) \[zirma:/);
+  assert.match((await listed(w, null, "2027-01-20", "2027-01-20")).text, /10:00–11:30 Algebra \(Room 3; repeats\) \[zirma:/);
   ask(w, "calendar.undo", { change: id });
   assert.deepEqual(lines(w), [], "a proposal is undone as a whole, by its own id");
 });
@@ -95,7 +104,7 @@ test("a repeat that makes no sense is not proposed, and the run is told why", as
 
 test("every time is looked at for what it runs into: the first is named, and how many there are", async (t) => {
   const w = world(t);
-  await syncCalendar(w, { google: google().service }, undefined, NOW);
+  await connect(w, google().service);
   const once = await propose(w, ["calendar_add", { ...algebra[1], calendar: "Zirma" }]);
   assert.match(once.steps[0].preview, / \(overlaps “Review” 10:30–11:00 on Wed, Jan 27\)$/);
   accept(w, once.id);
@@ -104,18 +113,19 @@ test("every time is looked at for what it runs into: the first is named, and how
 });
 
 test("Google is told the same: which days, every how many weeks, and the days left out", async (t) => {
-  const w = world(t), { service, sent } = google();
-  await syncCalendar(w, { google: service }, undefined, NOW);
+  const w = world(t), { service, sent } = google(), googleAi = await connect(w, service);
   const { id } = await propose(w, ["calendar_add", { ...algebra[1], every_weeks: 2 }], ["calendar_add", { title: "Day off", date: "2027-01-22", repeat: "week", skip: ["2027-01-29", "2027-01-30"] }], ["calendar_add", { title: "Standup", start: "2027-01-20T09:00", repeat: "weekday" }]);
   accept(w, id);
-  await deliverQueued(w, calendarModule, { google: service }, signal);
+  await deliverQueued(w, calendarModule, { google: service, googleAi }, signal);
+  const made = googleAi.changes().map(({ params }) => params as { recurrenceData: string[]; startTime: string; timeZone: string });
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [rule, out] = sent[0].body.recurrence!;
+  const [rule, out] = made[0].recurrenceData;
   assert.match(rule, /^RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE,FR;UNTIL=2027021[23]T\d{6}Z$/);
   assert.equal(out, `EXDATE;TZID=${zone}:20270201T100000,20270203T100000,20270205T100000`);
-  assert.deepEqual(sent[0].body.start, { dateTime: instant("2027-01-20T10:00"), timeZone: zone });
-  assert.deepEqual(sent[1].body.recurrence, ["RRULE:FREQ=WEEKLY", "EXDATE;VALUE=DATE:20270129"]);
-  assert.deepEqual(sent[2].body.recurrence, ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"]);
+  assert.deepEqual([made[0].startTime, made[0].timeZone], ["2027-01-20T10:00:00", zone]);
+  assert.deepEqual(made[1].recurrenceData, ["RRULE:FREQ=WEEKLY", "EXDATE;VALUE=DATE:20270129"]);
+  assert.deepEqual(made[2].recurrenceData, ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"]);
+  assert.deepEqual(sent, []);
 });
 
 test("one time of a class, or all from then on: changed and deleted as the step says, and undone", async (t) => {
@@ -149,7 +159,7 @@ test("one time of a class, or all from then on: changed and deleted as the step 
 
 test("a change that could not be made is refused when it is proposed, not at the yes", async (t) => {
   const w = world(t);
-  await syncCalendar(w, { google: google().service }, undefined, NOW);
+  await connect(w, google().service);
   accept(w, (await propose(w, ["calendar_add", { ...algebra[1], calendar: "Zirma" }])).id);
   const event = on(w, "2027-01-27").id;
   const refused = async (tool: string, params: object) => { const text = await said(w, [tool, { event, ...params }]); assert.doesNotMatch(text, /^Proposed/); return text; };

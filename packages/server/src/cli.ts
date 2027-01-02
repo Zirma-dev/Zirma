@@ -6,27 +6,30 @@
 import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createPiEngine } from "@zirma/engine-pi";
-import { addTodo, calendarTodoBridge, deleteTodo, listTodos, moveNoteSources, noteTodoBridge, todoModule } from "@zirma/module-todo";
+import { addTodo, calendarTodoBridge, deleteTodo, listTodos, moveNoteSources, noteTodoBridge, ofOutsideCalendar, todoModule } from "@zirma/module-todo";
 import { calendarForTodos, calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { fetchCard, linksModule, listClips, listTopics, topicPath, topicTree } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
 import { createGoalsModule } from "@zirma/module-goals";
-import type { ModuleServices } from "@zirma/module-kit";
-import { googleService } from "./google-service.ts";
+import type { ServicesNow } from "@zirma/module-kit";
+import { googleAiService, googleService } from "./google-service.ts";
 import { DEFAULT_PORT, defaultDataDir, defaultUiDir } from "./config.ts";
 import { openHome } from "./home.ts";
 import { Desk, type BrowserPage } from "./desk.ts";
 import { createHttpServer, createIngressServer } from "./http.ts";
 import { Transcriber } from "./voice.ts";
 import { Speaker } from "./speak.ts";
+import { readersGuard, runReader } from "./ai-readers.ts";
+import type { ForgetOptions } from "./forget-account.ts";
 import { RemoteAccess } from "./remote.ts";
 import { PushService } from "./push.ts";
 import { cliRunner, findTailscale, Tailscale } from "./tailscale.ts";
 import { GoogleConnections } from "./google.ts";
 import { createCredentialStore, McpConnectors, ModelAccounts, Skills } from "@zirma/engine-pi";
-import { adoptLegacyEnv, checkStage, currentStage, recordDomainEvent } from "@zirma/core";
+import { accountsRead, adoptLegacyEnv, checkStage, currentStage, recordDomainEvent } from "@zirma/core";
 import { defaultSecretStore } from "./secrets.ts";
 import { watchReminders } from "./reminders.ts";
 import { moveRenamedFolders } from "./rename.ts";
@@ -74,7 +77,7 @@ const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), 
 // The Mac app's browser panes are reached through the desk channel (desk.ts); a goal shows web pages in them, which
 // the goals read with the user's leave (desk.md §17.5).
 const desk = new Desk();
-const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, todos: (world) => listTodos(world, { includeDone: true }),
+const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, todos: (world) => listTodos(world, { includeDone: true }).map((todo) => (ofOutsideCalendar(todo) ? { ...todo, unsaid: true } : todo)),
   browser: { where: (pane) => desk.ask<BrowserPage>("browser.where", { pane }), read: (pane) => desk.ask<BrowserPage>("browser.read", { pane }) },
   // A goal's links are links saved in Links: Zirma reads which of them the user has looked at.
   // Looking through them for a goal, it reads their category too.
@@ -101,13 +104,17 @@ if (command === "serve") {
   const awayMinutes = Number(process.env.ZIRMA_AWAY_MINUTES);
   const presence = Number.isFinite(awayMinutes) && awayMinutes > 0 ? { awayReturnMs: awayMinutes * 60_000 } : {};
   let home: ReturnType<typeof openHome>;
-  let services: ModuleServices = {};
+  let services: ServicesNow = () => ({});
+  let google: GoogleConnections | null = null;
   // Every secret (account tokens, model credentials, connector sign-ins, keys) in the one store: the keychain.
   const secrets = defaultSecretStore(dataDir);
   // Model sign-in: credentials in the keychain too, shared with the engine workers (which use the same store).
   const models = new ModelAccounts({
     store: createCredentialStore({ secrets, lockDir: dataDir }), dataDir, log,
-    onChange: (kind, provider, detail) => home.world.tx(() => recordDomainEvent(home.world, { kind: `model.${kind}`, subject: `model:${provider}`, actor: "user", payload: { provider, ...detail } })),
+    onChange: (kind, provider, detail) => {
+      home.world.tx(() => recordDomainEvent(home.world, { kind: `model.${kind}`, subject: `model:${provider}`, actor: "user", payload: { provider, ...detail } }));
+      google?.signedInAnew(provider);
+    },
   });
   // Connectors: the MCP servers in <data>/mcp.json, their secrets and sign-ins in the keychain, like the rest.
   const mcp = new McpConnectors({
@@ -116,7 +123,7 @@ if (command === "serve") {
   });
   try {
     home = openHome({
-      dataDir, engine, modules: MODULES, presence, log, services: () => services, secrets, desk,
+      dataDir, engine, modules: MODULES, presence, log, services: (listed) => services(listed), guard: readersGuard(() => google), secrets, desk,
       // A connector's search tool can be a search service in Settings → Web, and so can a model's API key from Models
       // (Claude, OpenAI, Gemini, DeepSeek).
       web: { connectors: mcp, modelKeys: models },
@@ -129,14 +136,32 @@ if (command === "serve") {
     process.exit(1);
   }
   // Google accounts: tokens in the keychain, Zirma's own OAuth client from the data directory (or the default one).
-  const google = new GoogleConnections({ dataDir, secrets, world: home.world, clientDirs: [...new Set([dataDir, defaultDataDir()])], log });
+  // The Google clients that come with the app lie beside its sources (scripts/package-mac.ts). ZIRMA_GOOGLE_CLIENTS names
+  // another folder of them, to try those: then the stage's own world does not lend this one its client.
+  const clients = process.env.ZIRMA_GOOGLE_CLIENTS;
+  const forget = (email: string, options: ForgetOptions) => {
+    home.forgetter.forget(email, options).finish().catch((error: unknown) => log(`google: something read of ${email} is still kept: ${error instanceof Error ? error.message : String(error)}`));
+  };
+  const connections = google = new GoogleConnections({
+    dataDir, secrets, world: home.world, clientDirs: clients ? [dataDir] : [...new Set([dataDir, defaultDataDir()])],
+    builtInDir: clients ?? fileURLToPath(new URL("../../../google-clients", import.meta.url)), log,
+    onEnded: (email, use) => forget(email, { pages: use === "pages", decided: false }),
+  });
   // Skills: the folders in <data>/skills/, listed, switched, and added from this Mac or from skills.sh.
   const skills = new Skills({
     dataDir, log,
     onChange: (kind, name) => home.world.tx(() => recordDomainEvent(home.world, { kind: `skill.${kind}`, subject: `skill:${name}`, actor: "user", payload: { name } })),
   });
-  // The calendar and mail modules read the connected accounts through it.
-  services = { google: googleService(google) };
+  // What the last node had not finished clearing: an account disconnected, or gone with the file it was kept in, one the
+  // AI was shut out of, and one Google ended the access to.
+  const { accounts } = connections.status();
+  for (const email of new Set([...accountsRead(home.world), ...accounts.filter(({ ended, ai }) => ended || ai?.ended).map((account) => account.email)])) {
+    const account = accounts.find((one) => one.email === email), ended = account?.ended || account?.ai?.ended;
+    if (!account?.ai || ended) forget(email, { pages: !account || !!account.ended, decided: !ended });
+  }
+  // The calendar and mail modules read the connected accounts through it; what a model asks goes Google's way for an AI.
+  const delivery = { google: googleService(connections), googleAi: googleAiService(connections) };
+  services = (listed) => (listed === undefined ? delivery : { ...delivery, googleAi: googleAiService(connections, runReader(home.world, listed)) });
   // Other devices: Tailscale Serve forwards to the ingress port, where every request needs a paired device.
   const ingressPort = Number(values["ingress-port"] ?? process.env.ZIRMA_INGRESS_PORT ?? port + 10);
   const tailscaleBinary = findTailscale();

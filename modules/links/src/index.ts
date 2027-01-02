@@ -5,7 +5,7 @@
 import { ASSISTANT_ACTOR, acceptLanguage, describeAreas, lastChangesOf, userLocale, type World, defineModule, defineOp, defineTool, Type, type ZirmaModule } from "@zirma/module-kit";
 import {
   ensureTopic, formatClip, getIcon, groupPlaces, hostOf, iconsToFetch, listClips, listFolders, listPlaces, listTopics, MIGRATIONS, movePlace, noteIcons, orderPlaces, pendingClips, pinPlace,
-  moveTopicsOutOfArea, recordIcon, recordPage, recordPageFailure, refetchClip, removeLink, removeTopic, renamePlace, saveClip, ungroupPlaces, updateClip, updateTopic,
+  moveTopicsOutOfArea, recordIcon, recordPage, recordPageFailure, refetchClip, removeLink, removeTopic, renamePlace, saveClip, takeLinks, ungroupPlaces, updateClip, updateTopic, wroteLinks,
   importLinks, mergeTopic, undoImport, updatePlace,
 } from "./domain.ts";
 import { IMPORT_CHUNK } from "./bookmarks.ts";
@@ -155,6 +155,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
       `A topic's area is one of the user's areas (id and name): ${describeAreas(world)}.`,
     ].join("\n"),
     areaRemoved: (world, id, moveTo) => { moveTopicsOutOfArea(world, id, moveTo); },
+    forget: { wrote: wroteLinks, take: takeLinks },
     jobs: {
       // Zirma's passes that file links on their own (links-autofile.md): the home node asks `due` when to start one.
       [FILE_JOB.job]: {

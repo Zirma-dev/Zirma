@@ -92,7 +92,7 @@ function SessionUsage({ sample }: { sample?: CoreEvent["payload"] }) {
 
 type TuningPatch = { model?: string | null; thinking?: ThinkingLevel | null; speed?: Speed | null; mode?: SessionMode };
 /** What the row under the composer shows: a conversation's own choices, or those picked for one not started yet. */
-export type Tuned = Pick<ConversationDetail["conversation"], "model" | "thinking" | "speed" | "mode" | "projectId">;
+export type Tuned = Pick<ConversationDetail["conversation"], "model" | "thinking" | "speed" | "mode" | "projectId" | "guarded">;
 /** Before the first message nothing has been picked: the defaults. */
 export const UNTUNED: Tuned = { model: null, thinking: null, speed: null, mode: null, projectId: null };
 
@@ -104,7 +104,7 @@ export function SessionSettings({ conversation, preferredModel, onChange }: { co
   return (
     <div className="session-settings">
       <div className="session-settings-row">
-        <ModelPicker model={conversation.model} preferred={preferredModel} onChange={(model) => change({ model })} />
+        <ModelPicker model={conversation.model} preferred={preferredModel} guarded={conversation.guarded} onChange={(model) => change({ model })} />
         {conversation.projectId && (
           <ChoicePicker label={t("mode.title")} value={mode} mode={mode} icon={<Icon name="shield" />}
             options={SESSION_MODES.map((value) => ({ value, label: t(`mode.${value}` as Key), short: t(`mode.${value}.short` as Key) }))}

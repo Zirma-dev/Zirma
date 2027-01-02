@@ -4,6 +4,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { coreContext } from "./context.ts";
 import { iso, newId } from "./ids.ts";
+import { deleteNoticesOfEvents } from "./notices.ts";
 import { THOUGHT_CHARS } from "./thoughts.ts";
 import { nowOf, type World } from "./world.ts";
 import type { Actor, CoreEvent } from "@zirma/protocol";
@@ -47,6 +48,19 @@ export function appendEvent(db: DatabaseSync, input: EventInput): CoreEvent {
   const row = db.prepare(`INSERT INTO core_events (id, at, kind, subject, run_id, actor, payload)
     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING seq`).get(event.id, event.at, event.kind, event.subject, event.runId, event.actor, payload);
   return { seq: row!.seq as number, ...event, payload: input.payload };
+}
+
+/** Lets go of events whose words may not be kept (account-reads.ts), with the notices made of them: the ones about these
+ * subjects, and these by number. */
+export function forgetEvents(world: World, which: { subjects?: readonly string[]; seqs?: readonly number[] }): void {
+  world.tx((db) => {
+    for (const [column, values] of [["subject", which.subjects], ["seq", which.seqs]] as const) {
+      if (!values?.length) continue;
+      const seqs = db.prepare(`SELECT seq FROM core_events WHERE ${column} IN (SELECT value FROM json_each(?))`).all(JSON.stringify(values)).map((row) => row.seq as number);
+      deleteNoticesOfEvents(db, seqs);
+      db.prepare("DELETE FROM core_events WHERE seq IN (SELECT value FROM json_each(?))").run(JSON.stringify(seqs));
+    }
+  });
 }
 
 /** A run whose lease lapsed or was taken over must not change the world. Throws for one acting now (its core context)

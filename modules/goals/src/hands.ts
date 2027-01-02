@@ -22,6 +22,9 @@ export interface TodoLike {
   suggested?: boolean;
   waitingOn?: string;
   waitingSince?: string;
+  /** What it says is not for a model to be told from here: it was made from an event of the user's Google Calendar
+   * (docs/design/google-mcp.md §2). The user is shown it as ever. */
+  unsaid?: boolean;
 }
 /** The todo list as the goals read it, finished todos included. */
 export type GoalTodos = (world: World) => readonly TodoLike[];
@@ -89,10 +92,10 @@ export function handsOf(world: World, todos: GoalTodos | undefined, goalId: stri
   const placed = (todo: TodoLike) => order.get(`todo:${todo.id}`) ?? 0;
   const mine = open.filter((todo) => !todo.waitingOn)
     .sort((a, b) => Number(b.status === "doing") - Number(a.status === "doing") || (a.due ?? "9999").localeCompare(b.due ?? "9999") || placed(a) - placed(b))
-    .map((todo) => ({ ref: `todo:${todo.id}`, id: todo.id, title: todo.title, doing: todo.status === "doing", due: todo.due ?? null, at: todo.at ?? null }));
+    .map((todo) => ({ ref: `todo:${todo.id}`, id: todo.id, title: todo.title, ...(todo.unsaid ? { unsaid: true } : {}), doing: todo.status === "doing", due: todo.due ?? null, at: todo.at ?? null }));
   const others = open.filter((todo) => todo.waitingOn)
     .map((todo) => ({
-      ref: `todo:${todo.id}`, id: todo.id, title: todo.title, waitingOn: todo.waitingOn!, since: todo.waitingSince ?? null,
+      ref: `todo:${todo.id}`, id: todo.id, title: todo.title, ...(todo.unsaid ? { unsaid: true } : {}), waitingOn: todo.waitingOn!, since: todo.waitingSince ?? null,
       days: todo.waitingSince ? Math.max(0, daysBetween(todo.waitingSince, today)) : null,
     }))
     .sort((a, b) => (b.days ?? -1) - (a.days ?? -1));
@@ -109,11 +112,14 @@ export function handsOf(world: World, todos: GoalTodos | undefined, goalId: stri
   return { goal: goal.id, mine, others, zirma, doneThisWeek };
 }
 
+/** What a piece is called where a model reads it. */
+export const toldTitle = (one: { title: string; unsaid?: boolean }): string => (one.unsaid ? "(an event of the user's Google Calendar)" : one.title);
+
 /** The hands as a model reads them. */
 export function formatHands(goal: GoalSummary, hands: GoalHands): string {
   const lines = [`${goal.name} (${goal.id}): ${goal.sentence}`];
-  lines.push(`In the user's hands (${hands.mine.length}):`, ...hands.mine.map((one) => `- ${one.ref}  ${one.title}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${saidDay(one.due)}${one.at ? `, by ${one.at}` : ""})` : ""}`));
-  lines.push(`In someone else's hands (${hands.others.length}):`, ...hands.others.map((one) => `- ${one.ref}  ${one.title} (waiting on ${one.waitingOn}${one.days === null ? "" : `, ${one.days} day(s)`})`));
+  lines.push(`In the user's hands (${hands.mine.length}):`, ...hands.mine.map((one) => `- ${one.ref}  ${toldTitle(one)}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${saidDay(one.due)}${one.at ? `, by ${one.at}` : ""})` : ""}`));
+  lines.push(`In someone else's hands (${hands.others.length}):`, ...hands.others.map((one) => `- ${one.ref}  ${toldTitle(one)} (waiting on ${one.waitingOn}${one.days === null ? "" : `, ${one.days} day(s)`})`));
   lines.push(`In your hands, as automations (${hands.zirma.length}):`, ...hands.zirma.map((one) => `- ${one.ref}  ${one.title}${one.nextAt ? ` (next ${one.nextAt})` : ""}`));
   return lines.join("\n");
 }

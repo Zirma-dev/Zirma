@@ -802,6 +802,6 @@ export function conversationBefore(world: World, run: Run, options: { turns?: nu
     ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(run.conversationId, run.id, run.createdAt, options.turns ?? 6).map(toRun).reverse();
   return rows.flatMap((past) => [
     { role: "user" as const, text: past.goal.slice(0, chars) },
-    { role: "assistant" as const, text: (past.outcome?.reply ?? `(${past.state}${past.outcome?.error ? `: ${past.outcome.error}` : ""})`).slice(0, chars) },
+    { role: "assistant" as const, text: (past.outcome?.reply ?? (past.outcome?.removed ? "(This answer was deleted: it had read an account you may no longer read.)" : undefined) ?? `(${past.state}${past.outcome?.error ? `: ${past.outcome.error}` : ""})`).slice(0, chars) },
   ]);
 }

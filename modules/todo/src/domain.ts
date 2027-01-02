@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { actingRun, changedFields, dropParts, eventsAbout, isArea, localDate, localTime, unknownArea, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
-import { CALENDAR_MODES, calendarKey, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, MAX_SKIP_CALENDARS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
+import { CALENDAR_MODES, calendarKey, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, MAX_SKIP_CALENDARS, ofOutsideCalendar, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
 
 export { CALENDAR_MODES, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus };
 
@@ -118,7 +118,7 @@ function findTodo(todos: Todo[], ref: TodoRef): Todo {
   const needle = ref.title.trim().toLowerCase();
   const matches = todos.filter((todo) => todo.title.toLowerCase().includes(needle));
   if (matches.length === 0) throw new Refused("missing", `No todo matching "${ref.title}".`);
-  if (matches.length > 1) throw new Refused("invalid", `"${ref.title}" matches ${matches.length} todos — pass an id. Candidates: ${matches.slice(0, 8).map((todo) => `${todo.id}: ${todo.title}`).join("; ")}`);
+  if (matches.length > 1) throw new Refused("invalid", `"${ref.title}" matches ${matches.length} todos — pass an id. Candidates: ${matches.slice(0, 8).map((todo) => `${todo.id}: ${ofOutsideCalendar(todo) ? "an event of the user's Google Calendar" : todo.title}`).join("; ")}`);
   return matches[0];
 }
 
@@ -902,8 +902,10 @@ function dueBucket(due: string, today: string): keyof typeof DUE {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** One line per todo, as a model reads it. */
+/** A todo as a model is told it. */
 export function formatTodo(todo: Todo, today: string = localDate()): string {
   const box = todo.done ? "[x]" : "[ ]";
+  if (ofOutsideCalendar(todo)) return `${box} ${todo.id}  (made from an event of the user's Google Calendar: calendar_list tells what it is${todo.source!.repeat ? "" : `, with event ${todo.source!.ref}`})`;
   const date = todo.startDate && todo.due && todo.startDate !== todo.due
     ? ` (${todo.startDate} – ${todo.due}${!todo.done && todo.due < today ? ", overdue" : ""})`
     : todo.due && !todo.done ? DUE[dueBucket(todo.due, today)](todo.due) : todo.due ? ` (was due ${todo.due})` : "";

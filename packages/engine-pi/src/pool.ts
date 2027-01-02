@@ -10,12 +10,14 @@
  */
 import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { EngineError, GATE_TELL, isEngineFailure, type EngineModel, type EnginePort, type RunTool } from "@zirma/core";
+import { EngineError, GATE_TELL, isEngineFailure, type EngineModel, type EnginePort, type EngineTool } from "@zirma/core";
 import type { RunJob, ToParent, ToWorker } from "./protocol.ts";
 
 export interface WorkerEngineOptions {
   /** The worker module to run. */
   worker: string;
+  /** Removes a conversation's files while no worker has it open. */
+  drop?: (thread: string) => Promise<void>;
   /** Arguments for the worker (e.g. where sessions live). */
   args?: string[];
   /** A worker idle this long closes its sessions and exits. */
@@ -108,9 +110,9 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
     worker.idle.unref();
   };
 
-  /** One request to a worker that answers by id (models). */
-  const ask = <T>(build: (id: string) => ToWorker, match: (message: ToParent, id: string) => T | undefined, ms: number): Promise<T> => {
-    const worker = [...workers].find((candidate) => candidate.alive) ?? (() => { const fresh = spawn(); release(fresh); return fresh; })();
+  /** One request to a worker that answers by id (models); any worker, unless one is named. */
+  const ask = <T>(build: (id: string) => ToWorker, match: (message: ToParent, id: string) => T | undefined, ms: number, to?: Worker): Promise<T> => {
+    const worker = to ?? [...workers].find((candidate) => candidate.alive) ?? (() => { const fresh = spawn(); release(fresh); return fresh; })();
     const id = randomBytes(6).toString("hex");
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => { worker.child.off("message", onMessage); reject(new Error("The engine did not answer")); }, ms);
@@ -126,7 +128,20 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
     });
   };
 
+  /** Conversations to let go of once the turn running there has ended. */
+  const leaving = new Set<string>();
+  const forget = async (thread: string): Promise<void> => {
+    if (running.has(thread)) { leaving.add(thread); return; }
+    const holder = owner.get(thread);
+    owner.delete(thread);
+    if (!holder?.alive) { await options.drop?.(thread); return; }
+    holder.threads.delete(thread);
+    const { error } = await ask((id) => ({ type: "forget", id, thread }), (message, id) => (message.type === "forgot" && message.id === id ? message : undefined), 20_000, holder);
+    if (error !== undefined) throw new Error(error);
+  };
+
   return {
+    forget: async (threads) => { await Promise.all(threads.map(forget)); },
     size: () => workers.size,
     holder: (thread) => owner.get(thread)?.child.pid,
     async close() {
@@ -147,7 +162,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
 
     async title(input) {
       const result = await ask(
-        (id) => ({ type: "title", id, ask: input.ask, model: input.model }),
+        (id) => ({ type: "title", id, ask: input.ask, model: input.model, ...(input.only ? { only: input.only } : {}), ...(input.discreet ? { discreet: true } : {}) }),
         (message, id) => (message.type === "title_result" && message.id === id ? message : undefined),
         40_000,
       );
@@ -183,7 +198,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
     submit(request, signal) {
       signal.throwIfAborted();
       const run = randomBytes(6).toString("hex");
-      const tools = new Map<string, RunTool>(request.tools.map((tool) => [tool.name, tool]));
+      const tools = new Map<string, EngineTool>(request.tools.map((tool) => [tool.name, tool]));
       const job: RunJob = {
         thread: request.thread,
         instructions: request.instructions,
@@ -194,6 +209,8 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
         ...(request.model ? { model: request.model } : {}),
         ...(request.thinking ? { thinking: request.thinking } : {}),
         ...(request.speed ? { speed: request.speed } : {}),
+        ...(request.only ? { only: request.only } : {}),
+        ...(request.discreet ? { discreet: true } : {}),
         ...(request.workspace ? { workspace: request.workspace } : {}),
         ...(request.attachments?.length ? { attachments: request.attachments } : {}),
         ...(request.turn ? { turn: request.turn } : {}),
@@ -216,6 +233,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
           if (killTimer) clearTimeout(killTimer);
           if (running.get(request.thread)?.run === run) running.delete(request.thread);
           release(worker);
+          if (leaving.delete(request.thread)) forget(request.thread).catch((error: unknown) => options.log?.(`could not remove a conversation's session: ${error instanceof Error ? error.message : String(error)}`));
           outcome();
         };
         const onMessage = (message: ToParent) => {
@@ -250,7 +268,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
             if (!tool) { to({ type: "tool_result", run, call: message.call, ok: false, error: `Unknown tool ${message.name}` }); return; }
             // Runs here, in the home node: steps, permission and the run's lease apply.
             Promise.resolve()
-              .then(() => tool.execute(message.params, signal))
+              .then(() => tool.execute(message.params, signal, message.by))
               .then((text) => to({ type: "tool_result", run, call: message.call, ok: true, text: String(text) }))
               .catch((error: unknown) => to({ type: "tool_result", run, call: message.call, ok: false, error: error instanceof Error ? error.message : String(error) }));
           }

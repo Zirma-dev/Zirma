@@ -3,9 +3,12 @@
  * becomes an outbound change (core/outbound.ts), which the home node hands to `deliverMail`. Sending is not
  * idempotent, so it is tried once: anything other than a clear answer from Gmail leaves it `unknown`, and the user is
  * asked to look in Sent.
+ *
+ * What Zirma's AI wrote goes by Google's server for an AI (ai.ts), what the user wrote on the Mail page straight to Gmail.
  */
-import { deliveryState, enqueueOutbound, localeOf, Refused, userLocale, type Locale, type Outbound, type World, defineOp, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
-import { defaultSender, getMail, mailboxNamed, mailboxesHolding, mailFor, mailSources } from "./index.ts";
+import { aiMay, deliveryState, enqueueOutbound, localeOf, Refused, userLocale, type Locale, type Outbound, type World, defineOp, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices, type ToolReach } from "@zirma/module-kit";
+import { byAi, messageNow, NO_SEND_BY_AI, sendByAi } from "./ai.ts";
+import { defaultSender, mailboxNamed, mailboxesHolding, mailSources } from "./index.ts";
 import type { SendInput } from "./types.ts";
 
 export type { SendInput } from "./types.ts";
@@ -38,14 +41,16 @@ export function buildRaw(input: SendInput, thread?: { messageId?: string; refere
   return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${body}\r\n`, "utf8").toString("base64url");
 }
 
-const SAY: Record<Locale, { preview(input: SendInput): string; detail(input: SendInput): string; noPermission: string }> = {
+const SAY: Record<Locale, { preview(input: SendInput): string; detail(input: SendInput): string; noPermission: string; notLetIn: string }> = {
   zh: {
-    noPermission: "没有发信的权限：在设置里打开「Gmail：替你发」",
+    noPermission: "没有发信的权限：在设置里打开「Gmail：发信」",
+    notLetIn: "没让 Zirma 动这个账号：在设置 → 账号里打开「让 Zirma 看和改」",
     preview: (input: SendInput) => `${input.replyTo ? "回复" : "发邮件给"} ${input.to.join("、")}：${input.subject}`,
     detail: (input: SendInput) => [`发件人：${input.account}`, `收件人：${input.to.join(", ")}`, ...(input.cc.length ? [`抄送：${input.cc.join(", ")}`] : []), `主题：${input.subject}`, "", input.body].join("\n"),
   },
   en: {
-    noPermission: "No permission to send: turn on “Gmail: send for you” in Settings",
+    noPermission: "No permission to send: turn on “Gmail: send” in Settings",
+    notLetIn: "Zirma is not let in to this account: turn on “Let Zirma see and change it” in Settings → Accounts",
     preview: (input: SendInput) => `${input.replyTo ? "Reply to" : "Email"} ${input.to.join(", ")}: ${input.subject}`,
     detail: (input: SendInput) => [`From: ${input.account}`, `To: ${input.to.join(", ")}`, ...(input.cc.length ? [`Cc: ${input.cc.join(", ")}`] : []), `Subject: ${input.subject}`, "", input.body].join("\n"),
   },
@@ -80,30 +85,36 @@ export const mailOps = [
   }),
 ];
 
-const NO_SEND = "The user has not let Zirma send from this account. Tell them they can turn on “Gmail: send for you” in Settings; meanwhile you can show the draft in the conversation.";
+const NO_SEND = "The user has not let Zirma send from this account. Tell them they can turn on “Gmail: send” in Settings; meanwhile you can show the draft in the conversation.";
 
 /** The account an email goes from, or refused with what is wrong (docs/design/mail-accounts.md §4.2). A reply goes from the
  * account the message came to: its thread is that account's. A new one goes from the mailbox the run names (by its
  * name or its address), or else from the user's default, the one the Mail page's own new email starts from. The
  * proposal says who it is from, and so does the text a revision starts from. */
-function sendingAccount(world: World, from: string | undefined, original: { account: string } | null): { account: string } {
+function senderNamed(world: World, from: string | undefined, original: { account: string } | null): string {
   const accounts = mailSources(world).filter((source) => source.canSend).map((source) => source.account);
   // An address is taken as it is written, so one that is not connected is told apart from one that may not send.
   const named = from?.trim() ? checkAddress(from) ?? mailboxNamed(world, from).account : null;
   if (original) {
     if (named && named !== original.account) throw new Refused("invalid", `A reply goes from the account the message came to, ${original.account}: leave out from.`);
     if (!accounts.includes(original.account)) throw new Refused("no_permission", NO_SEND);
-    return { account: original.account };
+    return original.account;
   }
   if (!named) {
     const account = defaultSender(world);
     if (!account) throw new Refused("no_permission", NO_SEND);
-    return { account };
+    return account;
   }
-  if (accounts.includes(named)) return { account: named };
+  if (accounts.includes(named)) return named;
   const known = world.db.prepare("SELECT 1 FROM mail_sources WHERE account = ?").get(named);
   if (known || !accounts.length) throw new Refused("no_permission", NO_SEND);
   throw new Refused("invalid", `${named} is not an account Zirma can send from. It can send from: ${accounts.join(", ")}.`);
+}
+/** The same, when Zirma's AI is let send from it. */
+function sendingAccount(world: World, { services }: ToolReach, from: string | undefined, original: { account: string } | null): string {
+  const account = senderNamed(world, from, original);
+  if (!aiMay(services, account, "mailSend")) throw new Refused("no_permission", NO_SEND_BY_AI);
+  return account;
 }
 
 export const mailWriteTools = [
@@ -127,12 +138,11 @@ export const mailWriteTools = [
     }),
     describe: (_world, params) => params.subject ?? params.reply_to ?? "",
     execute: () => "Sending email is never done directly: put this call in `propose`, and it is sent when the user accepts.",
-    pin(world, params) {
+    async pin(world, params, reach) {
       // An id that two mailboxes hold: `from` says which message is answered, as it says where the answer goes from.
       const inNamed = params.reply_to && params.from?.trim() && mailboxesHolding(world, params.reply_to).length > 1;
-      const original = !params.reply_to ? null : inNamed ? getMail(world, params.reply_to, mailboxNamed(world, params.from!).account) : mailFor(world, params.reply_to, undefined, "from");
-      if (params.reply_to && !original) throw new Refused("missing", `No message ${params.reply_to} in the inbox mirror. Use mail_list.`);
-      const { account } = sendingAccount(world, params.from, original);
+      const original = params.reply_to ? await messageNow(world, reach, params.reply_to, inNamed ? params.from : undefined, "from") : null;
+      const account = sendingAccount(world, reach, params.from, original);
       const to = (params.to?.length ? params.to : original ? [original.fromEmail] : []).map((address) => checkAddress(address) ?? address);
       const cc = (params.cc ?? []).map((address) => checkAddress(address) ?? address);
       const subject = params.subject?.trim() || (original ? (/^re:/i.test(original.subject) ? original.subject : `Re: ${original.subject}`) : "");
@@ -170,6 +180,7 @@ async function sendOne(session: GoogleSession, outbound: Outbound, signal?: Abor
 /** Sends one accepted email (the module's `deliver`). An email is not safe to send again, so the queue marks an
  * unclear ending as unknown and never tries it twice. */
 export async function deliverMail(world: World, outbound: Outbound, services: ModuleServices, signal?: AbortSignal): Promise<Delivered> {
+  if (byAi(outbound)) return sendByAi(outbound, services, SAY[localeOf(world.db)].notLetIn, signal);
   const google = services.google;
   const account = (outbound.payload as SendInput).account;
   if (!google?.accounts().find((candidate) => candidate.email === account)?.capabilities.includes("mailSend")) {

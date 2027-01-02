@@ -10,3 +10,7 @@ dist/
 packages/server/.ui-demo.ts
 # What a script writes to a path built from an unset variable; never kept.
 /undefined/
+# The publisher's Google clients (scripts/package-mac.ts): never in the repository.
+/google-clients/
+google-oauth-client.json
+google-ai-client.json

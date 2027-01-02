@@ -196,6 +196,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
             )}
             {live && !outcome && <Markdown className="reply-text live" text={live} />}
             {outcome?.reply && <ConversationReply text={outcome.reply} conversationId={run.conversationId} runId={run.id} unread={unread} />}
+            {outcome?.removed && <p className="quiet">{t("conv.removed")}</p>}
             {links && pages.length > 0 && (
               <p className="turn-pages">
                 {pages.map((page) => (
@@ -238,7 +239,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
               {(outcome?.reply || versions?.again) && (
                 <span className="reply-tools">
                   {outcome?.reply && <CopyButton className="reply-copy" text={() => outcome.reply!} label={t("conv.copyReply")} />}
-                  {outcome?.reply && <ReadAloud id={`reply:${run.id}`} text={outcome.reply} />}
+                  {outcome?.reply && <ReadAloud id={`reply:${run.id}`} run={run.id} text={outcome.reply} />}
                   {outcome?.reply && <PutInButton reply={outcome.reply} run={run} />}
                   {versions?.again && editing === null && (
                     <button type="button" className="copy-btn reply-copy reply-again" disabled={busy} onClick={regenerate} aria-label={t("conv.regenerate")} title={t("conv.regenerate")}>

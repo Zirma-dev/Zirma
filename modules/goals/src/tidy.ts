@@ -22,7 +22,7 @@
  *
  * The note is Zirma's, in the user's folder: they can change it, and the next tidy starts from their version. */
 import {
-  ASSISTANT_ACTOR, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, latestTicket, listAutomations, localDate, localStamp, MAX_GOAL, most, partsOf, recordDomainEvent, Refused, retryAt, ticketOf, Type,
+  ASSISTANT_ACTOR, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, latestTicket, hasReadAccount, listAutomations, localDate, localStamp, MAX_GOAL, most, partsOf, recordDomainEvent, Refused, retryAt, ticketOf, Type,
   type CoreEvent, type JobClock, type JobRun, type JobTicket, type ModuleTool, type World,
 } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
@@ -30,7 +30,7 @@ import { setProperty } from "@zirma/module-notes/markdown";
 import { checkedPages, findPage, goalDetail, goalPages, listGoals, noteIn, notePlace, pageWords, type Lang } from "./domain.ts";
 import { readGoal, wordsOf } from "./format.ts";
 import { NAMES, pageIds } from "./names.ts";
-import { findGoal, handsOf, WEEKDAYS, type GoalTodos } from "./hands.ts";
+import { findGoal, handsOf, toldTitle, WEEKDAYS, type GoalTodos } from "./hands.ts";
 import { SENTENCE_MAX, type GoalHands, type GoalSummary } from "./types.ts";
 
 /** How long a goal must be left alone after something was recorded about it before it is tidied. */
@@ -246,8 +246,9 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
   const note = noteIn(library, folder);
   const today = localDate(new Date(now));
   const hands = handsOf(world, deps.todos, goal.id, today);
-  const todoTitles = new Map((deps.todos?.(world) ?? []).map((todo) => [todo.id, todo.title]));
-  const automations = new Map(listAutomations(world).map((one) => [one.id, { name: automationName(one, lang), reply: one.lastRun?.reply ?? null }]));
+  const todoTitles = new Map((deps.todos?.(world) ?? []).map((todo) => [todo.id, toldTitle(todo)]));
+  // What came of reading an account is not told here: this may go to any AI service, and what it makes of it stays.
+  const automations = new Map(listAutomations(world).map((one) => [one.id, { name: automationName(one, lang), reply: one.conversationId && hasReadAccount(world, one.conversationId) ? null : one.lastRun?.reply ?? null }]));
   const events = newsOf(world, goal, folder, books.seq);
   const own = new Set([detail.pages.goal, detail.pages.picture, detail.pages.route]);
   const goalPage = titleOf(detail.pages.goal);
@@ -258,7 +259,7 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
 
   const tags: Tags = { goal: `[[${goalPage}]]` };
   const todoShow = (title: string) => (lang === "zh" ? `待办「${title}」` : `the todo “${title}”`);
-  for (const one of [...hands.mine, ...hands.others]) tags[one.ref] = todoShow(one.title);
+  for (const one of [...hands.mine, ...hands.others]) tags[one.ref] = todoShow(toldTitle(one));
   for (const one of hands.zirma) tags[one.ref] = lang === "zh" ? `自动任务「${one.title}」` : `the automation “${one.title}”`;
   const aside = isAside(folder);
   const pages = deps.notes.pages(world).filter((page) => page.file && page.id.startsWith(`${folder}/`) && !aside(page.id));
@@ -277,8 +278,8 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
 
   const changed = !!note && !!books.noteFp && note.fp !== books.noteFp;
   const all: Lists = {
-    mine: hands.mine.map((one) => `- [${one.ref}] ${one.title}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${one.due}${one.at ? ` by ${one.at}` : ""})` : ""}`),
-    others: hands.others.map((one) => `- [${one.ref}] ${one.title} (waiting on ${one.waitingOn}${one.days === null ? "" : `, ${one.days} day(s) now`})`),
+    mine: hands.mine.map((one) => `- [${one.ref}] ${toldTitle(one)}${one.doing ? " (in progress)" : ""}${one.due ? ` (due ${one.due}${one.at ? ` by ${one.at}` : ""})` : ""}`),
+    others: hands.others.map((one) => `- [${one.ref}] ${toldTitle(one)} (waiting on ${one.waitingOn}${one.days === null ? "" : `, ${one.days} day(s) now`})`),
     zirma: hands.zirma.map((one) => `- [${one.ref}] ${one.title}${one.nextAt ? ` (next ${stamp(one.nextAt)})` : ""}`),
     news: news.map((line) => `${stamp(line.at)}  ${line.text}`).reverse(),
     plan: plan ? clip(plan, MOST_PLAN).split("\n") : [],

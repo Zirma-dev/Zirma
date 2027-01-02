@@ -3,20 +3,27 @@
  *
  * Google is the source of truth for what is Google's; no event is kept in both. A sync every few minutes reads each
  * connected account's shown calendars, this month and the next (and a week on either side), and replaces that
- * account's events here. Devices and runs read the mirror, so a question about the schedule never waits on Google. Writing (moving a meeting, holding
- * time) is only ever proposed by a run; the user adds and changes events themselves on the calendar page. Either way
- * the change is delivered by write.ts, and what Google answers is written into the mirror at once.
+ * account's events here. The pages read the mirror, so they never wait on Google. A run does not: what a model is told
+ * of an account's events is asked of Google's server for an AI each time (ai.ts, docs/design/google-mcp.md).
+ *
+ * Writing (moving a meeting, holding time) is only ever proposed by a run; the user adds and changes events themselves on
+ * the calendar page. What they do by hand is delivered by write.ts, what a run proposed by ai-write.ts; either way what
+ * Google answers is written into the mirror at once.
  */
 import { createHash } from "node:crypto";
-import { localDate, localTime, recordDomainEvent, withDefaultActor, type World, defineModule, defineQuery, defineRoute, defineTool, Refused, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { forgetReminders, localDate, recordDomainEvent, withDefaultActor, type World, defineModule, defineQuery, defineRoute, defineTool, Refused, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { daySources, describeEvents, describeOne, seenOf } from "./ai.ts";
+import { byAi, deliverByAi } from "./ai-write.ts";
+import { eventsBetween, listEvents } from "./events.ts";
 import { addDays, readAccount } from "./google.ts";
-import { calendarSources, colourSeries, everySource, mirrorWindow, OWN_NAME, putEvent, seriesOf, type MirrorRow } from "./mirror.ts";
-import { here, ownBetween, ownFile, refreshOwn } from "./own.ts";
-import { calendarOps, calendarQueries, calendarWriteTools, deliverCalendar, pendingChanges } from "./write.ts";
+import { calendarSources, colourSeries, everySource, mirrorWindow, OWN_NAME, putEvent } from "./mirror.ts";
+import { here, ownFile, refreshOwn, takeOwn, wroteOwn } from "./own.ts";
+import { calendarOps, calendarQueries, calendarWriteTools, deliverCalendar, eventNow, pendingChanges } from "./write.ts";
 import { OWN, type CalendarEvent, type CalendarSnapshot, type CalendarSource } from "./types.ts";
 
 export type { CalendarEvent, CalendarPending, CalendarSnapshot, CalendarSource, CalendarWhen } from "./types.ts";
 export { calendarSources, mirrorWindow } from "./mirror.ts";
+export { eventsBetween, listEvents } from "./events.ts";
 export { mapEvent, addDays, newEventId, type GoogleEvent } from "./google.ts";
 export { deliverCalendar, type AddInput, type DeleteInput, type EditInput, type MoveInput, type RespondInput } from "./write.ts";
 
@@ -148,6 +155,15 @@ UPDATE calendar_sources SET digest = NULL;
 
 const canRead = (capabilities: readonly string[]) => capabilities.includes("calRead") || capabilities.includes("calWrite");
 
+/** An account is gone: its events, its calendars and their colours, and the reminders of its events. */
+function forgetCalendar(world: World, account: string): void {
+  world.tx((db) => {
+    const had = ["calendar_events", "calendar_sources", "calendar_colours"].map((table) => db.prepare(`DELETE FROM ${table} WHERE account = ?`).run(account).changes);
+    forgetReminders(world, "event", new Set(db.prepare("SELECT id FROM calendar_events").all().map((row) => row.id as string)));
+    if (had.some(Number)) recordDomainEvent(world, { kind: "calendar.synced", subject: `calendar:${account}`, payload: { removed: true } });
+  });
+}
+
 /** Brings the mirror of Zirma's own calendar to this month, then reads every connected account; one that fails keeps
  * its last events and says why (and, unless it needs reconnecting, asks for a retry soon). Records `calendar.synced`
  * only when something changed, so devices refresh without the log filling up every few minutes. */
@@ -160,12 +176,7 @@ export async function syncCalendar(world: World, services: ModuleServices, signa
   refreshOwn(world, now);
   withDefaultActor("system", () => world.tx((db) => {
     const gone = db.prepare("SELECT account FROM calendar_sources").all().map((row) => row.account as string).filter((account) => !accounts.includes(account));
-    for (const account of gone) {
-      db.prepare("DELETE FROM calendar_events WHERE account = ?").run(account);
-      db.prepare("DELETE FROM calendar_sources WHERE account = ?").run(account);
-      db.prepare("DELETE FROM calendar_colours WHERE account = ?").run(account);
-      recordDomainEvent(world, { kind: "calendar.synced", subject: `calendar:${account}`, payload: { removed: true } });
-    }
+    for (const account of gone) forgetCalendar(world, account);
   }));
   let retrySoon = false;
   for (const account of accounts) {
@@ -201,87 +212,6 @@ export async function syncCalendar(world: World, services: ModuleServices, signa
     }));
   }
   return { retrySoon };
-}
-
-/** The mirror's events touching the days from `from` to `to` (inclusive), by start. */
-export function listEvents(world: World, from: string, to: string): CalendarEvent[] {
-  return asEvents(world, world.db.prepare(`SELECT * FROM calendar_events WHERE end_date >= ? AND start_date <= ?
-    ORDER BY start_date, all_day DESC, start_at, title`).all(from, to) as unknown as MirrorRow[]);
-}
-
-/** The same, with the events of Zirma's own calendar on days the mirror does not hold: those are known for good. Not
- * for more than a few months at a time, since what repeats may have no end. */
-export function eventsBetween(world: World, from: string, to: string): CalendarEvent[] {
-  const held = mirrorWindow(localDate()), events = listEvents(world, from, to);
-  if (from >= held.from && to <= held.to) return events;
-  const there = new Set(events.filter((event) => event.account === OWN).map((event) => event.id));
-  const far = asEvents(world, ownBetween(world.db, from, to).filter((row) => !there.has(row.id)));
-  return [...events, ...far].sort((a, b) => a.startDate.localeCompare(b.startDate) || Number(b.allDay) - Number(a.allDay) || (a.start ?? "").localeCompare(b.start ?? "") || a.title.localeCompare(b.title));
-}
-
-function asEvents(world: World, rows: readonly MirrorRow[]): CalendarEvent[] {
-  const sources = everySource(world);
-  const colour = new Map(sources.flatMap((source) => source.calendars.map((calendar) => [`${source.account}|${calendar.id}`, calendar.k] as const)));
-  const varied = new Set(sources.flatMap((source) => source.calendars.filter((calendar) => calendar.varied).map((calendar) => `${source.account}|${calendar.id}`)));
-  const series = new Map(world.db.prepare("SELECT account, series, k FROM calendar_colours").all().map((row) => [`${row.account as string}|${row.series as string}`, row.k as string]));
-  const writable = new Set(sources.flatMap((source) => source.canWrite ? source.calendars.filter((calendar) => calendar.writable).map((calendar) => `${source.account}|${calendar.id}`) : []));
-  return rows.map((row) => ({
-    id: row.id, account: row.account, calendarId: row.calendar_id, calendar: row.calendar,
-    ...(row.etag ? { etag: row.etag } : {}),
-    title: row.title, allDay: row.all_day === 1, startDate: row.start_date, endDate: row.end_date,
-    ...(row.start_at !== null ? { start: new Date(row.start_at).toISOString(), end: new Date(row.end_at!).toISOString() } : {}),
-    ...(row.location ? { location: row.location } : {}),
-    ...(row.link ? { link: row.link } : {}),
-    ...(row.meeting ? { meeting: row.meeting } : {}),
-    ...(row.organizer ? { organizer: row.organizer } : {}),
-    ...(row.response ? { response: row.response as CalendarEvent["response"] } : {}),
-    attendees: row.attendees,
-    k: (varied.has(`${row.account}|${row.calendar_id}`) ? series.get(`${row.account}|${seriesOf(row.title)}`) : undefined) ?? colour.get(`${row.account}|${row.calendar_id}`) ?? "gray",
-    editable: row.organizer_self === 1 && writable.has(`${row.account}|${row.calendar_id}`),
-    invited: !!row.response && row.organizer_self !== 1 && writable.has(`${row.account}|${row.calendar_id}`),
-    ...(row.recurring ? { recurring: row.recurring } : {}),
-  }));
-}
-
-const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-/** The schedule as a run reads it: day by day, with what could not be read. */
-export function describeEvents(world: World, from: string, to: string): string {
-  const sources = everySource(world).filter((source) => source.used), accounts = sources.filter((source) => source.provider === "google");
-  if (!sources.length) return "The user's calendar is empty. An event can be put in Zirma's own calendar, or they can connect Google (calendar) in Settings.";
-  const events = eventsBetween(world, from, to);
-  const lines: string[] = [];
-  for (let day = from; day <= to; day = addDays(day, 1)) {
-    const [y, m, d] = day.split("-").map(Number);
-    const todays = events.filter((event) => event.startDate <= day && event.endDate >= day);
-    lines.push(`${DAY[new Date(y, m - 1, d).getDay()]} ${day}${todays.length ? "" : ": nothing"}`);
-    for (const event of todays) {
-      const when = event.allDay || !event.start ? "all day" : `${event.startDate === day ? localTime(event.start) : "…"}–${event.endDate === day ? localTime(event.end!) : "…"}`;
-      const extra = [event.location, event.response === "declined" ? "declined" : event.response === "needsAction" ? "not answered" : null, event.account === OWN && event.recurring ? "repeats" : null, sources.length > 1 || sources[0].calendars.length > 1 ? event.calendar : null]
-        .filter(Boolean).join("; ");
-      lines.push(`  ${when} ${event.title}${extra ? ` (${extra})` : ""} [${event.id}]`);
-    }
-  }
-  const held = mirrorWindow(localDate());
-  const notes = [
-    ...(accounts.length && (from < held.from || to > held.to) ? [`(Google is read only from ${held.from} to ${held.to}; on other days there may be events not listed here.)`] : []),
-    ...accounts.flatMap((source) => (source.error ? [`Could not read ${source.account} just now (${source.error}); this may be out of date.`] : [])),
-  ];
-  const synced = sources.map((source) => source.syncedAt).filter(Boolean).sort().at(-1);
-  return [...lines, ...(synced ? [`(Read from Google at ${localTime(synced!)}.)`] : []), ...notes].join("\n");
-}
-
-/** One day's events as a run's record of what it read keeps them (the brief's timeline): one going on from the day
- * before has no start, one going on into the next no end. */
-export function eventsOfDay(world: World, day: string): Array<{ id: string; title: string; allDay: boolean; start: string | null; end: string | null }> {
-  return listEvents(world, day, day).filter((event) => event.startDate <= day && event.endDate >= day).map((event) => {
-    const allDay = event.allDay || !event.start;
-    return {
-      id: event.id, title: event.title.slice(0, 300), allDay,
-      start: !allDay && event.startDate === day ? localTime(event.start!) : null,
-      end: !allDay && event.endDate === day ? localTime(event.end!) : null,
-    };
-  });
 }
 
 const DAY_PATTERN = "^\\d{4}-\\d{2}-\\d{2}$";
@@ -329,30 +259,33 @@ export const calendarModule = defineModule({
     defineTool({
       name: "calendar_list",
       label: "Calendar",
-      description: "The user's schedule from their calendars (Google's, and the one Zirma keeps itself), day by day: times, titles, places, invitations they declined or have not answered, and each event's id in brackets (for calendar_move and calendar_respond). Use it for questions about their day, free time, or what is coming up.",
+      description: "The user's schedule from their calendars (Google's, and the one Zirma keeps itself), day by day: times, titles, places, invitations they declined or have not answered, and each event's id in brackets (for calendar_move and calendar_respond). Use it for questions about their day, free time, or what is coming up, and with `event` for the one event a request is about (picked on the Calendar page, or what a todo was made from).",
       level: "read",
       parameters: Type.Object({
         from: Day("First day, YYYY-MM-DD; today if left out"),
         to: Day("Last day, YYYY-MM-DD, at most 35 days after from; a week from `from` if left out"),
+        event: Type.Optional(Type.String({ minLength: 1, maxLength: 1500, description: "Instead of days: an event's id, to read that one alone, with its notes" })),
       }),
       describe: (_world, params) => [params.from, params.to].filter(Boolean).join(" – "),
-      execute(world, params) {
+      async execute(world, params, reach) {
+        if (params.event) return describeOne(await eventNow(world, reach, params.event));
         const from = params.from ?? localDate();
         let to = params.to ?? addDays(from, 6);
         if (to < from) to = from;
         if (to > addDays(from, 35)) to = addDays(from, 35);
-        const text = describeEvents(world, from, to);
-        // What it read of today, for the run's record: only when the listing has today and every account was read just now.
-        const today = localDate(), known = everySource(world).filter((source) => source.used);
-        if (today < from || today > to || !known.length || known.some((source) => source.error)) return text;
-        return { text, sources: { calendar: eventsOfDay(world, today) } };
+        const seen = await seenOf(world, reach, from, to);
+        const text = describeEvents(seen, from, to);
+        // What it read of today, for the run's record: only when the listing has today and every account was read.
+        const today = localDate();
+        if (today < from || today > to || !seen.calendars.length || seen.unread.length) return text;
+        return { text, sources: { calendar: daySources(seen.events, today) } };
       },
     }),
     ...calendarWriteTools,
   ],
   views: [{ id: "week", title: "Calendar" }],
   guidance: [
-    "Calendar: the user's Google Calendar is mirrored here and refreshed every few minutes, and Zirma keeps a calendar of its own (called Zirma), which needs no account; calendar_list reads both.",
+    "Calendar: calendar_list reads the user's Google Calendar as it is now, for the accounts they let you in to, and the calendar Zirma keeps itself (called Zirma), which needs no account. When it says an account was not read, say so in your answer: never take those days as free.",
     "To add an event or hold time, move an event the user organizes, or answer an invitation, propose it (calendar_add, calendar_move, calendar_respond inside `propose`): nothing changes in their calendar until they accept.",
     "An event Zirma keeps itself (its id starts with zirma:) can also be changed or deleted, one time of it or that time and every later one: propose calendar_change or calendar_remove. For any other event there is no tool to cancel or delete it: say so, and that they can delete one they organize on the Calendar page here (open it with show_view); for someone else's meeting, propose declining it.",
     "A timetable, said or in a picture or file: one calendar_add per class, all in one `propose`, with the days off in skip.",
@@ -381,6 +314,7 @@ export const calendarModule = defineModule({
     }),
   },
   sourcesToday: (world, read) => (read.calendar ? { calendar: eventsToday(read.calendar as ReadEvent[], calendarSnapshot(world).events) } : {}),
+  forget: { account: forgetCalendar, wrote: wroteOwn, take: takeOwn },
   sync: { everyMs: 5 * 60_000, run: syncCalendar },
-  deliver: deliverCalendar,
+  deliver: (world, outbound, services, signal) => (byAi(outbound) ? deliverByAi : deliverCalendar)(world, outbound, services, signal),
 });

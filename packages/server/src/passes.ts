@@ -8,7 +8,7 @@
  * A pass that could not reach its service (the module's sync says `retrySoon`) is tried again within seconds, waiting
  * twice as long each time up to the module's own interval, so a moment without network is not shown for half an hour.
  */
-import { listOutbound, onEvents, type World } from "@zirma/core";
+import { onEvents, outboundReady, type World } from "@zirma/core";
 import { deliverQueued, type ZirmaModule, type ModuleServices } from "@zirma/module-kit";
 
 /** How often changes that had to wait go out again, for a module that has no mirror of its own to refresh. */
@@ -35,6 +35,8 @@ export interface ModulePasses {
   sync(id: string): Promise<void>;
   /** Sends accepted outside changes now, not at the next scheduled pass. */
   deliver(): void;
+  /** Resolves once the passes under way now are over. */
+  settled(): Promise<unknown>;
   /** Stops the schedule and whatever pass is under way. */
   close(): void;
 }
@@ -60,7 +62,7 @@ export function modulePasses(options: PassesOptions): ModulePasses {
     timer.unref();
     retries.set(module.id, { count, timer });
   };
-  const queued = (id: string) => listOutbound(world, { module: id, states: ["queued"] }).length > 0;
+  const queued = (id: string) => outboundReady(world).has(id);
 
   const pass = (module: ZirmaModule): Promise<void> => {
     const running = passes.get(module.id);
@@ -113,13 +115,14 @@ export function modulePasses(options: PassesOptions): ModulePasses {
       return module?.sync ? pass(module) : Promise.reject(new Error(`No module ${id} to sync`));
     },
     deliver() {
-      const waiting = new Set(listOutbound(world, { states: ["queued"] }).map((outbound) => outbound.module));
+      const waiting = outboundReady(world);
       for (const module of modules) {
         if (!module.deliver || !waiting.has(module.id)) continue;
         if (passes.has(module.id)) again.add(module.id);
         else void pass(module);
       }
     },
+    settled: () => Promise.all(passes.values()),
     close() {
       for (const timer of timers) clearTimeout(timer);
       for (const retry of retries.values()) clearTimeout(retry.timer);

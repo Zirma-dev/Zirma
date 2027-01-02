@@ -123,6 +123,8 @@ export interface SpeakRequest {
   voice?: string | null;
   /** 0.7–1.5; 1 is the voice's own pace. */
   rate?: number;
+  /** Said on this machine, whatever voice was chosen: the words may go to no speech service on the web. */
+  here?: boolean;
   /** The app's language: the default voice for text in neither Chinese nor a Latin script. */
   locale: "zh" | "en";
 }
@@ -282,7 +284,8 @@ export class Speaker {
     // With no voice of the user's choosing, the text's own language picks: an English app still reads Chinese in a
     // Chinese voice.
     const language = /\p{Script=Han}/u.test(text) ? "zh" : /\p{Script=Latin}/u.test(text) ? "en" : request.locale;
-    const voice = await this.pick(request.voice, language);
+    const service = request.voice?.slice(0, request.voice.indexOf(":")) ?? "";
+    const voice = await this.pick(request.here && isCloudProvider(service) ? null : request.voice, language);
     this.dir ??= mkdtemp(join(tmpdir(), "zirma-speak-"));
     const out = join(await this.dir, `${++this.seq}.wav`);
     try {

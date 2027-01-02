@@ -12,7 +12,7 @@
  *   write goes through `putIntoPage` (put.ts), added at the page's end, the user's words untouched.
  */
 import {
-  ASSISTANT_ACTOR, carryTicket, closeTicket, conversationWords, doneTicket, getTicket, newId, recordDomainEvent, runScope, SCOPE_PAGES, TICKET_KEY, ticketOf,
+  ASSISTANT_ACTOR, carryAccountReads, carryTicket, closeTicket, conversationWords, doneTicket, getTicket, isGuarded, newId, recordDomainEvent, runScope, SCOPE_PAGES, TICKET_KEY, ticketOf,
   type JobTicket, type Migration, type World,
 } from "@zirma/module-kit";
 import { createPage } from "./domain.ts";
@@ -367,11 +367,14 @@ export function connectStates(world: World): ConnectState[] {
   return out;
 }
 
-/** One conversation's words, as the save's run reads them: the one its permit names, nothing else. */
-export function conversationRead(world: World, run: string | null, assistant: string): string {
+/** One conversation's words, as the save's run reads them: the one its permit names, nothing else. `listed`: the AI
+ * service it runs on may be told of what only some may (module-kit ToolReach). */
+export function conversationRead(world: World, run: string | null, assistant: string, listed: boolean): string {
   const permit = run ? permitFor(world, run) : null;
   if (!permit) return "You were not asked to save a conversation here; there is nothing to read.";
+  if (!listed && isGuarded(world, permit.conversation)) return "The conversation read the user's Google account, which the AI service you run on may not be told of: it cannot be read here. Write nothing, and say so.";
   const words = conversationWords(world, permit.conversation);
+  if (words) carryAccountReads(world, [permit.conversation]);
   if (!words) return "The conversation is no longer there.";
   const turns = words.turns.map((turn) => `User: ${turn.said}\n${assistant}: ${turn.reply || "(no answer)"}`);
   return [

@@ -82,6 +82,8 @@ export interface SayOptions {
   /** A voice to use instead of the user's choice (trying voices in settings). */
   voice?: string;
   rate?: number;
+  /** The run whose reply this is: some are read only by this machine's own voice. */
+  run?: string;
 }
 
 /** Says `text` (plain text; see `forSpeech`), replacing whatever was being said. Resolves when it has all been
@@ -98,7 +100,7 @@ export async function say(api: Pick<Client, "speak">, text: string, options: Say
   const ctx = audio();
   quietly(ctx.resume(), "best-effort");
   const fetchPiece = async (piece: string) => {
-    const wav = await api.speak(piece, options.voice, options.rate);
+    const wav = await api.speak(piece, options.voice, options.rate, options.run);
     return ctx.decodeAudioData(await wav.arrayBuffer());
   };
   try {

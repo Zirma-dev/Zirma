@@ -77,13 +77,19 @@ export const SAY: Record<Locale, {
   movedLead(title: string): string; moved(title: string, when: CalendarWhen, repeat?: Repeat): string;
   /** Appended to a step that adds or moves an event over others the user has then. */
   clash(clash: Clash): string;
+  /** Instead of that, when the user's Google Calendar could not be asked. */
+  unchecked: string;
   noPermission: string;
+  /** The same for what Zirma proposed. */
+  noAiPermission: string;
 }> = {
   zh: {
     movedLead: (title) => `↪ 你把「${title}」`,
     moved: (title, when, repeat) => `↪ 你把「${title}」改到了 ${format(when, "zh")}${repeat ? `，${often.zh(repeat)}` : ""}`,
-    noPermission: "没有改这个日历的权限：在设置里打开「日历：替你加和改」",
+    noPermission: "没有改这个日历的权限：在设置里打开「日历：加和改」",
+    noAiPermission: "没有改这个日历的权限：在设置里打开「让 Zirma 看和改」",
     add: (input) => `在「${input.calendar}」加「${input.title}」：${format(input.when, "zh")}${input.location ? `，在 ${input.location}` : ""}${input.repeat ? goesOn.zh(input.repeat) : ""}`,
+    unchecked: "（没能看 Google 日历，不知道有没有重叠）",
     clash: ({ events, day, times, until }) => `（${day ? startDay(day, "zh") : ""}和${events.map((event) => `「${event.title}」${event.time}`).join("、")}重叠${times > 1 ? `，到 ${until} 共 ${times} 次` : ""}）`,
     move: (input) => `把「${input.title}」改到 ${format(input.when, "zh")}${input.notify ? `（会通知 ${input.attendees - 1} 位参会者）` : ""}`,
     respond: (input) => `${{ accepted: "接受", declined: "拒绝", tentative: "暂定" }[input.response]}「${input.title}」（${input.at}）的邀请`,
@@ -101,7 +107,9 @@ export const SAY: Record<Locale, {
     movedLead: (title) => `↪ You moved “${title}”`,
     moved: (title, when, repeat) => `↪ You moved “${title}” to ${format(when, "en")}${repeat ? `, ${often.en(repeat)}` : ""}`,
     noPermission: "No permission to change this calendar: turn on “Calendar: add and change” in Settings",
+    noAiPermission: "Zirma may not change this calendar: turn on “Let Zirma see and change it” in Settings",
     add: (input) => `Add “${input.title}” to ${input.calendar}: ${format(input.when, "en")}${input.location ? ` at ${input.location}` : ""}${input.repeat ? goesOn.en(input.repeat) : ""}`,
+    unchecked: " (Google Calendar could not be read, so overlaps were not checked)",
     clash: ({ events, day, times, until }) => ` (overlaps ${events.map((event) => `“${event.title}” ${event.time}`).join(", ")}${day ? ` on ${startDay(day, "en")}` : ""}${times > 1 ? `, ${times} times up to ${until}` : ""})`,
     move: (input) => `Move “${input.title}” to ${format(input.when, "en")}${input.notify ? ` (tells ${input.attendees - 1} other ${input.attendees - 1 === 1 ? "guest" : "guests"})` : ""}`,
     respond: (input) => `${{ accepted: "Accept", declined: "Decline", tentative: "Maybe:" }[input.response]} “${input.title}” (${input.at})`,
