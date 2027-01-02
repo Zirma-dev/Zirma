@@ -83,6 +83,48 @@ test("a text file is read whole and has no page numbers", async () => {
   assert.match(read, /Least squares/);
 });
 
+/** Reads a page or a file the way a model does: on from the offset each part ends with, until none is given. */
+async function readThrough(call: (name: string, params: Record<string, unknown>) => Promise<string>, page: string) {
+  const parts: string[] = [];
+  let offset: number | undefined;
+  do {
+    const said = await call("note_read", { page, ...(offset === undefined ? {} : { offset }) });
+    const on = /\n\n\[… this is not the end: \d+ of \d+ characters so far; read on with offset: (\d+)\]$/.exec(said);
+    parts.push(said.slice(said.indexOf("\n\n") + 2, on ? on.index : undefined));
+    offset = on ? Number(on[1]) : undefined;
+  } while (offset !== undefined && parts.length < 20);
+  return parts;
+}
+
+test("a long page is read on from where it stopped, to its last word; one of 60,000 characters comes whole", async () => {
+  const { put, pass, call } = setup();
+  const long = Array.from({ length: 4000 }, (_, index) => `- line ${index}: a tuple cannot be changed`).join("\n");
+  put("Python.md", long);
+  put("Whole.md", "x".repeat(60_000));
+  put("One line.md", "y".repeat(130_000));
+  await pass();
+
+  const parts = await readThrough(call, "Python");
+  assert.ok(parts.length > 1, "it comes in parts");
+  assert.ok(parts.every((part) => part.length <= 60_000));
+  assert.ok(parts.slice(0, -1).every((part) => part.endsWith("\n")), "no line is split");
+  assert.equal(parts.join("").trimEnd(), long, "nothing is lost or said twice");
+
+  assert.deepEqual((await readThrough(call, "Whole")).map((part) => part.trimEnd().length), [60_000]);
+  assert.equal((await readThrough(call, "One line")).join("").trimEnd().length, 130_000, "a line longer than a part is split");
+  assert.match(await call("note_read", { page: "Python", offset: 9_000_000 }), /Nothing from offset 9000000 on: the whole text is \d+ characters/);
+});
+
+test("a long text file is read on too", async () => {
+  const { put, pass, call } = setup();
+  const long = Array.from({ length: 1500 }, (_, index) => `Minute ${index}: the lecturer talks about margins`).join("\n");
+  put("Attachments/Transcript.txt", long);
+  await pass();
+  const parts = await readThrough(call, "Attachments/Transcript.txt");
+  assert.ok(parts.length > 1);
+  assert.equal(parts.join(""), long);
+});
+
 test("files are ranked before the limit, and Zirma's search says when only some of the words were found", async () => {
   const { put, pass, call, root, world, libraryId } = setup();
   // Seventy files that mention the word once; the one about it is read last (the oldest is read last).
