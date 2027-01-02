@@ -31,7 +31,7 @@
  * the truth; `goal_goals.benches` is the index of the benches, read again with the folder (domain.ts `indexGoals`).
  * What the user does to them is benches.ts. */
 import { existsSync, readdirSync } from "node:fs";
-import { localDate, newId, type Migration, type World } from "@zirma/module-kit";
+import { addressRef, localDate, newId, nowShows, wordsIn, type Migration, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { asLinks, benchText, kindNow, newWidget, parsePage, propOf, readLink, readWidget, rowsOf, setProperty, WIDGET_LANG, widgetOf, withProp, withRows, writeLink, writeWidget, type DeskLink, type DoorTo } from "@zirma/module-notes/markdown";
 import { OLD_UNNAMED, UNNAMED } from "./names.ts";
@@ -144,6 +144,11 @@ function changingLists(library: Library, folder: string, text: string, change: (
 
 /** Where what is in no group goes while a page has no list for it. */
 const NO_GROUP: List = { group: null, rows: [] };
+
+/** What a link or a page on a goal says, by ref. */
+export const itemRefs = (item: BenchItem): string[] => (item.kind === "web" ? [addressRef(item.url)] : item.kind === "page" ? wordsIn(`note:${item.page}`) : []);
+/** What a page of a goal has of other things is what stands on it now: of a link taken off it says nothing any more. */
+export const saysOf = (world: World, page: string, items: readonly BenchItem[]): void => nowShows(world, `note:${page}`, items.flatMap(itemRefs));
 
 /** What a page lists, in its order; a row that leads nowhere is left out and stays in the file. */
 export function itemsOf(library: Library, folder: string, text: string): BenchItem[] {
@@ -375,6 +380,7 @@ export function readBenches(world: World, notes: NotesPages, folder: { id: strin
     // One that could not be written has its turn next time.
     files = read().filter(({ bench }, at, all) => owner.get(bench.id) === bench.page || all.findIndex((one) => one.bench.id === bench.id) === at);
   }
+  for (const { bench, text } of files) saysOf(world, bench.page, itemsOf(library, folder.id, text));
   const order = new Map(orderIn(folder.overview ?? "").map((id, at) => [id, at]));
   const rank = (id: string) => order.get(id) ?? order.size;
   return files.sort((a, b) => rank(a.bench.id) - rank(b.bench.id) || a.created.localeCompare(b.created) || a.bench.name.localeCompare(b.bench.name)).map(({ bench }) => bench);

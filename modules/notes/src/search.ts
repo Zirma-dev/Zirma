@@ -87,10 +87,11 @@ export function bestLine(text: string, words: readonly string[]): string {
 }
 
 /** Words searched for in the titles and words of pages, the best first (`searchText`); within `pages` when given. */
-export function searchPages(world: World, query: string, options: { limit?: number; pages?: ReadonlySet<string>; without?: string | null; some?: boolean } = {}): SearchHit[] {
-  const { pages, without } = options;
+export function searchPages(world: World, query: string, options: { limit?: number; pages?: ReadonlySet<string>; without?: string | null; except?: readonly string[]; some?: boolean } = {}): SearchHit[] {
+  const { pages, without, except } = options;
   const where = [
     ...(pages ? [{ sql: "id IN (SELECT value FROM json_each(?))", params: [JSON.stringify([...pages])] }] : []),
+    ...(except?.length ? [{ sql: "id NOT IN (SELECT value FROM json_each(?))", params: [JSON.stringify(except)] }] : []),
     ...(without ? [{ sql: "id <> ? AND substr(id, 1, length(?) + 1) <> ? || '/'", params: [without, without, without] }] : []),
   ];
   const found = searchText(world, PAGE_TEXT, query, {

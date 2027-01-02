@@ -2,7 +2,7 @@
  * except how much of its subscriptions is used, which a paired device may read. Nothing here returns a secret.
  * Errors are thrown; the listener says a GoogleError, ModelSignInError or McpConnectorError as its status (wire.ts). */
 import { forgetConnectorTools, listToolGrants, revokeTool } from "@zirma/core";
-import type { NewMcpConnector, ConnectionsResponse, GoogleDisconnected, McpConnectorsResponse, McpSearchResponse, Wrote } from "@zirma/protocol";
+import type { NewMcpConnector, ConnectionsResponse, GoogleDisconnected, McpConnectorsResponse, McpSearchResponse, Stayed } from "@zirma/protocol";
 import { Type } from "@zirma/module-kit";
 import { GoogleError, isGoogleCapability } from "../google.ts";
 import { Fault, HttpError } from "../wire.ts";
@@ -27,11 +27,15 @@ const FLOW = ":flow([A-Za-z0-9_-]{1,32})";
 
 /** Ends what Zirma may do with an account (`end`), with what it kept of it gone first: all of it, or what its AI was told.
  * What was still reading it then is waited for after the answer. */
-async function forgetting<T>({ body, home, ...rest }: Sent, email: string, all: boolean, end: () => Promise<T>): Promise<T & { stayed: Wrote[] }> {
-  const take = body.take ?? [];
-  if (!Array.isArray(take) || !take.every((ref) => typeof ref === "string")) throw new HttpError(400, "take is a list of refs");
+async function forgetting<T>({ body, home, ...rest }: Sent, email: string, all: boolean, end: () => Promise<T>): Promise<T & { stayed: Stayed[] }> {
+  const refs = (given: unknown): string[] => {
+    if (!Array.isArray(given) || !given.every((ref) => typeof ref === "string")) throw new HttpError(400, "take and keep are lists of refs");
+    return given;
+  };
+  // A page that says nothing of what is kept was shown what there is, and keeps the rest.
+  const take = refs(body.take ?? []), keep = refs(body.keep ?? home.forgetter.kept(email).wrote.map(({ ref }) => ref));
   if (!need(rest.options.google).status().accounts.some((account) => account.email === email)) throw new GoogleError("unknown_account", `Not connected: ${email}`);
-  const { stayed, finish } = home.forgetter.forget(email, { pages: all, decided: true, take });
+  const { stayed, finish } = home.forgetter.forget(email, { pages: all, decided: true, take, keep });
   const ended = await end();
   finish().catch((error: unknown) => home.log(`google: something read of ${email} is still kept: ${error instanceof Error ? error.message : String(error)}`));
   return { ...ended, stayed };

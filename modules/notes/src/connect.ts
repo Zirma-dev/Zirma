@@ -18,6 +18,7 @@ import {
 import { createPage } from "./domain.ts";
 import { NOTE_MODULE } from "./follow.ts";
 import { currentPage, getPage, pageIn } from "./page-index.ts";
+import { pagesSeen, tellPages } from "./told.ts";
 import { ZIRMA_DIR, type Library } from "./library.ts";
 import { findMaterial, validMaterialCitation } from "./material.ts";
 import { putIntoPage } from "./put.ts";
@@ -134,7 +135,7 @@ export function scopeFor(world: World, libraryId: string, run: string | null): R
 /** The page a name will actually read (`pageIn`), when it is among the conversation's pages; else null. */
 export function scopedPage(world: World, scope: ReadScope, ref: string): string | null {
   const id = pageIn(world, ref);
-  return id && scope.pages.has(id) ? id : null;
+  return id && scope.pages.has(id) && pagesSeen(world, [{ id }]).length && tellPages(world, [id]) ? id : null;
 }
 
 /* ── Saving as a page ── */

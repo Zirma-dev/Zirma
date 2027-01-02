@@ -6,6 +6,7 @@
  *
  * One row a preference, in the user's own words. Each change is an event, so who wrote what, and when, stays known.
  */
+import { mayTell } from "./account-reads.ts";
 import { recordDomainEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { getSettings } from "./settings.ts";
@@ -97,7 +98,7 @@ export function removePreference(world: World, id: string, by: Preference["by"] 
  * words. Empty when there is nothing to say. */
 export function describePreferences(world: World): string {
   const name = getSettings(world).preferredName;
-  const preferences = listPreferences(world);
+  const preferences = listPreferences(world).filter(({ id }) => mayTell(world, `preference:${id}`));
   const lines = [
     ...(name ? [`The user wants to be called ${JSON.stringify(name)}.`] : []),
     ...(preferences.length ? [

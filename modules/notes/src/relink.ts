@@ -2,13 +2,15 @@
  * 4.4 #5): the `[[links]]` in their words, and the rows of their links components (`Notes on sorting.md | pin`,
  * docs/design/workbench.md §16.4), which are no words of the page and in no index of links. Every way a page is moved
  * in Zirma goes through here: a rename, a move, and either of them taken back or done again (history.ts). */
-import type { World } from "@zirma/module-kit";
+import { alsoShows, carryThing, namedRef, type World } from "@zirma/module-kit";
 import { recordStep } from "./history.ts";
+import { readKept } from "./kept-format.ts";
 import { keptRow, noteKept } from "./layer-store.ts";
 import { inZirma, type Library, parentOf } from "./library.ts";
 import { linkPage, linkSays, parsePage, type SourceBlock, withRowPages } from "./markdown/index.ts";
 import { movedPath } from "./follow.ts";
 import { indexOne, pageResolver, pathResolver, type PageResolver } from "./page-index.ts";
+import { lineOfPage, namesSaid, refOfPage } from "./told.ts";
 import { pageWrites } from "./writes.ts";
 
 /** What names the page before it moves, read then: after the move the names no longer find it. */
@@ -79,6 +81,19 @@ function linkEdits(source: SourceBlock, body: string, from: string, to: string, 
   return edits;
 }
 
+/** A page's links say these names now: a name that only some AI services may be told is told no others by way of this page
+ * (core account-things.ts). The lines of Zirma's own pages are known by their words, which are others by it. */
+function nameIn(world: World, page: string, before: string, after: string, names: readonly string[]): void {
+  alsoShows(world, namedRef(refOfPage(page)), names);
+  if (!inZirma(page)) return;
+  const was = readKept(before).lines;
+  for (const [nth, line] of readKept(after).lines.entries()) {
+    if (!was[nth] || was[nth].text === line.text) continue;
+    carryThing(world, lineOfPage(page, was[nth].text), lineOfPage(page, line.text));
+    alsoShows(world, lineOfPage(page, line.text), names);
+  }
+}
+
 /** Pages whose links or rows name the page that went from `from` to `to`, or a page under it, change them to where it
  * is now: only those that would no longer find it. So do links to another page that has the name it got: they say that
  * page's whole path, where its name alone no longer says which of the two. Each page is one save with its own fingerprint; a page that is
@@ -133,6 +148,7 @@ export function relink(world: World, library: Library, names: Names, from: strin
     if (inZirma(page) && keptRow(world, page)?.fp === read.fp) noteKept(world, page, text, saved.written);
     indexOne(world, library, page);
     recordStep(world, page, "links", { from, to }, { before: read.text, after: text });
+    nameIn(world, page, read.text, text, [to, ...lost.get(page) ?? []].flatMap((target) => namesSaid(target, edits.map((edit) => edit.text).join("\n"))));
     changed.push(page);
   }
   return { changed, skipped };

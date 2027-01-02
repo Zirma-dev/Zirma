@@ -140,6 +140,11 @@ test("a change the service asks about first waits, unsent and not counted as a t
   // Asked something else this time: the old answer is not for it.
   const other = { message: "Invite guest@example.com and two more?", choices: QUESTION.choices };
   assert.deepEqual([askOutbound(w, id, other).answer, outboundNotices(w).map((payload) => (payload.question as typeof QUESTION).message)], [null, [other.message]]);
+  // A device that still shows the first question, or any before this one, answers that and not this.
+  assert.throws(() => answerOutbound(w, id, "ALLOW_ONCE"), { code: "gone" });
+  assert.throws(() => answerOutbound(w, id, "ALLOW_ONCE", 3), { code: "gone" });
+  assert.deepEqual([outboundNotices(w).map((payload) => (payload.question as { asked?: number }).asked), claimOutbound(w, "calendar")], [[2], null]);
+  assert.equal(answerOutbound(w, id, "ALLOW_ONCE", 2).answer, "ALLOW_ONCE");
 });
 
 test("a no to the service's question ends the change, and is not told back to the user as a failure", () => {

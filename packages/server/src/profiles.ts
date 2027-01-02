@@ -3,7 +3,7 @@
  * The home node hands these to the run drain; commands.ts says which profile a new run gets.
  */
 import { ASSISTANT_ACTOR, assistantNameOf, coreContext, describePreferences, getSettings, userLocale, type Locale, getConversation, getRun, sessionRoot, type RunProfile, type RunTool, type SessionMode, type World } from "@zirma/core";
-import { askUserTool, assistantTools, jobProfiles, moduleGuidance, moduleTalkGuidance, runTools, sessionGuidance, sessionTools, type ServicesNow, type ZirmaModule } from "@zirma/module-kit";
+import { askUserTool, assistantTools, jobProfiles, moduleGuidance, moduleTalkGuidance, moduleThingsIn, runTools, sessionGuidance, sessionTools, type ServicesNow, type ZirmaModule } from "@zirma/module-kit";
 import { DEV_PANE } from "@zirma/protocol";
 import { isLocalPage, type BrowserPage, type Desk } from "./desk.ts";
 import { handoffTool } from "./handoff.ts";
@@ -261,6 +261,7 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
       // A conversation a module knows as its own (a long-term thing's main thread) gets that module's words too; the
       // assistant and its tools stay the same (docs/design/desk.md §4.1 2).
       talk: (conversationId) => named(world, moduleTalkGuidance(world, modules, conversationId)),
+      things: (context) => moduleThingsIn(world, modules, context),
     },
     [DEVELOPER_PROFILE]: {
       // A session is about its project's code, kept apart from the everyday: no todos, calendar or mail, none of the

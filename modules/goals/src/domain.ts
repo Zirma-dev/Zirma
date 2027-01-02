@@ -5,7 +5,7 @@ import { carryTicket, conversationsAbout, eventsAbout, localDate, newId, orElse,
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { stopForArchive } from "./archive.ts";
-import { BENCHES_MIGRATIONS, readBenches } from "./bench-page.ts";
+import { BENCHES_MIGRATIONS, overviewItems, readBenches, saysOf } from "./bench-page.ts";
 import { isDate, readGoal, tidiedAt, writeGoal } from "./format.ts";
 import { NAMES, OLD_ROOT, pageIds, ROOT, WHY, type Kind } from "./names.ts";
 import { GOAL_HUES, readsOf, stateOf, type GoalBench, type GoalDetail, type GoalLine, type GoalLined, type GoalListed, type GoalSettled, type GoalHue, type GoalPages, type GoalSummary } from "./types.ts";
@@ -288,6 +288,7 @@ function readFolder(world: World, notes: NotesPages, source: ReturnType<NotesPag
     if (!notes.save(world, { id: page.id, base: page.fp, text }).ok) throw new Refused("changed", "The goal changed while being indexed");
   }
   const picture = findPage(library, was, "picture"), route = findPage(library, was, "route"), overview = findPage(library, was, "overview");
+  if (overview) { const { kept, hand } = overviewItems(library, folder, overview.text); saysOf(world, overview.id, [...kept, ...hand]); }
   return {
     library: source.id, id, folder, name: folder.slice(folder.indexOf("/") + 1), sentence: file.sentence, deadline: file.deadline, pace: file.pace,
     goal_page: page.id, picture_page: picture?.id ?? null, route_page: route?.id ?? null, overview_page: overview?.id ?? null,
@@ -364,7 +365,7 @@ export function indexGoals(world: World, notes: NotesPages): boolean {
       db.prepare("DELETE FROM goal_goals WHERE id = ?").run(id);
       changed = true;
     }
-    if (changed) recordDomainEvent(world, { kind: "goal.indexed", subject: "goal", payload: { goals: found.size } });
+    if (changed) recordDomainEvent(world, { kind: "goal.indexed", sameWords: true, subject: "goal", payload: { goals: found.size } });
     return changed;
   });
 }

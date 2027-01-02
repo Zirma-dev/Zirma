@@ -48,7 +48,7 @@ test("once a run was told something of an account its conversation stays with th
   assert.deepEqual([said.pop(), isGuarded(w, unlisted)], ["Not read.", false], "an engine that does not say whom it asks is told nothing");
   by = LISTED;
   const chat = await ask("my calendar");
-  assert.deepEqual([said.pop(), isGuarded(w, chat), chatsThatRead(w, "me@example.com")], ["Dentist at ten.", true, [{ id: chat, cleared: false }]]);
+  assert.deepEqual([said.pop(), isGuarded(w, chat), chatsThatRead(w, "me@example.com")], ["Dentist at ten.", true, [chat]]);
   assert.deepEqual(kept(), { only: undefined, discreet: undefined }, "nothing to keep when it began");
   await ask("and then?", chat);
   assert.deepEqual(kept(), { only: [LISTED], discreet: true });

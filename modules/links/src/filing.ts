@@ -11,10 +11,11 @@
  * the run holding the open ticket of the pass, the next pass after one that did not come off waits as the ticket's
  * `retryAt` says, and the pass is finished once its ticket is settled.
  */
-import { describeAreas, getTicket, isArea, listAreas, localDate, MAX_GOAL, most, newId, recordDomainEvent, Refused, retryAt, ticketOf, userLocale, type Area, type JobClock, type JobRun, type Locale, type World } from "@zirma/module-kit";
+import { describeAreas, getTicket, inSight, isArea, listAreas, localDate, MAX_GOAL, most, newId, recordDomainEvent, Refused, retryAt, ticketOf, userLocale, type Area, type JobClock, type JobRun, type Locale, type World } from "@zirma/module-kit";
 import { AUTO_FILE_PER_DAY, autoFileOn, autoFileState, FILE_JOB, listFixes, setAutoFile, waitingForArea, waitingToFile, type Fix } from "./autofile.ts";
 import { ensureTopic, listTopics, updateClip, updatePlace, updateTopic } from "./domain.ts";
 import { findTopic, topicDepth, topicPath, topicTree } from "./tree.ts";
+import { linkRefs, pathTold, topicRefs } from "./told.ts";
 import type { AutoFileState } from "./types.ts";
 
 /** Links in one pass, at most: fewer when their lines are long (`filePassRequest`). */
@@ -65,10 +66,10 @@ export function currentPass(world: World): FilePass | undefined {
 /** Links nobody filed whose page is there to go by: what a sweep goes through, minus what it already tried (a link a
  * pass left for the next one, or a pass that failed did not get to, is tried again). */
 function sweepCandidates(world: World, sweep: string, limit: number): string[] {
-  return world.db.prepare(`SELECT id FROM link_items WHERE topic_id IS NULL AND filed_by IS NULL AND (kind = 'place' OR fetch != 'pending')
+  return inSight(world, world.db.prepare(`SELECT id FROM link_items WHERE topic_id IS NULL AND filed_by IS NULL AND (kind = 'place' OR fetch != 'pending')
     AND id NOT IN (SELECT j.value FROM link_file_passes p, json_each(p.item_ids) j WHERE p.sweep = ?
       AND j.value NOT IN (SELECT d.value FROM json_each(p.deferred) d) AND p.failed = 0)
-    ORDER BY saved_at, rowid LIMIT ?`).all(sweep, limit).map((row) => row.id as string);
+    ORDER BY saved_at, rowid`).all(sweep).map((row) => ({ id: row.id as string })), linkRefs).slice(0, limit).map((item) => item.id);
 }
 
 export interface DuePass { kind: "auto" | "sweep"; sweep: string | null; itemIds: string[]; topicIds: string[] }
@@ -279,13 +280,13 @@ function itemLines(world: World, ids: readonly string[]): ReadonlyArray<{ id: st
 /** One of the user's categories, as the request names it; `titles`: its newest links', to show what it holds. */
 interface Shelf { path: string; area: string; depth: number; count: number; titles: string[] }
 function shelvesOf(world: World): Shelf[] {
-  const topics = listTopics(world);
+  const topics = inSight(world, listTopics(world), topicRefs);
   const tree = topicTree(topics);
-  const newest = world.db.prepare("SELECT title FROM link_items WHERE topic_id = ? ORDER BY saved_at DESC, rowid DESC LIMIT ?");
+  const newest = world.db.prepare("SELECT id, title FROM link_items WHERE topic_id = ? ORDER BY saved_at DESC, rowid DESC");
   const count = world.db.prepare("SELECT count(*) AS n FROM link_items WHERE topic_id = ?");
   return topics.map((topic) => ({
     path: topicPath(tree, topic.id, undefined, "/"), area: topic.area ?? "none", depth: topicDepth(tree, topic.id),
-    count: count.get(topic.id)!.n as number, titles: newest.all(topic.id, SAMPLES[0].titles).map((row) => fence(row.title as string)),
+    count: count.get(topic.id)!.n as number, titles: inSight(world, newest.all(topic.id).map((row) => ({ id: row.id as string, title: row.title as string })), linkRefs).slice(0, SAMPLES[0].titles).map((item) => fence(item.title)),
   }));
 }
 
@@ -310,9 +311,12 @@ export interface FileRequest { goal: string; /** The links of the batch it had r
 export function filePassRequest(world: World, { itemIds, topicIds }: Pick<DuePass, "itemIds" | "topicIds">, locale: Locale): FileRequest {
   const links = itemLines(world, itemIds);
   const shelves = shelvesOf(world);
-  const fixes = listFixes(world);
+  const unnamed = new Set(listTopics(world).map((topic) => topic.name));
+  for (const topic of inSight(world, listTopics(world), topicRefs)) unnamed.delete(topic.name);
+  const names = (path?: string) => path?.split("/").some((name) => unnamed.has(name));
+  const fixes = listFixes(world).filter((fix) => !names(fix.from) && !names(fix.to));
   const homeless = listTopics(world).filter((topic) => topicIds.includes(topic.id));
-  const areas = listAreas(world);
+  const areas = inSight(world, listAreas(world), (area) => [`area:${area.id}`]);
 
   interface Said { areas: readonly Area[]; links: typeof links; shelves: readonly Shelf[]; fixes: readonly Fix[]; sample: (typeof SAMPLES)[number] }
   const shelfLine = (shelf: Shelf, { titles, chars }: Said["sample"]) => {
@@ -451,7 +455,7 @@ export function fileOne(world: World, params: FileParams): string {
       const today = localDate();
       db.prepare("UPDATE link_autofile SET count = CASE WHEN day = ? THEN count + 1 ELSE 1 END, day = ? WHERE one = 1").run(today, today);
     }
-    return `Filed under ${topicPath(topicTree(listTopics(world)), topicId, undefined, "/")}${made ? " (a new category)" : ""}.`;
+    return `Filed under ${pathTold(world, { topicId })}${made ? " (a new category)" : ""}.`;
   });
 }
 

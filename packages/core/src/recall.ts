@@ -10,7 +10,7 @@
  * cannot find; the index comes when a measurement asks for it.
  */
 import type { RunState } from "@zirma/protocol";
-import { GUARDED } from "./account-reads.ts";
+import { GUARDED } from "./account-things.ts";
 import { inPhase } from "./run-phase.ts";
 import { waitingRequest } from "./runs.ts";
 import type { World } from "./world.ts";

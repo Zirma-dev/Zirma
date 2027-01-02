@@ -216,6 +216,8 @@ export interface ViewContext {
   open?: { id: string; title?: string; at?: string;
     /** The enclosing item in this view. The open item may belong to a different folder. */
     containerId?: string;
+    /** The other item out next to it, which the page's line names. */
+    beside?: string;
   };
   /** The module whose things the ids here name (`open`, `selection`, the scope's pages), when the page shows another
    * module's things: Goals shows a thing's pages, which are pages of the notes (docs/design/workbench.md §16.8), so a
@@ -918,15 +920,20 @@ export interface ConnectionsResponse {
  * needs a sign-in of its own, which the browser goes on to by itself once this one is done. */
 export interface GoogleConnectRequest { capabilities: GoogleCapability[]; account?: string; ai?: boolean }
 export interface ConnectStart { id: string; url: string }
-/** Something Zirma wrote among the user's things after reading an account. `ref`: `<module>:<what it is there>`. */
-export interface Wrote { ref: string; title: string }
+/** Something Zirma wrote among the user's things after reading an account. `ref`: `<module>:<what it is there>`. `said`:
+ * the user said it, and it stays unless they choose otherwise. */
+export interface Wrote { ref: string; title: string; said?: true }
 /** What goes with an account (docs/design/google-mcp.md §9): Zirma's answers in this many conversations, by themselves, and
- * of what it `wrote` whatever the user does not keep. */
-export interface GoogleKept { chats: number; wrote: Wrote[] }
-/** `take`: what Zirma wrote that goes too, by ref. */
-export interface GoogleForget { take?: string[] }
-/** `stayed`: what was to go and did not, since the user has written there too. */
-export interface GoogleDisconnected { revoked: boolean; stayed: Wrote[] }
+ * of what it `wrote` whatever the user does not keep. `unseen`: the modules that could not say what it wrote there now
+ * (the notes' folder is on a disk that is not connected). `waiting`: changes that have not gone out yet and then will not,
+ * when only Zirma's AI is shut out (`ai`) and when the account is disconnected (`all`). */
+export interface GoogleKept { chats: number; wrote: Wrote[]; unseen?: string[]; waiting?: { ai: number; all: number } }
+/** Of what Zirma wrote, by ref: what goes too, and what the user was shown and keeps (absent: the rest of the list). */
+export interface GoogleForget { take?: string[]; keep?: string[] }
+/** What was to go and did not: the user has written there too; or, `later`, it could not be reached, and goes once it
+ * can be. */
+export interface Stayed extends Wrote { later?: true }
+export interface GoogleDisconnected { revoked: boolean; stayed: Stayed[] }
 /** Events on the primary calendar in the next 7 days, and messages in the mailbox; a device words them. */
 export interface GoogleCheck { calendar?: number; gmail?: number }
 /** `next`: the sign-in the browser went on to, to be watched in its turn. */

@@ -16,9 +16,10 @@
  * as it would have been when laid out.
  */
 import { createHash } from "node:crypto";
-import { actingTurn, conversationWords, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
+import { actingTurn, conversationWords, mayTellChat, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
 import { addressKey, chatAddress, chatLine, chatOf, chatOfLine, webAddress } from "@zirma/protocol";
-import { pageIn, pageResolver, type PageResolver } from "./page-index.ts";
+import { indexedPages, pageIn, pageResolver, type PageResolver } from "./page-index.ts";
+import { pagesSeen, tellPages } from "./told.ts";
 import { inZirma, type Library } from "./library.ts";
 import { blockPrint, linkPage, pageRef, parsePage, readBlocks } from "./markdown/index.ts";
 import { refsOf } from "./refs.ts";
@@ -164,7 +165,7 @@ function thingOf(world: World, library: Library, item: OfferItem): { kind: Offer
   if (chat) {
     const said = conversationWords(world, chat, 1);
     // A development session is not one of the conversations a page can hold (docs/design/memory.md §4.2).
-    if (!said || said.session) return { left: "no_chat" };
+    if (!said || said.session || !mayTellChat(world, chat)) return { left: "no_chat" };
     // The line is written the one way every reader of it reads it back (protocol `chatLine`, `chatOfLine`): the
     // card that lays it out shows exactly the steps there are, whatever the title holds.
     const title = (said.title || item.title || "").replace(/\s+/g, " ").trim().slice(0, 120);
@@ -173,8 +174,9 @@ function thingOf(world: World, library: Library, item: OfferItem): { kind: Offer
   }
   if (isWeb(address)) return { kind: "link", title: (item.title ?? "").trim().slice(0, 200) || address, line: address, name: address };
   if (/^[a-z][a-z0-9+.-]*:/i.test(address)) return { left: "unknown" };
-  const page = pageIn(world, address);
+  const page = pageIn(world, address, pagesSeen(world, indexedPages(world)));
   if (!page || !library.read(page)) return { left: "no_page" };
+  tellPages(world, [page]);
   return { kind: "note", title: page.split("/").pop()!, line: `[[${page}]]`, name: `[[${page}]]`, page };
 }
 

@@ -39,7 +39,7 @@ export {
   sessionRoot, recordBranch, recordCommit, recordPublished,
   type Conversation, type SessionWorktree,
 } from "./conversations.ts";
-export { actingTurn, containerOf, conversationsAbout, followRefs, recordRef, refOf } from "./refs.ts";
+export { actingTurn, containerOf, conversationsAbout, followRefs, recordRef, refOf, addressRef } from "./refs.ts";
 export { setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part } from "./parts.ts";
 export {
   searchChats, readChat, readTurn, recentSessions, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn,
@@ -56,8 +56,9 @@ export {
   reportPresence, isReturn, PRESENCE_KINDS, RETURN_AFTER_MS, AWAY_RETURN_MS,
   type PresenceKind, type PresenceOptions, type PresenceResult,
 } from "./presence.ts";
-export { carryAccountReads, chatsThatRead, accountsRead, readsCleared, runsTold, hasReadAccount, isGuarded, noteAccountRead, readBy, type AiService, type ReadersGuard } from "./account-reads.ts";
-export { clearChanges, clearTold, workAfterReading, type Work } from "./account-clear.ts";
+export { namedRef, nameRef, ownWords, withWordsOf, wordsIn } from "./account-things.ts";
+export { alsoShows, askWith, carryThing, forModel, nowShows, saysOfAccount, thingGone, mayTell, mayTellChat, inSight, tellable, writtenBy, carryAccountReads, chatsThatRead, accountsRead, readsCleared, runsSoFar, runsTold, hasReadAccount, isGuarded, noteAccountRead, readBy, type AiService, type ReadersGuard } from "./account-reads.ts";
+export { clearChanges, clearTold, saidBefore, settleWork, workAfterReading, workLeft, workTaken, writtenSince, type Work, type Written } from "./account-clear.ts";
 export { ENGINE_FAILURES, EngineError, isEngineFailure, type EngineFailure } from "./executor.ts";
 export {
   executeNextRun, createRunDrain, keptTo, offeredTools, bareTurn,
@@ -71,7 +72,7 @@ export {
 export { keepRunSources, readRunSources, splitAnswer, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources } from "./run-sources.ts";
 export { localDate, localTime, localStamp, pad2, type Instant } from "./time.ts";
 export {
-  openProposal, sameProposal, refusedSteps, getProposal, proposalsOf, type ProposalInTalk, listOpenProposals, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, withdrawModuleProposals, ProposalStateError, PROPOSAL_TTL_MS,
+  openProposal, sameProposal, refusedSteps, getProposal, proposalsOf, type ProposalInTalk, listOpenProposals, proposalsMadeBy, acceptProposal, declineProposal, supersedeProposal, markRevising, amendProposal, expireProposals, withdrawProposals, withdrawModuleProposals, ProposalStateError, PROPOSAL_TTL_MS,
 } from "./proposals.ts";
 export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, tuningFor, dropCharacter, mailRemindersOn, MAX_REMINDER_SENDERS, MAX_MAILBOX_NAMES, type UserSettings } from "./settings.ts";
 export { defaultMailbox, mailboxNames } from "@zirma/protocol";
@@ -102,7 +103,7 @@ export {
   TICKET_ENDINGS, TICKET_STATES, type JobTicket, type TicketEnding, type TicketState,
 } from "./job-tickets.ts";
 export {
-  enqueueOutbound, claimOutbound, finishOutbound, retryOutbound, interruptOutbound, askOutbound, answerOutbound, asksUser, outboundReady, getOutbound, listOutbound, OUTBOUND_STATES, OUTBOUND_MAX_ATTEMPTS,
+  enqueueOutbound, claimOutbound, finishOutbound, retryOutbound, interruptOutbound, askOutbound, answerOutbound, asksUser, outboundReady, outboundWaiting, getOutbound, listOutbound, OUTBOUND_STATES, OUTBOUND_MAX_ATTEMPTS,
   OutboundAnswerError, type Outbound, type OutboundQuestion, type OutboundState,
 } from "./outbound.ts";
 export { planReminders, localInstant, eventKey, todoKey, mailKey, MAIL_FRESH_MS, type ReminderBatch, type ReminderEvent, type ReminderMail, type ReminderPlan, type ReminderTodo } from "./reminders.ts";

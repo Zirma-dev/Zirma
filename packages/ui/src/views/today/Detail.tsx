@@ -16,7 +16,7 @@ import { editionDate } from "../../shell/automationText.ts";
 import { localTime } from "../../time.ts";
 import "./result-reading.css";
 import { intlLocale, t, type Key } from "../../i18n/index.ts";
-import { quietly } from "../../failure.ts";
+import { failureKind, quietly } from "../../failure.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useDecisionProblem } from "../../shell/Problem.tsx";
 import { useAccept } from "../../shell/useAccept.ts";
@@ -61,7 +61,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
   const acknowledge = async () => { if (notice) await api.acknowledge(notice.id); };
   const outbound = notice?.kind === "outbound" ? notice.payload : undefined;
   const providerLink = outbound && reviewLink(outbound, mail);
-  const question = outbound?.state === "asking" ? outbound.question as { message: string; choices: Array<{ value: string; refuses?: boolean }> } : undefined;
+  const question = outbound?.state === "asking" ? outbound.question as { message: string; choices: Array<{ value: string; refuses?: boolean }>; asked?: number } : undefined;
 
   return (
     <article className="inbox-detail" data-k={kindColour(item.kind)} aria-label={item.title}>
@@ -143,7 +143,7 @@ export function Detail({ item, onDone, onOpenConversation, conversationTitle, li
           <div className="inbox-actions">
             {question.choices.map(({ value, refuses }, n) => (
               <button type="button" key={value} className={n || refuses ? "ghost" : undefined} disabled={busy}
-                onClick={() => act(() => api.answerOutbound(String(outbound!.outboundId), value).then(() => undefined))}>{answerName(value)}</button>
+                onClick={() => act(() => api.answerOutbound(String(outbound!.outboundId), value, question.asked).then(() => undefined, (failure: unknown) => { if (failureKind(failure) !== "refused") throw failure; return t("inbox.asking.gone"); }))}>{answerName(value)}</button>
             ))}
           </div>
         </>

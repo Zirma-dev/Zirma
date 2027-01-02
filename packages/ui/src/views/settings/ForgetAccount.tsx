@@ -5,12 +5,16 @@ import { useState } from "react";
 import type { GoogleKept } from "@zirma/protocol";
 import { t, type Key } from "../../i18n/index.ts";
 
-/** What each thing is among the user's (`Wrote.ref`, which starts with its module's name). */
-const KINDS: Record<string, Key> = { todo: "page.todos", note: "page.notes", calendar: "page.calendar", link: "page.links" };
+/** What each thing is among the user's (`Wrote.ref`, which starts with its module's name), and where a module keeps it. */
+const KINDS: Record<string, Key> = { todo: "page.todos", note: "page.notes", calendar: "page.calendar", link: "page.links", "link-topic": "links.tree.category", goal: "page.goals", automation: "page.automations", area: "areas.title", preference: "prefs.title" };
 
-export function ForgetAccount({ ai, kept: { chats, wrote }, onConfirm, onCancel }: { ai: boolean; kept: GoogleKept; onConfirm(take: string[]): void; onCancel(): void }) {
-  const [mine, setMine] = useState<ReadonlySet<string>>(new Set());
+/** What goes of what they were shown, and what they keep as their own. */
+export interface Choice { take: string[]; keep: string[] }
+
+export function ForgetAccount({ ai, kept: { chats, wrote, unseen = [], waiting }, onConfirm, onCancel }: { ai: boolean; kept: GoogleKept; onConfirm(choice: Choice): void; onCancel(): void }) {
+  const [mine, setMine] = useState<ReadonlySet<string>>(() => new Set(wrote.flatMap(({ ref, said }) => (said ? [ref] : []))));
   const turn = (ref: string) => setMine((now) => { const next = new Set(now); if (!next.delete(ref)) next.add(ref); return next; });
+  const unsent = (ai ? waiting?.ai : waiting?.all) ?? 0;
   return (
     <div className="set-flow">
       {!ai && <p>{t("settings.disconnect.confirm")}</p>}
@@ -26,8 +30,10 @@ export function ForgetAccount({ ai, kept: { chats, wrote }, onConfirm, onCancel 
           </ul>
         </>
       )}
+      {unsent > 0 && <p>{t("settings.forget.waiting", { n: unsent })}</p>}
+      {unseen.length > 0 && <p>{t("settings.forget.unseen", { places: unseen.map((id) => (KINDS[id] ? t(KINDS[id]) : id)).join(t("list.sep")) })}</p>}
       <div className="set-actions">
-        <button type="button" className="set-button" onClick={() => onConfirm(wrote.map(({ ref }) => ref).filter((ref) => !mine.has(ref)))}>{t(ai ? "settings.ai.stop" : "settings.disconnect")}</button>
+        <button type="button" className="set-button" onClick={() => onConfirm({ take: wrote.map(({ ref }) => ref).filter((ref) => !mine.has(ref)), keep: [...mine] })}>{t(ai ? "settings.ai.stop" : "settings.disconnect")}</button>
         <button type="button" className="set-button ghost" onClick={onCancel}>{t("common.cancel")}</button>
       </div>
     </div>

@@ -5,7 +5,7 @@
  * web for its title (fetch.ts, later), filed under at most one topic, and marked unread, seen or to do.
  * One address is one place and one clip at most.
  */
-import { changedFields, forgetEvents, isArea, newId, unknownArea, recordDomainEvent, Refused, type Migration, type Work, type World, type Wrote } from "@zirma/module-kit";
+import { addressRef, carryThing, changedFields, isArea, newId, thingGone, unknownArea, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
 import { CLIP_STATES, type Clip, type ClipState, type Place, type PlaceFolder, type Topic } from "./types.ts";
 import { classify, isShortener, nameFromUrl, normalizeUrl, parseShareText, tidyTitle } from "./url.ts";
 import { COVER_MIGRATION, sharedCovers } from "./covers.ts";
@@ -158,7 +158,7 @@ function toPlace(row: Record<string, unknown>): Place {
     ...(row.has_icon ? { icon: hostOf(row.url as string) } : {}),
   };
 }
-function clipTitle(row: Record<string, unknown>): Pick<Clip, "title" | "titleSource"> {
+export function clipTitle(row: Record<string, unknown>): Pick<Clip, "title" | "titleSource"> {
   return row.title_source === "url" && row.shared_title
     ? { title: row.shared_title as string, titleSource: "share" }
     : { title: row.title as string, titleSource: row.title_source as Clip["titleSource"] };
@@ -217,6 +217,12 @@ function row(world: World, id: string, kind: "place" | "clip"): Record<string, u
   return world.db.prepare("SELECT * FROM link_items WHERE id = ? AND kind = ?").get(id, kind);
 }
 const said = (kind: string, id: string, payload: Record<string, unknown>) => ({ kind: `link.${kind}`, subject: `link:${id}`, payload });
+/** The same where the link was given words: it is known by its address too, as a message it is brought along with names it. */
+const worded = (kind: string, id: string, url: unknown, payload: Record<string, unknown>) => ({ ...said(kind, id, payload), also: [addressRef(String(url))] });
+/** What can change of a link without a word of it. */
+const WORDLESS = new Set(["topicId", "state", "filedByZirma"]);
+const changed = (clip: Clip, changes: Record<string, unknown>) => (Object.keys(changes).every((field) => WORDLESS.has(field))
+  ? { ...said("changed", clip.id, { title: clip.title, changes }), sameWords: true as const } : worded("changed", clip.id, clip.url, { title: clip.title, changes }));
 
 /** An item put in a category, or taken out of one (`topicId` null), by someone. Who it was is kept, it no longer waits
  * to be filed on its own, and the user moving what Zirma filed is kept as an example (links-autofile.md §3, §4). A
@@ -375,7 +381,7 @@ export function pinPlace(world: World, input: { url: string; title?: string }): 
     if (found && found.pinned === 0) {
       const id = found.id as string;
       db.prepare("UPDATE link_items SET pinned = 1, position = ? WHERE id = ?").run(nextTile(world), id);
-      recordDomainEvent(world, said("pinned", id, { title: found.title as string, url }));
+      recordDomainEvent(world, { ...said("pinned", id, { title: found.title as string, url, again: true }), sameWords: true });
       return { place: toPlace(row(world, id, "place")!), existing: false };
     }
     if (found) return { place: toPlace(found), existing: true };
@@ -383,7 +389,7 @@ export function pinPlace(world: World, input: { url: string; title?: string }): 
     const title = text(input.title, 60) || siteName(url);
     db.prepare("INSERT INTO link_items (id, kind, url, title, title_source, position, saved_at, file_queue) VALUES (?, 'place', ?, ?, 'given', ?, ?, 1)")
       .run(id, url, title, nextTile(world), new Date().toISOString());
-    recordDomainEvent(world, said("pinned", id, { title, url }));
+    recordDomainEvent(world, worded("pinned", id, url, { title, url }));
     return { place: toPlace(row(world, id, "place")!), existing: false };
   });
 }
@@ -405,7 +411,7 @@ export function updatePlace(world: World, id: string, patch: { topicId?: string;
     }
     if (topicId !== found.topic_id) {
       fileItem(world, found, topicId, by);
-      recordDomainEvent(world, said("changed", id, { title: found.title as string, changes: ["topicId"] }));
+      recordDomainEvent(world, { ...said("changed", id, { title: found.title as string, changes: ["topicId"] }), sameWords: true });
     }
     if (patch.pinned !== undefined && patch.pinned !== (found.pinned === 1)) {
       if (patch.pinned) db.prepare("UPDATE link_items SET pinned = 1, position = ? WHERE id = ?").run(nextTile(world), id);
@@ -414,7 +420,7 @@ export function updatePlace(world: World, id: string, patch: { topicId?: string;
         if (found.folder_id) removeEmptyFolder(world, found.folder_id as string);
         writeOrder(world, siblings(world));
       }
-      recordDomainEvent(world, said(patch.pinned ? "pinned" : "unpinned", id, { title: found.title as string }));
+      recordDomainEvent(world, { ...said(patch.pinned ? "pinned" : "unpinned", id, { title: found.title as string, ...(patch.pinned ? { again: true } : {}) }), sameWords: true });
     }
     return toPlace(withIcons(world, [row(world, id, "place")!])[0]);
   });
@@ -596,7 +602,7 @@ export function saveClip(world: World, input: SaveInput, by: FiledBy = "user"): 
         .run(note, topicId, sharedTitle, given, given, given, found.id as string);
       const after = toClip(row(world, found.id as string, "clip")!);
       const changes = changedFields(before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>);
-      if (changes) recordDomainEvent(world, said("changed", after.id, { title: after.title, changes }));
+      if (changes) recordDomainEvent(world, changed(after, changes));
       return { clip: after, existing: true };
     }
     const id = newId();
@@ -605,7 +611,7 @@ export function saveClip(world: World, input: SaveInput, by: FiledBy = "user"): 
       .run(id, url, given || nameFromUrl(url), given ? "given" : "url", sharedTitle, platform, type, host, note, topicId, new Date().toISOString(),
         topicId ? by : null, topicId ? 0 : 1);
     const clip = toClip(row(world, id, "clip")!);
-    recordDomainEvent(world, said("saved", id, { title: clip.title, url, type, platform }));
+    recordDomainEvent(world, worded("saved", id, url, { title: clip.title, url, type, platform }));
     return { clip, existing: false };
   });
 }
@@ -648,7 +654,7 @@ export function updateClip(world: World, id: string, patch: ClipPatch, by: Filed
       .run(title, title, patch.note === undefined ? 0 : 1, patch.note === undefined ? null : text(patch.note, 500) || null, topicId, patch.state ?? null, id);
     const after = toClip(row(world, id, "clip")!);
     const changes = changedFields(before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>);
-    if (changes) recordDomainEvent(world, said("changed", id, { title: after.title, changes }));
+    if (changes) recordDomainEvent(world, changed(after, changes));
     return after;
   });
 }
@@ -659,25 +665,12 @@ export function removeLink(world: World, id: string): { title: string; kind: "pl
     const found = db.prepare("SELECT kind, title, title_source, shared_title, url, folder_id FROM link_items WHERE id = ?").get(id);
     if (!found) throw new Refused("missing", `No link with id "${id}".`);
     db.prepare("DELETE FROM link_items WHERE id = ?").run(id);
+    // The same address saved again later is another link, unless it is kept here as a site or a clip besides.
+    thingGone(world, `link:${id}`, ...(db.prepare("SELECT 1 FROM link_items WHERE url = ?").get(found.url as string) ? [] : [addressRef(found.url as string)]));
     if (found.folder_id) removeEmptyFolder(world, found.folder_id as string);
     const { title } = clipTitle(found);
-    recordDomainEvent(world, said("removed", id, { title, url: found.url as string, kind: found.kind as string }));
+    recordDomainEvent(world, { ...said("removed", id, { title, url: found.url as string, kind: found.kind as string }), sameWords: true });
     return { title, kind: found.kind as "place" | "clip" };
-  });
-}
-
-/** What some work saved that is still here, and taking it away with what was recorded of it (module-kit `forget`). */
-export function wroteLinks(world: World, { events }: Work): Wrote[] {
-  const saved = [...new Set(events.flatMap(({ kind, subject }) => (subject && (kind === "link.saved" || kind === "link.pinned") ? [subject] : [])))];
-  const one = world.db.prepare("SELECT kind, title, title_source, shared_title, url FROM link_items WHERE id = ?");
-  return saved.flatMap((ref) => { const found = one.get(ref.slice("link:".length)); return found ? [{ ref, title: clipTitle(found).title }] : []; });
-}
-export function takeLinks(world: World, work: Work, refs: ReadonlySet<string>): void {
-  world.tx(() => {
-    const going = wroteLinks(world, work).map(({ ref }) => ref).filter((ref) => refs.has(ref));
-    for (const ref of going) removeLink(world, ref.slice("link:".length));
-    forgetEvents(world, { subjects: going });
-    if (going.length) recordDomainEvent(world, { kind: "link.forgotten", subject: "link:forgotten", payload: { count: going.length } });
   });
 }
 
@@ -686,7 +679,7 @@ export function refetchClip(world: World, id: string): Clip {
   return world.tx((db) => {
     if (!row(world, id, "clip")) throw new Refused("missing", `No saved link with id "${id}".`);
     db.prepare("UPDATE link_items SET fetch = 'pending', fetch_error = NULL, fetch_tries = 0 WHERE id = ?").run(id);
-    recordDomainEvent(world, said("refetch", id, {}));
+    recordDomainEvent(world, { ...said("refetch", id, {}), sameWords: true });
     return toClip(row(world, id, "clip")!);
   });
 }
@@ -711,6 +704,8 @@ export function recordPage(world: World, id: string, given: { url?: string; titl
         const landed = normalizeUrl(page.url);
         if (!db.prepare("SELECT 1 FROM link_items WHERE kind = 'clip' AND url = ? AND id != ?").get(landed, id)) {
           url = landed;
+          // A message brings it along by the address it has now.
+          carryThing(world, addressRef(found.url as string), addressRef(landed));
           ({ platform, type, host: site } = classify(landed));
         }
       } catch { /* keep the address as saved */ }
@@ -726,7 +721,8 @@ export function recordPage(world: World, id: string, given: { url?: string; titl
       .run(url, platform, type, text(page.site, 80) || site, title.slice(0, 300), takeTitle ? "page" : found.title_source as string,
         text(page.author, 120) || null, text(page.description, 600) || null, id);
     const displayTitle = !takeTitle && found.title_source === "url" ? found.shared_title as string || title : title;
-    recordDomainEvent(world, said("fetched", id, { title: displayTitle.slice(0, 200), found: !!page.title }));
+    // The page's own words, whoever is looking it up.
+    recordDomainEvent(world, { ...said("fetched", id, { title: displayTitle.slice(0, 200), found: !!page.title }), sameWords: true });
   });
 }
 
@@ -738,7 +734,7 @@ export function recordPageFailure(world: World, id: string, error: string, again
     const tries = (found.fetch_tries as number) + 1;
     const giveUp = !again || tries >= 3;
     db.prepare("UPDATE link_items SET fetch = ?, fetch_error = ?, fetch_tries = ? WHERE id = ?").run(giveUp ? "failed" : "pending", error.slice(0, 200), tries, id);
-    if (giveUp) recordDomainEvent(world, said("fetch_failed", id, { title: clipTitle(found).title, error: error.slice(0, 200) }));
+    if (giveUp) recordDomainEvent(world, { ...said("fetch_failed", id, { title: clipTitle(found).title, error: error.slice(0, 200) }), sameWords: true });
   });
 }
 
@@ -869,7 +865,11 @@ export function undoImport(world: World, importId: string): { removed: number } 
     if (!kept) throw new Refused("state", "That import can no longer be undone.");
     const drop = db.prepare("DELETE FROM link_items WHERE id = ?");
     let removed = 0;
-    for (const id of JSON.parse(kept.item_ids as string) as string[]) removed += Number(drop.run(id).changes);
+    for (const id of JSON.parse(kept.item_ids as string) as string[]) {
+      if (!drop.run(id).changes) continue;
+      thingGone(world, `link:${id}`);
+      removed += 1;
+    }
     const made = JSON.parse(kept.topic_ids as string) as string[];
     const empty = db.prepare(`DELETE FROM link_topics WHERE id = ? AND NOT EXISTS (SELECT 1 FROM link_items WHERE topic_id = ?)
       AND NOT EXISTS (SELECT 1 FROM link_topics WHERE parent_id = ?)`);

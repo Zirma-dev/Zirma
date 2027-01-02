@@ -432,6 +432,82 @@ test("access Google ended to the app's own client is told apart, once, and the o
   }
 });
 
+/** An account with its AI let in, both tokens run out, and Google answering when the test says so. */
+async function slowGoogle(answer: (url: string, body: URLSearchParams | null) => Promise<Response>) {
+  const t = setup(), EMAIL = "you@gmail.com", asked: string[] = [];
+  writeFileSync(join(t.dataDir, "google-ai-client.json"), clientFile("ai"));
+  const old = (refresh: string, clientId: string) => JSON.stringify({ clientId, refresh, access: "old", expires: 1, scopes: [] });
+  await t.secrets.set(`google:${EMAIL}`, old("pages-1", "test-client.apps.googleusercontent.com"));
+  await t.secrets.set(`google-ai:${EMAIL}`, old("ai-1", "ai.apps.googleusercontent.com"));
+  writeFileSync(join(t.dataDir, "connections.json"), JSON.stringify({ google: [{ email: EMAIL, capabilities: ["calRead"], connectedAt: "2027-01-01T00:00:00.000Z", ai: { capabilities: ["calRead"] } }] }));
+  const google = new GoogleConnections({
+    dataDir: t.dataDir, secrets: t.secrets,
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => { asked.push(String(input)); return answer(String(input), init?.body instanceof URLSearchParams ? init.body : null); }) as typeof fetch,
+  });
+  const stored = async (use: "ai" | "pages") => JSON.parse((await t.secrets.get(use === "ai" ? `google-ai:${EMAIL}` : `google:${EMAIL}`)) ?? "null") as { refresh: string; access?: string } | null;
+  return { ...t, google, EMAIL, asked, stored, give: (use: "ai" | "pages", refresh: string) => t.secrets.set(use === "ai" ? `google-ai:${EMAIL}` : `google:${EMAIL}`, JSON.stringify({ clientId: use === "ai" ? "ai.apps.googleusercontent.com" : "test-client.apps.googleusercontent.com", refresh, access: "anew", expires: Date.now() + 3_600_000, scopes: [] })) };
+}
+const later = () => { const asked = Promise.withResolvers<void>(), answer = Promise.withResolvers<Response>(); return { asked, answer }; };
+
+test("a refresh Google answers late puts nothing back that was forgotten meanwhile, and is no word on a grant given anew", async () => {
+  for (const [use, end] of [["ai", "stopAi"], ["ai", "disconnect"], ["pages", "disconnect"]] as const) {
+    const wait = later();
+    const { google, EMAIL, stored } = await slowGoogle(async (url) => { if (url.endsWith("/revoke")) return new Response(""); wait.asked.resolve(); return wait.answer.promise; });
+    const refreshing = google.accessToken(EMAIL, use);
+    await wait.asked.promise;
+    await google[end](EMAIL);
+    wait.answer.resolve(Response.json({ access_token: "late", expires_in: 3600 }));
+    await assert.rejects(refreshing, { code: "unknown_account" }, "and whoever waited for it is not handed it");
+    assert.equal(await stored(use), null, `${use} after ${end}`);
+    assert.equal(google.status().accounts.some((account) => use === "pages" || !!account.ai), false);
+  }
+  // Signed in again while the old grant was being refused: the new one is not broken, and is what the caller gets.
+  const wait = later();
+  const { google, EMAIL, stored, give } = await slowGoogle(async () => { wait.asked.resolve(); return wait.answer.promise; });
+  const refreshing = google.accessToken(EMAIL, "ai");
+  await wait.asked.promise;
+  await give("ai", "ai-2");
+  wait.answer.resolve(Response.json({ error: "invalid_grant" }, { status: 400 }));
+  assert.equal(await refreshing, "anew");
+  assert.deepEqual([(await stored("ai"))!.refresh, google.status().accounts[0].ai!.broken], ["ai-2", undefined]);
+});
+
+test("a sign-in that is over when Google answers, or whose account is, connects nothing", async () => {
+  const idToken = `x.${Buffer.from(JSON.stringify({ email: "you@gmail.com" })).toString("base64url")}.y`;
+  for (const end of ["stopAi", "disconnect", "cancel"] as const) {
+    const wait = later();
+    const { google, EMAIL, stored } = await slowGoogle(async (url) => { if (url.endsWith("/revoke")) return new Response(""); wait.asked.resolve(); return wait.answer.promise; });
+    await google.stopAi(EMAIL);
+    const { id, url } = await google.startAi(EMAIL);
+    const browser = callback(url, { code: "c", state: new URL(url).searchParams.get("state")! }).catch(() => null);
+    await wait.asked.promise;
+    if (end === "cancel") google.cancel(id); else await google[end](EMAIL);
+    wait.answer.resolve(Response.json({ access_token: "a", expires_in: 3600, refresh_token: "ai-2", scope: `openid ${CAL_READ}`, id_token: idToken }));
+    await browser;
+    // The answer is taken in after the browser was let go of.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual([google.flow(id)!.status, await stored("ai"), google.status().accounts.map((account) => !!account.ai)], ["cancelled", null, end === "disconnect" ? [] : [false]], end);
+  }
+});
+
+test("access counts as revoked at Google only when Google has said so of both grants", async () => {
+  const gone = () => Response.json({ error: "invalid_token", error_description: "Token expired or revoked" }, { status: 400 });
+  const cases: Array<[() => Response, () => Response, boolean]> = [
+    [() => new Response(""), () => new Response(""), true],
+    // Both are one app to Google, so the first may have ended the second.
+    [() => new Response(""), gone, true],
+    [() => { throw new TypeError("offline"); }, () => new Response(""), false],
+    [() => new Response(""), () => { throw new TypeError("offline"); }, false],
+    [() => new Response(""), () => Response.json({ error: "invalid_request" }, { status: 400 }), false],
+    [() => new Response("nothing to read", { status: 400 }), () => new Response(""), false],
+    [() => new Response("", { status: 503 }), gone, false],
+  ];
+  for (const [n, [ai, pages, revoked]] of cases.entries()) {
+    const { google, EMAIL, stored } = await slowGoogle(async (_url, body) => (body!.get("token") === "ai-1" ? ai() : pages()));
+    assert.deepEqual([await google.disconnect(EMAIL), await stored("ai"), await stored("pages"), google.status().accounts], [{ revoked }, null, null, []], `case ${n}`);
+  }
+});
+
 test("disconnecting revokes at Google and forgets the token", async () => {
   const t = setup();
   const google = new GoogleConnections({ dataDir: t.dataDir, secrets: t.secrets, fetch: t.fakeFetch });

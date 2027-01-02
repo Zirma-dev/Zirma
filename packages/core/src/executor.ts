@@ -20,9 +20,10 @@ import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./e
 import { filesChangedIn, listFolderGrants, listToolGrants, toolKey } from "./grants.ts";
 import { listRunFiles } from "./files.ts";
 import { newId } from "./ids.ts";
-import { isGuarded, readBy, type AiService, type ReadersGuard } from "./account-reads.ts";
+import { askWith, forModel, isGuarded, readBy, type AiService, type ReadersGuard } from "./account-reads.ts";
 import { assistantNameOf, getSettings, tuningFor, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
+import { thingsIn } from "./refs.ts";
 import {
   answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, runState, sweepRuns, waitingRequest,
   type Run,
@@ -92,6 +93,9 @@ export interface RunProfile {
   /** What one conversation adds to the instructions, said as a run in it starts: a module's words for a
    * conversation it knows as its own (docs/design/desk.md §4.1 2). Empty for most. */
   talk?(conversationId: string): string;
+  /** What else a message's context carries words of, by ref, where only a module can tell: a todo is named by its id, and
+   * its words are those of the page it was made from (core refs.ts `thingsIn` has the rest). */
+  things?(context: ViewContext): readonly string[];
 }
 /** The folder a development session works in, for the engine. */
 export interface Workspace {
@@ -307,6 +311,12 @@ export function keptTo(world: World, conversationId: string, guard: ReadersGuard
   return { ...(guarded ? { only: guard?.readers ?? [] } : {}), ...(guarded || guard?.on() ? { discreet: true } : {}) };
 }
 
+/** Whether a message has in itself the words of what it is about: an automation's is the automation's own, and a page puts
+ * in the title, or the passage, of what was picked there ("About the todo “…”"). */
+function quotes({ automationId, context, goal }: Run): boolean {
+  return !!automationId || [context?.open?.title, context?.selection?.title, context?.selection?.text].some((words) => !!words?.trim() && goal.includes(words.trim()));
+}
+
 /** Returns the finished run, or the run as it stood when this executor lost
  * its lease (it then writes nothing more; the sweep records the interruption).
  */
@@ -493,7 +503,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       }
       note("step", { step, tool: tool.name, label: tool.label, about, status: "started" });
       try {
-        const { text, sources } = splitAnswer(await withCoreContext(context, () => tool.execute(params, signal, { ...toolContext, listed: readBy(options.guard?.readers ?? [], by) })));
+        const listed = readBy(options.guard?.readers ?? [], by);
+        const { text, sources } = splitAnswer(await withCoreContext(context, () => forModel(listed, () => tool.execute(params, signal, { ...toolContext, listed }))));
         if (sources && keepsSources) withCoreContext(context, () => keepRunSources(world, run, sources));
         note("step", { step, tool: tool.name, label: tool.label, about, status: "done" });
         return text;
@@ -522,9 +533,13 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const history = firing ? firing.history : conversationBefore(world, run);
   const assistant = assistantNameOf(getSettings(world));
   const words = options.prompt ?? bareTurn;
+  // What it is asked with may say something of a guarded account as much as what was said before.
+  const unread = askWith(world, run, [...thingsIn(run.context), ...(run.context ? profile.things?.(run.context) ?? [] : []), ...(run.automationId ? [`automation:${run.automationId}`] : [])]);
   // A firing that is given nothing of its conversation carries nothing out of it.
-  const keep = keptTo(world, run.conversationId, options.guard, !!firing && !firing.history.length);
-  const instructions = [profile.instructions, workspace && profile.modes ? profile.modes[workspace.mode] : "", profile.talk?.(run.conversationId) ?? ""].filter(Boolean).join("\n\n");
+  const keep = keptTo(world, run.conversationId, options.guard, !!firing && !firing.history.length && !unread);
+  // Only for a conversation that is kept to the list is it known here that the model is on it.
+  const instructions = withCoreContext(context, () => forModel(!!keep.only, () =>
+    [profile.instructions, workspace && profile.modes ? profile.modes[workspace.mode] : "", profile.talk?.(run.conversationId) ?? ""].filter(Boolean).join("\n\n")));
   // Where a development session works, by the paths the gate compares (turn-prompt.md §3.2).
   const where = workspace && root ? words.place({
     name: workspace.name, root,
@@ -575,6 +590,9 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   } catch (error) {
     atWork = false;
     const stop = controller.signal.reason instanceof Stop ? controller.signal.reason.reason : null;
+    // Refused before anything was sent: the conversation was told nothing. Unless the message itself has the words, which
+    // stay there for its next turn to be told.
+    if (errorCode(error) === "unlisted_service" && !quotes(run)) unread?.();
     if (!stop) options.onEngineError?.(run, error);
     if (stop === "lease") return { ...run, state: "interrupted" };
     try {

@@ -8,10 +8,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPiEngine } from "@zirma/engine-pi";
-import { addTodo, calendarTodoBridge, deleteTodo, listTodos, moveNoteSources, noteTodoBridge, ofOutsideCalendar, todoModule, updateTodo } from "@zirma/module-todo";
+import { addTodo, calendarTodoBridge, deleteTodo, listTodos, moveNoteSources, noteTodoBridge, ofOutsideCalendar, todoModule, todoRefs, updateTodo } from "@zirma/module-todo";
 import { calendarForTodos, calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
-import { fetchCard, linksModule, listClips, listTopics, topicPath, topicTree } from "@zirma/module-links";
+import { clipsWithPaths, fetchCard, linksModule } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
 import { createGoalsModule } from "@zirma/module-goals";
 import type { ServicesNow } from "@zirma/module-kit";
@@ -77,11 +77,11 @@ const notesModule = createNotesModule({ defaultRoot: defaultNotesRoot(dataDir), 
 // The Mac app's browser panes are reached through the desk channel (desk.ts); a goal shows web pages in them, which
 // the goals read with the user's leave (desk.md §17.5).
 const desk = new Desk();
-const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, todos: (world) => listTodos(world, { includeDone: true }).map((todo) => (ofOutsideCalendar(todo) ? { ...todo, unsaid: true } : todo)),
+const MODULES = [...baseModules, notesModule, createGoalsModule({ notes: notesModule, todos: (world) => listTodos(world, { includeDone: true }).map((todo) => ({ ...todo, from: todoRefs(todo), ...(ofOutsideCalendar(todo) ? { unsaid: true } : {}) })),
   browser: { where: (pane) => desk.ask<BrowserPage>("browser.where", { pane }), read: (pane) => desk.ask<BrowserPage>("browser.read", { pane }) },
   // A goal's links are links saved in Links: Zirma reads which of them the user has looked at.
   // Looking through them for a goal, it reads their category too.
-  links: (world) => { const tree = topicTree(listTopics(world)); return listClips(world).map((clip) => ({ ...clip, topic: topicPath(tree, clip.topicId) })); },
+  links: clipsWithPaths,
   // What the user agrees to in a goal's main thread goes on the todo list, and can be taken off again.
   // The one they are at now is marked there too.
   todoList: {

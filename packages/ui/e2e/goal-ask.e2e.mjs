@@ -158,10 +158,11 @@ for (const locale of ["zh", "en"]) {
       await field.press("Enter");
       const first = await got(1);
       assert.equal(first.goal, w.ask);
-      assert.deepEqual(first.context, { view: "goal.home", title: w.goals, summary: `${w.name}${locale === "zh" ? "：" : ": "}${w.sentence}`, open: { id: `${folder}/${w.overviewPage}`, title: w.overviewPage, containerId: goal }, things: "note" });
+      assert.deepEqual(first.context, { view: "goal.home", title: w.goals, summary: w.name, open: { id: `${folder}/${w.overviewPage}`, title: w.overviewPage, containerId: goal }, things: "note" });
       assert.match(first.read, new RegExp(`^${w.name} \\(${goal}\\)\\n`), "goal_read needs no goal named");
       assert.match(first.read, /\nThe user is on its overview or in its main thread\.\n/);
       assert.ok(first.told.includes(w.todo), "the main thread is told what the goal has");
+      assert.ok(first.told.includes(w.sentence), "and what it is for, which the message does not say by itself");
       assert.ok(!first.read.includes(w.todo), "and goal_read leaves no second list there, to go out of date");
       // The main thread fills the middle, the answer in it, the bar at its foot asking more. No card over the bar: the
       // answer is in the conversation.

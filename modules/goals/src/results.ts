@@ -1,7 +1,7 @@
 /** What a goal's automations came back with (docs/design/desk.md §17.3). Each automation keeps its own conversation, where
  * every one of its runs is; the main thread shows a line for each result, which opens it there, and Zirma is told the
  * latest of each when it is talked to in the main thread. */
-import { automationName, hasReadAccount, listAutomationRuns, listAutomations, partsOf, userLocale, type World } from "@zirma/module-kit";
+import { automationName, hasReadAccount, listAutomationRuns, listAutomations, partsOf, tellable, userLocale, type World } from "@zirma/module-kit";
 import { chatAddress } from "@zirma/protocol";
 import type { GoalResult } from "./types.ts";
 
@@ -40,10 +40,11 @@ export function resultsOf(world: World, goal: string): GoalResult[] {
   }).sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** The same as Zirma is told in the main thread: each automation with what it last came back with; "" with none. */
+/** The same as Zirma is told in the main thread: each automation with what it last came back with; "" with none. One it
+ * may not be told of is among the goal's work that is left out (reading.ts). */
 export function formatResults(world: World, goal: string): string {
   const locale = userLocale(world);
-  return automationsOn(world, goal).map((automation) => {
+  return tellable(world, automationsOn(world, goal), (one) => [`automation:${one.id}`]).told.map((automation) => {
     const run = listAutomationRuns(world, automation.id, null, RUNS).runs.find((one) => one.state === "completed" && one.outcome?.reply);
     const reply = run?.outcome?.reply?.trim() ?? "";
     return [

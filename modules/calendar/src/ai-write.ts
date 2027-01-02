@@ -2,14 +2,16 @@
  * everything else of an AI's in the user's Google Calendar it goes through Google's server for one, with the access
  * the user gave Zirma's AI (docs/design/google-mcp.md §2). What the user does by hand on the page goes by write.ts.
  *
- * Two things that server does not do are made up for here. It takes no id for a new event, so the same one sent twice
- * is two: after a try whose ending is not known, the calendar is looked at before another is made. And it changes an
- * event whatever became of it, so the event is read first, and left alone when it is no longer as the user saw it.
+ * Two things that server does not do are made up for here. It takes no id for a new event nor any mark of ours, so the
+ * same one sent twice is two, and one it made without our hearing cannot be told from another like it: after a try whose
+ * ending is not known, the calendar is looked at before another is made, and where that leaves it open the user is asked
+ * to look (`lookFor`). And it changes an event whatever became of it, so the event is read first, and left alone when it
+ * is no longer as the user saw it.
  *
  * Before a change others hear of, Google asks the user itself. That reaches them as it is (ServiceAsks); Zirma never
  * answers for them.
  */
-import { aiMay, deliveryState, localeOf, ServiceError, type Delivered, type GoogleAiSession, type ModuleServices, type Outbound, type World } from "@zirma/module-kit";
+import { aiMay, deliveryState, localeOf, OUTBOUND_MAX_ATTEMPTS, ServiceAsks, ServiceError, type Delivered, type GoogleAiSession, type ModuleServices, type Outbound, type World } from "@zirma/module-kit";
 import { eventIn, eventsIn } from "./ai.ts";
 import { addDays } from "./google.ts";
 import { here } from "./own.ts";
@@ -25,18 +27,39 @@ function timesIn(when: CalendarWhen, zone: string): Record<string, unknown> {
   return { startTime: `${starts}:00`, endTime: `${ends}:00`, timeZone: zone };
 }
 
-async function add(world: World, session: GoogleAiSession, outbound: Outbound): Promise<Delivered> {
+/** How far Google's clock and this one may be apart. */
+const CLOCKS_MS = 5 * 60_000;
+
+/** What the calendar says of an event whose making was not confirmed. `none`: nothing there can be it, so it was not
+ * made. One of the same name at the same time that is older than the change itself is another one. Anything else like it
+ * may be ours or one somebody put there since, and nothing in it says which: its id is never taken for ours, since what
+ * the user takes back later goes by that id (and of one time of a repeating event it would be the whole series). */
+async function lookFor(session: GoogleAiSession, { createdAt, payload }: Outbound): Promise<"none" | "maybe"> {
+  const { calendarId, title, when } = payload as NewEvent;
+  const day = "date" in when ? when.date : wallsIn(when, here()).starts.slice(0, 10);
+  const older = (created: string | undefined) => Date.parse(created ?? "") < Date.parse(createdAt) - CLOCKS_MS;
+  const like = (await eventsIn(session, calendarId, day, day)).some((event) => event.summary?.trim() === title.trim() && event.status !== "cancelled" && sameTime({ ...event }, when) && !older(event.created));
+  return like ? "maybe" : "none";
+}
+
+/** It may or may not have been made, and trying again would not tell. */
+const notSure = (error: string): Delivered => ({ state: "unknown", error: error.slice(0, 300) });
+/** Google's own no: this try did nothing, and another would get the same answer. */
+const refused = (error: unknown): boolean => error instanceof ServiceError && (error.code === "reconnect" || (error.status !== undefined && deliveryState(error.status, true) === "failed"));
+/** Nor did one it puts off, or first asks the user about. */
+const didNothing = (error: unknown): boolean => refused(error) || error instanceof ServiceAsks || (error instanceof ServiceError && error.status === 429);
+
+/** `making.open`: the event may have been made without our hearing, by an earlier try or by this one. */
+async function add(world: World, session: GoogleAiSession, outbound: Outbound, making: { open: boolean }): Promise<Delivered> {
   const input = outbound.payload as NewEvent, { account, calendarId, when } = input;
-  if (outbound.attempts > 1) {
-    const day = "date" in when ? when.date : wallsIn(when, here()).starts.slice(0, 10);
-    const there = (await eventsIn(session, calendarId, day, day)).find((event) => event.summary?.trim() === input.title && event.status !== "cancelled" && sameTime({ ...event }, when));
-    if (there) return { state: "done", result: { id: there.recurringEventId ?? there.id, link: there.htmlLink, already: true } };
-  }
+  if (making.open && await lookFor(session, outbound) === "maybe") return notSure("Google did not say whether it made this event, and the calendar has one like it");
+  making.open = false;
   const made = await session.call("create_event", {
     calendarId, summary: input.title, ...timesIn(when, here()), notificationLevel: "NONE", ...(input.repeat ? { recurrenceData: rulesOf(when, input.repeat) } : {}),
     ...(input.location ? { location: input.location } : {}), ...(input.notes ? { description: input.notes } : {}),
-  }, outbound);
-  if (typeof made.id !== "string") return { state: "unclear", error: "Google returned an incomplete response" };
+  }, outbound).catch((error: unknown) => { making.open = !didNothing(error); throw error; });
+  // It answered, so the event is most likely there, and there is no id to go by.
+  if (typeof made.id !== "string") return notSure("Google returned an incomplete response");
   // Of one that repeats the answer is the whole of it, not its times: the next read has those.
   if (!input.repeat) store(world, account, calendarId, made);
   return { state: "done", result: { id: made.id, link: made.htmlLink } };
@@ -64,11 +87,14 @@ export const byAi = (outbound: Outbound): boolean => outbound.proposalId !== nul
 
 export async function deliverByAi(world: World, outbound: Outbound, services: ModuleServices, signal?: AbortSignal): Promise<Delivered> {
   const { account } = outbound.payload as { account: string };
-  if (!services.googleAi || !aiMay(services, account, "calWrite")) return { state: "failed", error: SAY[localeOf(world.db)].noAiPermission };
+  const making = { open: outbound.action === "add" && outbound.attempts > 1 };
+  const failed = (error: string): Delivered => (making.open ? notSure(error) : { state: "failed", error: error.slice(0, 300) });
+  if (!services.googleAi || !aiMay(services, account, "calWrite")) return failed(SAY[localeOf(world.db)].noAiPermission);
   try {
-    return await services.googleAi.open(account, "calendar", (session) => (outbound.action === "add" ? add(world, session, outbound) : change(world, session, outbound)), signal);
+    return await services.googleAi.open(account, "calendar", (session) => (outbound.action === "add" ? add(world, session, outbound, making) : change(world, session, outbound)), signal);
   } catch (error) {
-    if (!(error instanceof ServiceError) || error.code === "reconnect" || error.status === undefined || deliveryState(error.status, true) === "unclear") throw error;
-    return { state: "failed", error: `Google refused: ${error.message}`.slice(0, 300) };
+    if (refused(error)) return failed((error as ServiceError).code === "reconnect" ? (error as Error).message : `Google refused: ${(error as Error).message}`);
+    if (making.open && outbound.attempts >= OUTBOUND_MAX_ATTEMPTS) return notSure(error instanceof Error ? error.message : String(error));
+    throw error;
   }
 }

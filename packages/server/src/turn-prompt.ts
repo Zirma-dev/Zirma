@@ -25,7 +25,8 @@ function comingDays(today: string): string {
 
 /** What the pages show of the user's Google accounts is for the user. A model is told of it only by its tools, which ask
  * Google as an AI must (docs/design/google-mcp.md §2), so the page's own line about it and what a picked event or email
- * is called stay out of the prompt; its id goes in, and a tool reads what it names. */
+ * is called stay out of the prompt. An email goes by its id, and a tool reads what it names; an event's holds the
+ * account's address, so it goes by `selected`, which the calendar's tools know as the one this message came with. */
 const SHOWS_AN_ACCOUNT = /^(?:calendar\.|mail\.|core\.today$)/;
 const OF_AN_ACCOUNT = /^calendar:(?!zirma:)/;
 /** What a request from the mail page for a new email, not a reply, has picked. */
@@ -51,7 +52,7 @@ const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hang
 /** What was picked on the page: its name and id, or only what it is where the name is a Google account's. */
 function picked({ view, selection }: ViewContext): string {
   const { id, title = id } = selection!;
-  if (OF_AN_ACCOUNT.test(id)) return `an event (${id})`;
+  if (OF_AN_ACCOUNT.test(id)) return "an event (selected, as the calendar tools name it)";
   return view.startsWith("mail.") && id !== COMPOSE ? `an email (${id})` : `${title} (${id})`;
 }
 

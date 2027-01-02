@@ -1,6 +1,6 @@
-import { ASSISTANT_ACTOR, areaName, askedWith, describeAreas, lastChangesOf, listAreas, localDate, Refused, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, areaName, askedWith, describeAreas, lastChangesOf, leftOut, listAreas, localDate, mayTell, Refused, tellable, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
 import {
-  acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, mailRef, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
+  acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, mailRef, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRefs, todosNamed, todoRevision,
   takeBackTodo, updateTodo, type Todo, MAX_WAITING_ON,
 } from "./domain.ts";
 import { forgetCalendarTodos, takeTodos, wroteTodos } from "./forget.ts";
@@ -89,6 +89,13 @@ function pinned(world: World, params: { id?: string; title?: string }, make: (to
   return { ...make(todo, todoRevision(todo)), subjects: [`todo:${todo.id}`] };
 }
 
+/** The todo already there that says the same, which the model is then told of. */
+function twinOf(world: World, params: { title: string; due?: string }): Todo | undefined {
+  const twin = sameTodo(world, params);
+  if (twin) mayTell(world, ...todoRefs(twin));
+  return twin;
+}
+
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 /** The todo the acting run's message was put down as, word for word, before the run began (one-line.md 2.2). */
@@ -140,6 +147,7 @@ export const todoModule = defineModule({
     "Words put down as typed: a message may say it was already put down word for word as a todo, and give that todo's id. The todo is there, due today, its title the whole sentence; use the id as given, without listing todos to find it. Make it right in one todo_update: newTitle is only the thing to do, a few words, with no day, no hour, nothing in brackets and no \"要\", \"得\", \"记得\"; due is the day the words name (none named: leave it today; said to be for some time later: an empty due); at its hour; and its area. When the words name several things to do, this todo keeps the first alone and each other thing gets its own todo_add (or its own event). When the thing belongs in the calendar, propose the event and leave this todo's title and day as they are: it becomes the event's todo by itself, titled as the event. Give it only its area, in the same step as proposing (todo_update with area alone). When the words are not something to do (a question, a change to another todo, something reported done), call todo_take_back with that id before anything else.",
   ].join("\n"),
   areaRemoved: (world, id, moveTo) => { moveTodosOutOfArea(world, id, moveTo); },
+  thingsIn: (world, { open, selection }) => todosNamed(world, [open?.id, selection?.id]).flatMap(todoRefs),
   forget: { account: forgetCalendarTodos, wrote: wroteTodos, take: takeTodos },
   proposed: (world, proposal) => todosForProposedEvents(world, proposal.steps, proposal.replaced, landedTodo(world), proposal.id).join("\n") || undefined,
 
@@ -215,11 +223,13 @@ export const todoModule = defineModule({
       }),
       execute(world, params) {
         const today = localDate();
-        const all = listTodos(world, { includeDone: params.includeDone }), todos = all.filter((todo) => !ofOutsideCalendar(todo)), events = all.length - todos.length;
+        const all = listTodos(world, { includeDone: params.includeDone }), own = all.filter((todo) => !ofOutsideCalendar(todo)), events = all.length - own.length;
+        const { told: todos, left } = tellable(world, own, todoRefs);
         const text = [
           `Today is ${today} (user's local date).`,
-          ...(todos.length ? todos.map((todo) => formatTodo(todo, today)) : [`No ${events ? "other " : ""}${params.includeDone ? "" : "open "}todos.`]),
+          ...(todos.length ? todos.map((todo) => formatTodo(todo, today)) : [`No ${events || left ? "other " : ""}${params.includeDone ? "" : "open "}todos.`]),
           ...(events ? [`${events} more made from events of the user's Google Calendar ${events === 1 ? "is" : "are"} on the list and not shown here: calendar_list tells them.`] : []),
+          ...leftOut(left, "todos"),
         ].join("\n");
         return { text, sources: { todos: dueBy(world, todos, today) } };
       },
@@ -240,14 +250,14 @@ export const todoModule = defineModule({
       describe: (_world, params) => params.title,
       pin: (world, { again, ...params }) => {
         // The same check as adding at once: a proposal accepted adds exactly its steps, so what the list has is caught here.
-        const twin = again ? undefined : sameTodo(world, params);
+        const twin = again ? undefined : twinOf(world, params);
         if (twin) throw new Refused("exists", `Not proposed: the list already has ${formatTodo(twin)}. Tell the user it is there (todo_update changes it). Only if they want a second one, propose todo_add again with again: true.`);
         return { op: "todo.add", input: params, preview: say(world).add(params.title, params.due) };
       },
       execute(world, { again, ...params }) {
         try {
           // A model that did not look at the list first would add what is there already ("pay the rent before the month ends").
-          const twin = again ? undefined : sameTodo(world, params);
+          const twin = again ? undefined : twinOf(world, params);
           if (twin) return `Not added: the list already has ${formatTodo(twin)}. Tell the user it is there (todo_update changes it). Only if they want a second one, call todo_add again with again: true.`;
           const { todo, open } = addTodo(world, params);
           return `Added ${formatTodo(todo)}\n${open} open todo(s).`;
@@ -318,7 +328,7 @@ export const todoModule = defineModule({
         const { id, title, newTitle, ...rest } = params;
         if (newTitle === undefined && Object.values(rest).every((value) => value === undefined)) return "Provide a newTitle, due, at, startDate, url, area, waitingOn or status to update.";
         try {
-          const result = updateTodo(world, { id, title }, { ...rest, ...(newTitle !== undefined ? { title: newTitle } : {}) });
+          const result = updateTodo(world, { id: resolveTodo(world, { id, title }).id }, { ...rest, ...(newTitle !== undefined ? { title: newTitle } : {}) });
           return `Updated ${formatTodo(result)}`;
         } catch (error) {
           return message(error);
@@ -333,7 +343,8 @@ export const todoModule = defineModule({
       execute(world, params) {
         const id = params.id.replace(/^todo:/, "");
         // Which todo may go without asking is not the model's to say: only the one this run's message was put down as.
-        if (id !== landedTodo(world)) return `"${named(world, { id })}" is not the todo this message was put down as, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).`;
+        const [known] = tellable(world, listTodos(world, { includeDone: true, includeArchived: true }).filter((todo) => todo.id === id), todoRefs).told;
+        if (id !== landedTodo(world)) return `"${known?.title ?? id}" is not the todo this message was put down as, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).`;
         const result = takeBackTodo(world, id);
         // Taking it back is not what was asked: the words still are.
         return `Taken back "${result.title}": it is no longer on the list. Nothing the words ask has been done yet: do it now (something reported done: find its todo with todo_list and finish it with todo_complete; a change: make it; a question: answer).`;
@@ -346,7 +357,7 @@ export const todoModule = defineModule({
       describe: (world, params) => named(world, params),
       pin: (world, params) => pinned(world, params, (todo, revision) => ({ op: "todo.complete", input: { id: todo.id, revision }, preview: say(world).complete(todo.title) })),
       execute(world, params) {
-        const result = completeTodo(world, params);
+        const result = completeTodo(world, { id: resolveTodo(world, params).id });
         return `${result.alreadyDone ? "Already done" : "Completed"} ${formatTodo(result.todo)}`;
       },
     }),
@@ -358,7 +369,7 @@ export const todoModule = defineModule({
       confirm: (world, params) => say(world).confirmRemove(named(world, params)),
       pin: (world, params) => pinned(world, params, (todo, revision) => ({ op: "todo.delete", input: { id: todo.id, revision }, preview: say(world).remove(todo.title) })),
       execute(world, params) {
-        const result = deleteTodo(world, params);
+        const result = deleteTodo(world, { id: resolveTodo(world, params).id });
         return `Deleted "${result.title}".`;
       },
     }),

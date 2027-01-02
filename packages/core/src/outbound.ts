@@ -26,8 +26,9 @@ export type OutboundState = (typeof OUTBOUND_STATES)[number];
 /** An idempotent delivery that keeps failing for reasons other than a refusal is given up after this many tries. */
 export const OUTBOUND_MAX_ATTEMPTS = 5;
 
-/** What a service asks the user before it makes a change, in its own words, and the answers it takes. */
-export interface OutboundQuestion { message: string; choices: Array<{ value: string; refuses?: boolean }> }
+/** What a service asks the user before it makes a change, in its own words, and the answers it takes. `asked`: which of
+ * the questions about this change it is, left out for the first (askOutbound counts). */
+export interface OutboundQuestion { message: string; choices: Array<{ value: string; refuses?: boolean }>; asked?: number }
 
 export interface Outbound {
   id: string;
@@ -196,24 +197,27 @@ export function askOutbound(world: World, id: string, question: OutboundQuestion
   return world.tx((db) => {
     const outbound = load(db, id);
     if (outbound.state !== "sending") throw new Error(`This change is ${outbound.state}, not being sent`);
-    db.prepare("UPDATE core_outbound SET state = 'queued', attempts = attempts - 1, question = ?, answer = NULL, error = NULL, updated_at = ? WHERE id = ?").run(JSON.stringify(question), iso(now), id);
+    // Asked before, and asked again: an answer given to the one before is not one to this.
+    const asked: OutboundQuestion = outbound.question ? { ...question, asked: (outbound.question.asked ?? 1) + 1 } : question;
+    db.prepare("UPDATE core_outbound SET state = 'queued', attempts = attempts - 1, question = ?, answer = NULL, error = NULL, updated_at = ? WHERE id = ?").run(JSON.stringify(asked), iso(now), id);
     const event = recordDomainEvent(world, { kind: "outbound.asked", subject: `outbound:${id}`, now,
       payload: { outboundId: id, module: outbound.module, action: outbound.action, preview: outbound.preview } });
     const account = accountOf(outbound);
     createNotice(db, { eventSeq: event.seq, kind: "outbound", now, payload: {
-      outboundId: id, module: outbound.module, action: outbound.action, state: "asking", preview: outbound.preview, question,
+      outboundId: id, module: outbound.module, action: outbound.action, state: "asking", preview: outbound.preview, question: asked,
       ...(account ? { account } : {}), ...(outbound.proposalId ? { proposalId: outbound.proposalId } : {}),
     } });
     return load(db, id);
   });
 }
 
-/** What the user answered. A no ends the change here: it was not made, and that is no news to whoever said it. */
-export function answerOutbound(world: World, id: string, choice: string, now: number = world.now()): Outbound {
+/** What the user answered, to the question they were shown (`asked`: which of this change's it is). A no ends the change
+ * here: it was not made, and that is no news to whoever said it. */
+export function answerOutbound(world: World, id: string, choice: string, asked = 1, now: number = world.now()): Outbound {
   return world.tx((db) => {
     const outbound = load(db, id);
     const chosen = outbound.question?.choices.find((one) => one.value === choice);
-    if (outbound.state !== "queued" || outbound.answer !== null || !outbound.question) throw new OutboundAnswerError("gone", "This is no longer asked");
+    if (outbound.state !== "queued" || outbound.answer !== null || !outbound.question || (outbound.question.asked ?? 1) !== asked) throw new OutboundAnswerError("gone", "This is no longer asked");
     if (!chosen) throw new OutboundAnswerError("invalid", "That is not one of the answers");
     settleNotices(db, { answered: id }, { now });
     db.prepare("UPDATE core_outbound SET answer = ?, updated_at = ? WHERE id = ?").run(choice, iso(now), id);
@@ -232,16 +236,31 @@ export class OutboundAnswerError extends Error {
   constructor(code: "gone" | "invalid", message: string) { super(message); this.code = code; }
 }
 
-/** An account is gone: the changes made there through it, and those still to make, are let go of with what was recorded
- * of them (account-reads.ts). One being sent now is let go of once it has ended. */
-export function forgetOutbound(world: World, account: string): void {
+/** Lets go of changes with what was recorded of them (account-clear.ts). One being sent now is let go of once it has
+ * ended, which is why both of these are done again then. */
+function letGo(world: World, which: string, ...args: string[]): void {
   world.tx((db) => {
-    const ids = db.prepare("SELECT id FROM core_outbound WHERE state <> 'sending' AND json_extract(payload, '$.account') = ?").all(account).map((row) => row.id as string);
+    const ids = db.prepare(`SELECT id FROM core_outbound WHERE state <> 'sending' AND ${which}`).all(...args).map((row) => row.id as string);
     const list = JSON.stringify(ids);
     db.prepare("UPDATE core_outbound SET after_id = NULL WHERE after_id IN (SELECT value FROM json_each(?))").run(list);
     forgetEvents(world, { subjects: ids.map((id) => `outbound:${id}`) });
     db.prepare("DELETE FROM core_outbound WHERE id IN (SELECT value FROM json_each(?))").run(list);
   });
+}
+/** An account is gone: the changes made there through it, and those still to make. */
+export const forgetOutbound = (world: World, account: string): void => letGo(world, "json_extract(payload, '$.account') = ?", account);
+
+/** Zirma's AI may no longer use an account: what it was still to change there is not done, and what came of a proposal
+ * that had to go (`deleteProposals`) goes with it, wherever it was for. What the user changes by hand goes on. */
+const PROPOSED = "proposal_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM core_proposals p WHERE p.id = proposal_id) OR (state = 'queued' AND json_extract(payload, '$.account') = ?))";
+export const forgetProposedOutbound = (world: World, account: string): void => letGo(world, PROPOSED, account);
+
+/** How many changes would not be made if Zirma's AI were shut out of an account now (`ai`), and if the account were
+ * disconnected (`all`). `told`: the proposals that would go. */
+export function outboundWaiting(world: World, account: string, told: readonly string[]): { ai: number; all: number } {
+  const count = (also: string) => world.db.prepare(`SELECT count(*) AS n FROM core_outbound WHERE state = 'queued' AND (proposal_id IN (SELECT value FROM json_each(?1)) OR (json_extract(payload, '$.account') = ?2${also}))`)
+    .get(JSON.stringify(told), account)!.n as number;
+  return { ai: count(" AND proposal_id IS NOT NULL"), all: count("") };
 }
 
 /** For a home node that has just started: deliveries the last one was in the middle of. Idempotent ones go back in the

@@ -104,15 +104,83 @@ test("holding time: proposed in the user's words, accepted, and made through Goo
   assert.equal(googleAi.changes().length, 2);
   assert.equal(event(w, "Write the proposal").id, "me@example.com:google1", "on the page at once, by the id Google gave it");
   assert.deepEqual(sent, [], "nothing of the AI's goes by the pages' way");
+});
 
-  // The reply was lost, but the event was made: it is found, not made again.
-  const other = world();
-  const title = "Standup", lost = aiOver(google, { answers: [new ServiceError("unavailable", "timed out")] });
-  await syncCalendar(other, { google });
-  await proposeAndAccept(other, lost, [{ tool: "calendar_add", params: { title, start: local(at(1, 9, 30)), end: local(at(1, 9, 45)), again: true } }]);
-  await deliverQueued(other, calendarModule, { google, googleAi: lost }, signal);
-  await deliverQueued(other, calendarModule, { google, googleAi: lost }, signal);
-  assert.deepEqual([listOutbound(other)[0].state, (listOutbound(other)[0].result as { id: string }).id, lost.changes().length], ["done", "standup", 1]);
+test("a new event whose answer was lost is never made twice, nor taken for one like it: the user is asked to look", async () => {
+  const asked = { title: "Standup", start: local(at(1, 9, 30)), end: local(at(1, 9, 45)), again: true };
+  const settled = async (options: Parameters<typeof aiOver>[1], google: GoogleService, params: Record<string, unknown> = asked) => {
+    const w = world(), googleAi = aiOver(google, options);
+    await syncCalendar(w, { google });
+    await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params }]);
+    for (let pass = 0; pass < 2; pass++) await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+    const [{ state, result, payload }] = listOutbound(w);
+    return { w, googleAi, state, result, made: googleAi.changes().length, step: payload as { account: string; calendarId: string; eventId: string } };
+  };
+  const own = (created?: string, more: object = {}): GoogleService => {
+    const { google } = fakeGoogle();
+    return { ...google, session: async (account) => {
+      const session = await google.session(account);
+      return { ...session, get: async (url) => {
+        const body = await session.get(url);
+        const items = body.items as Array<{ id: string }> | undefined;
+        return items ? { ...body, items: items.map((item) => (item.id === "standup" ? { ...item, ...(created ? { created } : {}), ...more } : item)) } : body;
+      } };
+    } };
+  };
+  const down = [new ServiceError("unavailable", "no network")], longAgo = "2026-01-01T00:00:00Z";
+
+  // It never arrived, and the one of the same name there is older than the change: another one is made.
+  const never = await settled({ answers: [...down] }, own(longAgo));
+  assert.deepEqual([never.state, never.result, never.made], ["done", { id: "google1", link: "https://calendar.google.com/e" }, 2]);
+  // The same when the older one is a time of a repeating event.
+  const series = await settled({ answers: [...down] }, own(longAgo, { recurringEventId: "oldseries" }));
+  assert.deepEqual([series.state, series.result], ["done", { id: "google1", link: "https://calendar.google.com/e" }]);
+
+  // Made, but the answer never came; it is not made again, and no id is taken for its own. Nor when it repeats, nor
+  // when Google does not say how old one like it is.
+  const { google } = fakeGoogle();
+  const lost = [
+    await settled({ lost: 1 }, google, { title: "Write", start: local(at(2, 14)), end: local(at(2, 15)) }),
+    await settled({ lost: 1 }, google, { title: "Class", start: local(at(2, 14)), end: local(at(2, 15)), repeat: "week" }),
+    await settled({ answers: [...down] }, google),
+  ];
+  for (const one of lost) {
+    assert.deepEqual([one.state, one.result, one.made], ["unknown", null, 1]);
+    const [notice] = listNotices(one.w);
+    assert.deepEqual([notice.payload.state, notice.payload.module], ["unknown", "calendar"]);
+    // Nothing is known to take back: neither now, nor by an undo that was waiting behind it.
+    const { account, calendarId, eventId } = one.step;
+    assert.throws(() => byHand(one.w, "calendar.delete", { account, id: `${calendarId}:${eventId}` }), { name: "Refused", code: "state", message: /look in the calendar/ });
+  }
+
+  const w = world(), { google: pages, sent } = fakeGoogle(), googleAi = aiOver(pages, { lost: 1 });
+  await syncCalendar(w, { google: pages });
+  await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Write", start: local(at(2, 14)), end: local(at(2, 15)) } }]);
+  const { account, calendarId, eventId } = listOutbound(w)[0].payload as { account: string; calendarId: string; eventId: string };
+  byHand(w, "calendar.delete", { account, id: `${calendarId}:${eventId}` });
+  for (let pass = 0; pass < 2; pass++) await deliverQueued(w, calendarModule, { google: pages, googleAi }, signal);
+  assert.deepEqual([listOutbound(w).map((one) => one.state), sent], [["unknown", "failed"], []], "the undo that waited deletes nothing by guess");
+});
+
+test("a new event that never gets a clear answer ends as not known, not as failed", async () => {
+  const end = async (answers: Error[], then?: (options: { revoked: boolean }) => void) => {
+    const w = world(), { google } = fakeGoogle(), made = aiOver(google, { answers }), options = { revoked: false };
+    const googleAi: AiGoogle = { ...made, accounts: () => made.accounts().map((one) => (options.revoked ? { ...one, capabilities: [] } : one)) };
+    await syncCalendar(w, { google });
+    await proposeAndAccept(w, googleAi, [{ tool: "calendar_add", params: { title: "Write", start: local(at(2, 14)), end: local(at(2, 15)) } }]);
+    for (let pass = 0; pass < 6; pass++) {
+      await deliverQueued(w, calendarModule, { google, googleAi }, signal);
+      then?.(options);
+    }
+    return [listOutbound(w)[0].state, made.changes().length];
+  };
+  const timedOut = () => new ServiceError("unavailable", "timed out");
+  assert.deepEqual(await end([timedOut(), timedOut(), timedOut(), timedOut(), timedOut()]), ["unknown", 5]);
+  // The calendar was looked at and did not have it, so a clear no of the next try is the whole answer.
+  assert.deepEqual(await end([timedOut(), new ServiceError("unavailable", "Invalid time range", 400)]), ["failed", 2]);
+  assert.deepEqual(await end([new ServiceError("unavailable", "Invalid time range", 400)]), ["failed", 1]);
+  // Access taken away in between: whether the first try made it can no longer be seen.
+  assert.deepEqual(await end([timedOut()], (options) => { options.revoked = true; }), ["unknown", 1]);
 });
 
 test("a proposed event has an id planned from the start, by which whoever accepts the proposal takes back the one Google made", async () => {

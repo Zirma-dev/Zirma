@@ -5,7 +5,7 @@
 import { ASSISTANT_ACTOR, type AssistantActor, type World } from "@zirma/module-kit";
 import { createPage, movePage, savePage, trashPage, type SaveAnswer } from "./domain.ts";
 import { listPages } from "./page-index.ts";
-import { flipHistory, listHistory } from "./history.ts";
+import { flipHistory, forgetWords, listHistory } from "./history.ts";
 import type { Library } from "./library.ts";
 import { searchPages } from "./search.ts";
 import type { HistoryEntry, NotePage, SearchHit } from "./types.ts";
@@ -38,6 +38,8 @@ export interface NotesPages {
   /** Puts back what a history entry took away. Refused (thrown, refusals.md §3.1) when it can no longer be: the page
    * changed there since, is gone, or another has its name. */
   restore(world: World, entry: string): { ok: true };
+  /** The page's history no longer says these words: what was read of an account that is disconnected. */
+  forgetWords(world: World, page: string, words: readonly string[]): void;
 }
 
 /** The door over a way to find each world's library, and one to tell only which it is (the notes module's own). */
@@ -70,5 +72,6 @@ export function notesPages(libraryOf: (world: World) => { library: Library; id: 
     restore(world, entry) {
       return flipHistory(world, libraryOf(world).library, entry);
     },
+    forgetWords,
   };
 }

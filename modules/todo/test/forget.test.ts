@@ -37,7 +37,7 @@ test("what Zirma added after reading it is listed, and goes when the user does n
   const w = world();
   const [first, second, mine] = ["SECRET call", "Buy paper", "My own"].map((title) => addTodo(w, { title }).todo);
   const added = listEvents(w, { limit: 500 }).events.filter((one) => one.kind === "todo.added");
-  const work: Work = { runs: [], proposals: [], events: added.slice(0, 2) };
+  const work: Work = { runs: [], marks: [], events: added.slice(0, 2) };
   const { wrote, take } = todoModule.forget!;
   assert.deepEqual(wrote!(w, work), [{ ref: `todo:${first.id}`, title: "SECRET call" }, { ref: `todo:${second.id}`, title: "Buy paper" }]);
   take!(w, work, new Set([`todo:${first.id}`, `todo:${mine.id}`]));

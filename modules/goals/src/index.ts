@@ -9,7 +9,7 @@
  * Asked from a goal, Zirma reads it as it stands (reading.ts).
  *
  * The module holds no goal of its own: every goal, its words and its deadline are the user's. */
-import { actingTurn, defineModule, defineOp, defineQuery, defineTool, orElse, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { actingTurn, defineModule, defineOp, defineQuery, defineTool, forModel, leftOut, orElse, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { asRefused, type NotesPages } from "@zirma/module-notes";
 import { addItems, changeBench, goalItems, holdOnBench, makeBench, makeLinkGroup, orderBenches, orderLinkGroups, placeLinks, removeBench, removeLinkGroup, renameLinkGroup, restoreBench, sortItems, takeItems } from "./benches.ts";
 import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, LINE_OP, listGoals, MIGRATIONS, NEXT_OP, notePlace, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
@@ -24,8 +24,10 @@ import { keepPurpose, setLine } from "./purpose.ts";
 import { resultsOf } from "./results.ts";
 import { archiveGoal, listGroups, makeGroup, orderGroups, placeGoals, removeGroup, renameGroup, startReturned, unarchiveGoal } from "./shelf.ts";
 import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
+import { takeGoals, wroteGoals } from "./forget.ts";
+import { goalNamed, goalsSeen, goalTold, handsTold, ownRefs } from "./told.ts";
 import { draftPage, chatsIn, chatWords, threadGoal, threadWords, writePage } from "./thread.ts";
-import { BENCH_MAX, GOAL_HUES, isOwn, sameItem, SENTENCE_MAX, siteOf, WORDS_MAX, type BenchItem, type GoalsKept, type GoalsSnapshot, type GoalSummary } from "./types.ts";
+import { BENCH_MAX, GOAL_HUES, isOwn, sameItem, sameUrl, SENTENCE_MAX, siteOf, WORDS_MAX, type BenchItem, type GoalsKept, type GoalsSnapshot, type GoalSummary } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
@@ -516,14 +518,23 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         name: "goal_list", label: "List goals", level: "read",
         description: "List the user's goals with their ids, which the other goal tools accept, and what each is for.",
         parameters: Type.Object({}),
-        execute: (world) => listGoals(world).map((goal) => `${goal.id}  ${goal.name}: ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}`).join("\n") || "No goals.",
+        execute: (world) => {
+          const all = listGoals(world), seen = goalsSeen(world), told = seen.map((goal) => goalTold(world, goal));
+          return [
+            ...told.map((goal) => `${goal.id}  ${goal.name}: ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}`), ...(all.length ? [] : ["No goals."]),
+            ...leftOut(all.length - seen.length, "goals"), ...leftOut(told.filter((goal, at) => goal !== seen[at]).length, "lines on what a goal is for"),
+          ].join("\n");
+        },
       }),
       defineTool({
         name: "goal_hands", label: "Read a goal's work", level: "read",
         description: "Say whose hands a goal's work is in now: the user's open todos on it, the ones waiting on someone else and for how long, and the automations you run for it.",
         parameters: Type.Object({ goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }) }),
         describe: (world, params) => said(() => findGoal(world, params.goal).name),
-        execute: (world, params) => said(() => `${formatHands(findGoal(world, params.goal), handsOf(world, options.todos, params.goal))}\n${READ_NOW}`),
+        execute: (world, params) => said(() => {
+          const goal = goalNamed(world, params.goal), { hands, left } = handsTold(world, options.todos, goal.id);
+          return [formatHands(goalTold(world, goal), hands), ...leftOut(left, "of these"), READ_NOW].join("\n");
+        }),
       }),
       defineTool({
         name: "goal_read", label: "Read a goal", level: "read",
@@ -534,7 +545,9 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           const reading = refusing(() => readingOf(world, { library: notes(world).library, todos: options.todos, links: options.links }, params.goal));
           // The web pages are told only when the question came from that goal.
           const webs = reading.open ? await middleWebs(world) : undefined, here = actingTurn(world);
-          const told = here && threadGoal(world, notes(world).library, here.conversationId)?.id === reading.goal.id;
+          const told = here && threadGoal(world, notes(world).library, here.conversationId)?.id === reading.goal.id
+            // The thread's instructions may have left something out, for not knowing who would read them.
+            && !forModel(false, () => readingOf(world, { library: notes(world).library, todos: options.todos, links: options.links }, reading.goal.id)).left;
           return told ? formatOpen(reading, webs) : `${formatReading(reading, webs)}\n${READ_NOW}`;
         },
       }),
@@ -571,9 +584,9 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         }),
         describe: (world, params) => said(() => findGoal(world, params.goal).name),
         execute: (world, params) => said(() => {
-          if (isItemRef(params.part)) return putItem(world, options, findGoal(world, params.goal), params.part);
-          const put = attachPart(world, options.todos, params.goal, params.part);
-          return `Put ${put.part} on ${findGoal(world, put.goal).name}.`;
+          const goal = goalNamed(world, params.goal);
+          if (isItemRef(params.part)) return putItem(world, options, goal, params.part);
+          return `Put ${attachPart(world, options.todos, goal.id, params.part).part} on ${goal.name}.`;
         }),
       }),
       defineTool({
@@ -581,7 +594,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         description: "Have the goal's note (where the user left off, what happened since, what is next) written again now. It is done in the background within a minute; do not write the note yourself.",
         parameters: Type.Object({ goal: Type.String({ description: "The goal's id, or a distinctive part of its name" }) }),
         describe: (world, params) => said(() => findGoal(world, params.goal).name),
-        execute: (world, params) => said(() => { const asked = tidyNow(world, params.goal); return `Asked: the note of ${findGoal(world, asked.goal).name} is being written again.`; }),
+        execute: (world, params) => said(() => { const goal = goalNamed(world, params.goal); tidyNow(world, goal.id); return `Asked: the note of ${goal.name} is being written again.`; }),
       }),
       defineTool({
         name: "goal_detach", label: "Take off a goal", level: "local",
@@ -592,7 +605,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         }),
         execute: (world, params) => said(() => {
           if (!isItemRef(params.part)) return detachPart(world, params.part) ? `Took ${params.part} off its goal.` : `${params.part} is on no goal.`;
-          const goal = params.goal?.trim() ? findGoal(world, params.goal) : askedFrom(world)?.goal;
+          const goal = params.goal?.trim() ? goalNamed(world, params.goal) : askedFrom(world)?.goal;
           return goal ? takeItem(world, options, goal, params.part) : "Say which goal to take it off.";
         }),
       }),
@@ -600,6 +613,11 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     // A goal's main thread (docs/design/desk.md §4.1 2): what Zirma is doing there, with the goal as its files say it
     // now. Any other conversation begun in a goal: which one, and what is not done there. Others get nothing from here.
     talkGuidance: (world, conversationId) => threadWords(world, { library: notes(world).library, todos: options.todos, links: options.links }, lang(world), conversationId) ?? chatWords(world, conversationId),
+    thingsIn: (world, { open }) => { const goal = open?.containerId && listGoals(world).find((one) => one.id === open.containerId); return goal ? ownRefs(goal.folder) : []; },
+    forget: {
+      wrote: wroteGoals,
+      take: (world, work, refs, also) => takeGoals(world, options.notes, (url) => !!options.links?.(world).some((link) => sameUrl(link.url, url)), work, refs, also),
+    },
     jobs: {
       // Keeping each goal ready (docs/design/one-place.md §4.1): the home node asks `due` every half minute.
       tidy: {

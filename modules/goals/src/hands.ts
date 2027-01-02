@@ -25,6 +25,8 @@ export interface TodoLike {
   /** What it says is not for a model to be told from here: it was made from an event of the user's Google Calendar
    * (docs/design/google-mcp.md §2). The user is shown it as ever. */
   unsaid?: boolean;
+  /** What its words come from, by ref: itself, and the event or the page it was made from (told.ts). */
+  from?: readonly string[];
 }
 /** The todo list as the goals read it, finished todos included. */
 export type GoalTodos = (world: World) => readonly TodoLike[];
@@ -44,8 +46,8 @@ export function saidDay(day: string, today: string = localDate()): string {
 }
 
 /** The goal a reference names: its id, or a distinctive part of its name. */
-export function findGoal(world: World, ref: string): GoalSummary {
-  const goals = listGoals(world), needle = ref.trim().toLowerCase();
+export function findGoal(world: World, ref: string, goals: readonly GoalSummary[] = listGoals(world)): GoalSummary {
+  const needle = ref.trim().toLowerCase();
   const byId = goals.find((goal) => goal.id === ref.trim());
   if (byId) return byId;
   const matches = needle ? goals.filter((goal) => goal.name.toLowerCase().includes(needle)) : [];

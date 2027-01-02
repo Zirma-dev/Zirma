@@ -5,7 +5,7 @@
  */
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { GUARDED } from "./account-reads.ts";
+import { GUARDED } from "./account-things.ts";
 import { appendEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { findProject, getProject, ProjectError } from "./projects.ts";

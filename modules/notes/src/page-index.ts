@@ -4,7 +4,7 @@
  * built again from them. */
 import { existsSync, statSync } from "node:fs";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
-import { latestEventSeq, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { carryThing, latestEventSeq, recordDomainEvent, saysOfAccount, type Migration, type World } from "@zirma/module-kit";
 import { isImageName, linkPage, pageRef, parsePage, readableBlock } from "./markdown/index.ts";
 import { bornOf, fingerprint, type Library, LibraryError, parentOf, ZIRMA_DIR, type PageFile } from "./library.ts";
 import type { Material, NotePage, PageDetail } from "./types.ts";
@@ -12,6 +12,8 @@ import { followJots, followPage } from "./follow.ts";
 import { marksOf, pruneMarks } from "./marks.ts";
 import { mediaKind, videoOf } from "./media.ts";
 import { refsOf, writeRefs } from "./refs.ts";
+import { plainWords } from "./layer-store.ts";
+import { pageRefs, refOfPage } from "./told.ts";
 
 export const INDEX_MIGRATIONS: Migration[] = [{
   id: "note:12",
@@ -184,7 +186,7 @@ export function pathResolver(world: World): PageResolver {
   return resolverOf(indexedPages(world), resolvePath);
 }
 
-function indexedPages(world: World): NamedPage[] {
+export function indexedPages(world: World): NamedPage[] {
   return world.db.prepare("SELECT id, title FROM note_pages").all().map((row) => ({ id: row.id as string, title: row.title as string }));
 }
 
@@ -234,6 +236,15 @@ export function currentPage(world: World, id: string): string | null {
   return now !== id && getPage(world, now) ? now : null;
 }
 
+/** Of the pages that are gone, the ones with words that only some AI services may be told (told.ts), by their lines. One
+ * renamed and written in by another app between two looks is no move that can be told from its file, so a new page with a
+ * line of it says what it said. */
+const leftBehind = (world: World, gone: readonly string[]) => gone.filter((id) => saysOfAccount(world, pageRefs(id))).map((id) => ({
+  id, lines: linesOf((world.db.prepare("SELECT body FROM note_text WHERE id = ?").get(id)?.body as string | undefined) ?? ""),
+}));
+const linesOf = (body: string) => new Set(body.split(/\r?\n/).map(plainWords).filter((line) => line.length > 3));
+const sharesLine = (lines: ReadonlySet<string>, text: string) => lines.size > 0 && [...linesOf(readIndexed(text).body)].some((line) => lines.has(line));
+
 function resolveLinks(world: World, pages?: readonly string[]): void {
   const resolve = pageResolver(world);
   const update = world.db.prepare("UPDATE note_links SET resolved = ? WHERE rowid = ?");
@@ -265,6 +276,7 @@ export function indexLibrary(world: World, library: Library, announce = false): 
       if (fp) goneByFp.set(fp, id);
     }
     fillCreated(world, files);
+    const left = leftBehind(world, gone);
     for (const file of files) {
       const was = known.get(file.id);
       if (sameTimes(file, was)) continue;
@@ -287,7 +299,7 @@ export function indexLibrary(world: World, library: Library, announce = false): 
             && !seen.has(folder) && (folder.toLowerCase() === into.toLowerCase() || !existsSync(library.folder(folder)))) {
             followJots(world, { from: folder, to: into, under: false });
           }
-        }
+        } else for (const one of left) if (sharesLine(one.lines, text)) carryThing(world, refOfPage(one.id), refOfPage(file.id));
       }
       writeIndexed(world, file, text);
       changed++;
@@ -295,7 +307,7 @@ export function indexLibrary(world: World, library: Library, announce = false): 
     for (const id of gone) { dropIndexed(world, id); changed++; }
     if (changed || linksPending(world)) finishLinks(world);
     // Read from the folder (another app, a sync service): devices learn of it through the event, and read again.
-    if (changed && announce) recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed } });
+    if (changed && announce) recordDomainEvent(world, { kind: "note.indexed", sameWords: true, subject: "note:library", payload: { changed } });
   });
   return changed;
 }
@@ -393,7 +405,7 @@ export async function syncLibrary(world: World, library: Library, libraryId: str
   if (!active()) return false;
   if (changed || linksPending(world)) world.tx(() => {
     if (linksPending(world)) finishLinks(world);
-    recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed } });
+    recordDomainEvent(world, { kind: "note.indexed", sameWords: true, subject: "note:library", payload: { changed } });
   });
   return true;
 }
@@ -417,7 +429,7 @@ export function tryIndexFiles(world: World, library: Library, ids: readonly stri
     }
     if (files.some(({ before }) => !before)) resolveLinks(world);
     else if (outgoing.length) resolveLinks(world, outgoing);
-    recordDomainEvent(world, { kind: "note.indexed", subject: "note:library", payload: { changed: files.length } });
+    recordDomainEvent(world, { kind: "note.indexed", sameWords: true, subject: "note:library", payload: { changed: files.length } });
   });
   return files.length;
 }

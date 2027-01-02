@@ -6,12 +6,13 @@
  * The goals module does not import the modules those belong to: the code that puts the home node together hands it
  * the little it reads of each (`GoalTodos`, `GoalLinks`). */
 import { readdirSync, type Dirent } from "node:fs";
-import { actingTurn, Refused, type World } from "@zirma/module-kit";
+import { actingTurn, leftOut, mayTell, notNamed, Refused, tellable, type World } from "@zirma/module-kit";
 import type { Library } from "@zirma/module-notes";
 import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markdown";
 import { overviewItems, titleOf } from "./bench-page.ts";
 import { findPage, listGoals, noteIn } from "./domain.ts";
-import { findGoal, handsOf, saidDay, toldTitle, type GoalTodos } from "./hands.ts";
+import { saidDay, toldTitle, type GoalTodos } from "./hands.ts";
+import { goalNamed, goalTold, handsTold, itemTold, ownRefs, pageRefs } from "./told.ts";
 import { MAIN_THREAD, type GoalHands, type GoalSummary, type KeptItem } from "./types.ts";
 
 /** What a browser pane of the Mac app shows, as the goals read it: a web page out in the middle of a goal
@@ -34,8 +35,8 @@ const LINES_MAX = 60;
 
 /** A link saved in Links, as the goals read it: its address, its name, whether the user has looked at it (`unread`,
  * `seen`, `todo`), and what it is looked for by (look.ts): why it was saved, the page's own words for itself, its site
- * and author, and the category it is in. */
-export interface LinkLike { url: string; title: string; state: string; note?: string; description?: string; site?: string; author?: string; topic?: string }
+ * and author, and the category it is in. `from`: what that category's words come from, by ref (told.ts). */
+export interface LinkLike { url: string; title: string; state: string; note?: string; description?: string; site?: string; author?: string; topic?: string; from?: readonly string[] }
 /** The saved links as the goals read them. */
 export type GoalLinks = (world: World) => readonly LinkLike[];
 
@@ -60,6 +61,8 @@ export interface GoalReading {
   pages: string[];
   /** How many pages the folder has beyond the ones listed. */
   more: number;
+  /** How many of all these a model is not told of (told.ts). */
+  left: number;
 }
 
 /** The goal the question being answered was asked from, with the page open there and the panes of the web pages
@@ -110,29 +113,43 @@ function lineOf(item: KeptItem, saved: () => ReadonlyMap<string, LinkLike>, foun
  * question was asked from. */
 export function readingOf(world: World, deps: { library: Library; todos?: GoalTodos; links?: GoalLinks }, ref?: string): GoalReading {
   const here = askedFrom(world);
-  const goal = ref?.trim() ? findGoal(world, ref) : here?.goal;
-  if (!goal) throw new Refused("invalid", "Say which goal: the user is not asking from a goal");
+  const named = ref?.trim() ? goalNamed(world, ref) : here?.goal;
+  if (!named) throw new Refused("invalid", "Say which goal: the user is not asking from a goal");
+  const goal = goalTold(world, named);
   const overview = findPage(deps.library, goal, "overview");
   const widgets = overview ? parsePage(overview.text).blocks.map((source) => widgetOf(source.block)) : [];
   let links: Map<string, LinkLike> | null = null;
   const saved = () => (links ??= new Map((deps.links?.(world) ?? []).map((one) => [one.url, one])));
-  const kept = overview ? overviewItems(deps.library, goal.folder, overview.text).kept : [];
-  const found = widgets.flatMap((widget) => (widget && kindNow(widget.kind) === "links" ? linksOf(widget) : []))
-    .flatMap(({ link }) => (link.found !== undefined && link.to.kind === "web" ? [lineOf({ ...link.to, name: link.name }, saved, link.found)] : []));
+  // An item goes by the name the overview has for it, so it is told where the overview's own words are, and its.
+  let left = 0;
+  const told = <T extends { item: KeptItem; page: string | undefined }>(all: T[]): T[] => all.filter(({ item, page }) => {
+    const may = (page === undefined || mayTell(world, ...ownRefs(page))) && itemTold(world, item);
+    if (!may) left += 1;
+    return may;
+  });
+  const on = (page: string | undefined, items: readonly KeptItem[]) => told(items.map((item) => ({ item, page }))).map((one) => one.item);
+  const kept = on(overview?.id, overview ? overviewItems(deps.library, goal.folder, overview.text).kept : []);
+  const found = told(widgets.flatMap((widget) => (widget && kindNow(widget.kind) === "links" ? linksOf(widget) : []))
+    .flatMap(({ link }) => (link.found !== undefined && link.to.kind === "web" ? [{ item: { ...link.to, name: link.name } as KeptItem, page: overview?.id, why: link.found }] : [])))
+    .map(({ item, why }) => lineOf(item, saved, why));
   const line = (item: KeptItem) => lineOf(item, saved);
   // Not listed as pages: the goal's own file, its overview, and the note Zirma keeps there; and
   // its workbenches, which say what is on them and hold no words.
   const note = noteIn(deps.library, goal.folder);
   const own = new Set([goal.page, ...(overview ? [overview.id] : []), ...(note ? [note.id] : []), ...goal.benches.map((bench) => bench.page)]);
-  const all = pagesUnder(deps.library, goal.folder).filter((id) => !own.has(id));
+  const pages = tellable(world, pagesUnder(deps.library, goal.folder).filter((id) => !own.has(id)), pageRefs), all = pages.told;
+  const benches = tellable(world, goal.benches.filter((bench) => !bench.archived), (bench) => ownRefs(bench.page));
+  const { hands, left: work } = handsTold(world, deps.todos, goal.id);
+  const beside = benches.told.map((bench) => ({ name: bench.name || titleOf(bench.page), holds: on(undefined, bench.items).map(line) }));
   return {
     goal, overview: overview?.id ?? null,
-    next: todoLines(handsOf(world, deps.todos, goal.id)),
+    next: todoLines(hands),
     links: [...kept.filter((item) => item.kind !== "page").map(line), ...found],
     borrowed: kept.filter((item) => item.kind === "page").map(line),
-    benches: goal.benches.filter((bench) => !bench.archived).map((bench) => ({ name: bench.name || titleOf(bench.page), holds: bench.items.map(line) })),
+    benches: beside,
     open: here && here.goal.id === goal.id ? here.open : null,
     pages: all.slice(0, READING_PAGES), more: Math.max(0, all.length - READING_PAGES),
+    left: left + work + pages.left + benches.left + Number(goal !== named),
   };
 }
 
@@ -175,8 +192,9 @@ export function formatOpen(reading: GoalReading, webs: MiddleWebs = NO_WEBS): st
   ].join("\n");
 }
 
-/** The goal as a model reads it. Pages are named as the notes' tools take them. */
-export function formatReading(reading: GoalReading, webs: MiddleWebs = NO_WEBS): string {
+/** The goal as a model reads it. Pages are named as the notes' tools take them. `asked`: in instructions, written before
+ * anyone knows which service reads them, the tool that tells what is left out. */
+export function formatReading(reading: GoalReading, webs: MiddleWebs = NO_WEBS, asked?: string): string {
   const { goal } = reading;
   const lines = [`${goal.name} (${goal.id}): ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}${goal.state === "active" ? "" : " (put away by the user)"}`, ...openLines(reading, webs)];
   const list = (name: string, holds: readonly string[]) => {
@@ -191,5 +209,7 @@ export function formatReading(reading: GoalReading, webs: MiddleWebs = NO_WEBS):
     ? `Pages in the folder (${reading.pages.length + reading.more}): ${reading.pages.map((page) => `${titleOf(page)} [page:${page}]`).join("; ")}${reading.more ? `; and ${reading.more} more` : ""}`
     : "No other pages in the folder.");
   lines.push("Read or change a page with the notes' tools, by the path in [page:…].");
+  const what = `${reading.left === 1 ? "thing" : "things"} on this goal`;
+  lines.push(...(asked ? notNamed(reading.left, what, asked) : leftOut(reading.left, what)));
   return lines.join("\n");
 }

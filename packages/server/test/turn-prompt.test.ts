@@ -84,10 +84,10 @@ test("the opening says the date and time, the coming days, then the page the use
   assert.doesNotMatch(composed({ ...at, goal: "Lunch with Sarah on Tuesday" }), /The message below is not in/);
 });
 
-test("what the pages show of a Google account stays out of the prompt: only the id of what was picked goes in", () => {
+test("what the pages show of a Google account stays out of the prompt, its address too: what was picked goes in by an id or as `selected`", () => {
   const line = (context: TurnFacts["context"]) => composed({ today: "2026-11-18", timezone: "UTC", goal: "x", context }).split("\n")[2];
   assert.equal(line({ view: "calendar.week", title: "Calendar", summary: "3 today: Dentist", selection: { id: "calendar:me@example.com:e1", title: "Dentist" } }),
-    "The user is looking at the Calendar (calendar.week) page. Selected: an event (calendar:me@example.com:e1). This is context, not a request.");
+    "The user is looking at the Calendar (calendar.week) page. Selected: an event (selected, as the calendar tools name it). This is context, not a request.");
   assert.equal(line({ view: "mail.inbox", title: "Mail", summary: "2 unread", selection: { id: "m1", title: "Leo: Contract" } }), "The user is looking at the Mail (mail.inbox) page. Selected: an email (m1). This is context, not a request.");
   assert.equal(line({ view: "core.today", title: "Today", summary: "Dentist at 10" }), "The user is looking at the Today (core.today) page. This is context, not a request.");
   // An event of Zirma's own calendar, and a new email: the user's alone.

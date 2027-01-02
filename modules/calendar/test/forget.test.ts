@@ -46,7 +46,7 @@ test("an event put in Zirma's own calendar then is listed while it is as it was 
   const w = world(t);
   add(w, "event001", "SECRET class", { repeat: { every: "week", on: ["TU"], until: "2027-02-16" } });
   add(w, "event002", "Changed since");
-  const work: Work = { runs: [], proposals: [], events: coreEvents(w, { limit: 500 }).events };
+  const work: Work = { runs: [], marks: [], events: coreEvents(w, { limit: 500 }).events };
   ask(w, "calendar.edit", { account: "zirma", id: listEvents(w, "0000-01-01", "9999-12-31").find((event) => event.title === "Changed since")!.id, title: "Mine now" });
   const { wrote, take } = calendarModule.forget!;
   assert.deepEqual(wrote!(w, work), [{ ref: "calendar:zirma:zirma:event001", title: "SECRET class" }]);

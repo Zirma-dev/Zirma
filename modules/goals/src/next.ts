@@ -4,6 +4,7 @@
 import { eventsAbout, newId, proposeChange, recordDomainEvent, Refused, wholeOf, withdrawProposals, type World } from "@zirma/module-kit";
 import { NEXT_OP, type Lang } from "./domain.ts";
 import { attachPart, handsOf, type GoalTodos } from "./hands.ts";
+import { handsTold } from "./told.ts";
 import type { GoalSummary } from "./types.ts";
 
 /** The most a list has: it is what comes next, not a plan. */
@@ -26,7 +27,7 @@ const plain = (title: string) => title.toLowerCase().replace(/[\s\p{P}]+/gu, "")
 
 /** Proposes a list, in the place of one still waiting. Answers what the model reads back. */
 export function proposeNext(world: World, todos: GoalTodos | undefined, lang: Lang, goal: GoalSummary, said: readonly NextTodo[]): string {
-  const hands = handsOf(world, todos, goal.id), there = new Set([...hands.mine, ...hands.others].map((one) => plain(one.title)));
+  const { hands } = handsTold(world, todos, goal.id), there = new Set([...hands.mine, ...hands.others].map((one) => plain(one.title)));
   const steps = new Map<string, NextTodo>();
   for (const { title, due, at } of said) {
     const name = title.replace(/\s+/g, " ").trim();
@@ -54,7 +55,7 @@ export function addNext(world: World, todos: GoalTodos | undefined, list: GoalTo
   return world.tx(() => {
     const { id: todo } = list.add(world, { title: input.title, ...(input.due ? { due: input.due, ...(input.at ? { at: input.at } : {}) } : {}) });
     attachPart(world, todos, input.id, `todo:${todo}`);
-    if (input.mark) recordDomainEvent(world, { kind: "goal.next_added", subject: listRef(input.mark), payload: { goal: input.id, todo } });
+    if (input.mark) recordDomainEvent(world, { kind: "goal.next_added", sameWords: true, subject: listRef(input.mark), payload: { goal: input.id, todo } });
     return { todo };
   });
 }
@@ -92,7 +93,7 @@ export function takeNext(world: World, todos: GoalTodos | undefined, list: GoalT
       taken++;
     }
     const answer = { taken, kept: added.length - taken };
-    if (added.length) recordDomainEvent(world, { kind: "goal.next_taken", subject, payload: answer });
+    if (added.length) recordDomainEvent(world, { kind: "goal.next_taken", sameWords: true, subject, payload: answer });
     return answer;
   });
 }

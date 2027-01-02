@@ -5,9 +5,10 @@
  * overview to show and to take the line back. The first line is written at once, and its turn's event keeps what stood
  * there. Any line after that, because the goal is another now or the one there is too long, waits under its turn for the
  * user's yes (`setLine` is the step). */
-import { proposalsOf, proposeChange, recordDomainEvent, refusedSteps, saidHere, withdrawProposals, type SaidHere, type World } from "@zirma/module-kit";
+import { leftOut, proposalsOf, proposeChange, recordDomainEvent, refusedSteps, saidHere, withdrawProposals, type SaidHere, type World } from "@zirma/module-kit";
 import type { NotesPages } from "@zirma/module-notes";
 import { goalDetail, hashOf, LINE_OP, updateGoal, type Lang } from "./domain.ts";
+import { fileTold } from "./told.ts";
 import { WORDS_MAX, type GoalDetail, type GoalLine, type GoalSummary } from "./types.ts";
 
 export const WORDED = "goal.worded";
@@ -63,6 +64,7 @@ export function keepPurpose(world: World, notes: NotesPages, lang: Lang, { id }:
   const goal = goalDetail(world, notes.library(world).library, id), was: GoalLine = { sentence: goal.sentence, words: goal.words };
   const said = saidHere(world);
   if (!said?.asked) return "Not kept: only what the user says here is.";
+  if (was.sentence && !fileTold(world, goal)) return ["Not kept: there is a line already.", ...leftOut(1, "line")].join(" ");
   // What stands there already is the user's too: a shorter line can be made of it.
   const words = [exactWords(said, input.words), was.words, was.sentence].find((one) => one && plain(one).includes(plain(input.words)));
   if (!words || !plain(input.words)) return "Not kept: these are not the user's own words. Copy the part of their message that says what this is for, exactly as they wrote it.";

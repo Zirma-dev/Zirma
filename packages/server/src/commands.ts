@@ -74,8 +74,8 @@ const Said = Type.String({ pattern: "\\S" });
 const OPS: readonly HarnessOp[] = [
   // What a service asked the user before it makes a change (core outbound.ts). Nothing goes back but that it was taken.
   define({
-    name: "outbound.answer", input: Type.Object({ id: Id, choice: Type.String({ minLength: 1, maxLength: 100 }) }),
-    run(home, { id, choice }) { answerOutbound(home.world, id, choice); return { ok: true }; },
+    name: "outbound.answer", input: Type.Object({ id: Id, choice: Type.String({ minLength: 1, maxLength: 100 }), asked: Type.Optional(Type.Integer({ minimum: 1 })) }),
+    run(home, { id, choice, asked }) { answerOutbound(home.world, id, choice, asked); return { ok: true }; },
   }),
   // Preferences that are not secrets (the language, the default model). What a patch may hold is the core's to say.
   define({

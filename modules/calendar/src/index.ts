@@ -264,7 +264,7 @@ export const calendarModule = defineModule({
       parameters: Type.Object({
         from: Day("First day, YYYY-MM-DD; today if left out"),
         to: Day("Last day, YYYY-MM-DD, at most 35 days after from; a week from `from` if left out"),
-        event: Type.Optional(Type.String({ minLength: 1, maxLength: 1500, description: "Instead of days: an event's id, to read that one alone, with its notes" })),
+        event: Type.Optional(Type.String({ minLength: 1, maxLength: 1500, description: "Instead of days: an event's id, to read that one alone, with its notes; `selected` for the one picked on the page the message came from" })),
       }),
       describe: (_world, params) => [params.from, params.to].filter(Boolean).join(" – "),
       async execute(world, params, reach) {
@@ -277,7 +277,7 @@ export const calendarModule = defineModule({
         const text = describeEvents(seen, from, to);
         // What it read of today, for the run's record: only when the listing has today and every account was read.
         const today = localDate();
-        if (today < from || today > to || !seen.calendars.length || seen.unread.length) return text;
+        if (today < from || today > to || !seen.calendars.length || seen.unread.length || seen.left) return text;
         return { text, sources: { calendar: daySources(seen.events, today) } };
       },
     }),

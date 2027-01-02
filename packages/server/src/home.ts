@@ -34,6 +34,8 @@ import type { ConnectorSearch } from "./web/connectors.ts";
 const CLOCK_MS = 30_000;
 const TIDY_AFTER_MS = 60_000;
 const TIDY_EVERY_MS = 24 * 3600_000;
+/** How often what was to go with an account, and was on a disk that was not there, is looked for again. */
+const TAKE_AGAIN_MS = 5 * 60_000;
 
 export interface HomeOptions {
   dataDir: string;
@@ -237,6 +239,18 @@ export function openHome(options: HomeOptions): Home {
   // The modules' snapshots, kept until something could have changed them; a pass writes without always saying so.
   const snapshots = keepSnapshots({ world, modules: options.modules, verify: options.verifySnapshots ?? true, log: options.log });
   const passes = modulePasses({ world, modules: options.modules, services: options.services, log: options.log, onPass: snapshots.touch });
+  // What goes with an account that is disconnected; what could not be reached then is tried again now and then.
+  const forgetter = accountForgetter({
+    world, modules: options.modules, engine: options.engine, settled: passes.settled, log: options.log ?? (() => {}),
+    connected: (account) => !!options.services?.().google?.accounts().some((one) => one.email === account),
+  });
+  const takeLeft = () => {
+    if (!world.db.isOpen) return;
+    try { forgetter.again(); } catch (error) { options.log?.(`google: what was to go with an account is still there: ${error instanceof Error ? error.message : String(error)}`); }
+  };
+  const taking = setInterval(takeLeft, TAKE_AGAIN_MS);
+  taking.unref();
+  takeLeft();
   // Who tells the user about a notice, where and when: decided here, once, for every device.
   const outlets = new Outlets();
   const reaches: Array<() => Reach[]> = [];
@@ -269,12 +283,13 @@ export function openHome(options: HomeOptions): Home {
     snapshot: snapshots.read,
     changed: snapshots.touch,
     deliver: passes.deliver,
-    forgetter: accountForgetter({ world, modules: options.modules, engine: options.engine, settled: passes.settled, log: options.log ?? (() => {}) }),
+    forgetter,
     idle: () => current,
     close() {
       clearInterval(clock);
       clearTimeout(firstTidy);
       clearInterval(tidying);
+      clearInterval(taking);
       archives.close();
       passes.close();
       snapshots.close();

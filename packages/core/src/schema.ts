@@ -564,8 +564,13 @@ ALTER TABLE core_outbound ADD COLUMN answer TEXT CHECK (answer IS NULL OR length
 `,
 }, {
   // Which conversations were told something of a connected account, from which run on, and whether only an AI service on
-  // the list may be given their words since (account-reads.ts, docs/design/google-mcp.md §3). `cleared`: what was read,
-  // and what was answered from then on, is gone.
+  // the list may be given their words since (account-reads.ts, docs/design/google-mcp.md §3). A row goes once what was
+  // read, and what was answered from then on, is gone: a later turn there is none of this, until it reads again.
+  // core_account_work: what was done among the user's things in the meantime, by ids alone, for as long as the user has
+  // not said what of it goes (`decided` 0), or said so and it could not be reached yet (`decided` 1, with what goes as
+  // `take`; account-clear.ts).
+  // core_account_things: what was written in a guarded conversation, kept to the same services (account-things.ts).
+  // core_account_shown: what else shows words of those (`ref` has words of `source`), for as long as `source` is kept so.
   id: "core:47",
   sql: `
 CREATE TABLE core_account_reads (
@@ -574,9 +579,27 @@ CREATE TABLE core_account_reads (
   first_run_id TEXT NOT NULL,
   guarded INTEGER NOT NULL CHECK (guarded IN (0, 1)),
   read_at TEXT NOT NULL,
-  cleared INTEGER NOT NULL DEFAULT 0 CHECK (cleared IN (0, 1)),
   PRIMARY KEY (conversation_id, account)
 ) STRICT;
 CREATE INDEX core_account_reads_account ON core_account_reads(account);
+CREATE TABLE core_account_work (
+  account TEXT NOT NULL CHECK (length(account) BETWEEN 1 AND 320),
+  kind TEXT NOT NULL CHECK (kind IN ('run', 'mark', 'event', 'take')),
+  id TEXT NOT NULL,
+  decided INTEGER NOT NULL DEFAULT 0 CHECK (decided IN (0, 1)),
+  PRIMARY KEY (account, kind, id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE core_account_things (
+  ref TEXT NOT NULL CHECK (length(ref) BETWEEN 3 AND 1100),
+  account TEXT NOT NULL CHECK (length(account) BETWEEN 1 AND 320),
+  run_id TEXT NOT NULL,
+  PRIMARY KEY (ref, account)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE core_account_shown (
+  ref TEXT NOT NULL CHECK (length(ref) BETWEEN 3 AND 1100),
+  source TEXT NOT NULL CHECK (length(source) BETWEEN 3 AND 1100),
+  PRIMARY KEY (ref, source)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX core_account_shown_source ON core_account_shown(source);
 `,
 }];

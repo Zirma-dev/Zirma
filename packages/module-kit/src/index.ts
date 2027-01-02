@@ -6,14 +6,15 @@
  * trusting its code. Third parties extend Zirma through MCP and skills instead.
  */
 import {
-  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, sessionPermissions, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type ViewContext, type World,
+  ASSISTANT_ACTOR, coreContext, inSight, mayTell, tellable, getProposal, getRun, openProposal, runCommand, sameProposal, sessionPermissions, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type ViewContext, type World,
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
   addArea, deleteAreaRow, describeAreas, listAreas, type Area, type ToolAnswer,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
   askOutbound, claimOutbound, finishOutbound, retryOutbound, type Outbound, type OutboundQuestion,
-  type ReminderEvent, type ReminderTodo, type ReminderMail, type RefusalCode, type Work, type Wrote,
+  type ReminderEvent, type ReminderTodo, type ReminderMail, type RefusalCode, type Work, type Written,
 } from "@zirma/core";
 import type { FileKind } from "@zirma/core";
+import { accountAliases } from "./aliases.ts";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 
@@ -36,21 +37,22 @@ export {
   recordDomainEvent, changedFields, lastChangesOf, withDefaultActor, newId, localDate, localTime, localStamp, pad2, ASSISTANT_ACTOR, type AssistantActor,
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
-  enqueueOutbound, listOutbound, asksUser,
+  enqueueOutbound, listOutbound, asksUser, OUTBOUND_MAX_ATTEMPTS,
   getProposal, proposalsOf, amendProposal, withdrawProposals, withdrawModuleProposals, sameProposal, refusedSteps, ProposalStateError,
   saidHere, whenSaid, plainSaid, type SaidHere,
   carryTicket, closeTicket, doneTicket, getTicket, latestTicket, retryAt, ticketOf, TICKET_KEY, type JobTicket, type TicketEnding,
-  MAX_GOAL, actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, carryAccountReads, hasReadAccount, isGuarded, SCOPE_PAGES, type Scope, assistantNameOf,
+  MAX_GOAL, actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, mayTell, mayTellChat, inSight, tellable, writtenBy, carryThing, alsoShows, nowShows, saysOfAccount, thingGone, namedRef, nameRef, ownWords, withWordsOf, wordsIn, forModel, addressRef, carryAccountReads, hasReadAccount, isGuarded, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
   listAutomations, listAutomationRuns, automationName, switchAutomation, type AutomationView,
   eventsAbout, latestEventSeq, containerOf, conversationsAbout, type CoreEvent, type ThingConversation,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn, defaultMailbox, mailboxNames,
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
-  forgetEvents, forgetReminders, type Work, type Wrote,
+  forgetEvents, forgetReminders, saidBefore, writtenSince, type Work, type Written, type Wrote,
   REFUSAL_CODES, type RefusalCode,
 } from "@zirma/core";
 export { most } from "./most.ts";
+export { accountAliases, type Aliases } from "./aliases.ts";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";
 
 /** How much consent an operation needs (ARCHITECTURE.md §5.2). `external` changes something outside Zirma (the
@@ -105,6 +107,9 @@ export interface JobRun {
   /** What the run is for (a page's id, a save's id); left out for a job about everything (a weekly pass). A newer run
    * of the job for the same thing closes the ticket of the one before. */
   subject?: string | null;
+  /** The user's things the request speaks of, by name or with their words (`<module>:<id>`): with one that says something
+   * of a guarded account, only a service on the list may do the job (core `askWith`). */
+  about?: readonly string[];
   /** Record the run id and its ticket's id synchronously in the transaction that queues it, with what the module
    * keeps for the run: a start that fails then leaves nothing behind. Throw to roll back all.
    * When the home node found the run due (`ModuleJob.due`) and it was refused before it started, this is called once
@@ -233,6 +238,9 @@ export interface ZirmaModule {
    * guidance. Null for any other conversation, which is most. Asked as each run in a conversation starts; the
    * assistant stays the one assistant, with the same tools. */
   talkGuidance?(world: World, conversationId: string): string | null;
+  /** What a message's context carries words of that only the module can tell, by ref: what one of its things was made from,
+   * the folder a goal it names is. Whoever is asked with them is asked as with the thing itself (core `askWith`). */
+  thingsIn?(world: World, context: ViewContext): readonly string[];
   /** Work the module has a model do in the background, each under a profile of its own (`<module>-<job>`): what the
    * run is told it is, and the only tools it gets. Nobody is there (unattended), so only `read` and `local` tools are
    * bound; a job's tools are offered to no other run. Started by the home node when the job says it is due
@@ -253,11 +261,13 @@ export interface ZirmaModule {
   forget?: {
     /** The account is gone: what the module keeps of it, and made of that by itself, goes. */
     account?(world: World, account: string): void;
-    /** What Zirma wrote in this work that is still here, for the user to say which of it they keep as their own. */
-    wrote?(world: World, work: Work): Wrote[];
-    /** Takes these away (by the refs `wrote` gave), and what is kept of them. One the user has written in since stays,
-     * with what it said before gone: `wrote` still lists it. */
-    take?(world: World, work: Work, refs: ReadonlySet<string>): void;
+    /** What Zirma wrote in this work that is still here, or changed the words of, for the user to say which of it they keep
+     * as their own. What is not listed is not theirs to say, and is told to the same AI services as before. */
+    wrote?(world: World, work: Work): Written[];
+    /** Takes these away (by the refs `wrote` gave), and what is kept of them; what was there before says again what it
+     * said. One the user has written in since stays, with what it said before gone: `wrote` still lists it. The modules
+     * are asked in their order, each with all that goes; `also`: the other refs of that (`Written`). */
+    take?(world: World, work: Work, refs: ReadonlySet<string>, also?: ReadonlySet<string>): void;
   };
   /** A run has just proposed these steps (any module's), replacing the steps of `replaced` if it corrects earlier
    * proposals. A module may act on them at once (a proposed meeting goes on the todo list) and say what it did in
@@ -329,7 +339,10 @@ export type Delivered =
   /** No clear answer: the service could not be reached, or answered with an error of its own. It may or may not
    * have happened. What that means is the queue's rule, not the module's: a change that is safe to deliver again
    * waits for the next pass; one that is not (an email) is marked unknown, and the user is asked to check. */
-  | { state: "unclear"; error: string };
+  | { state: "unclear"; error: string }
+  /** The same, and the module has looked as far as it can: trying again could do it twice, so nothing more is done and
+   * the user is asked to check. */
+  | { state: "unknown"; error: string };
 
 /** What a service's answer that is not a success says about a change, the same for every module: a refusal (4xx)
  * did not happen, and asking again would get the same no, so it `failed`. A server's error (5xx) may or may not have
@@ -381,11 +394,30 @@ export const aiMay = (services: ModuleServices, account: string, capability: str
 export interface Unread { account: string; why: "off" | "reconnect" | "unlisted" | "failed"; error?: string }
 /** What a model on a service that is not on the list is told of what it may not know. */
 export const UNLISTED = "Google data that comes through Zirma's own Google connection is kept from the AI service you run on, as it is not one Zirma knows never to train on it. Say so: the user can ask again in a new conversation with a model through an API key of Anthropic, OpenAI, xAI or OpenRouter, or connect Google with a client of their own. With a ChatGPT plan signed in as OpenAI Codex, they can turn training off in ChatGPT, say so in Settings → Accounts, and ask again right here.";
+/** What a model on such a service is told where things were left out (core `mayTell`): that there are more, and why. */
+export const leftOut = (count: number, what: string): string[] => (count
+  ? [`${count} more ${what} not shown to you: you wrote or changed ${count === 1 ? "it" : "them"} knowing something of the user's Google account. ${UNLISTED}`] : []);
+/** The same in instructions and requests, written before anyone knows which service reads them. `with`: what tells them. */
+export const notNamed = (count: number, what: string, tool: string): string[] => (count
+  ? [`${count} more ${what} not named here, as you wrote or changed ${count === 1 ? "it" : "them"} knowing something of the user's Google account; ${tool} says whether you may be told.`] : []);
+/** The one of `items` a call names, as `find` finds it, now told to the model. What it may not be told of is not there
+ * for it, by its id or by its words; a refusal says that there are such. */
+export function theOneTold<T>(world: World, items: readonly T[], refsOf: (item: T) => readonly string[], what: string, find: (among: T[]) => T): T {
+  const among = inSight(world, items, refsOf);
+  try {
+    const found = find(among);
+    mayTell(world, ...refsOf(found));
+    return found;
+  } catch (error) {
+    if (!(error instanceof Refused) || among.length === items.length) throw error;
+    throw new Refused(error.code, [error.message, ...leftOut(items.length - among.length, what)].join(" "), error.detail, error.status);
+  }
+}
 /** What a model is told of an account that was not read. `what`: what of it, "calendar" or "mail". */
 export function unreadWords(unread: Unread, what: string): string {
   if (unread.why === "off") return `Not read: ${unread.account}. The user has not let you see this account's ${what}; they can turn on ${AI_SWITCH} for it in Settings → Accounts.`;
   if (unread.why === "reconnect") return `Not read: ${unread.account}. Google no longer lets you in; the user can turn ${AI_SWITCH} off and on again for it in Settings → Accounts.`;
-  if (unread.why === "unlisted") return `Not read: ${unread.account}. ${UNLISTED}`;
+  if (unread.why === "unlisted") return `Not read: the user's Google ${what}. ${UNLISTED}`;
   return `Not read: ${unread.account} (${unread.error}).`;
 }
 /** Opens one of Google's servers for an AI at each account the user let it in to, and answers what each came to, with the
@@ -745,8 +777,26 @@ export function sessionGuidance(world: World, modules: readonly ZirmaModule[]): 
   return modules.map((module) => module.session?.guidance(world)).filter(Boolean).join("\n\n");
 }
 
+/** One call of a tool by a model: a refusal is its words (docs/design/refusals.md §3.1), and an account goes by its alias
+ * both ways where the model's service may not know it (aliases.ts). */
+function calledBy(services: ServicesNow, listed: boolean, params: Record<string, unknown>, work: (params: Record<string, unknown>) => string | ToolAnswer | Promise<string | ToolAnswer>): string | ToolAnswer | Promise<string | ToolAnswer> {
+  const aliases = accountAliases(services(false));
+  const hide = (answer: string | ToolAnswer): string | ToolAnswer => (listed ? answer : typeof answer === "string" ? aliases.hide(answer) : { ...answer, text: aliases.hide(answer.text) });
+  const failed = (error: unknown) => {
+    if (error instanceof Error && !(error instanceof Refused) && !listed) error.message = aliases.hide(error.message);
+    return hide(refusedWords(error));
+  };
+  try {
+    const answer = work(aliases.reveal(params));
+    return answer instanceof Promise ? answer.then(hide).catch(failed) : hide(answer);
+  } catch (error) {
+    return failed(error);
+  }
+}
+
 function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLevel[], services: ServicesNow = () => ({})): RunTool {
   const parse = (params: Record<string, unknown>) => checked(tool.parameters, params, `parameters for ${tool.name}`);
+  const revealed = (params: Record<string, unknown>) => accountAliases(services(false)).reveal(params);
   const safely = (text: () => string | undefined) => { try { return text(); } catch { return undefined; } };
   const runTool: RunTool = {
     name: tool.name,
@@ -756,18 +806,13 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
     // A refusal is the model's to read, in its words, as any answer is (docs/design/refusals.md §3.1).
     execute: (params, signal, context) => {
       const listed = context?.listed === true;
-      try {
-        const answer = tool.execute(world, parse(params), { services: services(listed), signal, listed });
-        return answer instanceof Promise ? answer.catch(refusedWords) : answer;
-      } catch (error) {
-        return refusedWords(error);
-      }
+      return calledBy(services, listed, params, (given) => tool.execute(world, parse(given), { services: services(listed), signal, listed }));
     },
-    ...(tool.describe ? { describe: (params) => safely(() => tool.describe!(world, parse(params))) ?? "" } : {}),
+    ...(tool.describe ? { describe: (params) => safely(() => tool.describe!(world, parse(revealed(params)))) ?? "" } : {}),
     ...(tool.needsUser ? { needsUser: true } : {}),
   };
   if (!levels.includes(tool.level)) {
-    runTool.permission = (params) => safely(() => tool.confirm?.(world, parse(params))) ?? `${tool.label}？`;
+    runTool.permission = (params) => safely(() => tool.confirm?.(world, parse(revealed(params)))) ?? `${tool.label}？`;
   }
   return runTool;
 }
@@ -857,6 +902,10 @@ export function moduleTalkGuidance(world: World, modules: readonly ZirmaModule[]
     .filter(Boolean).join("\n\n");
 }
 
+/** What the modules say a message's context carries words of (`ZirmaModule.thingsIn`). One that cannot say stops the
+ * message: whom it may go to is then not known. */
+export const moduleThingsIn = (world: World, modules: readonly ZirmaModule[], context: ViewContext): string[] => modules.flatMap((module) => module.thingsIn?.(world, context) ?? []);
+
 /** Removes one of the user's areas, and moves what every module had in it to `moveTo` or to no area, at once. */
 export function removeArea(world: World, modules: readonly ZirmaModule[], id: string, moveTo: string | null = null): Area {
   return world.tx(() => {
@@ -909,7 +958,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[], se
         }, { description: tool.description }))), { minItems: 1, maxItems: 20 }),
       }) as unknown as Record<string, unknown>,
       describe: (params) => String(params.title ?? "").slice(0, 120),
-      async execute(params, signal, context) {
+      execute: (given, signal, context) => calledBy(services, context?.listed === true, given, async (params) => {
         const calls = Array.isArray(params.calls) ? params.calls as Array<{ tool?: unknown; params?: unknown }> : [];
         if (!calls.length) return "Give at least one call to propose.";
         const steps: ProposalStep[] = [];
@@ -945,7 +994,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[], se
         });
         // The steps as the user reads them: what they add (an overlap with another event, say) is for the reply too.
         return `Proposed "${proposal.title}" (${steps.length} step${steps.length > 1 ? "s" : ""}). It waits on the user's Today page for their decision; nothing has changed yet.${replaced}\nSteps: ${steps.map((step) => step.preview).join(" | ")}${done.length ? `\n${done.join("\n")}` : ""}`;
-      },
+      }),
     });
   }
   // The user's automations, so "every Monday morning, go over my todos" can be said, not only clicked.
@@ -965,13 +1014,17 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[], se
     `results ${automation.layout === "sections" ? "in sections" : "as text"}, ${automation.keep === "latest" ? "only the latest kept" : "all kept"}, ${automation.notify === "changes" ? "told only on changes" : "told every time"}, ${automation.continueLast ? "given the last result" : "starts fresh"}`,
     ...(automation.goal ? [`does: ${automation.goal}`] : []),
   ].join(" | ");
+  const automationRefs = (automation: AutomationView) => [`automation:${automation.id}`];
   const attempt = (action: () => string) => { try { return action(); } catch (error) { return `Not done: ${(error as Error).message}`; } };
   tools.push({
     name: "automation_list",
     label: "Automations",
     description: "List the user's automations (what you do on your own on a schedule, like the morning brief): id, name, when, on or off, what each does.",
     parameters: Type.Object({}) as unknown as Record<string, unknown>,
-    execute: () => listAutomations(world).map(sayAutomation).join("\n") || "No automations.",
+    execute: () => {
+      const { told, left } = tellable(world, listAutomations(world), automationRefs);
+      return [...told.map(sayAutomation), ...(told.length || left ? [] : ["No automations."]), ...leftOut(left, "automations")].join("\n");
+    },
   }, {
     name: "automation_add",
     label: "New automation",
@@ -1007,8 +1060,11 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[], se
     }) as unknown as Record<string, unknown>,
     describe: (params) => String(params.id ?? ""),
     execute: (params) => attempt(() => {
-      const current = listAutomations(world).find((automation) => automation.id === params.id);
-      if (!current) return `No automation ${String(params.id)}. Use automation_list.`;
+      const current = theOneTold(world, listAutomations(world), automationRefs, "automations", (among) => {
+        const found = among.find((automation) => automation.id === params.id);
+        if (!found) throw new Refused("missing", `No automation ${String(params.id)}. Use automation_list.`);
+        return found;
+      });
       const changed = updateAutomation(world, current.id, {
         ...(params.name !== undefined ? { name: params.name } : {}),
         ...(params.goal !== undefined ? { goal: params.goal } : {}),
@@ -1025,7 +1081,10 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[], se
     label: "Areas",
     description: "List the user's areas (the parts of life their todos and link topics belong to): id and name, in their order.",
     parameters: Type.Object({}) as unknown as Record<string, unknown>,
-    execute: () => listAreas(world).map((area) => `${area.id}: ${area.name}`).join("\n") || "The user has no areas.",
+    execute: () => {
+      const { told, left } = tellable(world, listAreas(world), (area) => [`area:${area.id}`]);
+      return [...told.map((area) => `${area.id}: ${area.name}`), ...(told.length || left ? [] : ["The user has no areas."]), ...leftOut(left, "areas")].join("\n");
+    },
   }, {
     name: "area_add",
     label: "New area",
@@ -1067,8 +1126,8 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[], se
     }) as unknown as Record<string, unknown>,
     describe: (params) => listPreferences(world).find((preference) => preference.id === params.id)?.text.slice(0, 80) ?? "",
     execute: (params) => attempt(() => {
-      const gone = removePreference(world, String(params.id), ASSISTANT_ACTOR);
-      return `Removed: ${gone.text}.`;
+      const told = mayTell(world, `preference:${String(params.id)}`), gone = removePreference(world, String(params.id), ASSISTANT_ACTOR);
+      return `Removed: ${told ? gone.text : gone.id}.`;
     }),
   });
   const views = modules.flatMap((module) => (module.views ?? []).map((view) => ({ key: `${module.id}.${view.id}`, module: module.id, view: view.id, title: view.title })));

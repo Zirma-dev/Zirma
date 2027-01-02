@@ -17,13 +17,15 @@ const ofDay = (time: Item["start"]) => Date.parse(time?.dateTime ?? `${time?.dat
 
 /** `capabilities`: what the user let Zirma's AI do in each account; what the account does, if left out. `answers`: what is
  * said to the changes, in turn; the change as made when there is none left. `now`: an event as Google has it by the time
- * one is asked for. `asks`: what Google asks before every change. */
+ * one is asked for. `asks`: what Google asks before every change. `lost`: how many new events it makes without the answer
+ * arriving. What it made is in its calendar from then on, when it was made with it, as in the real one. */
 export function aiOver(google: GoogleService, options: {
-  capabilities?: readonly string[]; broken?: boolean; answers?: Array<Error | Record<string, unknown>>; now?: Record<string, Item>; asks?: string; down?: Error;
+  capabilities?: readonly string[]; broken?: boolean; answers?: Array<Error | Record<string, unknown>>; now?: Record<string, Item>; asks?: string; lost?: number; down?: Error;
 } = {}): AiGoogle {
   const calls: AiGoogle["calls"] = [];
   const answers = [...(options.answers ?? [])];
-  let made = 0;
+  let made = 0, lost = options.lost ?? 0;
+  const added: Array<{ calendarId: string; event: Item }> = [];
   return {
     calls,
     changes: () => calls.filter((call) => !READS.includes(call.tool)).map(({ tool, params }) => ({ tool, params })),
@@ -33,7 +35,7 @@ export function aiOver(google: GoogleService, options: {
       const session = await google.session(email);
       const items = async (calendarId: string) => {
         const listed = ((await session.get(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`)).items as Item[] | undefined) ?? [];
-        return listed.map((item) => {
+        return [...listed, ...added.filter((one) => one.calendarId === calendarId).map((one) => one.event)].map((item) => {
           const { etag: _etag, hangoutLink, ...event } = { ...item, ...options.now?.[item.id ?? ""] } as Item & { etag?: string; hangoutLink?: string };
           return { ...event, ...(hangoutLink ? { conferenceUrl: hangoutLink } : {}) } as Item;
         });
@@ -60,10 +62,15 @@ export function aiOver(google: GoogleService, options: {
         if (answer) return answer;
         const event = (await items(calendarId)).find((item) => item.id === params.eventId);
         const time = (value: unknown) => (params.allDay ? { date: String(value).slice(0, 10) } : { dateTime: new Date(String(value)).toISOString() });
-        return {
-          id: `google${++made}`, htmlLink: "https://calendar.google.com/e", organizer: { self: true }, ...event, ...(params.summary ? { summary: params.summary } : {}),
+        const result: Item = {
+          id: event?.id ?? `google${++made}`, htmlLink: "https://calendar.google.com/e", organizer: { self: true }, ...event, ...(params.summary ? { summary: params.summary } : {}),
           ...(params.startTime ? { start: time(params.startTime), end: time(params.endTime) } : {}),
         };
+        if (tool !== "create_event") return result;
+        // A list has the times of one that repeats, each with an id of its own.
+        added.push({ calendarId, event: { ...result, created: new Date().toISOString(), ...(params.recurrenceData ? { id: `${result.id}_1`, recurringEventId: result.id } : {}) } });
+        if (lost-- > 0) throw new ServiceError("unavailable", "timed out");
+        return result;
       };
       return work({ call });
     },

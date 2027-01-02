@@ -1,11 +1,12 @@
 /** Each page's history: Zirma's record of who changed what (notes.md 4.4), the one table of the notes the files cannot
  * give back. A change is written down with the write that made it, can be taken back and put back again while the
  * lines it touched are still as it left them (notes-two-layers.md 4.6), and its texts are let go after a while. */
-import { ASSISTANT_ACTOR, type AssistantActor, eventsAbout, newId, recordDomainEvent, Refused, type World } from "@zirma/module-kit";
-import { fingerprint, inZirma, type Library, LibraryError } from "./library.ts";
+import { ASSISTANT_ACTOR, type AssistantActor, eventsAbout, newId, recordDomainEvent, Refused, thingGone, type World } from "@zirma/module-kit";
+import { fingerprint, inZirma, type Library, LibraryError, titleOf } from "./library.ts";
 import type { DeletedPage, HistoryEntry } from "./types.ts";
 import { pageWrites } from "./writes.ts";
 import { followPage } from "./follow.ts";
+import { nameOfPage } from "./told.ts";
 import { movedPath, moveOf } from "./moves.ts";
 import { addReject, addSkip, noteKept, removeReject, removeSkip } from "./layer-store.ts";
 import { addedLines } from "./kept-format.ts";
@@ -54,7 +55,11 @@ export function recordStep(world: World, page: string, kind: "create" | "rename"
     .run(id, page, new Date().toISOString(), actor, kind, texts.before ?? null, texts.after ?? null, JSON.stringify(extra));
   // Zirma's words in a new page are its writing; its other steps (a rename) only say which turn took them.
   if (actor === ASSISTANT_ACTOR) zirmaWrote(world, { page, entry: id, before: texts.before ?? null, after: kind === "create" ? texts.after ?? null : null, from });
-  recordDomainEvent(world, { kind: `note.${kind === "links" ? "links_updated" : kind === "create" ? "created" : kind === "rename" ? "renamed" : kind === "adopt" ? "adopted" : "deleted"}`, subject: `note:${page}`, actor, payload: { page, ...told(extra) } });
+  // A page taken away or put elsewhere reads as it did, and a new name is all that is new where it got one: whoever gave
+  // the one before. What the links to it say then is the name's (relink.ts).
+  const named = kind === "create" || kind === "rename" && titleOf(String(extra.from)) !== titleOf(String(extra.to));
+  if (named) thingGone(world, nameOfPage(page));
+  recordDomainEvent(world, { ...(kind === "create" || kind === "adopt" ? {} : { sameWords: true as const }), ...(named ? { also: [nameOfPage(page)] } : {}), kind: `note.${kind === "links" ? "links_updated" : kind === "create" ? "created" : kind === "rename" ? "renamed" : kind === "adopt" ? "adopted" : "deleted"}`, subject: `note:${page}`, actor, payload: { page, ...told(extra) } });
   return id;
 }
 
@@ -71,6 +76,13 @@ export function pathSince(world: World, path: string, seen: number): string {
     if (events.length < most) return path;
     after = events[events.length - 1].seq;
   }
+}
+
+/** The history of a page no longer says these words: the changes whose text had any of them stay as a record, and can no
+ * longer be taken back. */
+export function forgetWords(world: World, page: string, words: readonly string[]): void {
+  const said = words.filter((one) => one.trim());
+  if (said.length) world.tx((db) => { db.prepare("UPDATE note_history SET before = NULL, after = NULL WHERE page = ? AND EXISTS (SELECT 1 FROM json_each(?) said WHERE instr(before, said.value) OR instr(after, said.value))").run(page, JSON.stringify(said)); });
 }
 
 /* ── Reading it, and taking a change back ── */

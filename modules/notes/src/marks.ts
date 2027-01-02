@@ -12,10 +12,11 @@
  * on the page are kept, so the table stays the size of what Zirma wrote and is still there. Nothing is written into
  * the Markdown: in another app the page reads as it is.
  */
-import { ASSISTANT_ACTOR, actingTurn, recordRef, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, actingTurn, recordRef, writtenBy, type Migration, type World } from "@zirma/module-kit";
 import { inZirma } from "./library.ts";
 import { blockPrint, readBlocks } from "./markdown/index.ts";
 import { NOTE_MODULE } from "./follow.ts";
+import { refOfPage } from "./told.ts";
 import type { PageMark } from "./types.ts";
 
 export const MARK_MIGRATIONS: Migration[] = [{
@@ -53,6 +54,8 @@ export function zirmaWrote(world: World, input: { page: string; entry: string; b
   const conversation = input.from?.conversation ?? (turn && !turn.archived ? turn.conversationId : null);
   world.db.prepare("UPDATE note_history SET run_id = ?, conversation_id = ? WHERE id = ?").run(run, conversation, input.entry);
   if (input.after === null) return;
+  // Words of another turn than the one acting: what that one was told is in them.
+  if (input.from) writtenBy(world, input.from, refOfPage(input.page));
   markBlocks(world, { page: input.page, entry: input.entry, before: input.before, after: input.after, run, conversation });
   if (conversation) recordRef(world, { conversationId: conversation, module: NOTE_MODULE, id: input.page, how: "wrote" });
 }

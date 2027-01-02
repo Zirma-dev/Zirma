@@ -8,15 +8,15 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { askOutbound, claimOutbound, enqueueOutbound, listNotices, listOutbound, noteAccountRead, updateSettings } from "@zirma/core";
+import { answerOutbound, askOutbound, asksUser, claimOutbound, enqueueOutbound, listNotices, listOutbound, noteAccountRead, updateSettings } from "@zirma/core";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const ME = "sam@example.com";
 const OPUS = { id: "opus", provider: "anthropic", name: "Opus", reasoning: true, engineDefault: true, listed: true };
 const LOCAL = { id: "flash", provider: "deepseek", name: "Flash", reasoning: true, listed: false };
 const WORDS = {
-  en: { connect: "Connect Google", change: "Calendar: add and change", send: "Gmail: send", together: "all at once", allIn: /can now see and change sam/, ai: /^Let .+ see and change it$/, off: /Only you see it now/, more: /doesn't have what you turned on/, readers: /Only these can see it: Anthropic, OpenAI, xAI, OpenRouter \(with an API key\), and a ChatGPT plan/, turnOff: /^For .+ turn off “Improve the model for everyone” in ChatGPT first/, settings: "Open ChatGPT settings", didIt: "I turned it off", said: /^You said training is off in ChatGPT/, undo: "Undo", other: /sign in to OpenAI Codex under Models/, unlisted: /Flash, which you use now/, make: "Make one", disconnect: "Disconnect", stop: "Turn off", chats: /answers after it read this account are deleted, in 2 conversations/, stopped: /can no longer see sam@example\.com\.$/, goes: /^Copies of your calendar and mail/, stayed: /You wrote in these too, so they stay: A very long title/, ended: /^Google ended the access/, removed: /^Deleted: this answer/, cancel: "Cancel", asks: "Google wants your OK before it makes this change.", view: "View", once: "Allow this once", no: "Don't allow" },
-  zh: { connect: "连接 Google", change: "日历：加和改", send: "Gmail：发信", together: "一起打开", allIn: /能看和改 sam/, ai: /^让 .+ 看和改$/, off: /现在只有你自己看得到/, more: /上面新开的/, readers: /只有这几家能看到：Anthropic、OpenAI、xAI、OpenRouter（用 API 密钥），还有关掉了训练的 ChatGPT 订阅/, turnOff: /^要让 .+先在 ChatGPT 里关掉「Improve the model for everyone」/, settings: "打开 ChatGPT 设置", didIt: "我关掉了", said: /^你说过 ChatGPT 的训练关掉了/, undo: "撤回", other: /要在「模型」里用 OpenAI Codex 登录/, unlisted: /你现在用的 Flash 不在里面/, make: "去建一个", disconnect: "断开", stop: "关掉", chats: /看过这个账号之后的回答会删掉，一共 2 个对话/, stopped: /看不到 sam@example\.com 了。$/, goes: /^这台 Mac 上存的日程和邮件/, stayed: /这几样你也写过，没有删：A very long title/, ended: /^Google 停了授权/, removed: /^这条回答已删除/, cancel: "取消", asks: "Google 要你先点头，才会改。", view: "查看", once: "允许这一次", no: "不允许" },
+  en: { connect: "Connect Google", change: "Calendar: add and change", send: "Gmail: send", together: "all at once", allIn: /can now see and change sam/, ai: /^Let .+ see and change it$/, off: /Only you see it now/, more: /doesn't have what you turned on/, readers: /Only these can see it: Anthropic, OpenAI, xAI, OpenRouter \(with an API key\), and a ChatGPT plan/, turnOff: /^For .+ turn off “Improve the model for everyone” in ChatGPT first/, settings: "Open ChatGPT settings", didIt: "I turned it off", said: /^You said training is off in ChatGPT/, undo: "Undo", other: /sign in to OpenAI Codex under Models/, unlisted: /Flash, which you use now/, make: "Make one", disconnect: "Disconnect", stop: "Turn off", chats: /answers after it read this account are deleted, in 2 conversations/, stopped: /can no longer see sam@example\.com\.$/, goes: /^Copies of your calendar and mail/, stayed: /You wrote in these too, so they stay: A very long title/, ended: /^Google ended the access/, removed: /^Deleted: this answer/, cancel: "Cancel", asks: "Google wants your OK before it makes this change.", view: "View", once: "Allow this once", no: "Don't allow", gone: "Google isn't asking this any more.", idle: "Nothing above is on for it to see", waiting: "2 changes not sent to Google yet won't be.", waitingAll: "3 changes not sent to Google yet won't be.", unseen: /^Notes, Links can't be opened now/, later: /can't be reached now and are deleted once they can: A very long title/ },
+  zh: { connect: "连接 Google", change: "日历：加和改", send: "Gmail：发信", together: "一起打开", allIn: /能看和改 sam/, ai: /^让 .+ 看和改$/, off: /现在只有你自己看得到/, more: /上面新开的/, readers: /只有这几家能看到：Anthropic、OpenAI、xAI、OpenRouter（用 API 密钥），还有关掉了训练的 ChatGPT 订阅/, turnOff: /^要让 .+先在 ChatGPT 里关掉「Improve the model for everyone」/, settings: "打开 ChatGPT 设置", didIt: "我关掉了", said: /^你说过 ChatGPT 的训练关掉了/, undo: "撤回", other: /要在「模型」里用 OpenAI Codex 登录/, unlisted: /你现在用的 Flash 不在里面/, make: "去建一个", disconnect: "断开", stop: "关掉", chats: /看过这个账号之后的回答会删掉，一共 2 个对话/, stopped: /看不到 sam@example\.com 了。$/, goes: /^这台 Mac 上存的日程和邮件/, stayed: /这几样你也写过，没有删：A very long title/, ended: /^Google 停了授权/, removed: /^这条回答已删除/, cancel: "取消", asks: "Google 要你先点头，才会改。", view: "查看", once: "允许这一次", no: "不允许", gone: "Google 已经不问这个了。", idle: "上面都关着，没有能看的", waiting: "还没发到 Google 的 2 处改动，不再发了。", waitingAll: "还没发到 Google 的 3 处改动，不再发了。", unseen: /^现在打不开笔记、链接/, later: /现在打不开，能打开了就删：A very long title/ },
 };
 
 /** No two things in a row, and no row over the next: every visible piece of the accounts pane apart from the others. */
@@ -54,8 +54,12 @@ for (const locale of ["en", "zh"]) for (const width of [1180, 390]) {
     const account = { email: ME, capabilities: ["calRead"], broken: false, connectedAt: "2026-12-30T10:00:00Z" };
     const google = { client, accounts: [account] };
     const asked = [];
-    const WROTE = [{ ref: "todo:1", title: "Call the dentist" }, { ref: "note:Trip", title: "A very long title of a note about the dentist, the train to the coast and everything else that week" }, { ref: "calendar:zirma:zirma:e1", title: "Dentist" }];
+    const WROTE = [{ ref: "todo:1", title: "Call the dentist" }, { ref: "note:Trip", title: "A very long title of a note about the dentist, the train to the coast and everything else that week" }, { ref: "calendar:zirma:zirma:e1", title: "Dentist" },
+      // What the user said themself stays unless they tick it.
+      { ref: "note:zirma_notes/About you#1", title: "Goes to the dentist twice a year", said: true }];
+    const SAID = WROTE[3].ref;
     let kept = { chats: 0, wrote: [] };
+    const left = [];
     let models = [OPUS];
     await page.route("**/api/models", (route) => route.fulfill({ json: { models } }));
     await page.route("**/api/connections", (route) => route.fulfill({ json: { google } }));
@@ -64,7 +68,7 @@ for (const locale of ["en", "zh"]) for (const width of [1180, 390]) {
       asked.push([action, body]);
       if (action === "kept") return route.fulfill({ json: kept });
       if (action === "disconnect") { google.accounts = []; return route.fulfill({ json: { revoked: true, stayed: [WROTE[1]] } }); }
-      if (!body.on) { delete account.ai; return route.fulfill({ json: { account, stayed: [] } }); }
+      if (!body.on) { delete account.ai; return route.fulfill({ json: { account, stayed: left.splice(0) } }); }
       return route.fulfill({ json: { flow: { id: "f1", url: "https://google.test/consent" } } });
     });
     await context.route("https://google.test/**", (route) => route.fulfill({ contentType: "text/html", body: "Google" }));
@@ -137,13 +141,14 @@ for (const locale of ["en", "zh"]) for (const width of [1180, 390]) {
     assert.equal(await toggle.getAttribute("aria-checked"), "true", "nothing is done yet");
     await pane.locator(".set-wrote").evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shot("turning-off");
+    assert.deepEqual(await pane.locator(".set-wrote input").evaluateAll((all) => all.map((one) => one.checked)), [true, true, true, false]);
     await pane.getByRole("button", { name: w.cancel, exact: true }).click();
     assert.equal(await pane.locator(".set-wrote").count(), 0);
     await toggle.click();
     await pane.getByRole("button", { name: w.stop, exact: true }).click();
     await pane.getByText(w.stopped).waitFor();
     await page.waitForFunction(() => document.querySelector(".set-ai [role=switch]")?.getAttribute("aria-checked") === "false");
-    assert.deepEqual(asked.splice(0), [["kept", null], ["kept", null], ["ai", { on: false, take: ["todo:1", "note:Trip", "calendar:zirma:zirma:e1"] }]]);
+    assert.deepEqual(asked.splice(0), [["kept", null], ["kept", null], ["ai", { on: false, take: ["todo:1", "note:Trip", "calendar:zirma:zirma:e1"], keep: [SAID] }]]);
     // Nothing read yet: turned off at once.
     account.ai = { capabilities: ["calRead"] };
     kept = { chats: 0, wrote: [] };
@@ -151,7 +156,37 @@ for (const locale of ["en", "zh"]) for (const width of [1180, 390]) {
     await page.waitForFunction(() => document.querySelector(".set-ai [role=switch]")?.getAttribute("aria-checked") === "true");
     await toggle.click();
     await page.waitForFunction(() => document.querySelector(".set-ai [role=switch]")?.getAttribute("aria-checked") === "false");
-    assert.deepEqual(asked.splice(0), [["kept", null], ["ai", { on: false, take: [] }]]);
+    assert.deepEqual(asked.splice(0), [["kept", null], ["ai", { on: false, take: [], keep: [] }]]);
+
+    // Everything above turned off, one by one: the AI still has its access, so its switch stays, on, to be turned off. And
+    // with nothing it said or wrote, but changes it asked for still on their way and places that cannot be looked at, it is asked first.
+    account.ai = { capabilities: ["calRead"] };
+    account.capabilities = [];
+    kept = { chats: 0, wrote: [], waiting: { ai: 2, all: 3 }, unseen: ["note", "link"] };
+    await look();
+    await row.getByText(w.idle).waitFor();
+    assert.equal(await pane.getByText(w.turnOff).count(), 0, "nothing is asked of the user for what nobody can see");
+    assert.deepEqual([await toggle.getAttribute("aria-checked"), await toggle.isEnabled(), await row.getByRole("button").count()], ["true", true, 0]);
+    await shot("idle");
+    assert.deepEqual(await overlaps(page, "#set-pane-accounts .set-row > *, #set-pane-accounts .set-ai-who"), []);
+    await toggle.click();
+    await pane.getByText(w.waiting, { exact: true }).waitFor();
+    await pane.getByText(w.unseen).waitFor();
+    await pane.getByText(w.unseen).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await shot("unseen");
+    assert.deepEqual(await overlaps(page, "#set-pane-accounts .set-row > *, #set-pane-accounts .set-flow > *"), []);
+    // What could not be reached is said by the name it was listed under.
+    left.push({ ref: "note:Trip", title: "note:Trip", later: true });
+    await pane.getByRole("button", { name: w.cancel, exact: true }).click();
+    kept = { ...kept, wrote: WROTE };
+    await toggle.click();
+    await pane.locator(".set-wrote").waitFor();
+    await pane.getByRole("button", { name: w.stop, exact: true }).click();
+    await pane.getByText(w.later).waitFor();
+    await shot("later");
+    assert.equal(await row.count(), 0, "nothing on, and no access: no row");
+    assert.deepEqual(asked.splice(0), [["kept", null], ["kept", null], ["ai", { on: false, take: ["todo:1", "note:Trip", "calendar:zirma:zirma:e1"], keep: [SAID] }]]);
+    account.capabilities = ["calRead", "calWrite", "mailSend"];
 
     // Ended at Google's side: said in the account's own rows, and what to do there.
     account.ai = { capabilities: [], broken: true, ended: true };
@@ -180,9 +215,10 @@ for (const locale of ["en", "zh"]) for (const width of [1180, 390]) {
     assert.deepEqual(await overlaps(page, "#set-pane-accounts .set-row > *, #set-pane-accounts .set-flow"), []);
 
     // Disconnected: what goes is said, and what Zirma wrote is ticked to go; one the user keeps is not taken.
-    kept = { chats: 2, wrote: WROTE };
+    kept = { chats: 2, wrote: WROTE, waiting: { ai: 2, all: 3 } };
     await pane.getByRole("button", { name: w.disconnect, exact: true }).first().click();
     await pane.getByText(w.goes).waitFor();
+    await pane.getByText(w.waitingAll, { exact: true }).waitFor();
     await pane.getByText(w.chats).waitFor();
     await pane.locator(".set-wrote").evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shot("disconnecting");
@@ -192,7 +228,7 @@ for (const locale of ["en", "zh"]) for (const width of [1180, 390]) {
     await pane.getByText(w.stayed).waitFor();
     await shot("disconnected");
     assert.equal(await pane.locator(".set-wrote").count(), 0);
-    assert.deepEqual(asked, [["kept", null], ["disconnect", { take: ["note:Trip", "calendar:zirma:zirma:e1"] }]]);
+    assert.deepEqual(asked, [["kept", null], ["disconnect", { take: ["note:Trip", "calendar:zirma:zirma:e1"], keep: [SAID, "todo:1"] }]]);
   });
 
   test(`Settings → Accounts (${locale}, ${width}px): what is wanted is picked once, the AI too, and Google is gone to once`, async (t) => {
@@ -290,6 +326,25 @@ for (const locale of ["en", "zh"]) for (const width of [1180, 390]) {
     assert.deepEqual(await overlaps(page, "[role=dialog] .inbox-actions button"), []);
     for (let n = 0; n < 4; n++) { const box = await buttons.nth(n).boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= width, "each choice is on the screen"); }
     await card.getByRole("button", { name: w.no, exact: true }).waitFor();
+    // Just before this press arrives, another device answers, and Google asks about something else: the press was for
+    // the question that was on the screen, so it allows nothing.
+    await page.route("**/api/outbound/*/answer", async (route) => {
+      answerOutbound(home.world, claimed.id, "ALLOW_ONCE", 1);
+      const again = claimOutbound(home.world, "calendar");
+      askOutbound(home.world, again.id, { message: "Invite everyone at example.org?", choices: [{ value: "ALLOW_ONCE" }, { value: "DENY_ONCE", refuses: true }] });
+      await route.continue();
+    }, { times: 1 });
+    await card.getByRole("button", { name: w.once, exact: true }).click();
+    // The card of the question that is gone is closed; the page says why, and has the new one.
+    await card.waitFor({ state: "detached" });
+    await page.getByText(w.gone).first().waitFor();
+    await shot("asked-again");
+    const [waits] = listOutbound(home.world);
+    assert.deepEqual([asksUser(waits), waits.question.asked], [true, 2], "still waiting for an answer, to the new question");
+    // The page may still have the notice of the question that is gone for a moment: pressing that one opens nothing.
+    const anew = card.getByText("Invite everyone at example.org?"), until = Date.now() + 8000;
+    while (!await anew.count() && Date.now() < until) { if (!await card.count()) await page.getByRole("button", { name: w.view, exact: true }).click(); await page.waitForTimeout(100); }
+    await anew.waitFor();
     await card.getByRole("button", { name: w.once, exact: true }).click();
     await card.waitFor({ state: "detached" });
     const [change] = listOutbound(home.world);

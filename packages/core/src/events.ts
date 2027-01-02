@@ -2,6 +2,8 @@
  * it; anything shown or spoken about past work must trace to a row here.
  */
 import type { DatabaseSync } from "node:sqlite";
+import { markOthers, markWritten } from "./account-things.ts";
+import { forgetAnswers } from "./commands.ts";
 import { coreContext } from "./context.ts";
 import { iso, newId } from "./ids.ts";
 import { deleteNoticesOfEvents } from "./notices.ts";
@@ -17,6 +19,11 @@ export interface EventInput {
   /** Defaults to the ambient core context. */
   actor?: Actor | null;
   runId?: string | null;
+  /** The thing's words are as they were (finished, put on a goal, pinned): what the run that did it knows is not in them. */
+  sameWords?: true;
+  /** What else has the run's words in it: another name the thing goes by, for who knows it by that alone (refs.ts
+   * `addressRef`), or parts of it told by themselves (account-things.ts). */
+  also?: readonly string[];
   now?: number;
 }
 
@@ -47,19 +54,23 @@ export function appendEvent(db: DatabaseSync, input: EventInput): CoreEvent {
   };
   const row = db.prepare(`INSERT INTO core_events (id, at, kind, subject, run_id, actor, payload)
     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING seq`).get(event.id, event.at, event.kind, event.subject, event.runId, event.actor, payload);
+  for (const ref of [...(event.subject && !input.sameWords ? [event.subject] : []), ...(input.also ?? [])]) {
+    if (!markOthers(db, ref) && (event.runId || context?.proposalId)) markWritten(db, ref, { run: event.runId, proposal: context?.proposalId });
+  }
   return { seq: row!.seq as number, ...event, payload: input.payload };
 }
 
-/** Lets go of events whose words may not be kept (account-reads.ts), with the notices made of them: the ones about these
- * subjects, and these by number. */
-export function forgetEvents(world: World, which: { subjects?: readonly string[]; seqs?: readonly number[] }): void {
+/** Lets go of events whose words may not be kept (account-clear.ts), with the notices made of them: the ones about these
+ * subjects, with what commands answered of them, those about what is below these (`<subject>/…`), and these by number. */
+export function forgetEvents(world: World, which: { subjects?: readonly string[]; under?: readonly string[]; seqs?: readonly number[] }): void {
   world.tx((db) => {
-    for (const [column, values] of [["subject", which.subjects], ["seq", which.seqs]] as const) {
+    for (const [named, values] of [["subject = one.value", which.subjects], ["subject >= one.value || '/' AND subject < one.value || '0'", which.under], ["seq = one.value", which.seqs]] as const) {
       if (!values?.length) continue;
-      const seqs = db.prepare(`SELECT seq FROM core_events WHERE ${column} IN (SELECT value FROM json_each(?))`).all(JSON.stringify(values)).map((row) => row.seq as number);
+      const seqs = db.prepare(`SELECT seq FROM json_each(?) one JOIN core_events ON ${named}`).all(JSON.stringify(values)).map((row) => row.seq as number);
       deleteNoticesOfEvents(db, seqs);
       db.prepare("DELETE FROM core_events WHERE seq IN (SELECT value FROM json_each(?))").run(JSON.stringify(seqs));
     }
+    forgetAnswers(world, { subjects: which.subjects });
   });
 }
 
@@ -85,11 +96,13 @@ export function recordDomainEvent(world: World, input: EventInput): CoreEvent {
   return appendEvent(world.db, input);
 }
 
+/** How much of a value `changedFields` keeps. */
+export const LOGGED = 200;
 /** The fields that differ between two versions of a record, each value bounded,
  * or null when nothing changed. Modules put this in an `.updated` event.
  */
 export function changedFields(before: object, after: object): Record<string, [unknown, unknown]> | null {
-  const bound = (value: unknown) => typeof value === "string" ? value.slice(0, 200) : value && typeof value === "object" ? "(changed)" : value ?? null;
+  const bound = (value: unknown) => typeof value === "string" ? value.slice(0, LOGGED) : value && typeof value === "object" ? "(changed)" : value ?? null;
   const a = before as Record<string, unknown>;
   const b = after as Record<string, unknown>;
   const changes: Record<string, [unknown, unknown]> = {};

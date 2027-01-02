@@ -5,11 +5,11 @@
  *
  * From the mirror comes only which of an account's calendars the user shows, which that server does not say.
  */
-import { localDate, localTime, readAccounts, Refused, ServiceError, UNLISTED, unreadWords, type GoogleAiSession, type ToolReach, type Unread, type World } from "@zirma/module-kit";
+import { leftOut, localDate, localTime, readAccounts, Refused, ServiceError, tellable, UNLISTED, unreadWords, type GoogleAiSession, type ToolReach, type Unread, type World } from "@zirma/module-kit";
 import { asEvents, eventsBetween } from "./events.ts";
 import { addDays, mapEvent, type EventRow, type GoogleEvent } from "./google.ts";
 import { calendarSources, everySource, mirrorRow, mirrorWindow, OWN_NAME, type MirrorRow } from "./mirror.ts";
-import { here } from "./own.ts";
+import { here, ownRefs } from "./own.ts";
 import { OWN, type CalendarEvent } from "./types.ts";
 
 /** Far more pages than a stretch of days has. */
@@ -17,15 +17,16 @@ const MAX_PAGES = 20;
 /** Every kind the page shows; left out, Google leaves out birthdays and where the user works. */
 const KINDS = ["DEFAULT", "OUT_OF_OFFICE", "FOCUS_TIME", "FROM_GMAIL", "BIRTHDAY", "WORKING_LOCATION"];
 
-/** The calendar over some days, as a model may be told it. `calendars`: the ones it was read from, as they are called now. */
-export interface Seen { events: CalendarEvent[]; calendars: Array<{ account: string; id: string; name: string }>; unread: Unread[] }
+/** The calendar over some days, as a model may be told it. `calendars`: the ones it was read from, as they are called now.
+ * `left`: how many of Zirma's own it may not be told of. */
+export interface Seen { events: CalendarEvent[]; calendars: Array<{ account: string; id: string; name: string }>; unread: Unread[]; left: number }
 
 /** Either lets Zirma's AI see the events. */
 const READS = ["calRead", "calWrite"];
 const reads = (capabilities: readonly string[]) => capabilities.some((capability) => READS.includes(capability));
 
 /** An event as Google's server for an AI sends it. It differs from the ordinary API's in where the video call is. */
-type AiEvent = Omit<GoogleEvent, "hangoutLink" | "conferenceData" | "etag"> & { updated?: string; conferenceUrl?: string; conferenceData?: { videoEntryPoint?: { uri?: string } } };
+type AiEvent = Omit<GoogleEvent, "hangoutLink" | "conferenceData" | "etag"> & { created?: string; updated?: string; conferenceUrl?: string; conferenceData?: { videoEntryPoint?: { uri?: string } } };
 function rowOf({ conferenceUrl, conferenceData, ...event }: AiEvent, calendarId: string, calendar: string): EventRow | null {
   const call = conferenceUrl ?? conferenceData?.videoEntryPoint?.uri;
   return mapEvent({ ...event, ...(call ? { hangoutLink: call } : {}) }, calendarId, calendar);
@@ -80,8 +81,9 @@ async function readDays(world: World, reach: ToolReach, from: string, to: string
   const accounts = new Set([...calendarSources(world).map((source) => source.account), ...letIn.filter((one) => reads(one.capabilities)).map((one) => one.email)]);
   const own = everySource(world).some((source) => source.account === OWN && source.used);
   const { read, unread } = await readAccounts(reach, "calendar", [...accounts], READS, (session, account) => readLive(world, session, account, from, to));
+  const { told, left } = tellable(world, eventsBetween(world, from, to).filter((event) => event.account === OWN), ownRefs);
   return {
-    events: [...eventsBetween(world, from, to).filter((event) => event.account === OWN), ...read.flatMap((one) => one.events)].sort(byStart),
+    left, events: [...told, ...read.flatMap((one) => one.events)].sort(byStart),
     calendars: [...(own ? [{ account: OWN, id: OWN, name: OWN_NAME }] : []), ...read.flatMap((one) => one.calendars)],
     unread,
   };
@@ -141,14 +143,17 @@ export function describeOne(row: MirrorRow): string {
 }
 
 /** The schedule as a run reads it: day by day, with what was not read. */
-export function describeEvents({ events, calendars, unread }: Seen, from: string, to: string): string {
-  const notes = unread.length ? [...unread.map((one) => unreadWords(one, "calendar")), "There may be events of theirs on these days that are not listed here."] : [];
+export function describeEvents({ events, calendars, unread, left }: Seen, from: string, to: string): string {
+  const notes = [
+    ...(unread.length ? [...unread.map((one) => unreadWords(one, "calendar")), "There may be events of theirs on these days that are not listed here."] : []),
+    ...leftOut(left, "events on these days"),
+  ];
   if (!calendars.length) return notes.length ? notes.join("\n") : "The user's calendar is empty. An event can be put in Zirma's own calendar, or they can connect Google (calendar) in Settings.";
   const lines: string[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     const [y, m, d] = day.split("-").map(Number);
     const todays = events.filter((event) => event.startDate <= day && event.endDate >= day);
-    lines.push(`${DAY[new Date(y, m - 1, d).getDay()]} ${day}${todays.length ? "" : unread.length ? ": nothing in the calendars read" : ": nothing"}`);
+    lines.push(`${DAY[new Date(y, m - 1, d).getDay()]} ${day}${todays.length ? "" : notes.length ? ": nothing in the calendars read" : ": nothing"}`);
     for (const event of todays) {
       const when = event.allDay || !event.start ? "all day" : `${event.startDate === day ? localTime(event.start) : "…"}–${event.endDate === day ? localTime(event.end!) : "…"}`;
       const extra = [event.location, event.response === "declined" ? "declined" : event.response === "needsAction" ? "not answered" : null, event.account === OWN && event.recurring ? "repeats" : null, calendars.length > 1 ? event.calendar : null]

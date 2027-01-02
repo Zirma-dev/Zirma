@@ -78,7 +78,7 @@ interface Kept { google?: GoogleAccount[]; trainingOff?: Record<string, string> 
 interface Clients { source: "environment" | "file" | "built-in"; pages: Client; ai: Client | null }
 /** `clientId`: the client it was given to, the only one that can refresh it. Absent from a token of an earlier version. */
 interface Token { clientId?: string; refresh: string; access?: string; expires?: number; scopes: string[] }
-interface Flow { status: FlowStatus; server: Server; timer: NodeJS.Timeout }
+interface Flow { status: FlowStatus; server: Server; timer: NodeJS.Timeout; use: GoogleUse; account?: string }
 
 export class GoogleError extends Error {
   override readonly name = "GoogleError";
@@ -106,6 +106,9 @@ export function loadGoogleClients(dirs: readonly string[], builtInDir?: string):
   const builtIn = builtInDir ? readClient(builtInDir, "pages") : null;
   return builtIn ? { source: "built-in", pages: builtIn, ai: readClient(builtInDir!, "ai") } : null;
 }
+
+/** Google's no to revoking a grant that is revoked already. Any other 400 says nothing of the grant. */
+const alreadyRevoked = async (response: Response): Promise<boolean> => response.status === 400 && ((await response.json().catch(() => null)) as { error?: unknown } | null)?.error === "invalid_token";
 
 const base64url = (buffer: Buffer) => buffer.toString("base64url");
 
@@ -165,12 +168,22 @@ export class GoogleConnections {
   private readonly fetch: typeof fetch;
   private readonly flows = new Map<string, Flow>();
   private readonly refreshing = new Map<string, Promise<string>>();
+  private readonly turns = new Map<string, Promise<unknown>>();
   private readonly indexPath: string;
 
   constructor(options: GoogleConnectionsOptions) {
     this.options = options;
     this.fetch = options.fetch ?? globalThis.fetch;
     this.indexPath = join(options.dataDir, "connections.json");
+  }
+
+  /** One thing at a time with a stored token: what a refresh brings back late may not take the place of what
+   * became of the token meanwhile. */
+  private alone<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const mine = (this.turns.get(key) ?? Promise.resolve()).then(work), over = mine.catch(() => {});
+    this.turns.set(key, over);
+    void over.then(() => { if (this.turns.get(key) === over) this.turns.delete(key); });
+    return mine;
   }
 
   private clients(): Clients | null {
@@ -316,7 +329,7 @@ export class GoogleConnections {
         return;
       }
       const code = callback.searchParams.get("code") ?? "";
-      this.exchange(use, client, code, verifier, redirectUri, wanted, existing).then(
+      this.exchange(use, client, code, verifier, redirectUri, wanted, () => this.flows.get(id)?.status.status === "waiting", existing).then(
         async (done) => {
           // The pages are connected by now, whatever comes of the AI's sign-in.
           const next = thenAi && done.capabilities.some((capability) => FOR_AI.includes(capability)) ? await this.startAi(done.account).catch((failure: unknown) => { this.options.log?.(`google: the AI's sign-in did not start: ${String(failure)}`); return undefined; }) : undefined;
@@ -335,7 +348,7 @@ export class GoogleConnections {
 
     const timer = setTimeout(() => finish({ id, status: "failed", error: "Sign-in timed out" }), FLOW_TIMEOUT_MS);
     timer.unref();
-    this.flows.set(id, { status: { id, status: "waiting", url }, server, timer });
+    this.flows.set(id, { status: { id, status: "waiting", url }, server, timer, use, ...(existing ? { account: existing.email } : {}) });
     return { id, url };
   }
 
@@ -356,7 +369,13 @@ export class GoogleConnections {
     return flow.status;
   }
 
-  private async exchange(use: GoogleUse, client: Client, code: string, verifier: string, redirectUri: string, wanted: GoogleCapability[], existing?: GoogleAccount) {
+  /** The sign-ins under way for an account end with what they were for. */
+  private cancelFor(email: string, uses: readonly GoogleUse[]): void {
+    for (const [id, flow] of this.flows) if (flow.account === email && uses.includes(flow.use)) this.cancel(id);
+  }
+
+  /** `wantedStill`: nothing has ended the sign-in since. What Google gives for one that is over is not kept. */
+  private async exchange(use: GoogleUse, client: Client, code: string, verifier: string, redirectUri: string, wanted: GoogleCapability[], wantedStill: () => boolean, existing?: GoogleAccount) {
     const response = await this.fetch(TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -367,17 +386,27 @@ export class GoogleConnections {
     const email = emailOf(body.id_token);
     if (!email) throw new GoogleError("google", "Google did not say which account this is");
     if (existing && existing.email !== email) throw new GoogleError("google", `You signed in as ${email}, not ${existing.email}`);
-    const granted = String(body.scope ?? "").split(/\s+/).filter(Boolean);
-    const previous = await this.readToken(use, email);
-    // One given to another client is no use to this one.
-    const kept = previous && (previous.clientId ?? client.id) === client.id ? previous.refresh : undefined;
-    const refresh = typeof body.refresh_token === "string" ? body.refresh_token : kept;
-    if (!refresh) throw new GoogleError("google", "Google did not return a refresh token");
-    const token: Token = {
-      clientId: client.id, refresh, scopes: granted,
-      ...(typeof body.access_token === "string" ? { access: body.access_token, expires: Date.now() + Number(body.expires_in ?? 0) * 1000 } : {}),
-    };
-    await this.options.secrets.set(tokenName(use, email), JSON.stringify(token));
+    const granted = String(body.scope ?? "").split(/\s+/).filter(Boolean), key = tokenName(use, email);
+    await this.alone(key, async () => {
+      const previous = await this.readToken(use, email);
+      // One given to another client is no use to this one.
+      const kept = previous && (previous.clientId ?? client.id) === client.id ? previous.refresh : undefined;
+      const refresh = typeof body.refresh_token === "string" ? body.refresh_token : kept;
+      if (!refresh) throw new GoogleError("google", "Google did not return a refresh token");
+      if (!wantedStill()) throw new GoogleError("google", "This sign-in was ended before Google answered");
+      const token: Token = {
+        clientId: client.id, refresh, scopes: granted,
+        ...(typeof body.access_token === "string" ? { access: body.access_token, expires: Date.now() + Number(body.expires_in ?? 0) * 1000 } : {}),
+      };
+      this.refreshing.delete(key);
+      await this.options.secrets.set(key, JSON.stringify(token));
+    });
+    if (!wantedStill()) {
+      // Ended while it was being put away. One that is for nothing that is connected goes.
+      const held = this.accounts().find((account) => account.email === email);
+      if (!(use === "ai" ? held?.ai : held)) await this.forgetToken(use, email);
+      throw new GoogleError("google", "This sign-in was ended before it was done");
+    }
 
     const capabilities = wanted.filter((capability) => GOOGLE_CAPABILITIES[capability].scopes.every((scope) => allows(granted, scope)));
     const missing = wanted.filter((capability) => !capabilities.includes(capability));
@@ -414,10 +443,16 @@ export class GoogleConnections {
   /** Shuts Zirma's AI out of an account: its token is forgotten here. It is not revoked at Google: both clients
    * are one app to Google, so that could end the pages' access too. Disconnecting the account revokes both. */
   async stopAi(email: string): Promise<GoogleAccount> {
-    const accounts = this.accounts();
-    const account = accounts.find((item) => item.email === email);
-    if (!account) throw new GoogleError("unknown_account", `Not connected: ${email}`);
-    await this.options.secrets.delete(tokenName("ai", email));
+    const find = () => {
+      const accounts = this.accounts(), account = accounts.find((item) => item.email === email);
+      if (!account) throw new GoogleError("unknown_account", `Not connected: ${email}`);
+      return { accounts, account };
+    };
+    find();
+    this.cancelFor(email, ["ai"]);
+    await this.forgetToken("ai", email);
+    // As they are now: others may have changed while the token went.
+    const { accounts, account } = find();
     if (account.ai) {
       delete account.ai;
       this.saveAccounts(accounts);
@@ -426,25 +461,34 @@ export class GoogleConnections {
     return account;
   }
 
-  /** Revokes the grants at Google, then forgets the tokens and the account. */
+  /** Revokes the grants at Google, then forgets the tokens and the account. `revoked`: Google has said so of every one
+   * there was. */
   async disconnect(email: string): Promise<{ revoked: boolean }> {
-    const accounts = this.accounts();
-    if (!accounts.some((account) => account.email === email)) throw new GoogleError("unknown_account", `Not connected: ${email}`);
-    let revoked = false;
+    if (!this.accounts().some((account) => account.email === email)) throw new GoogleError("unknown_account", `Not connected: ${email}`);
+    this.cancelFor(email, ["ai", "pages"]);
+    const answers: boolean[] = [];
     for (const use of ["ai", "pages"] as const) {
       const token = await this.readToken(use, email);
       if (!token) continue;
       const response = await this.fetch(REVOKE_URL, {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: token.refresh }),
       }).catch(() => null);
-      // 400 invalid_token: already revoked on Google's side.
-      revoked = !!response && (response.ok || response.status === 400);
-      await this.options.secrets.delete(tokenName(use, email));
+      answers.push(!!response && (response.ok || await alreadyRevoked(response)));
+      await this.forgetToken(use, email);
     }
-    this.saveAccounts(accounts.filter((account) => account.email !== email));
+    const revoked = answers.length > 0 && answers.every(Boolean);
+    this.saveAccounts(this.accounts().filter((account) => account.email !== email));
     this.record("connection.disconnected", email, { revokedAtGoogle: revoked });
-    this.options.log?.(`google: disconnected ${email}${revoked ? "" : " (could not reach Google to revoke; remove Zirma at myaccount.google.com/permissions)"}`);
+    this.options.log?.(`google: disconnected ${email}${revoked ? "" : " (Google did not confirm it is revoked; remove Zirma at myaccount.google.com/permissions)"}`);
     return { revoked };
+  }
+
+  private forgetToken(use: GoogleUse, email: string): Promise<void> {
+    const key = tokenName(use, email);
+    return this.alone(key, async () => {
+      this.refreshing.delete(key);
+      await this.options.secrets.delete(key);
+    });
   }
 
   private async readToken(use: GoogleUse, email: string): Promise<Token | undefined> {
@@ -468,23 +512,29 @@ export class GoogleConnections {
     if (!anew && token.access && token.expires && token.expires - 60_000 > Date.now()) return token.access;
     const key = tokenName(use, email), inFlight = this.refreshing.get(key);
     if (inFlight) return inFlight;
-    const refresh = (async () => {
+    const over = () => { if (this.refreshing.get(key) === refresh) this.refreshing.delete(key); };
+    const refresh: Promise<string> = (async () => {
       const response = await this.fetch(TOKEN_URL, {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
         signal: AbortSignal.timeout(20_000),
         body: new URLSearchParams({ client_id: client.id, client_secret: client.secret, refresh_token: token.refresh, grant_type: "refresh_token" }),
       });
       const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!response.ok || typeof body.access_token !== "string") {
-        if (body.error === "invalid_grant") this.markBroken(use, email, clients.source === "built-in");
-        throw new GoogleError(body.error === "invalid_grant" ? "broken" : "google", `Refreshing the Google token failed: ${String(body.error ?? response.status)}`);
-      }
-      const next: Token = { ...token, access: body.access_token, expires: Date.now() + Number(body.expires_in ?? 0) * 1000 };
-      await this.options.secrets.set(key, JSON.stringify(next));
-      return next.access!;
-    })().finally(() => {
-      this.refreshing.delete(key);
-    });
+      const access = await this.alone(key, async () => {
+        const stored = await this.readToken(use, email);
+        // Forgotten, or given anew, while Google was answering: what it says is of a grant Zirma no longer holds.
+        if (stored?.refresh !== token.refresh) return null;
+        if (!response.ok || typeof body.access_token !== "string") {
+          if (body.error === "invalid_grant") this.markBroken(use, email, clients.source === "built-in");
+          throw new GoogleError(body.error === "invalid_grant" ? "broken" : "google", `Refreshing the Google token failed: ${String(body.error ?? response.status)}`);
+        }
+        await this.options.secrets.set(key, JSON.stringify({ ...stored, access: body.access_token, expires: Date.now() + Number(body.expires_in ?? 0) * 1000 } satisfies Token));
+        return body.access_token;
+      });
+      if (access !== null) return access;
+      over();
+      return this.accessToken(email, use);
+    })().finally(() => over());
     this.refreshing.set(key, refresh);
     return refresh;
   }

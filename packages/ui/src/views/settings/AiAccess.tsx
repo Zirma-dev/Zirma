@@ -15,7 +15,7 @@ import { useRead } from "../../useRead.ts";
 import { GoogleClientSetup } from "./GoogleClientSetup.tsx";
 
 /** What the AI has a use for: stars and the archive are the user's, by hand. */
-const USES: GoogleCapability[] = ["calRead", "calWrite", "mailRead", "mailSend"];
+export const USES: GoogleCapability[] = ["calRead", "calWrite", "mailRead", "mailSend"];
 const capName = (id: GoogleCapability) => t(`settings.cap.${id}` as Key);
 
 /** `model`: the one picked as the default (`provider/id`); the engine's own when none is. `onTraining`: the user says
@@ -27,13 +27,14 @@ export function AiAccess({ account, client, model, busy, onAllow, onStop, onClie
   const [making, setMaking] = useState(false);
   const models = useRead(MODELS).data?.models;
   const { ai } = account, given = USES.filter((cap) => account.capabilities.includes(cap));
-  if (!given.length) return null;
+  // With all of it turned off above it has nothing to see, and is still the user's to shut out, with what it read.
+  if (!given.length && !ai) return null;
   const has = ai?.capabilities ?? [], more = !!ai && !ai.broken && given.some((cap) => !has.includes(cap));
   const now = models?.find((one) => (model ? `${one.provider}/${one.id}` === model : one.engineDefault));
-  // Only of a subscription the user has signed in to.
-  const plans = ai && onTraining ? (client.subscriptions ?? []).filter((one) => models?.some(({ provider }) => provider === one.provider)) : [];
+  // Only of a subscription the user has signed in to, and while there is something for it to be told.
+  const plans = ai && given.length && onTraining ? (client.subscriptions ?? []).filter((one) => models?.some(({ provider }) => provider === one.provider)) : [];
   const asked = plans.some((one) => !one.off && one.provider === now?.provider);
-  const note = !client.ai ? t("settings.ai.client") : !ai ? t("settings.ai.off") : more && has.length ? t("settings.ai.more")
+  const note = !given.length ? t("settings.ai.idle") : !client.ai ? t("settings.ai.client") : !ai ? t("settings.ai.off") : more && has.length ? t("settings.ai.more")
     : has.length ? t("settings.ai.on", { caps: has.map(capName).join(t("list.sep")) }) : t("settings.ai.none");
   return (
     <>
@@ -42,19 +43,16 @@ export function AiAccess({ account, client, model, busy, onAllow, onStop, onClie
         <span className="set-name">{t("settings.ai")}</span>
         <span className="set-note">{note}</span>
         <span className="set-end">
-          {!client.ai
-            ? <button type="button" className="set-button ghost" aria-expanded={making} onClick={() => setMaking(!making)}>{t("settings.ai.client.start")}</button>
-            : <>
-                {ai?.broken && <><span className="set-status need">{t("settings.status.reconnect")}</span>
-                  <button type="button" className="set-button" disabled={busy} onClick={onAllow}>{t("settings.reconnect")}</button></>}
-                {more && <button type="button" className="set-button" disabled={busy} onClick={onAllow}>{t("settings.ai.allow")}</button>}
-                <button type="button" className="switch" role="switch" aria-checked={!!ai} aria-label={t("settings.ai")} disabled={busy || (account.broken && !ai)} onClick={ai ? onStop : onAllow} />
-              </>}
+          {!client.ai && given.length > 0 && <button type="button" className="set-button ghost" aria-expanded={making} onClick={() => setMaking(!making)}>{t("settings.ai.client.start")}</button>}
+          {client.ai && given.length > 0 && ai?.broken && <><span className="set-status need">{t("settings.status.reconnect")}</span>
+            <button type="button" className="set-button" disabled={busy} onClick={onAllow}>{t("settings.reconnect")}</button></>}
+          {client.ai && more && <button type="button" className="set-button" disabled={busy} onClick={onAllow}>{t("settings.ai.allow")}</button>}
+          {(client.ai || ai) && <button type="button" className="switch" role="switch" aria-checked={!!ai} aria-label={t("settings.ai")} disabled={busy || (account.broken && !ai)} onClick={ai ? onStop : onAllow} />}
         </span>
       </div>
       {making && !client.ai && <div className="set-flow"><GoogleClientSetup use="ai" onSaved={() => { setMaking(false); onClient(); }} /></div>}
       {ai?.ended && !account.ended && <p className="set-ended">{t("settings.ai.ended")}</p>}
-      {client.ai && (
+      {client.ai && given.length > 0 && (
         <p className="quiet small set-ai-who">
           {client.readers ? t("settings.ai.readers", { names: client.readers.join(t("list.sep")), subs: (client.subscriptions ?? []).map(({ name }) => name).join(t("list.sep")) }) : t("settings.ai.own")}
           {client.readers && now?.listed === false && !asked && <b>{t(now.provider === "openai" ? "settings.ai.unlisted.openai" : "settings.ai.unlisted", { model: now.name })}</b>}
