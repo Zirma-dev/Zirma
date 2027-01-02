@@ -11,7 +11,7 @@
  * The module holds no goal of its own: every goal, its words and its deadline are the user's. */
 import { actingTurn, defineModule, defineOp, defineQuery, defineTool, orElse, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { asRefused, type NotesPages } from "@zirma/module-notes";
-import { addItems, changeBench, goalItems, holdOnBench, makeBench, orderBenches, removeBench, restoreBench, sortItems, takeItems } from "./benches.ts";
+import { addItems, changeBench, goalItems, holdOnBench, makeBench, makeLinkGroup, orderBenches, orderLinkGroups, placeLinks, removeBench, removeLinkGroup, renameLinkGroup, restoreBench, sortItems, takeItems } from "./benches.ts";
 import { checkedPages, createGoal, ensurePage, goalDetail, indexGoals, LINE_OP, listGoals, MIGRATIONS, NEXT_OP, notePlace, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
 import { CALLED, NAMES } from "./names.ts";
 import { renameOld } from "./old-names.ts";
@@ -74,7 +74,7 @@ const oneOf = <T extends string>(values: readonly T[]) => Type.Union(values.map(
 /** A workbench's id, made on the device that makes the bench (it is part of the bench's address). */
 const BenchId = Type.String({ pattern: "^[A-Za-z0-9_-]{1,64}$" });
 const BenchName = Type.String({ maxLength: BENCH_MAX });
-/** A group on the shelf, by its name. One a file was given by hand may be longer than one made here. */
+/** A group on the shelf, or of a goal's links, by its name. One a file was given by hand may be longer than one made here. */
 const GroupName = Type.String({ minLength: 1, maxLength: 500 });
 const ItemName = Type.Optional(Type.String({ maxLength: 500 }));
 const Item = Type.Union([
@@ -312,7 +312,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       // The goal's own lists: what it has from outside its folder (`kept`), and what is at hand (`hand`).
       defineOp({
         name: "goal.list_add",
-        input: Type.Object({ ...Target, list: List, items: Items, before: Type.Optional(Item) }),
+        input: Type.Object({ ...Target, list: List, items: Items, before: Type.Optional(Item), group: Type.Optional(GroupName) }),
         run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => addItems(world, options.notes, goal, input)),
       }),
       defineOp({
@@ -324,6 +324,33 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         name: "goal.list_sort",
         input: Type.Object({ ...Target, list: List, items: Items }),
         run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => sortItems(world, options.notes, goal, input)),
+      }),
+      // The groups a goal's links are in (docs/design/desk.md §17.1): names the user gave, each with links in it or none.
+      defineOp({
+        name: "goal.link_place",
+        input: Type.Object({ ...Target, items: Items, before: Type.Optional(Item), group: Type.Optional(GroupName) }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => placeLinks(world, options.notes, goal, input)),
+      }),
+      defineOp({
+        name: "goal.link_group_make",
+        input: Type.Object({ ...Target, name: GroupName, at: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000 })), items: Type.Optional(Items) }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => makeLinkGroup(world, options.notes, goal, input)),
+      }),
+      defineOp({
+        name: "goal.link_group_rename",
+        input: Type.Object({ ...Target, name: GroupName, to: GroupName }),
+        run: (world, { id: goal, library, ...input }) => inLibrary(world, library, () => renameLinkGroup(world, options.notes, goal, input)),
+      }),
+      defineOp({
+        name: "goal.link_group_order",
+        input: Type.Object({ ...Target, names: Type.Array(GroupName, { maxItems: 1000 }) }),
+        run: (world, input) => inLibrary(world, input.library, () => orderLinkGroups(world, options.notes, input.id, input.names)),
+      }),
+      defineOp({
+        // Its links stay, in no group.
+        name: "goal.link_group_remove",
+        input: Type.Object({ ...Target, name: GroupName }),
+        run: (world, input) => inLibrary(world, input.library, () => removeLinkGroup(world, options.notes, input.id, input.name)),
       }),
       defineOp({
         name: "goal.todo_add",

@@ -2,9 +2,10 @@
  * links, which folds as they do. ＋ begins a conversation at once, with the cursor in the bar; it is one of its own, asked
  * about the goal and not on its overview, so the main thread stays the one it was, in the side and for the home node,
  * whatever is said in the others and after a reload. Each is listed by its first question, the latest first, one asked about
- * a page among them; from a row's ··· it goes beside what is out, gets another name, or is archived and brought back. Past
- * eight, the older ones are asked for. In Chinese and English, light and dark, wide and with the side folded into a drawer;
- * nothing overlaps. A stand-in answers for the model. Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
+ * a page among them; from a row's ··· it goes beside what is out, gets another name, or is archived and brought back. All
+ * of them are listed, and scrolled to where there is no room. In Chinese and English, light and dark, wide and with the
+ * side folded into a drawer; nothing overlaps. A stand-in answers for the model. Run with Chrome installed and
+ * ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { goalWorld } from "./goalWorld.mjs";
@@ -12,12 +13,12 @@ import { goalWorld } from "./goalWorld.mjs";
 const SAID = {
   zh: {
     chats: "对话", add: "新对话", blank: "另开的一段，聊什么都行，不进主线。", hint: "想聊什么…", tell: "跟主线说…", more: "接着说…", whole: "先从哪里开始？", first: "把这封英文邮件改得客气一点", second: "晚饭做什么？", page: "这一页哪里不对？",
-    on: "再短一点", again: "那之后呢？", rename: "改名", name: "对话名称", called: "给老师的邮件", archive: "归档", undo: "撤销", beside: "放在旁边", nth: (n) => `第 ${n} 个问题`, older: (n) => `更早的 ${n} 段`, fewer: "只看最近的",
+    on: "再短一点", again: "那之后呢？", rename: "改名", name: "对话名称", called: "给老师的邮件", archive: "归档", undo: "撤销", beside: "放在旁边", nth: (n) => `第 ${n} 个问题`,
   },
   en: {
     chats: "Chats", add: "New conversation", blank: "A conversation of its own, about anything. It stays out of the main thread.", hint: "Say anything…", tell: "Tell the main thread…", more: "Go on…", whole: "Where do I begin?",
     first: "Make this letter a little kinder", second: "What is for dinner?", page: "What is wrong on this page?", on: "Shorter", again: "And after that?", rename: "Rename", name: "Conversation name", called: "Letter to the teacher",
-    archive: "Archive", undo: "Undo", beside: "Put beside", nth: (n) => `Question ${n}`, older: (n) => `${n} older`, fewer: "Only the latest",
+    archive: "Archive", undo: "Undo", beside: "Put beside", nth: (n) => `Question ${n}`,
   },
 };
 
@@ -140,17 +141,16 @@ for (const [locale, width, colorScheme] of [["zh", 1360, "light"], ["en", 1360, 
     await page.getByRole("button", { name: said.undo }).click();
     await becomes(names, [said.called, said.page, said.second], "brought back a moment ago, it is the latest");
 
-    // Many: the latest eight, and the rest when asked for.
-    for (let n = 7; n <= 13; n++) { await add(); await ask(said.nth(n), n); await page.locator(".conversation").getByText(said.nth(n)).first().waitFor(); }
+    // Many: all of them, the latest first. There is room for some, and the others are scrolled to.
+    for (let n = 7; n <= 20; n++) { await add(); await ask(said.nth(n), n); await page.locator(".conversation").getByText(said.nth(n)).first().waitFor(); }
     await world.side();
-    const latest = [13, 12, 11, 10, 9, 8, 7].map(said.nth);
-    await becomes(names, [...latest, said.called, said.older(2)]);
+    await becomes(names, [...Array.from({ length: 14 }, (_, n) => said.nth(20 - n)), said.called, said.page, said.second]);
+    const kids = page.locator(`.gl-group[aria-label="${said.chats}"] .gl-kids`);
+    await becomes(() => kids.getAttribute("data-more"), "end");
     await tidy("many of them");
     await shot("5-many");
-    await press(said.older(2));
-    await becomes(names, [...latest, said.called, said.page, said.second, said.fewer]);
-    await press(said.fewer);
-    await becomes(names, [...latest, said.called, said.older(2)]);
+    await kids.evaluate((box) => { box.scrollTop = box.scrollHeight; });
+    await becomes(() => kids.getAttribute("data-more"), "start");
     await page.reload();
     await page.locator(".dk-sheet.dk-talk").waitFor();
     assert.equal(await thread(), main.thread, "the main thread is still the first");

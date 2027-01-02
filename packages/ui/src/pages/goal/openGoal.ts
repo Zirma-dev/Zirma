@@ -2,7 +2,7 @@
  * from its side, its overview and its middle. An item pressed fills the middle; put beside, it makes two (middle.ts). What
  * the goal has is on its two lists (benchBook.ts): a page of its folder is its own without being on one. */
 import { useMemo, useRef } from "react";
-import { isOwn, type GoalSummary, type GoalItems, type ItemStood } from "@zirma/module-goals/types";
+import { isOwn, stoodOn, type BenchItem, type GoalSummary, type GoalItems, type ItemStood } from "@zirma/module-goals/types";
 import type { Clip } from "@zirma/module-links/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import type { Conversation } from "@zirma/protocol";
@@ -17,16 +17,23 @@ import { unfoldGroup } from "./folds.ts";
 import { useLists } from "./lists.ts";
 import { useMaking, type Making } from "./making.ts";
 import type { ItemKind, ItemInfo } from "./names.tsx";
-import { hasRoom, isPage, isChat, isItem, isWeb, entryOf, entriesOf, THREAD_ITEM, webItem, type MiddleState } from "./middle.ts";
+import { hasRoom, isPage, isChat, isItem, isWeb, entryOf, entriesOf, itemFrom, THREAD_ITEM, webItem, type MiddleState } from "./middle.ts";
 import type { Pool } from "./ItemPick.tsx";
 import { kept, type NotesShared } from "./shared.ts";
 
 const NO_CLIPS: readonly Clip[] = [];
 const NO_PAGES: readonly NotePage[] = [];
 
+/** A place among the goal's links: before one of them, or last in one of the user's groups; neither, last of those in none. */
+export interface LinkPlace { before?: string; group?: string }
 interface OpenGoalActs {
-  /** Makes these the goal's: an address or a page from elsewhere goes on its list, before `before` or last. */
-  keep(items: readonly string[], before?: string): void;
+  /** Makes these the goal's: an address or a page from elsewhere goes on its list, in its place there or last. */
+  keep(items: readonly string[], place?: LinkPlace): void;
+  /** Links of the goal's put in another place among them. */
+  place(items: readonly string[], place: LinkPlace): void;
+  /** The groups the user put the links in (§17.1), each by its name: one more, with these links in it; another name; another
+   * order; and one let go, whose links stay, which is said and can be taken back. */
+  groups: { make(name: string, items?: readonly string[]): void; rename(name: string, to: string): void; order(names: readonly string[]): void; remove(name: string): void };
   /** Puts these at hand, which makes them the goal's too. */
   hand(items: readonly string[], before?: string): void;
   /** Off one of the lists; said, and it can be taken back, unless it is seen where it was pressed (`quiet`). Off the
@@ -81,30 +88,45 @@ function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: str
   now.current = { goal, lists, nameOf };
   const { id } = goal;
   return useMemo(() => {
-    const at = (before?: string) => { const entry = before === undefined ? null : entryOf(before); return entry ? { before: entry } : {}; };
+    const at = ({ before, group }: LinkPlace = {}) => { const entry = before === undefined ? null : entryOf(before); return { ...(entry ? { before: entry } : {}), ...(group === undefined ? {} : { group }) }; };
     /** What came to the goal shows in its side. */
-    const seen = (items: readonly string[]) => { for (const item of items) if (!isChat(item)) unfoldGroup(id, isWeb(item) ? "web" : "page"); };
+    const seen = (items: readonly string[], group?: string) => { for (const item of items) if (!isChat(item)) unfoldGroup(id, isWeb(item) ? "web" : "page", isWeb(item) ? group : undefined); };
     /** Where an item is on a list now, to put it back there. */
-    const place = (list: ListOf, item: string): ItemStood | null => {
-      const all = now.current.lists[list], nth = all.findIndex((one) => isItem(one, item));
-      return nth === -1 ? null : { item: all[nth], ...(all[nth + 1] ? { before: all[nth + 1] } : {}) };
-    };
-    const putBack: OpenGoalActs["putBack"] = ({ kept, hand }) => doHere(now.current.goal, ...[["kept", kept] as const, ["hand", hand] as const].flatMap(([list, was]) => (was ? [{ op: "goal.list_add" as const, list, items: [was.item], ...(was.before ? { before: was.before } : {}) }] : [])));
+    const stood = (list: ListOf, entry: BenchItem) => stoodOn(now.current.lists[list], entry);
+    const putBack: OpenGoalActs["putBack"] = ({ kept, hand }) => doHere(now.current.goal, ...[["kept", kept] as const, ["hand", hand] as const].flatMap(([list, was]) => (was ? [{ op: "goal.list_add" as const, list, items: [was.item], ...(was.before ? { before: was.before } : {}), ...(was.group === undefined ? {} : { group: was.group }) }] : [])));
     return {
-      keep(items, before) {
-        doHere(now.current.goal, { op: "goal.list_add", list: "kept", items: entriesOf(items).filter((one) => !isOwn(one, now.current.goal.folder)), ...at(before) });
-        seen(items);
+      keep(items, place) {
+        doHere(now.current.goal, { op: "goal.list_add", list: "kept", items: entriesOf(items).filter((one) => !isOwn(one, now.current.goal.folder)), ...at(place) });
+        seen(items, place?.group);
+      },
+      place(items, place) {
+        doHere(now.current.goal, { op: "goal.link_place", items: entriesOf(items), ...at(place) });
+        seen(items, place.group);
+      },
+      groups: {
+        make(name, items = []) {
+          doHere(now.current.goal, { op: "goal.link_group_make", name, items: entriesOf(items) });
+          unfoldGroup(id, "web", name);
+        },
+        rename: (name, to) => doHere(now.current.goal, { op: "goal.link_group_rename", name, to }),
+        order: (names) => doHere(now.current.goal, { op: "goal.link_group_order", names: [...names] }),
+        remove(name) {
+          const { kept, groups = [] } = now.current.lists, at = groups.indexOf(name), items = entriesOf(kept.filter((one) => one.group === name).map(itemFrom));
+          if (at === -1) return;
+          doHere(now.current.goal, { op: "goal.link_group_remove", name });
+          tell.say({ text: t("shelf.group.removed", { name }), undo: () => doHere(now.current.goal, { op: "goal.link_group_make", name, at, items }) });
+        },
       },
       hand(items, before) {
         const come = items.filter((one) => !isTheirs(now.current, one));
         kept(shared, items);
-        doHere(now.current.goal, { op: "goal.list_add", list: "hand", items: entriesOf(items.filter((one) => !isChat(one))), ...at(before) });
+        doHere(now.current.goal, { op: "goal.list_add", list: "hand", items: entriesOf(items.filter((one) => !isChat(one))), ...at({ before }) });
         seen(come);
       },
       take(item, list, quiet = false) {
         const entry = entryOf(item);
         if (!entry) return;
-        const kept = list === "kept" ? place("kept", item) : null, hand = place("hand", item);
+        const kept = list === "kept" ? stood("kept", entry) : null, hand = stood("hand", entry);
         doHere(now.current.goal, { op: "goal.list_take", list, items: [entry] });
         if (!quiet) tell.say({
           text: t(list === "kept" ? "theme.taken" : "atHand.taken", { name: now.current.nameOf(item) }),

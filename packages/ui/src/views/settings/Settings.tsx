@@ -6,7 +6,7 @@
  * the browser is not lost by looking at another tab. The tab last looked at is where the page opens next time, on this
  * device.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { RemoteResponse, StateResponse } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { DEVICES } from "../../coreReads.ts";
@@ -29,6 +29,7 @@ import { WebSettings } from "./WebSettings.tsx";
 import { t, useLocale, type Key } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { SETTINGS_TAB_EVENT, takeSettingsTab, type SettingsTab } from "../../shell/settingsTab.ts";
+import { useMoreSides } from "../../shell/useMoreSides.ts";
 import type { SettingsParts } from "../../shell/pages.tsx";
 import "./settings.css";
 
@@ -51,29 +52,6 @@ const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
 
 /** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in
  * Notes, the calendar's in Accounts. */
-/** Which sides of a row that scrolls sideways go on past its edge: `start`, `end`, `both`, or null while everything is
- * in sight. The row's styles fade that side, so a name the edge cuts reads as more to scroll to. Read again when the
- * row is scrolled, when it or one of its `items` changes size (the window, the language), and when there are more or
- * fewer of them. */
-function useMoreSides(row: RefObject<HTMLElement | null>, items: number): "start" | "end" | "both" | null {
-  const [more, setMore] = useState<"start" | "end" | "both" | null>(null);
-  useEffect(() => {
-    const element = row.current;
-    if (!element) return;
-    const read = () => {
-      const start = element.scrollLeft > 1, end = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
-      setMore(start && end ? "both" : start ? "start" : end ? "end" : null);
-    };
-    read();
-    element.addEventListener("scroll", read, { passive: true });
-    const sizes = new ResizeObserver(read);
-    sizes.observe(element);
-    for (const item of element.children) sizes.observe(item);
-    return () => { element.removeEventListener("scroll", read); sizes.disconnect(); };
-  }, [row, items]);
-  return more;
-}
-
 export function Settings({ name, saveName, dockOptions, state, parts }: GeneralProps & { state: StateResponse; parts: SettingsParts }) {
   useLocale();
   // This device and the others (coreReads.ts), read again on each device's event. Null until known; an older home
