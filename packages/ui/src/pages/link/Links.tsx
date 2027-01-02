@@ -56,12 +56,13 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side, onOpenPa
   const tree = useMemo(() => linkTree(topics, areas.map((area) => area.id)), [topics, areas]);
   const items = useMemo(() => linkItems(places, clips), [places, clips]);
   const names = linkNames(tree, areas);
+  const pathOf = (item: Item) => names.pathText(item.topicId);
   const place = useLinkPlace(tree, names);
   const { node, view } = place;
   const filter = useLinkFilter();
   const autoOn = !!snapshot?.autoFile?.enabled;
   // Where a link just kept went, said once: it may not be in the list open now.
-  const field = useLinkField({ tree, items, pathOf: (item: Item) => names.pathText(item.topicId), op, onSaved: (where) => sayText(t("links.kept", {
+  const field = useLinkField({ tree, items, pathOf, op, onSaved: (where) => sayText(t("links.kept", {
     where: "topic" in where ? where.topic : where.topicId ? names.pathText(where.topicId) : autoOn ? t("links.topic.auto") : t("links.tree.none"),
   })) });
   const { searching, matches } = field;
@@ -117,7 +118,7 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side, onOpenPa
       <div className="lk-scroll">
         <SaveField field={field} input={input} topics={topics} areas={areas} busy={op.busy} auto={autoOn} />
         {error && <p className="problem small" role="alert">{error}</p>}
-        {!searching && <Places places={places.filter((one) => !one.unpinned)} folders={folders} focus={focus} onFocused={onFocused} onError={setError} />}
+        {!searching && <Places places={places.filter((one) => !one.unpinned)} folders={folders} items={items} pathOf={pathOf} focus={focus} onFocused={onFocused} onError={setError} />}
 
         <div className="lk-body">
           {showTree && treeNav(false)}

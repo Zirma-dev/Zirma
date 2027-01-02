@@ -7,8 +7,8 @@ const refused = (words: string) => (error: unknown) => error instanceof Refused 
 
 import { webAddress } from "@zirma/protocol";
 import {
-  classify, createLinksModule, findUrl, getIcon, iconsToFetch, linksModule, listClips, listPlaces, listTopics, nameFromUrl, normalizeUrl, PageFetchError, pendingClips,
-  pinPlace, recordPage, removeLink, saveClip, updateClip, type LinksSnapshot, type PageFetcher,
+  classify, createLinksModule, ensureTopic, findUrl, getIcon, iconsToFetch, linksModule, listClips, listPlaces, listTopics, nameFromUrl, normalizeUrl, PageFetchError, pendingClips,
+  pinPlace, recordPage, removeLink, saveClip, updateClip, waitingCount, type LinksSnapshot, type PageFetcher,
 } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...linksModule.migrations]);
@@ -51,6 +51,18 @@ test("a world starts with a few places; they are the user's to rename, reorder, 
   invokeOp(w, [linksModule], { op: "link.remove", requestId: "r3", input: { id: google.id } });
   assert.deepEqual(listPlaces(w).map((place) => place.title), ["Canvas", "Mail", "YouTube", "Github"]);
   assert.deepEqual(listEvents(w).events.map((event) => event.kind), ["link.pinned", "link.pinned", "link.renamed", "link.places_ordered", "link.removed"]);
+});
+
+test("a saved link pinned on top goes under its category, and is not left to be filed again", () => {
+  const w = world();
+  const reading = ok(ensureTopic(w, { name: "Reading" }));
+  const filed = ok(saveClip(w, { url: "https://example.org/guide", title: "Guide", topicId: reading.id })).clip;
+  const loose = ok(saveClip(w, { url: "https://example.org/loose", title: "Loose" })).clip;
+  const before = waitingCount(w);
+  assert.equal(ok(pinPlace(w, { url: filed.url, title: filed.title })).place.topicId, reading.id);
+  assert.equal(ok(pinPlace(w, { url: loose.url, title: loose.title })).place.topicId, undefined);
+  assert.equal(waitingCount(w), before, "the same address does not wait twice");
+  assert.deepEqual(listClips(w).map((clip) => clip.title).sort(), ["Guide", "Loose"], "what was saved stays saved");
 });
 
 test("a saved address is a clip: told what it is from the address, saved once, filed, and waiting to be looked up", () => {

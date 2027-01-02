@@ -37,6 +37,14 @@ test("a link goes by the name the page gives it, and is found by that name as by
   assert.deepEqual(searchItems(items, searchWords("xhslink"), () => "").map((item) => item.id), ["x"]);
 });
 
+test("a saved link pinned on top is listed once, as what was saved; a site in the tree alone is listed beside it", () => {
+  const saved = clip("a", "Guide", "learn");
+  const tile: Place = { id: "tile", title: "Guide", url: saved.url };
+  assert.deepEqual(itemsOf([tile, { id: "other", title: "Other", url: "https://other.example" }], [saved]).map((item) => item.id), ["a", "other"]);
+  assert.deepEqual(itemsOf([{ ...tile, unpinned: true }], [saved]).map((item) => item.id), ["a", "tile"]);
+  assert.deepEqual(itemsOf([tile], []).map((item) => item.id), ["tile"], "once what was saved is deleted, the tile is listed");
+});
+
 test("a search finds links by any of their words or their category, titles first, and categories by their path", () => {
   const tree = linkTree(topics, ["learn", "work"]);
   const items = itemsOf([place("sys", "System Design", "road")], [clip("a", "Notes", "road", { note: "system design prep" }), clip("bb", "Résumé tips", "jobs")]);
