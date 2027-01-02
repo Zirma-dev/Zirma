@@ -1,0 +1,344 @@
+<!doctype html>
+<!--
+  Zirma: goal mode with less in it (2027-01-01), a sketch to look at before docs/design/desk.md §17 is changed. Two things
+  he asked to see: the overview without "At hand", and "Next" in sight while writing.
+  「现在」 is the app as it is at a6a6718f; 「减完」 is the proposal; the strip under the app switches them in place.
+  What it proposes:
+  1. "At hand" goes: all that is in it is in the side too. "Pick up" begins with what was open last, one page or two.
+  2. The to-do in progress (the to-dos' own state, chosen by the user, never by Zirma) is one line in the top bar,
+     whatever is open. Pressed, it is the whole list. 「页边」 shows the other way, the list beside the words.
+  3. One column of 720 for the overview, the main thread and a page by itself, so the ask bar stays where it is.
+  A phone has no side, so its overview lists the notes and the links where "At hand" was.
+  Everything can be pressed. Nothing is stored; no model.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：目标模式做减法（草图）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --strip: 76px; --dots: color-mix(in oklch, var(--muted) 28%, transparent); }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
+button { cursor: pointer; text-align: left; }
+input { min-width: 0; outline: 0; }
+input::placeholder { color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--alf); outline-offset: 1px; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg[data-k] { color: var(--k-solid); }
+svg[data-icon="more"] { stroke-width: 2.6; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib svg { width: 16px; height: 16px; }
+button.ib:hover { background: var(--wash); color: var(--ink); }
+
+/* The app is never laid out narrower than 1180: in a smaller window it is drawn smaller, so what is compared stays true. */
+.stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; overflow: hidden; }
+.app { height: 100%; display: grid; grid-template: 52px minmax(0, 1fr) / 224px minmax(0, 1fr); }
+.lead, nav { background: var(--paper); border-right: 1px solid var(--line-soft); }
+.lead { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--s-8) 0 var(--s-16); border-bottom: 1px solid var(--line-soft); color: var(--muted); }
+.modes { display: flex; gap: var(--s-2); padding: var(--s-2); border-radius: 9px; background: var(--wash); }
+.modes i { width: 28px; height: 26px; display: grid; place-items: center; border-radius: 7px; }
+.modes svg { width: 16px; height: 16px; }
+.modes [data-on] { background: var(--raise); color: var(--ink); box-shadow: 0 0 0 1px var(--line-soft); }
+.top { min-width: 0; display: flex; align-items: center; gap: var(--s-4); padding: 0 var(--s-12) 0 var(--s-16); background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.top .name { flex: none; display: flex; align-items: center; gap: var(--s-8); margin-left: var(--s-12); font-size: 1.0625rem; font-weight: 650; }
+.top .name svg { width: 20px; height: 20px; }
+.top .bench { min-width: 0; display: flex; align-items: center; gap: var(--s-6); color: var(--copy); font-size: .875rem; font-weight: 550; }
+.top .bench::before { content: "/"; margin: 0 var(--s-4); color: var(--line); font-weight: 400; }
+.top .end { margin-left: auto; display: flex; gap: var(--s-4); }
+
+/* ── What is in progress: one line in the top bar ── */
+.now-wrap { position: relative; min-width: 0; margin-left: var(--s-16); }
+.now { min-width: 0; max-width: 340px; height: 32px; display: flex; align-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-soft); background: var(--raise); font-size: .875rem; }
+.now .tick { width: 32px; height: 32px; flex: none; display: grid; place-items: center; margin-right: calc(-1 * var(--s-4)); border-radius: 50%; }
+.now .open { min-width: 0; height: 32px; display: flex; align-items: center; gap: var(--s-6); padding: 0 var(--s-12) 0 var(--s-4); border-radius: 999px; }
+.now .open svg { width: 12px; height: 12px; color: var(--muted); transform: rotate(90deg); }
+.now[data-none] { box-shadow: none; background: none; color: var(--muted); }
+.now[data-none] .open { padding-left: var(--s-12); }
+.now:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.pop { position: absolute; z-index: 6; top: 40px; left: 0; width: 340px; padding: var(--s-8); border-radius: 14px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); }
+.check { flex: none; width: 17px; height: 17px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); color: transparent; }
+.check svg { width: 12px; height: 12px; stroke-width: 2.4; }
+button:hover > .check { box-shadow: inset 0 0 0 1.5px var(--muted); }
+[data-gone] .check { background: var(--k-solid); box-shadow: none; color: var(--raise); }
+.todo { min-height: 36px; display: flex; align-items: center; margin: 0 calc(-1 * var(--s-8)); border-radius: 8px; }
+.todo:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); }
+.pop .todo { margin: 0; }
+.todo .tick { width: 33px; height: 36px; display: grid; place-items: center; flex: none; }
+.todo .what { flex: 1; min-width: 0; min-height: 36px; display: flex; align-items: center; gap: var(--s-12); padding: var(--s-4) var(--s-8) var(--s-4) var(--s-4); line-height: 1.45; }
+.todo small { flex: none; margin-left: auto; color: var(--muted); font-size: .75rem; }
+.todo small[data-doing] { color: var(--k-text); font-weight: 550; }
+.todo[data-gone] { color: var(--muted); }
+.add { min-height: 36px; display: flex; align-items: center; gap: var(--s-12); color: var(--muted); }
+.pop .add { padding-left: var(--s-8); }
+.add input { flex: 1; color: var(--ink); }
+
+/* ── The side ── */
+nav { min-height: 0; display: flex; flex-direction: column; }
+.scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--s-8); scrollbar-width: none; }
+.up { width: 100%; height: 36px; display: flex; align-items: center; gap: var(--s-8); padding: 0 var(--s-6); font-weight: 600; font-size: .875rem; }
+.up svg { width: 14px; height: 14px; }
+.row { width: 100%; height: 30px; display: flex; align-items: center; gap: var(--s-8); padding: 0 var(--s-8) 0 36px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 15px; height: 15px; }
+.row[data-big] { height: 32px; gap: var(--s-8); padding-left: var(--s-8); margin-bottom: 1px; }
+.row[data-big] svg { width: 18px; height: 18px; }
+button.row:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); }
+.row[data-on] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row[data-lit] { background: color-mix(in oklch, var(--wash) 55%, transparent); color: var(--ink); }
+.group { margin-top: var(--s-8); }
+.group > .row .ib { margin-left: auto; margin-right: calc(-1 * var(--s-6)); }
+.group > .row .ib svg { width: 15px; height: 15px; }
+.set { flex: none; padding: var(--s-8); }
+
+main { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.over { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+
+/* ── The ask bar ── */
+.foot { flex: none; padding: var(--s-8) var(--s-16) var(--s-16); }
+.ask { height: 48px; max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-8); padding: 0 var(--s-6) 0 var(--s-12); border-radius: 999px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.ask > span { flex: 1; }
+.ask .figure { width: 27px; height: 27px; color: var(--alf); stroke-width: 3.4; }
+.ask .go { width: 34px; height: 34px; border-radius: 50%; background: var(--wash); }
+/* A page by itself, as it is now: the bar under words that keep to the left. */
+[data-mode="now"] .foot[data-left] { padding-inline: 40px; }
+[data-mode="now"] .foot[data-left] .ask { max-width: 712px; margin: 0; }
+
+/* ── The overview ── */
+.in { width: min(100%, 880px); margin: 0 auto; padding: 40px 36px var(--s-32); }
+[data-mode="less"] .in { width: 720px; padding-inline: 0; }
+.face { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: var(--s-12); border-radius: 12px; background: var(--k-fill); color: var(--k-solid); }
+.face svg { width: 23px; height: 23px; }
+.in h1 { font-size: 1.5rem; font-weight: 650; line-height: 1.4; margin-bottom: var(--s-32); }
+.sec { min-height: 28px; display: flex; align-items: center; gap: var(--s-4); margin-bottom: var(--s-8); color: var(--muted); font-size: .8125rem; font-weight: 550; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--s-16); margin-bottom: var(--s-32); }
+.card { min-width: 0; display: block; border-radius: 12px; }
+.thumb { height: 112px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px oklch(0 0 0 / .05); transition: transform 160ms var(--ease); }
+.card:hover .thumb { transform: translateY(-2px); }
+.thumb i { min-width: 0; display: grid; align-content: center; justify-items: center; gap: var(--s-8); padding: 0 var(--s-12); color: var(--copy); font-size: .75rem; font-style: normal; line-height: 1.4; text-align: center; }
+.thumb i + i { border-left: 1px solid var(--line-soft); }
+.thumb svg { width: 22px; height: 22px; }
+.card b { display: block; margin-top: var(--s-8); padding-left: var(--s-2); font-weight: 600; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-32) 44px; }
+.hands { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--s-12) var(--s-8); margin: 0 calc(-1 * var(--s-8)); }
+.hand { display: grid; justify-items: center; gap: var(--s-6); padding: var(--s-4); color: var(--copy); font-size: .75rem; line-height: 1.4; text-align: center; }
+.hand i { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 13px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px oklch(0 0 0 / .05); }
+.hand svg { width: 21px; height: 21px; }
+
+/* ── A page, by itself or one of two ── */
+.desk { flex: 1; min-height: 0; display: flex; }
+.sheet { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: radial-gradient(circle at 1px 1px, var(--dots) 1px, transparent 1.4px) 0 0 / 24px 24px; }
+.sheet + .sheet { border-left: 1px solid var(--line-soft); }
+.tools { position: absolute; z-index: 1; top: 10px; right: var(--s-16); display: flex; gap: var(--s-4); }
+.doc { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; padding: 72px 56px var(--s-48); font-size: 1rem; line-height: 1.65; }
+.doc > div { max-width: 680px; }
+[data-mode="less"] .sheet[data-one] .doc { padding-inline: 0; }
+[data-mode="less"] .sheet[data-one] .doc > div { width: 720px; max-width: none; margin: 0 auto; }
+[data-mode="less"] .sheet[data-one] .doc > div > * { max-width: 680px; }
+.sheet:not([data-one]) .doc { padding-inline: 20px; }
+.doc h1 { margin-bottom: var(--s-16); font-size: 2rem; font-weight: 700; line-height: 1.3; }
+.sheet:not([data-one]) .doc h1 { font-size: 1.625rem; }
+.doc h2 { margin: var(--s-24) 0 var(--s-4); font-size: 1.25rem; font-weight: 650; }
+.doc p { margin: var(--s-4) 0; }
+.doc ul { margin: var(--s-4) 0; padding-left: 26px; }
+.caret { display: inline-block; width: 2px; height: 1.15em; margin-left: 1px; vertical-align: -.2em; background: var(--alf); }
+
+/* The other way: the list in the margin, beside the words. */
+.margin { position: absolute; z-index: 1; top: 78px; left: calc(50% + 360px + var(--s-32)); right: var(--s-24); font-size: .875rem; }
+.margin .todo .what { gap: var(--s-8); }
+.margin .todo small { display: none; }
+.margin .todo[data-doing] .what { font-weight: 600; }
+
+/* ── The main thread ── */
+.turns { width: 720px; max-width: calc(100% - 32px); margin: 0 auto; padding: var(--s-16) 0 var(--s-24); display: flex; flex-direction: column; gap: var(--s-16); }
+.turns h3 { font-size: .9375rem; font-weight: 650; }
+.me { align-self: flex-end; max-width: 80%; padding: var(--s-6) var(--s-16); border-radius: 17px; background: var(--wash); }
+.z { max-width: 92%; color: var(--copy); }
+
+/* ── The phone ── */
+.hall { height: 100%; display: grid; place-items: center; background: var(--paper); }
+.phone { position: relative; width: 390px; height: min(800px, calc(100% - 32px)); display: flex; flex-direction: column; border-radius: 36px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+.phone .head { flex: none; display: flex; align-items: center; gap: var(--s-8); padding: var(--s-24) var(--s-16) var(--s-12); font-size: 1.25rem; font-weight: 700; }
+.phone .head svg { width: 20px; height: 20px; }
+.phone .in, [data-mode="less"] .phone .in { width: 100%; padding: var(--s-12) 18px 120px; }
+.phone .in h1 { font-size: 1.3125rem; margin-bottom: var(--s-24); }
+.phone .part { margin-bottom: var(--s-32); }
+.phone .line { min-height: 44px; width: 100%; display: flex; align-items: center; gap: var(--s-12); }
+.phone .chip { display: inline-flex; align-items: center; gap: var(--s-6); font-size: .8125rem; font-weight: 650; margin-bottom: var(--s-12); }
+.phone .chip svg { width: 16px; height: 16px; color: var(--muted); }
+.phone .doc { padding: var(--s-16) 18px 120px; background: radial-gradient(circle at 1px 1px, var(--dots) 1px, transparent 1.4px) 0 0 / 24px 24px; }
+.phone .doc h1 { font-size: 1.625rem; }
+.phone .bar { flex: none; display: flex; align-items: center; gap: var(--s-4); padding: var(--s-16) var(--s-12) var(--s-8); }
+.phone .now-wrap { margin: 0 var(--s-4); flex: 1; }
+.phone .now { max-width: 100%; width: fit-content; }
+.phone .pop { width: 300px; }
+.dock { position: absolute; left: 14px; right: 14px; bottom: 16px; display: flex; justify-content: space-between; }
+.dock > span { height: 52px; display: flex; align-items: center; gap: 30px; padding: 0 var(--s-16); border-radius: 26px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); }
+.dock svg { width: 20px; height: 20px; }
+.dock > span:last-child { padding: 0 15px; }
+.dock .figure { width: 24px; height: 24px; color: var(--alf); stroke-width: 4; }
+
+.toast { position: absolute; z-index: 7; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; gap: var(--s-12); padding: var(--s-6) var(--s-16); border-radius: 999px; background: var(--ink); color: var(--bg); font-size: .8125rem; white-space: nowrap; }
+.toast button { font-weight: 650; }
+
+/* The strip is the sketch's own. */
+.strip { position: fixed; z-index: 9; inset: auto 0 0; height: var(--strip); padding: var(--s-6) var(--s-16); border-top: 1px dashed var(--line); background: var(--bg); color: var(--muted); font-size: .8125rem; }
+.strip > div { height: 32px; display: flex; align-items: center; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.strip button { height: 28px; padding: 0 var(--s-8); border-radius: 7px; }
+.strip button:hover { color: var(--ink); }
+.strip button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.strip .big button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.strip .big { display: flex; gap: var(--s-2); margin-right: var(--s-16); }
+.strip .part { display: flex; align-items: center; gap: var(--s-2); margin-right: var(--s-16); }
+.strip p { color: var(--copy); overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<div class="strip" id="strip"></div>
+<script>
+// The app's own icons (packages/ui/src/shell/icons.tsx), as in goal-flow-sketch.html.
+const P = {
+  rail: "M3.5 4.5h13v11h-13zM8 4.5v11", panel: "M3.5 4.5h13v11h-13zM12 4.5v11",
+  layers: "M10 3.5 3.5 7 10 10.5 16.5 7zM3.5 10.2 10 13.7l6.5-3.5M3.5 13.2 10 16.7l6.5-3.5",
+  code: "M7 6.5 3.5 10 7 13.5M13 6.5l3.5 3.5-3.5 3.5M11.2 4.5l-2.4 11",
+  scope: "M6 21l6 -5l6 5M12 13v8M3.294 13.678l.166 .281c.52 .88 1.624 1.265 2.605 .91l14.242 -5.165a1.023 1.023 0 0 0 .565 -1.456l-2.62 -4.705a1.087 1.087 0 0 0 -1.447 -.42l-.056 .032l-12.694 7.618c-1.02 .613 -1.357 1.897 -.76 2.905zM14 5l3 5.5",
+  home: "M3.5 9.2 10 3.8l6.5 5.4V16h-4.4v-4.2H7.9V16H3.5z",
+  desk: "M4 3.5h12a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 16 13H4a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 4 3.5ZM7 16.5h6",
+  chat: "M4 5.5h12v8H9l-3.5 3v-3H4z", plus: "M10 4.5v11M4.5 10h11", close: "M6 6l8 8M14 6l-8 8",
+  back: "M12 5l-5 5 5 5", forward: "M8 5l5 5-5 5", tri: "M7.5 5l5 5-5 5", up: "M5 12l5-5 5 5",
+  again: "M16 10a6 6 0 1 1-1.8-4.3M16.2 3.6v3.6h-3.6", out: "M9 5H5v10h10v-4M11.5 4.5h4v4M15.5 4.5 9.5 10.5",
+  more: "M4 10h.45M9.8 10h.45M15.6 10h.45", check: "M5 10.5l3.2 3.2L15 7", go: "M4.5 10h11M11 5.5l4.5 4.5-4.5 4.5",
+  search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5 17 17", swap: "M4.5 7.5h11M12.5 4.5l3 3-3 3M15.5 12.5h-11M7.5 9.5l-3 3 3 3",
+  mic: "M10 12.5a2.5 2.5 0 0 0 2.5-2.5V5.5a2.5 2.5 0 0 0-5 0V10a2.5 2.5 0 0 0 2.5 2.5zM5.5 9.5a4.5 4.5 0 0 0 9 0M10 14v2.5M7.5 16.5h5",
+  archive: "M4 6h12M5 6v9h10V6M8 9h4", clock: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 6.5V10l2.5 1.5",
+  beside: "M3.5 4.5h13v11h-13zM10 4.5v11M13.2 8.4v3.2M11.6 10h3.2",
+  gear: "M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6 15 15M15 5l-1.4 1.4M6.4 13.6 5 15",
+  doc: "M5.5 3.5h6l3 3v10h-9zM11.5 3.5v3h3M8 10.5h4M8 13.5h4",
+  book: "M4 4.5h4.5A1.5 1.5 0 0 1 10 6v10a1.5 1.5 0 0 0-1.5-1.5H4zM16 4.5h-4.5A1.5 1.5 0 0 0 10 6v10a1.5 1.5 0 0 1 1.5-1.5H16z",
+  flask: "M8 3.5h4M8.5 3.5v4.5l-4 6.5a1 1 0 0 0 .9 1.5h9.2a1 1 0 0 0 .9-1.5l-4-6.5V3.5M6.5 12h7",
+  compass: "M10 16.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM12.5 7.5l-1.5 3.5-3.5 1.5 1.5-3.5z",
+  map: "M3.5 5.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5zM7.5 4v10.5M12.5 5.5V16",
+  bulb: "M7.5 13.5h5M8 16h4M10 3.5a4.5 4.5 0 0 0-2.6 8.2c.4.3.6.8.6 1.3h4c0-.5.2-1 .6-1.3A4.5 4.5 0 0 0 10 3.5z",
+};
+const FIGURE = "M41.1 49.6 63.1 57.2M41.1 49.6 41.1 73.4M41.1 49.6 56.9 39.1M41.1 49.6 19.0 37.5M63.1 57.2 63.1 80.9M63.1 57.2 78.9 46.6M63.1 57.2 66.8 53.9M41.1 73.4 63.1 80.9M41.1 73.4 56.9 62.8M41.1 73.4 19.0 89.1M63.1 80.9 78.9 70.4M63.1 80.9 66.8 105.5M56.9 39.1 78.9 46.6M56.9 39.1 56.9 62.8M56.9 39.1 53.2 14.5M78.9 46.6 78.9 70.4M78.9 46.6 101.0 30.9M56.9 62.8 78.9 70.4M56.9 62.8 53.2 66.1M78.9 70.4 101.0 82.5M19.0 37.5 66.8 53.9M19.0 37.5 19.0 89.1M19.0 37.5 53.2 14.5M66.8 53.9 66.8 105.5M66.8 53.9 101.0 30.9M19.0 89.1 66.8 105.5M19.0 89.1 53.2 66.1M66.8 105.5 101.0 82.5M53.2 14.5 101.0 30.9M53.2 14.5 53.2 66.1M101.0 30.9 101.0 82.5M53.2 66.1 101.0 82.5";
+const ic = (n, k) => `<svg viewBox="0 0 ${n === "scope" ? "24 24" : "20 20"}" data-icon="${n}" ${k ? `data-k="${k}"` : ""} aria-hidden="true"><path d="${P[n]}"/></svg>`;
+P.zirma = "M3.9 9.5 12 2.1 16.1 7.9 10.4 18ZM7.6 9.4 11.2 6.1 13.1 8.7 10.5 13.2ZM3.9 9.5 7.6 9.4M12 2.1 11.2 6.1M16.1 7.9 13.1 8.7M10.4 18 10.5 13.2"; P.folder = "M3 5.5h5l1.8 2H17v8H3z"; P.pen = "M15.5 9.5v6h-11v-11h6M8.5 11.5l.5-2.5 6-6 2 2-6 6z"; P.link = "M8.5 11.5a3 3 0 0 0 4.3 0l2.4-2.4a3 3 0 0 0-4.3-4.3l-.9.9M11.5 8.5a3 3 0 0 0-4.3 0l-2.4 2.4a3 3 0 0 0 4.3 4.3l.9-.9"; P.globe = "M10 16.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM3.5 10h13M10 3.5c2.2 2 2.2 11 0 13M10 3.5c-2.2 2-2.2 11 0 13"; P.menu = "M4 6h12M4 10h12M4 14h12"; P.today = "M10 16.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM7 10.2l2.2 2.2L13 8";
+
+/* Two different things, the same form. */
+const GOALS = [
+  { name: "学机器学习", hue: "blue", why: "能自己推一遍，再从零写出来", notes: ["反向传播的推导", "链式法则", "符号表", "损失函数笔记", "要读的论文"], links: ["从零写神经网络", "可视化解释"], chats: ["第三步为什么要先看形状？"], last: 0, pair: ["对着符号表推", 1, 2], pair2: ["读论文，记损失", 4, 3], hands: [0, 1, "l0"],
+    todos: ["把两个样本写成矩阵", "读完第九讲的讲义", "用数值检查一遍梯度", "整理这周的问题"], due: ["", "明天", "", ""],
+    doc: [["一层的输出", "先写出这一层的输出，再对损失求导。链式法则把它拆成两段：一段是这一层自己的导数，一段是上一层传回来的。", ["先看形状对不对", "再用数值检查一遍"]], ["换成两个样本", "一个样本是一列，两个就并排放。每一列各走各的，最后把损失加起来再除以二。", ["权重的形状不变", "偏置要加到每一列上"]], ["停在这里", "两列一起求导以后，梯度是两列各自的平均"]],
+    two: ["外层的导数乘上内层的导数。画成图，就是沿着一条路把每一段乘起来；几条路就加起来。", "上标是第几个样本，方括号里是第几层。大写是把样本排成一列列以后的矩阵。"], said: ["这周想把推导写完，再开始写代码。", "好。推导停在「换成两个样本」那一步，补上它，再用数值对一遍，就可以动手写了。"] },
+  { name: "做一款记账小应用", hue: "green", why: "自己每天愿意打开，再给三个朋友用", notes: ["第一版做什么", "朋友的反馈", "界面草稿", "不做的事", "名字"], links: ["参考的动效", "上架的步骤"], chats: ["分类要不要一开始就有？"], last: 0, pair: ["对着反馈改界面", 2, 1], pair2: ["上架前对一遍", 4, 3], hands: [0, 1, "l0"],
+    todos: ["把记一笔缩到两步", "问小林为什么第三天没再用", "删掉统计页", "试一次真机"], due: ["", "周一", "", ""],
+    doc: [["只做一件事", "打开就能记一笔，记完就关。其余的都等真的有人要了再说。", ["不注册", "不分类也能记"]], ["第一次打开", "不放引导页。第一屏就是数字键盘，第一笔记完，再告诉他以后在哪里看。", ["键盘直接弹出来", "默认是今天"]], ["停在这里", "记完以后要不要停在列表上"]],
+    two: ["第一屏只有数字和一个「记下」。分类放到记完以后，想补就补。", "三个人里有两个说记账太慢：先选分类，再输数字。小林说他记了两天，第三天忘了，就没再打开。"], said: ["想先做一个自己每天会用的版本。", "那就先把「记一笔」做到最短。反馈里两个人卡在先选分类，这一步可以拿掉。"] },
+];
+const S = { mode: "less", view: "note", where: "top", goal: 0, doing: 0, pop: false, scheme: "light", page: 0, phone: "over", gone: [new Set(), new Set()], more: [[], []], toast: null, leaving: null };
+const $ = (id) => document.getElementById(id), G = () => GOALS[S.goal], less = () => S.mode === "less";
+const esc = (w) => w.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const todos = () => { const all = [...G().todos, ...S.more[S.goal]].map((w, n) => ({ w, n, due: G().due[n] ?? "" })).filter((one) => !S.gone[S.goal].has(one.n)); return less() ? all.sort((a, b) => (b.n === S.doing) - (a.n === S.doing)) : all; };
+const doing = () => todos().find((one) => one.n === S.doing);
+
+/** The main thread goes by Zirma's own small mark. */
+const zirma = P.zirma ? ic("zirma", "zirma") : `<svg viewBox="0 0 120 120" data-k="zirma" style="stroke-width:6" aria-hidden="true"><path d="${FIGURE}"/></svg>`;
+
+/* ── Next ── */
+const check = `<span class="check">${ic("check")}</span>`;
+const todo = ({ w, n, due }, marks = less()) => `<div class="todo" data-k="blue" ${n === S.leaving ? "data-gone" : ""} ${marks && n === S.doing ? "data-doing" : ""}><button class="tick" data-tick="${n}" aria-label="做完了：${esc(w)}">${check}</button><button class="what" ${marks ? `data-do="${n}" title="${n === S.doing ? "不标了" : "正在做这件"}"` : `data-tick="${n}"`}><span>${esc(w)}</span>${marks && n === S.doing ? `<small data-doing>进行中</small>` : due ? `<small>${due}</small>` : ""}</button></div>`;
+const add = (at) => `<form class="add" data-add="${at}">${ic("plus")}<input name="w" placeholder="添一件" aria-label="添一件" autocomplete="off"></form>`;
+const list = (at) => `${todos().map((one) => todo(one)).join("")}${add(at)}`;
+/** The one in progress, and behind it the list. None in progress: only the word. */
+const now = () => { const one = doing(); return `<div class="now-wrap"><div class="now" data-k="blue" ${one ? "" : "data-none"} ${one && one.n === S.leaving ? "data-gone" : ""}>${one ? `<button class="tick" data-tick="${one.n}" aria-label="做完了：${esc(one.w)}">${check}</button>` : ""}<button class="open" data-pop aria-expanded="${S.pop}" title="接下来"><span class="cut">${one ? esc(one.w) : "接下来"}</span>${ic("tri")}</button></div>${S.pop ? `<div class="pop" role="dialog" aria-label="接下来">${list("pop")}</div>` : ""}</div>`; };
+const inMargin = () => less() && S.where === "margin" && (S.view === "note" || S.view === "main");
+const margin = () => (inMargin() ? `<aside class="margin"><h2 class="sec">接下来</h2>${list("margin")}</aside>` : "");
+
+/* ── The side ── */
+const row = (icon, name, on, go) => `<button class="row" ${on} ${go}>${icon}<span class="cut">${esc(name)}</span></button>`;
+function side() {
+  const g = G(), v = S.view, lit = (n) => (v === "note" ? (n === S.page ? "data-on" : "") : v === "two" ? (n === g.pair[1] ? "data-on" : n === g.pair[2] ? "data-lit" : "") : "");
+  const group = (icon, k, name, rows) => `<div class="group"><div class="row" data-big>${ic(icon, k)}${name}<span class="ib">${ic("plus")}</span></div>${rows}</div>`;
+  return `<div class="scroll"><div class="up">${ic("back")}全部主题</div>
+    <button class="row" data-big data-view="over" ${v === "over" ? "data-on" : ""}>${ic("home", g.hue)}总览</button><button class="row" data-big data-view="main" ${v === "main" ? "data-on" : ""}>${zirma}主线</button>
+    ${group("pen", "yellow", "笔记", g.notes.map((w, n) => row(ic("doc", "yellow"), w, lit(n), `data-page="${n}"`)).join(""))}
+    ${group("link", "pink", "链接", g.links.map((w) => row(ic("globe"), w, "", "")).join(""))}
+    ${group("chat", "zirma", "对话", g.chats.map((w) => row(ic("chat", "zirma"), w, "", "")).join(""))}</div><div class="set"><div class="row" data-big>${ic("gear")}设置</div></div>`;
+}
+
+/* ── What is open ── */
+const figure = `<svg class="figure" viewBox="0 0 120 120" aria-hidden="true"><path d="${FIGURE}"/></svg>`;
+const ask = (w, left) => `<div class="foot" ${left ? "data-left" : ""}><div class="ask">${figure}<span>${w}</span><i class="ib">${ic("plus")}</i><i class="ib">${ic("mic")}</i><i class="ib go">${ic("go")}</i></div></div>`;
+const card = (name, pages, go) => `<button class="card" ${go}><span class="thumb">${pages.map((n) => `<i>${ic("doc", "yellow")}<span>${esc(G().notes[n])}</span></i>`).join("")}</span><b class="cut">${esc(name)}</b></button>`;
+const hands = () => `<div class="hands">${G().hands.map((h) => (typeof h === "string" ? `<div class="hand"><i>${ic("globe")}</i><span>${esc(G().links[h[1]])}</span></div>` : `<button class="hand" data-page="${h}"><i>${ic("doc", "yellow")}</i><span>${esc(G().notes[h])}</span></button>`)).join("")}</div>`;
+function overview() {
+  const g = G(), cards = `${less() ? card("上次", [S.page], `data-page="${S.page}"`) : ""}${card(g.pair[0], g.pair.slice(1), `data-view="two"`)}${card(g.pair2[0], g.pair2.slice(1), "")}`, next = `<section><h2 class="sec">接下来</h2>${list("over")}</section>`;
+  return `<div class="over"><div class="in"><div class="face" data-k="${g.hue}">${ic("folder")}</div><h1>${esc(g.why)}</h1><h2 class="sec">接着做</h2><div class="cards">${cards}</div>
+    ${less() ? next : `<div class="two">${next}<section><h2 class="sec">手边<span class="ib">${ic("plus")}</span></h2>${hands()}</section></div>`}</div></div>${ask("跟主线说…")}`;
+}
+const words = (n) => (n === G().last ? G().doc.map(([h, p, ul]) => `<h2>${esc(h)}</h2><p>${esc(p)}${ul ? "" : `<i class="caret"></i>`}</p>${ul ? `<ul>${ul.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}`).join("") : `<p>${esc(G().two[n === G().pair[2] ? 1 : 0])}</p>`);
+const sheet = (n, one, bar) => `<div class="sheet" ${one ? "data-one" : ""}><div class="tools">${one ? `<i class="ib">${ic("beside")}</i>` : ""}<i class="ib">${ic("more")}</i>${one ? "" : `<button class="ib" data-page="${G().pair[1] === n ? G().pair[2] : G().pair[1]}" title="收起">${ic("close")}</button>`}</div><div class="doc"><div><h1>${esc(G().notes[n])}</h1>${words(n)}</div></div>${one ? margin() : ""}${bar}</div>`;
+const thread = () => `<div class="over"><div class="turns"><h3>主线</h3><div class="me">${esc(G().said[0])}</div><div class="z">${esc(G().said[1])}</div></div></div>${margin()}${ask("跟主线说…")}`;
+const middle = () => (S.view === "over" ? overview() : S.view === "main" ? thread() : `<div class="desk">${S.view === "two" ? sheet(G().pair[1], false, ask("问这一页…")) + sheet(G().pair[2], false, "") : sheet(S.page, true, ask("问这一页…", true))}</div>`);
+const topBar = () => { const g = G(); return `<i class="ib">${ic("back")}</i><i class="ib">${ic("forward")}</i><div class="name">${ic("folder", g.hue)}${esc(g.name)}</div>${S.view === "two" ? `<div class="bench">${ic("beside", g.hue)}<span class="cut">${esc(g.pair[0])}</span></div>` : ""}${less() && S.view !== "over" && !inMargin() ? now() : ""}<div class="end"><i class="ib">${ic("search")}</i><i class="ib">${ic("more")}</i><i class="ib">${ic("panel")}</i></div>`; };
+const app = () => `<div class="app"><div class="lead">${ic("rail")}<div class="modes"><i>${ic("layers")}</i><i>${ic("code")}</i><i data-on>${ic("scope")}</i></div></div><header class="top">${topBar()}</header><nav>${side()}</nav><main>${middle()}</main></div>`;
+
+/* ── The phone ── */
+const line = (icon, w, go) => `<button class="line" ${go}>${icon}<span class="cut">${esc(w)}</span></button>`;
+function phone() {
+  const g = G(), part = (name, rows) => `<section class="part"><h2 class="sec">${name}</h2>${rows}</section>`, dock = `<div class="dock"><span>${ic("menu")}${ic("home", "zirma")}${ic("today", "blue")}${ic("pen", "yellow")}${ic("link", "pink")}</span><span>${figure}</span></div>`;
+  const links = (all) => all.map((w) => line(ic("globe"), w, "")).join("");
+  return `<div class="hall"><div class="phone">${S.phone === "note" ? `<div class="bar"><button class="ib" data-phone="over" aria-label="回到总览">${ic("back")}</button>${less() ? now() : `<span style="flex:1"></span>`}<i class="ib">${ic("more")}</i></div><div class="doc"><h1>${esc(g.notes[S.page])}</h1>${words(S.page)}</div>`
+    : `<div class="head">${ic("scope", "violet")}目标</div><div class="over"><div class="in"><i class="ib" style="margin:calc(-1 * var(--s-12)) 0 var(--s-8) -6px">${ic("rail")}</i><div class="chip">${ic("folder")}${esc(g.name)}</div><div class="face" data-k="${g.hue}">${ic("folder")}</div><h1>${esc(g.why)}</h1>${part("接下来", list("phone"))}${less() ? part("笔记", g.notes.map((w, n) => line(ic("doc", "yellow"), w, `data-page="${n}"`)).join("")) + part("链接", links(g.links)) : part("手边", hands()) + part("链接", links(g.links.slice(1)))}</div></div>`}${dock}</div></div>`;
+}
+
+/* ── The strip ── */
+const SAYS = {
+  over: ["「手边」的三样，侧栏里都有。刚看过的那一页，不在「接着做」里。", "「手边」拿掉了，一栏到底。「接着做」第一格是你最后看的。点圆圈是做完，点名字是正在做。"],
+  note: ["打开笔记，「接下来」就看不见了。提问条跟着正文靠左，右边空着。", { top: "顶栏一行是你标了正在做的那件：点圆圈勾掉，点名字换一件。正文和提问条站在中间，和主线、总览对齐。", margin: "另一种放法：整张单子在正文旁边。看得全，但写字时余光里总有它，并排和窄窗时放不下，要退回顶栏。" }],
+  two: ["并排时也看不见「接下来」。", "并排的样子不变，顶栏那一行还在。"],
+  main: ["主线居中，笔记靠左，来回切时提问条会跳。", { top: "提问条和在笔记里同一个位置。顶栏那一行也在。", margin: "主线旁边也是整张单子。" }],
+  phone: ["这一页上只有放进「手边」的几页，其余的要打开抽屉找。点一页，「接下来」也看不见了。", "手机没有侧栏，所以「手边」的位置直接列笔记和链接。点一页，顶上也有正在做的那件。"],
+};
+function strip() {
+  const b = (key, value, name) => `<button data-set="${key}" data-to="${value}" aria-pressed="${String(S[key]) === String(value)}">${name}</button>`, said = SAYS[S.view][less() ? 1 : 0];
+  return `<div><span class="big">${b("mode", "now", "现在")}${b("mode", "less", "减完")}</span><span class="part">${b("view", "over", "总览")}${b("view", "note", "写笔记")}${b("view", "two", "两样并排")}${b("view", "main", "主线")}${b("view", "phone", "手机")}</span>${less() && (S.view === "note" || S.view === "main") ? `<span class="part">接下来放在 ${b("where", "top", "顶栏")}${b("where", "margin", "页边")}</span>` : ""}<span class="part">${b("goal", 0, "学东西")}${b("goal", 1, "做产品")}</span><span class="part">${b("scheme", S.scheme === "light" ? "dark" : "light", S.scheme === "light" ? "深色" : "浅色")}</span></div><div><p>${typeof said === "string" ? said : said[S.where]}</p></div>`;
+}
+
+function draw() {
+  const root = document.documentElement, at = document.activeElement?.closest?.("form")?.dataset.add;
+  root.dataset.scheme = S.scheme; document.body.dataset.mode = S.mode;
+  const tall = innerHeight - 76, scale = Math.min(1, innerWidth / 1180), stage = $("stage");
+  Object.assign(stage.style, { width: `${innerWidth / scale}px`, height: `${tall / scale}px`, transform: `scale(${scale})` });
+  stage.innerHTML = (S.view === "phone" ? phone() : app()) + (S.toast ? `<div class="toast">${esc(S.toast.w)}<button data-undo>撤回</button></div>` : "");
+  $("strip").innerHTML = strip();
+  if (at) stage.querySelector(`form[data-add="${at}"] input`)?.focus();
+}
+let timer = 0;
+addEventListener("click", (event) => {
+  const on = (key) => event.target.closest(`[data-${key}]`)?.dataset[key];
+  const inPop = event.target.closest(".pop");
+  if (on("set")) { const key = on("set"), to = on("to"); S[key] = key === "goal" ? Number(to) : to; S.pop = false; S.toast = null; if (key === "goal") { S.doing = 0; S.page = 0; } if (key === "view") S.phone = "over"; }
+  else if (on("pop") !== undefined) S.pop = !S.pop;
+  else if (on("tick")) { const n = Number(on("tick")), was = S.doing; if (S.leaving !== null) return; S.leaving = n; setTimeout(() => { S.leaving = null; S.gone[S.goal].add(n); if (was === n) S.doing = null; S.toast = { w: "做完了", goal: S.goal, n, was }; draw(); clearTimeout(timer); timer = setTimeout(() => { S.toast = null; draw(); }, 4000); }, 420); }
+  else if (on("do")) { const n = Number(on("do")); S.doing = S.doing === n ? null : n; S.pop = false; }
+  else if (on("undo") !== undefined) { S.gone[S.toast.goal].delete(S.toast.n); S.doing = S.toast.was; S.toast = null; }
+  else if (on("page")) { S.page = Number(on("page")); S.pop = false; if (S.view === "phone") S.phone = "note"; else S.view = "note"; }
+  else if (on("phone")) { S.phone = on("phone"); S.pop = false; }
+  else if (on("view")) { S.view = on("view"); S.pop = false; }
+  else if (S.pop && !inPop) S.pop = false; else return;
+  draw();
+});
+addEventListener("submit", (event) => { event.preventDefault(); const w = event.target.elements.w.value.trim(); if (w) { S.more[S.goal].push(w); draw(); } });
+addEventListener("keydown", (event) => { if (event.key === "Escape" && S.pop) { S.pop = false; draw(); } });
+addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>

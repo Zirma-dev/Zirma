@@ -19,7 +19,7 @@ import { useMaking, type Making } from "./making.ts";
 import type { ItemKind, ItemInfo } from "./names.tsx";
 import { hasRoom, isPage, isChat, isItem, isWeb, entryOf, entriesOf, itemFrom, THREAD_ITEM, webItem, type MiddleState } from "./middle.ts";
 import type { Pool } from "./ItemPick.tsx";
-import { kept, type NotesShared } from "./shared.ts";
+import type { NotesShared } from "./shared.ts";
 
 const NO_CLIPS: readonly Clip[] = [];
 const NO_PAGES: readonly NotePage[] = [];
@@ -34,12 +34,10 @@ interface OpenGoalActs {
   /** The groups the user put the links in (§17.1), each by its name: one more, with these links in it; another name; another
    * order; and one let go, whose links stay, which is said and can be taken back. */
   groups: { make(name: string, items?: readonly string[]): void; rename(name: string, to: string): void; order(names: readonly string[]): void; remove(name: string): void };
-  /** Puts these at hand, which makes them the goal's too. */
-  hand(items: readonly string[], before?: string): void;
-  /** Off one of the lists; said, and it can be taken back, unless it is seen where it was pressed (`quiet`). Off the
-   * goal's, it is not at hand either. */
-  take(item: string, list: ListOf, quiet?: boolean): void;
-  /** Back on the lists it was taken off, where it stood. */
+  /** Off the goal's list; said, and it can be taken back, unless it is seen where it was pressed (`quiet`). */
+  take(item: string, quiet?: boolean): void;
+  /** Back where it stood when it was taken off: on the goal's list, and among what an older version kept at hand
+   * (benchBook.ts), which no page lists any more. */
   putBack(stood: { kept?: ItemStood | null; hand?: ItemStood | null }): void;
   /** A list in the order the user dragged it to. */
   sort(list: ListOf, items: readonly string[]): void;
@@ -49,7 +47,7 @@ export interface OpenGoal extends OpenGoalActs {
   pool: Pool;
   making: Making;
   middle: MiddleState;
-  /** What the goal has from outside its folder, and what is at hand. */
+  /** What the goal has from outside its folder. */
   lists: GoalItems;
   /** Whether a page is still in the notes. */
   there(page: string): boolean;
@@ -76,12 +74,12 @@ export function useGoalItems(goal: GoalSummary, { pages, covers, info, conversat
   }), [info, clips, conversations, pages, covers, goal.page]);
   const making = useMaking(goal, shared);
   const { lists: read, failed: error, again } = useLists(goal), lists = read ?? NO_LISTS;
-  const acts = useOpenGoalActs(goal, lists, info.name, shared);
+  const acts = useOpenGoalActs(goal, lists, info.name);
   const has = useMemo(() => ({ ...acts, pool, making, lists }), [acts, pool, making, lists]);
   return { has, listed: !!read, failed: error ? { error, again } : null };
 }
 
-function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: string) => string, shared: NotesShared): OpenGoalActs {
+function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: string) => string): OpenGoalActs {
   const tell = useTell();
   // The lists as they are when something is done, not as they were when the button was drawn.
   const now = useRef({ goal, lists, nameOf });
@@ -117,45 +115,29 @@ function useOpenGoalActs(goal: GoalSummary, lists: GoalItems, nameOf: (item: str
           tell.say({ text: t("shelf.group.removed", { name }), undo: () => doHere(now.current.goal, { op: "goal.link_group_make", name, at, items }) });
         },
       },
-      hand(items, before) {
-        const come = items.filter((one) => !isTheirs(now.current, one));
-        kept(shared, items);
-        doHere(now.current.goal, { op: "goal.list_add", list: "hand", items: entriesOf(items.filter((one) => !isChat(one))), ...at({ before }) });
-        seen(come);
-      },
-      take(item, list, quiet = false) {
+      take(item, quiet = false) {
         const entry = entryOf(item);
         if (!entry) return;
-        const kept = list === "kept" ? stood("kept", entry) : null, hand = stood("hand", entry);
-        doHere(now.current.goal, { op: "goal.list_take", list, items: [entry] });
-        if (!quiet) tell.say({
-          text: t(list === "kept" ? "theme.taken" : "atHand.taken", { name: now.current.nameOf(item) }),
-          undo: () => putBack({ kept, hand }),
-        });
+        const kept = stood("kept", entry), hand = stood("hand", entry);
+        doHere(now.current.goal, { op: "goal.list_take", list: "kept", items: [entry] });
+        if (!quiet) tell.say({ text: t("theme.taken", { name: now.current.nameOf(item) }), undo: () => putBack({ kept, hand }) });
       },
       putBack,
       sort: (list, items) => doHere(now.current.goal, { op: "goal.list_sort", list, items: entriesOf(items) }),
     };
-  }, [id, tell, shared]);
+  }, [id, tell]);
 }
 
-export const isAtHand = (opened: Pick<OpenGoal, "lists">, item: string): boolean => opened.lists.hand.some((one) => isItem(one, item));
 /** Whether an item is the goal's: a page of its folder, its main thread, or on its list. */
 export const isTheirs = ({ goal, lists }: Pick<OpenGoal, "goal" | "lists">, item: string): boolean =>
   item === THREAD_ITEM || (isPage(item) && item.startsWith(`${goal.folder}/`)) || lists.kept.some((one) => isItem(one, item));
 /** What can be done with a page or a link of the goal besides opening it, wherever it is listed. */
-export function itemActs(opened: OpenGoal, item: string): RowAct[] {
-  const at = isAtHand(opened, item);
-  return [
-    ...(hasRoom(opened.middle, item) ? [{ icon: "aside" as const, name: t("desk.beside"), run: () => opened.beside(item) }] : []),
-    ...(at ? [{ icon: "close" as const, name: t("atHand.take"), run: () => opened.take(item, "hand") }]
-      : entryOf(item) ? [{ icon: "pin" as const, name: t("atHand.put"), run: () => opened.hand([item]) }] : []),
-  ];
-}
+export const itemActs = (opened: OpenGoal, item: string): RowAct[] =>
+  (hasRoom(opened.middle, item) ? [{ icon: "aside", name: t("desk.beside"), run: () => opened.beside(item) }] : []);
 /** What can be done with one the goal has from elsewhere, in its list of them: taken off it too. */
 export const keptActs = (opened: OpenGoal, item: string): RowAct[] => [
   ...(isWeb(item) || opened.there(item) ? itemActs(opened, item) : []),
-  { icon: "close", name: t("theme.take"), run: () => opened.take(item, "kept") },
+  { icon: "close", name: t("theme.take"), run: () => opened.take(item) },
 ];
 /** How many a ＋ offers before any word is typed. */
 const NEAR = 8;

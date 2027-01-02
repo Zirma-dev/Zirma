@@ -1,0 +1,53 @@
+/* A goal's to-dos (docs/design/desk.md §17.2): the rows of "Next" on its overview and in the list the top bar opens
+   (NextUp.tsx), and the line in the top bar that has the one in progress (NextNow.tsx). */
+
+/* A row has two parts to press: the circle ticks it, the rest makes it the one in progress. */
+.ov-todo { min-height: 36px; display: flex; margin-inline: calc(-1 * var(--s-8)); border-radius: 8px; color: var(--ink); font-size: .9375rem; line-height: 1.45; }
+.ov-tick { flex: none; width: 33px; display: grid; place-items: center; border-radius: 8px; }
+.ov-tick .check { width: 17px; height: 17px; box-shadow: inset 0 0 0 1.5px var(--line); }
+.ov-tick:focus-visible { outline: none; }
+.ov-tick:focus-visible .check { outline: 2px solid var(--alf); outline-offset: 2px; }
+.ov-tick .check[aria-checked="true"] { box-shadow: inset 0 0 0 12px var(--k-solid); }
+.ov-todo-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-12); padding: var(--s-6) var(--s-8) var(--s-6) var(--s-4); border-radius: 8px; text-align: left; }
+.ov-todo-main > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ov-todo-main > small { flex: none; color: var(--muted); font-size: .75rem; }
+.ov-todo-main > .ov-doing { color: var(--k-text); font-weight: 550; }
+.ov-todo[data-ticked] { color: var(--muted); }
+.ov-todo-add { color: var(--muted); }
+.ov-todo-add svg { width: 17px; height: 17px; }
+.ov-todo-add input { flex: 1; min-width: 0; padding: 0 var(--s-8) 0 var(--s-4); border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
+.ov-todo-add input::placeholder { color: var(--muted); }
+.ov-todo-add:focus-within { background: var(--field); box-shadow: 0 0 0 1px var(--line); }
+
+/* The one in progress, in the top bar and over a page on a phone. None in progress, it is only a word. In a narrow window it is
+   cut short before the names beside it are. */
+.gl-now { flex: 0 3 auto; min-width: 0; max-width: 340px; height: 32px; display: flex; margin-left: var(--s-8); border-radius: 16px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--ink); font-size: .875rem; }
+.gl-now .ov-tick { width: 32px; border-radius: 50%; }
+.gl-now-open { min-width: 0; display: flex; align-items: center; gap: var(--s-6); padding-right: var(--s-12); border-radius: 16px; }
+.gl-now-open > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-now-open > svg { flex: none; width: 12px; height: 12px; color: var(--muted); }
+.gl-now:not([data-none]) { min-width: 128px; }
+.gl-now[data-none] { background: none; box-shadow: none; color: var(--muted); }
+.gl-now[data-none] > .gl-now-open { padding-left: var(--s-12); }
+/* Over a page on a phone the one in progress has the place of the path: there is no room for both, and the way up is beside
+   it. None in progress, the path is there. */
+.nt-top-in:has(> .gl-now:not([data-none])) > .nt-crumbs { display: none; }
+.nt-top-in > .gl-now:not([data-none]) { margin: 0 auto 0 var(--s-4); }
+.nt-top-in:has(> .gl-now:not([data-none])) > :not(.nt-only-narrow, .nt-back, .gl-now) { order: 1; }
+/* Its list. */
+.gl-next { width: 340px; }
+.gl-next > div { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.gl-next .ov-todo { margin-inline: 0; }
+.gl-next .ov-todo-main:focus-visible { outline-offset: -2px; }
+
+@media (hover: hover) {
+  .ov-tick:not(:disabled):hover .check { box-shadow: inset 0 0 0 1.5px var(--muted); }
+  button.ov-todo-main:not(:disabled):hover { background: color-mix(in oklch, var(--wash) 55%, transparent); }
+  .gl-now:not([data-none]):hover { box-shadow: inset 0 0 0 1px var(--line); }
+  .gl-now[data-none]:hover { background: var(--wash); color: var(--ink); }
+}
+/* A finger. */
+@media (pointer: coarse) {
+  .ov-todo { min-height: 44px; }
+  .ov-todo > .ov-tick { width: 40px; margin-left: calc(-1 * var(--s-4)); }
+}

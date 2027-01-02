@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { acceptProposal, CORE_MIGRATIONS, createAutomation, declineProposal, getProposal, listOpenProposals, listRunReceipts, openWorld, runAutomationNow, submitRun, withCoreContext, type World } from "@zirma/core";
 import { applyStep, invokeOp, moduleTalkGuidance, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
-import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
-import { createGoalsModule, type FoundItem, type GoalDetail, type GoalResult, type ItemTaken, type LinkLike } from "../src/index.ts";
+import { addTodo, deleteTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
+import { createGoalsModule, type FoundItem, type GoalDetail, type GoalHands, type GoalResult, type ItemTaken, type LinkLike } from "../src/index.ts";
 import { exactWords, fitsLine } from "../src/purpose.ts";
 
 const LINKS: LinkLike[] = [
@@ -24,7 +24,7 @@ function setup(locale: "zh" | "en" = "en", links: LinkLike[] = LINKS) {
   const notes = createNotesModule({ defaultRoot: mkdtempSync(join(tmpdir(), "zirma-goal-start-test-")) });
   const module = createGoalsModule({
     notes, links: () => links, todos: (world) => listTodos(world, { includeDone: true }),
-    todoList: { add: (world, todo) => addTodo(world, todo).todo, remove: (world, id) => { deleteTodo(world, { id }); } },
+    todoList: { add: (world, todo) => addTodo(world, todo).todo, mark: (world, id, status) => { updateTodo(world, { id }, { status }); }, remove: (world, id) => { deleteTodo(world, { id }); } },
   });
   const modules = [todoModule, notes, module];
   const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...modules.flatMap((one) => one.migrations)]);
@@ -294,6 +294,27 @@ test("manual todo creation and placement commit together, even on failure betwee
   const { todo } = op("goal.todo_add", { id, title: "Read" });
   assert.deepEqual(open(), ["Read"]);
   assert.equal(query<{ mine: { id: string }[] }>("goal.hands", { id }).mine[0].id, todo);
+});
+
+test("one to-do of a goal is in progress at a time: another marked takes its place, and it can be none", () => {
+  const { op, query, world, id } = setup();
+  const [read, write, draw] = ["Read", "Write", "Draw"].map((title) => op("goal.todo_add", { id, title }).todo as string);
+  const other = op("goal.create", { name: "Other" }).id as string, far = op("goal.todo_add", { id: other, title: "Elsewhere" }).todo as string;
+  const doing = (goal = id) => query<GoalHands>("goal.hands", { id: goal }).mine.filter((one) => one.doing).map((one) => one.title);
+  const mark = (todo: string, on = true, goal = id) => op("goal.todo_mark", { id: goal, todo, doing: on }).doing;
+  assert.deepEqual([mark(far, true, other), mark(read), doing()], [far, read, ["Read"]]);
+  assert.deepEqual([mark(write), doing(), doing(other)], [write, ["Write"], ["Elsewhere"]], "one a goal, whatever another goal has");
+  // Marked twice over on the Todos page, where nothing keeps them to one: the next mark does, and taking one off leaves the other.
+  op("todo.update", { id: draw, patch: { status: "doing" } });
+  assert.deepEqual([mark(write, false), doing()], [draw, ["Draw"]]);
+  op("todo.update", { id: write, patch: { status: "doing" } });
+  assert.deepEqual([mark(draw), doing()], [draw, ["Draw"]]);
+  assert.deepEqual([mark(draw, false), mark(draw, false), doing()], [null, null, []]);
+  // Not one of another goal's, nor one that is done: nothing changes.
+  op("todo.complete", { id: read });
+  for (const todo of [far, read]) assert.throws(() => mark(todo), /Not one of the goal's open todos/);
+  assert.deepEqual(doing(other), ["Elsewhere"]);
+  assert.equal(listTodos(world, { includeDone: true }).find((one) => one.id === read)!.status, "done");
 });
 
 test("a to-do told outright is taken back only while it is as that turn left it", async () => {

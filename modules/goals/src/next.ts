@@ -15,6 +15,8 @@ export interface NextTodo { title: string; due?: string; at?: string }
 /** The todo list, as far as the goals write to it: the home node hands it in, as it hands in what they read. */
 export interface GoalTodoList {
   add(world: World, todo: NextTodo): { id: string };
+  /** In progress, or back to not started. */
+  mark(world: World, id: string, status: "doing" | "todo"): void;
   /** Takes off one that was put on a moment ago. */
   remove(world: World, id: string): void;
 }
@@ -54,6 +56,19 @@ export function addNext(world: World, todos: GoalTodos | undefined, list: GoalTo
     attachPart(world, todos, input.id, `todo:${todo}`);
     if (input.mark) recordDomainEvent(world, { kind: "goal.next_added", subject: listRef(input.mark), payload: { goal: input.id, todo } });
     return { todo };
+  });
+}
+
+/** Marks one of a goal's to-dos as the one in progress, or takes its mark off (docs/design/desk.md §17.2). The user has one
+ * in progress in a goal: marking it takes the mark off any other there, in the same transaction. */
+export function markNext(world: World, todos: GoalTodos | undefined, list: GoalTodoList | undefined, { id, todo, doing }: { id: string; todo: string; doing: boolean }): { doing: string | null } {
+  if (!list) throw new Refused("state", "There is no todo list here");
+  return world.tx(() => {
+    const { mine } = handsOf(world, todos, id);
+    if (!mine.some((one) => one.id === todo)) throw new Refused("missing", "Not one of the goal's open todos");
+    const after = new Map(mine.map((one) => [one.id, one.id === todo ? doing : one.doing && !doing]));
+    for (const one of mine) if (after.get(one.id) !== one.doing) list.mark(world, one.id, one.doing ? "todo" : "doing");
+    return { doing: mine.find((one) => after.get(one.id))?.id ?? null };
   });
 }
 

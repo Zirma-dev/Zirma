@@ -12,11 +12,11 @@ import { goalWorld, SITES } from "./goalWorld.mjs";
 const SAID = {
   zh: {
     add: "添加链接", group: "新分组", name: "分组的名字", moveTo: "移到", none: "不分组", rename: "改名", up: "上移", down: "下移", remove: "去掉分组", undo: "撤销", taken: "已经有", take: "从这个主题拿掉",
-    course: "课程网站", tools: "常用工具", again: "斯坦福的课", hand: "放到手边", under: "多元链式法则", deeper: "雅可比矩阵",
+    course: "课程网站", tools: "常用工具", again: "斯坦福的课", beside: "放在旁边", under: "多元链式法则", deeper: "雅可比矩阵",
   },
   en: {
     add: "Add a link", group: "New group", name: "The group's name", moveTo: "Move to", none: "No group", rename: "Rename", up: "Move up", down: "Move down", remove: "Remove the group", undo: "Undo", taken: "already", take: "Take out of this folder",
-    course: "Course sites", tools: "Tools I use", again: "The Stanford course", hand: "Keep at hand", under: "The chain rule with many variables", deeper: "Jacobian matrices",
+    course: "Course sites", tools: "Tools I use", again: "The Stanford course", beside: "Put beside", under: "The chain rule with many variables", deeper: "Jacobian matrices",
   },
 };
 const NEW = "https://tools.example.org/board";
@@ -131,9 +131,7 @@ for (const [locale, width, colorScheme] of [["zh", 1360, "light"], ["en", 1360, 
     await becomes(async () => (await notes()).at(-1), w.outside);
     await row(w.outside).locator(".nt-tw").click();
     await becomes(async () => (await notes()).slice(-2), [w.outside, said.under]);
-    await world.menu(row(said.under));
-    assert.deepEqual(await page.locator("[role=menuitem]").allTextContents(), [said.hand], "nothing that changes it; beside what, with only the overview out?");
-    await page.keyboard.press("Escape");
+    assert.equal(await row(said.under).locator("[aria-haspopup=menu]").count(), 0, "nothing that changes it; beside what, with only the overview out?");
     await world.press(said.under);
     await world.folded();
     await world.sheet(said.under).waitFor();
@@ -142,6 +140,9 @@ for (const [locale, width, colorScheme] of [["zh", 1360, "light"], ["en", 1360, 
     await world.sheet(said.deeper).waitFor();
     await world.side();
     await becomes(async () => (await notes()).slice(-3), [w.outside, said.under, `${said.deeper}:current`]);
+    await world.menu(row(said.under));
+    assert.deepEqual(await page.locator("[role=menuitem]").allTextContents(), [said.beside]);
+    await page.keyboard.press("Escape");
     const head = page.locator(`.gl-group[aria-label="${w.notes}"] .gl-group-h`);
     await head.locator("[aria-expanded]").first().click();
     assert.equal(await head.getAttribute("data-lit"), "true");

@@ -141,7 +141,6 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
     TASKS.forEach(made.add);
     const web = (link: LinkLike) => ({ kind: "web", url: link.url, name: link.title }), derivation = { kind: "page", page: `${folders.ml}/反向传播的推导` };
     for (const [key] of GOALS) op("goal.list_add", { id: ids[key], list: "kept", items: LINKS.filter((link) => link.goal === key).map(web) });
-    op("goal.list_add", { id: ids.ml, list: "hand", items: [derivation] });
     op("goal.bench_make", { id: ids.ml, bench: "b1", name: "推一遍", items: [derivation, web(BESIDE)] });
 
     const state = () => JSON.stringify([

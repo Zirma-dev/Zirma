@@ -1,8 +1,8 @@
 /** Goals on a phone (docs/design/desk.md §17.9), on a touch screen at 390px and at 320px: reached from the menu like
- * every page, and an open goal's overview in one column. The user's sentence, the to-dos, what is at hand, and under
- * "Links" what the goal has from elsewhere that is not at hand: a phone has no side to list it. There is no middle for
- * two, so there are no workbenches: a page opens on the notes' own page, a link in the user's own browser. The goal's
- * card opens by its name. A question in the bar goes to the goal's main thread. Nothing overlaps or leaves the page, in
+ * every page, and an open goal's overview in one column. The user's sentence, the to-dos, its notes with the latest first, and
+ * its links: a phone has no side to list them. There is no middle for two, so there are no workbenches: a page opens on the
+ * notes' own page, with the to-do in progress over it, and a link in the user's own browser. The goal's card opens by its
+ * name. A question in the bar goes to the goal's main thread. Nothing overlaps or leaves the page, in
  * Chinese and English. A real home node on a throwaway world, with a stand-in for the model (goalWorld.mjs). Run with
  * Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
@@ -10,8 +10,8 @@ import { test } from "node:test";
 import { goalWorld } from "./goalWorld.mjs";
 
 const SAID = {
-  zh: { goals: "目标", links: "链接", put: "放到手边", keep: "从这个主题拿掉", add: "添加链接", why: "我为什么要它" },
-  en: { goals: "Goals", links: "Links", put: "Keep at hand", keep: "Take out of this folder", add: "Add a link", why: "Why I want it" },
+  zh: { goals: "目标", links: "链接", off: "从这个主题拿掉", add: "添加链接", more: "还有 2 个", next: "接下来", why: "我为什么要它" },
+  en: { goals: "Goals", links: "Links", off: "Take out of this folder", add: "Add a link", more: "2 more", next: "Next", why: "Why I want it" },
 };
 const NEW = "https://notes.example.net/a-new-one";
 
@@ -19,8 +19,7 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
   test(`A goal on a phone (${locale}, ${width}px, ${colorScheme}): its overview, used by touch`, { concurrency: true }, async (t) => {
     const world = await goalWorld(t, { locale, width, height: 780, colorScheme, phone: true, shots: "phone" });
     const { page, w, goal, becomes } = world, said = SAID[locale];
-    const links = page.locator(`section[aria-label="${said.links}"]`), names = () => links.locator(".ov-hand-main > span").allTextContents();
-    const hand = async () => (await world.items()).hand.length;
+    const links = () => world.listed(said.links), notes = () => world.listed(w.notes);
     // From Today, by the menu: the folders, and into this one.
     await page.goto(world.base);
     await page.locator(".dock-tabs button").first().tap();
@@ -33,13 +32,15 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
     await page.goto("about:blank");
     await world.go();
     await page.locator(".ov-todo").first().waitFor();
-    // The goal's name, the sentence, the to-dos; at hand what is at hand, and under "Links" the one that is not. No picture
-    // of a workbench, no side.
+    // The goal's name, the sentence, the to-dos; its notes, the one from elsewhere among them, and its links. No picture of a
+    // workbench, no side.
     assert.equal(await page.locator(".dk-chip b").textContent(), w.name);
     assert.equal(await page.locator(".ov-head h1").textContent(), w.sentence);
     assert.deepEqual((await world.todos()).slice(0, 5), w.todos.slice(0, 5));
-    await becomes(world.hand, [w.derive, w.outside, w.links[0], w.links[1]]);
-    assert.deepEqual(await names(), [w.links[1]]);
+    await becomes(links, [w.links[0], w.links[1]]);
+    assert.deepEqual(await notes(), [w.outside, w.draft, w.loss, w.week, w.symbols], "the latest first");
+    await page.locator(`.ov section[aria-label="${w.notes}"] .ov-more-line`, { hasText: said.more }).tap();
+    assert.deepEqual((await notes()).slice(5), [w.papers, w.derive]);
     assert.equal(await page.locator(".ov-card, .dk, .gl-top").count(), 0);
     await world.tidy("the overview on a phone");
     await world.shot("1-overview");
@@ -47,22 +48,21 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
     // The last of it stands clear of the bar at the foot.
     const dock = page.locator(".dock").first();
     await page.locator(".nt-scroll").evaluate((one) => { one.scrollTop = one.scrollHeight; });
-    const [last, foot] = [await page.locator(".ov-hand").last().boundingBox(), await dock.boundingBox()];
+    const [last, foot] = [await page.locator(".ov-item").last().boundingBox(), await dock.boundingBox()];
     assert.ok(last.y + last.height <= foot.y, `${last.y + last.height} over ${foot.y}`);
     await world.tidy("its foot");
 
-    // A link at hand leaves the lower list, and is there again once taken from the other.
-    const more = (name) => world.tile(name).locator("[aria-haspopup=menu]");
-    await more(w.links[1]).tap();
+    // One from elsewhere is taken off, and put back where it stood; a page of the folder is the goal's by being there.
+    const more = (name) => world.line(name).locator("[aria-haspopup=menu]");
+    assert.equal(await more(w.loss).count(), 0);
+    await more(w.links[0]).tap();
     await page.locator("[role=menuitem]").first().waitFor();
-    assert.deepEqual(await page.locator("[role=menuitem]").allTextContents(), [said.put, said.keep]);
+    assert.deepEqual(await page.locator("[role=menuitem]").allTextContents(), [said.off]);
     await world.tidy("what can be done with a link");
-    await world.choose(said.put);
-    await becomes(names, []);
-    assert.equal(await hand(), 4);
-    await more(w.links[1]).tap();
-    await page.locator("[role=menuitem]").last().tap();
-    await becomes(names, [w.links[1]]);
+    await world.choose(said.off);
+    await becomes(links, [w.links[1]]);
+    await world.told(w.links[0], true);
+    await becomes(links, [w.links[0], w.links[1]]);
     // One more: what Links has is offered, an address typed is kept there and is the goal's.
     await page.getByRole("button", { name: said.add }).tap();
     await page.locator(".gl-pick-row", { hasText: w.links[2] }).waitFor();
@@ -70,20 +70,40 @@ for (const [locale, width, colorScheme] of [["zh", 390, "light"], ["en", 320, "d
     await world.shot("2-add");
     await page.locator(".gl-pick input").first().fill(NEW);
     await page.locator(".gl-pick input").first().press("Enter");
-    await becomes(async () => (await names()).length, 2);
+    await becomes(async () => (await links()).length, 3);
     assert.ok(world.clips().includes(NEW));
     await page.keyboard.press("Escape");
     await page.locator(".gl-pick").waitFor({ state: "detached" });
 
     // A link opens in the user's own browser; a page on the notes' own page, one step under the overview.
-    await world.tile(w.links[1]).locator(".ov-hand-main").tap();
+    await world.line(w.links[1]).locator(".ov-item-main").tap();
     await becomes(async () => world.opened.length, 1);
-    await world.tile(w.derive).locator(".ov-hand-main").tap();
+    await world.mark(w.todos[3]);
+    await page.locator(".ov-doing").waitFor();
+    await world.line(w.derive).locator(".ov-item-main").tap();
     await page.locator(".notes[data-scope] .nt-title").waitFor();
     assert.equal(await page.locator(".nt-title").inputValue(), w.derive);
     assert.equal(await world.item(), `${goal}/p/${w.derive}`);
     assert.equal(await page.locator(".dk-sheet, .ov").count(), 0);
+    // Over it, the to-do in progress: its list, another marked there, and ticked.
+    await becomes(world.now, [w.todos[3]]);
     await world.tidy("a page on a phone");
+    await world.shot("3-page");
+    await page.locator(".gl-now-open").tap();
+    await page.locator(".gl-next").waitFor();
+    await world.tidy("the list over a page on a phone");
+    await world.shot("4-list");
+    await world.mark(w.todos[0]);
+    await page.locator(".gl-next").waitFor({ state: "detached" });
+    await becomes(world.now, [w.todos[0]]);
+    // In progress, it has the place of the path, which is there again once none is.
+    const path = page.locator(".nt-crumbs");
+    assert.equal(await path.isVisible(), false);
+    await page.locator(".gl-now .ov-tick").tap();
+    await becomes(world.now, [said.next]);
+    await path.waitFor();
+    await world.tidy("a page on a phone, and nothing in progress");
+    await world.shot("5-path");
     await world.go();
     await page.locator(".ov").waitFor();
 

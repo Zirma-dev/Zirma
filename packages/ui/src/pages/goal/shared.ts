@@ -12,7 +12,7 @@ export interface NotesShared extends Fresh {
 export const notesShared = (position: Pick<Positions, "now">): NotesShared => ({ known: new Map(), position, made: new Set(), touched: new Set() });
 
 export const know = (shared: NotesShared, page: string) => { shared.known.set(page, shared.position.now()); };
-/** Items the user kept (in a workbench, at hand, for the goal): a page among them made here is not left untouched, and is
+/** Items the user kept (in a workbench): a page among them made here is not left untouched, and is
  * not discarded when it is left blank. */
 export const kept = (shared: NotesShared, items: readonly string[]) => { for (const item of items) shared.touched.add(item); };
 /** Whether a page made, renamed or moved here counts as there, whatever the page list says: until one has come that was

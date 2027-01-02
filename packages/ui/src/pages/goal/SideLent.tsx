@@ -1,6 +1,6 @@
 /** The pages a goal has from elsewhere, after those of its own folder (docs/design/desk.md §17.1): each with the pages
  * under it in the notes, unfolded as the folder's own are and in the notes' order. They are only pointed to: a page under
- * one can be opened, put beside and kept at hand here, and is made, renamed, moved and deleted in the notes. */
+ * one can be opened and put beside here, and is made, renamed, moved and deleted in the notes. */
 import { useEffect, useState } from "react";
 import type { KeptItem } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
@@ -29,12 +29,14 @@ export function SideLent({ opened, lent, pages, tuck }: {
   /** `mine`: it is on the goal's own list, and not only under one that is. */
   const row = (item: string, name: string, depth: number, { mine = false, file = true } = {}) => {
     const under = pagesUnder([...pages], item, orderOf(orders, item)), gone = mine && !opened.there(item), open = unfolded.has(item);
+    // One that is only under another has a menu while there is something to put it beside.
+    const more = file && (mine || itemActs(opened, item).length > 0);
     return [
       <SideRow key={item} depth={depth} mark={<ItemMark item={item} info={info} />} name={name} title={gone ? t("bench.links.gone") : `${name}\n${item}`} current={used === item} lit={beside === item} gone={gone}
         {...(under.length ? { open, onToggle: () => toggle(item) } : {})}
         // A folder with no page of its own has nothing to open but itself.
         onOpen={() => { if (file) { opened.open(item); tuck(); } else toggle(item); }} onDrag={gone || !file ? undefined : (event) => holdItem(event, item, name)}
-        onMenu={file ? (by) => setMenu((was) => (was?.by === by ? null : { item, mine, by })) : undefined} />,
+        onMenu={more ? (by) => setMenu((was) => (was?.by === by ? null : { item, mine, by })) : undefined} />,
       ...(open ? under.map((page): React.ReactNode => row(page.id, page.title, depth + 1, { file: page.file !== false })) : []),
     ];
   };

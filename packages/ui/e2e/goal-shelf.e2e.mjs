@@ -191,7 +191,7 @@ for (const locale of ["zh", "en"]) {
         }
         await page.locator(".ov").waitFor();
         assert.deepEqual(readdirSync(join(root, `${w.root}/${fresh(n)}`)).sort(), [`${w.goalPage}.md`, `${w.overviewPage}.md`].sort());
-        assert.equal(await page.locator(".ov-card, .ov-hand, .ov-todo-name").count(), 0);
+        assert.equal(await page.locator(".ov-card, .ov-todo:not(.ov-todo-add)").count(), 0);
         if (wide) assert.deepEqual(await sidePages(), []);
         // Back to the folders: the way back in the side, or the address where there is no side.
         if (wide) await page.locator(".gl-back").click();

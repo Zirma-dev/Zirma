@@ -162,7 +162,7 @@ function Given({ event, opened }: { event: CoreEvent; opened: OpenGoal }) {
   return (
     <p className="th-receipt">
       <Icon name="check" /><span>{t(taken ? "thread.off" : given.item.kind === "web" ? "thread.in.link" : "thread.in.note")}<b>{given.name}</b></span>
-      <button type="button" onClick={() => (taken ? opened.putBack(taken) : opened.take(item, "kept", true))}>{t("mem.undo")}</button>
+      <button type="button" onClick={() => (taken ? opened.putBack(taken) : opened.take(item, true))}>{t("mem.undo")}</button>
     </p>
   );
 }
@@ -181,7 +181,7 @@ function Found({ items, opened, note }: { items: readonly FoundItem[]; opened: O
           return (
             <li key={item} data-in={theirs || undefined}>
               <button type="button" className="th-found-name" title={at ? `${name}\n${at}` : name} onClick={() => opened.open(item)}><ItemMark item={item} info={info} /><span>{name}</span>{at && <small>{at.slice(at.lastIndexOf("/") + 1)}</small>}</button>
-              <button type="button" className="th-found-take" aria-pressed={theirs} aria-label={`${word}: ${name}`} title={word} onClick={() => (theirs ? opened.take(item, "kept", true) : opened.keep([item]))}><Icon name={theirs ? "check" : "plus"} /></button>
+              <button type="button" className="th-found-take" aria-pressed={theirs} aria-label={`${word}: ${name}`} title={word} onClick={() => (theirs ? opened.take(item, true) : opened.keep([item]))}><Icon name={theirs ? "check" : "plus"} /></button>
             </li>
           );
         })}

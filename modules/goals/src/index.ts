@@ -19,7 +19,7 @@ import { ASK_THERE, askedFrom, readingOf, EYE, formatOpen, formatReading, READ_N
 import { isItemRef, putItem, takeItem } from "./given.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { lookByLetter, lookFor, offerFound, FOUND_MAX } from "./look.ts";
-import { addNext, proposeNext, takeNext, takeTold, NEXT_MAX, type GoalTodoList } from "./next.ts";
+import { addNext, markNext, proposeNext, takeNext, takeTold, NEXT_MAX, type GoalTodoList } from "./next.ts";
 import { keepPurpose, setLine } from "./purpose.ts";
 import { resultsOf } from "./results.ts";
 import { archiveGoal, listGroups, makeGroup, orderGroups, placeGoals, removeGroup, renameGroup, startReturned, unarchiveGoal } from "./shelf.ts";
@@ -361,6 +361,15 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         }),
       }),
       defineOp({
+        // The to-do the user is at now, one in a goal (next.ts).
+        name: "goal.todo_mark",
+        input: Type.Object({ ...Target, todo: Type.String({ minLength: 1, maxLength: 64 }), doing: Type.Boolean() }),
+        run: (world, input) => refusing(() => {
+          checkedPages(world, options.notes, input.id, input.library);
+          return markNext(world, options.todos, options.todoList, input);
+        }),
+      }),
+      defineOp({
         // Another line for the top of the overview, agreed in a goal's main thread (purpose.ts), in the place of `was`.
         name: LINE_OP,
         input: Type.Object({
@@ -441,7 +450,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       "The same with a link they saved or a page of their notes: when they tell you to put it on a goal (“put it here”, “add this one”), do it at once with goal_attach, without asking first; a link they have not saved is saved first, with link_save. goal_detach takes one off.",
       "goal_hands says whose hands a goal's work is in now: the user's, someone they wait on, or yours (automations).",
       "Each goal's folder has a short note you keep (Now): where they left off, what happened since, what is next. It is written again by itself after the goal has been left alone for a few minutes; goal_tidy asks for it now, when the user wants it brought up to date.",
-      "Each goal has its own to-dos, notes (the pages of its folder, which are pages of the notes, and some from elsewhere), links, a few items the user keeps at hand, workbenches (a name the user gave two items side by side), and one main thread. When the user asks from the Goals page with a goal open, goal_read, with no goal named, reads what is there and what they have open. Read it before answering what is here, what is next, or where something is, again for each message: what was read for an earlier one is out of date (in the main thread you are told it for every message, and need not). What is next in a goal is first of all its open to-dos: name every one, also those that wait on someone, before you say anything of the page the user has open. Read or change a page itself with the notes' tools. A web page can be open there too (in the Mac app); goal_web reads it, only for a site the user let you read there.",
+      "Each goal has its own to-dos, notes (the pages of its folder, which are pages of the notes, and some from elsewhere), links, workbenches (a name the user gave two items side by side), and one main thread. When the user asks from the Goals page with a goal open, goal_read, with no goal named, reads what is there and what they have open. Read it before answering what is here, what is next, or where something is, again for each message: what was read for an earlier one is out of date (in the main thread you are told it for every message, and need not). What is next in a goal is first of all its open to-dos: name every one, also those that wait on someone, before you say anything of the page the user has open. Read or change a page itself with the notes' tools. A web page can be open there too (in the Mac app); goal_web reads it, only for a site the user let you read there.",
     ].join(" "),
     tools: [
       defineTool({
@@ -518,7 +527,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       }),
       defineTool({
         name: "goal_read", label: "Read a goal", level: "read",
-        description: "Read a goal as the user has it now: its open to-dos and who is waited on, what they keep at hand, its links with where they lead and whether the user has looked at each, its workbenches with the two items each holds, the pages in its folder, and what the user has open there. In the goal's main thread, where you are told all of that, only what is open. Leave `goal` out when the user asks from a goal: it is that one.",
+        description: "Read a goal as the user has it now: its open to-dos and who is waited on, its links with where they lead and whether the user has looked at each, its workbenches with the two items each holds, the pages in its folder, and what the user has open there. In the goal's main thread, where you are told all of that, only what is open. Leave `goal` out when the user asks from a goal: it is that one.",
         parameters: Type.Object({ goal: Type.Optional(Type.String({ description: "The goal's id, or a distinctive part of its name. Left out: the goal the user is asking from" })) }),
         describe: (world, params) => said(() => readingOf(world, { library: notes(world).library, todos: options.todos }, params.goal).goal.name),
         execute: async (world, params) => {

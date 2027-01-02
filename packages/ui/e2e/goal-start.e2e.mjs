@@ -14,7 +14,7 @@ import { createAutomation, updateSettings } from "@zirma/core";
 import { createGoalsModule } from "@zirma/module-goals";
 import { createLinksModule, listClips } from "@zirma/module-links";
 import { createNotesModule } from "@zirma/module-notes";
-import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
+import { addTodo, deleteTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 import { untidy } from "./goalWorld.mjs";
 
@@ -59,7 +59,7 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
   const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
   const goals = createGoalsModule({
     notes, todos: (world) => listTodos(world, { includeDone: true }), links: (world) => listClips(world),
-    todoList: { add: (world, todo) => addTodo(world, todo).todo, remove: (world, id) => { deleteTodo(world, { id }); } },
+    todoList: { add: (world, todo) => addTodo(world, todo).todo, mark: (world, id, status) => { updateTodo(world, { id }, { status }); }, remove: (world, id) => { deleteTodo(world, { id }); } },
   });
   const { home, base, op } = await serve({ modules: [todoModule, notes, goals, createLinksModule({ dir: join(dataDir, "links"), fetchCard: async () => null })], engine: { submit: async (request, signal) => {
     if (!answers) throw new Error("no model");

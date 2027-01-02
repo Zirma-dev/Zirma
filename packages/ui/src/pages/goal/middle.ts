@@ -15,7 +15,7 @@
  *   stored, so that the question typed there is not the main thread's. It is then the conversation that began (`asked`).
  *
  * A workbench is only a name for two items side by side (§17.4): one is open whenever its two are what is out
- * (`benchOut`), however they came to be. `last` is "Last time": the last two side by side, else the last item open.
+ * (`benchOut`), however they came to be. `last` is "Last time": what was open last, one item or two side by side.
  *
  * Every change is a function from one state to the next; nothing here draws. Which item is in use is also the page's
  * address (modules.ts `itemAddress`), so Zirma is told about that one. Stored on this device: it changes many times a day,
@@ -106,8 +106,7 @@ export function pairOf(middle: MiddleState): readonly [string, string] | null {
 
 /** The middle as its rules have it after any change: one alone is the left one; nothing is there twice; the one in
  * use is one that is there. Another conversation of the goal's being out, the one asked for is forgotten.
- * And what is out is "Last time" from now on, unless it is one alone after two; the main thread alone is none, as its row is
- * always in the side. */
+ * And what is out is "Last time" from now on; the main thread alone is none, as its row is always in the side. */
 function settled(middle: MiddleState): MiddleState {
   let { left, right, use, last } = middle;
   if (!left && right) [left, right, use] = [right, null, "left"];
@@ -120,7 +119,7 @@ function settled(middle: MiddleState): MiddleState {
   const next: MiddleState = { ...rest, left, right, use, ...(chat ? { chat } : {}) };
   const pair = pairOf(next), one = putOf(next).find((put) => put !== null);
   if (pair) last = pair;
-  else if (one && one !== THREAD_ITEM && !last?.[1]) last = [one, null];
+  else if (one && one !== THREAD_ITEM) last = [one, null];
   return { ...next, last: last && middle.last && last[0] === middle.last[0] && last[1] === middle.last[1] ? middle.last : last };
 }
 

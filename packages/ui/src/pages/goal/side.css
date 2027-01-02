@@ -63,7 +63,7 @@
 /* The order the notes are in: its icon is enough beside their name; it says the rest under the pointer. */
 .gl-group-h .nt-order { flex: none; width: 24px; height: 24px; margin: 0; padding: 0; justify-content: center; }
 .gl-group-h .nt-order :is(.choice-value, .caret) { display: none; }
-.gl-nav svg[data-icon="more"], :is(.ov-card-more, .ov-hand-more) svg[data-icon="more"] { stroke-width: 2.6; }
+.gl-nav svg[data-icon="more"], .ov-card-more svg[data-icon="more"] { stroke-width: 2.6; }
 .gl-row .nt-node-main .gl-mark svg { color: inherit; }
 .gl-row .nt-node-main .gl-mark[data-k] { color: var(--k-solid); }
 /* The notes' own tree, its icons in the notes' colour as everywhere else in a theme. */

@@ -247,6 +247,10 @@ for (const [locale, colorScheme] of [["zh", "light"], ["en", "dark"]]) {
     assert.deepEqual([await world.top(), (await benches()).at(-1)], [[w.name], [said.named, w.derive, w.symbols]]);
     // From the overview: the same two, the same sides.
     await press(w.overview);
+    await world.becomes(world.pictures, [said.last, w.benches.first, w.benches.second, said.named], "what was open last, though it is one page after two");
+    await world.picture(said.named).locator(".ov-card-main").click();
+    await shows([`${w.derive}:use`, w.symbols]);
+    await press(w.overview);
     await world.becomes(world.pictures, [w.benches.first, w.benches.second, said.named], "the last two are a workbench: \"Last time\" does not say them twice");
     await world.picture(said.named).locator(".ov-card-main").click();
     await shows([`${w.derive}:use`, w.symbols]);
