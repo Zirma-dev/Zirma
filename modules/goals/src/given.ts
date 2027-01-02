@@ -9,7 +9,7 @@ import { recordDomainEvent, type World } from "@zirma/module-kit";
 import { addItems, goalItems, takeItems } from "./benches.ts";
 import { goalPages } from "./domain.ts";
 import { known, namedBy, type LookIn } from "./look.ts";
-import { isOwn, sameItem, sameUrl, type BenchItem, type GoalSummary, type ItemPut, type ItemStood, type ItemTaken } from "./types.ts";
+import { isOwn, sameItem, sameUrl, stoodOn, type BenchItem, type GoalSummary, type ItemPut, type ItemTaken } from "./types.ts";
 
 export const ITEM_PUT = "goal.item_put", ITEM_TAKEN = "goal.item_taken";
 
@@ -56,11 +56,7 @@ export function takeItem(world: World, where: LookIn, goal: GoalSummary, said: s
   const named = itemNamed(said);
   if (isOwn(named, goal.folder)) return `${FOLDER_PAGE} It is moved elsewhere or deleted in the notes, not taken off.`;
   const lists = goalItems(world, where.notes.library(world).library, goal.id);
-  const stood = (list: readonly BenchItem[]): ItemStood | null => {
-    const at = list.findIndex((one) => sameItem(one, named));
-    return at === -1 ? null : { item: list[at], ...(list[at + 1] ? { before: list[at + 1] } : {}) };
-  };
-  const kept = stood(lists.kept), hand = stood(lists.hand);
+  const kept = stoodOn(lists.kept, named), hand = stoodOn(lists.hand, named);
   if (!kept) return `“${goal.name}” has no such link or page. Name a page as page:<path>, a link by its address, as the goal lists it.`;
   const { item } = kept, name = item.name || theirsBy(world, where, goal, item)?.name || (item.kind === "web" ? item.url : item.kind === "page" ? item.page : "");
   world.tx(() => {

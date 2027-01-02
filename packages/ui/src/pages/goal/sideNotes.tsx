@@ -2,7 +2,7 @@
  * `FolderTree`), and what is done to a page there. Any of them may be open in the middle, so the words there are saved
  * before one is moved, renamed or deleted, and the middle follows it. */
 import type { ReactNode } from "react";
-import type { NotesSnapshot } from "@zirma/module-notes/types";
+import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
 import { FolderTree, TopOrder } from "../note/NoteTree.tsx";
 import { useNoteOps } from "../note/ops.ts";
@@ -24,6 +24,8 @@ export interface SideNotes {
   /** Which order its top level is in, to choose another; null with fewer than two pages there. */
   order: ReactNode;
   orders: OrdersHere;
+  /** Every page of the notes that can be listed, for what is under one taken from elsewhere (SideLent.tsx). */
+  all: readonly NotePage[];
   /** What a talk about several pages is doing (Connect: saving, putting in), to say over the middle; and its card. */
   status: ReactNode; card: ReactNode;
 }
@@ -45,7 +47,7 @@ export function useSideNotes({ opened, middle: { state, apply, moved, flush }, n
   const open = (page: string) => { tuck(); follow(page); };
   /** A sheet that cannot save its words stops what was to be done. */
   const saved = async () => { const all = await flush(); if (!all) tell.say({ text: t("desks.draft") }); return all; };
-  const { pages, yours, unfolded, expand, toggle, marked, orders, drag, connect, connecting } = useFolderPages({
+  const { pages, listed, yours, unfolded, expand, toggle, marked, orders, drag, connect, connecting } = useFolderPages({
     notes, folder: goal.folder, covers, line, proposals, used, at: null, open: { save: saved, moved }, carry: (event, page) => holdItem(event, page.id, page.title), onOpen: open,
   });
   usePickOffer({ line, pages: yours, at: null, detail: null, begin: notes?.starters ?? NONE_BEGUN, blank: false, orders: orders.orders });
@@ -72,7 +74,7 @@ export function useSideNotes({ opened, middle: { state, apply, moved, flush }, n
     await toTrash(page, titleOf(page), () => apply((was) => stillThere(was, (one) => one !== page && !one.startsWith(`${page}/`)), false), () => undefined);
   });
   return {
-    has: yours.length > 0, orders, status: connect.status, card: connect.card,
+    has: yours.length > 0, orders, all: listed.linkable, status: connect.status, card: connect.card,
     order: <TopOrder pages={yours} top={goal.folder} />,
     tree: <FolderTree pages={yours} root={goal.folder} used={used} beside={pageOf(besideOf(state))} open={unfolded} marked={marked} connect={connecting} drag={drag} acts={(page) => itemActs(opened, page.id)}
       onOpen={open} onNew={(parent) => void add(parent)} onToggle={toggle} onRename={(page, name) => void rename(page, name)} onRemove={(page) => void remove(page)} />,

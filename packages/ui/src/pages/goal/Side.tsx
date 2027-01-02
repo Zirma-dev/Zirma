@@ -3,15 +3,29 @@
  * and stand where the pages of the other modes do (`.nav-item`); what is under one is a tree, further in, its rows the
  * notes' own (shell/side-tree.css), as the notes' tree stands among them. What else can be done with a row is at its
  * end while the pointer or the cursor is on it. */
-import type { CSSProperties, DragEventHandler, ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type DragEventHandler, type ReactNode } from "react";
 import { t } from "../../i18n/index.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { useInPlace } from "../../shell/inPlace.ts";
+import { useMoreSides } from "../../shell/useMoreSides.ts";
 import type { DropProps } from "./drag.ts";
 import type { Fold } from "./folds.ts";
 
-export function Side({ label, back, onBack, end, children }: {
+/** How near an edge of what scrolls a row still counts as out of sight: the edge fades it (side.css). */
+const EDGE = 24;
+function bringInto(box: Element | null, row: Element): void {
+  if (!box) return;
+  const at = row.getBoundingClientRect(), { top, bottom } = box.getBoundingClientRect();
+  if (at.top < top + EDGE) box.scrollTop -= top + EDGE - at.top;
+  else if (at.bottom > bottom - EDGE) box.scrollTop += at.bottom - (bottom - EDGE);
+}
+
+/** An open goal's. All of it shows while the window is high enough; else each group too long for its part of the height
+ * scrolls by itself, so the ones under it stay in sight. */
+export function Side({ label, back, onBack, end, used, children }: {
   label: string;
+  /** What is in use: its row comes into sight when that changes, as soon as there is one. */
+  used: string | null;
   /** Where the way back leads. */
   back: string;
   onBack(): void;
@@ -19,13 +33,23 @@ export function Side({ label, back, onBack, end, children }: {
   end?: ReactNode;
   children: ReactNode;
 }) {
+  const scroll = useRef<HTMLDivElement>(null), sought = useRef<string | null>(null), last = useRef<string | null>(null);
+  // After every drawing: the row may come later, with the lists, or once the page it is under has unfolded.
+  useEffect(() => {
+    if (last.current !== used) last.current = sought.current = used;
+    const row = sought.current === null ? null : scroll.current?.querySelector(".gl-kids [data-current]");
+    if (!row) return;
+    sought.current = null;
+    bringInto(row.closest(".gl-kids"), row);
+    bringInto(scroll.current, row);
+  });
   return (
     <nav className="gl-nav" aria-label={label}>
       <div className="gl-up">
         <button type="button" className="side-back gl-back" onClick={onBack} title={back}><Icon name="back" /><span>{back}</span></button>
         {end}
       </div>
-      <div className="gl-nav-scroll">{children}</div>
+      <div className="gl-nav-scroll" data-fits="" ref={scroll}><div className="gl-fits">{children}</div></div>
     </nav>
   );
 }
@@ -35,6 +59,12 @@ export const SideLabel = ({ children }: { children: ReactNode }) => <p className
 
 /** What is under one of the first rows. */
 export const SideKids = ({ children }: { children: ReactNode }) => <div className="gl-kids" role="group">{children}</div>;
+
+/** The same under a group, which scrolls by itself where there is no room for all of it. */
+function GroupKids({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), more = useMoreSides(box, 1, true);
+  return <div className="gl-kids" role="group" data-more={more ?? undefined} ref={box}><div>{children}</div></div>;
+}
 
 const Twist = () => <Icon name="forward" />;
 
@@ -63,18 +93,18 @@ export function SideGroup({ icon, hue, name, add, adds, onAdd, acts, drop, fold,
         {has && fold.open && acts}
         <button type="button" className="nt-ib" aria-haspopup={adds && "dialog"} onClick={(event) => onAdd(event.currentTarget)} aria-label={add} title={add}><Icon name="plus" /></button>
       </div>
-      {has && fold.open && <SideKids>{children}</SideKids>}
+      {has && fold.open && <GroupKids>{children}</GroupKids>}
     </section>
   );
 }
 
 /** A row's name written in its place. */
-function RowName({ name, mark, label, done }: { name: string; mark: ReactNode; label: string; done(name: string | null): void }) {
+function RowName({ name, mark, label, most = 120, done }: { name: string; mark: ReactNode; label: string; most?: number; done(name: string | null): void }) {
   const field = useInPlace<HTMLInputElement>(done);
-  return <span className="nt-node-main">{mark}<input {...field} className="nt-node-rename" defaultValue={name} maxLength={120} aria-label={label} /></span>;
+  return <span className="nt-node-main">{mark}<input {...field} className="nt-node-rename" defaultValue={name} maxLength={most} aria-label={label} /></span>;
 }
 
-export function SideRow({ mark, name, under, title, depth, open, onToggle, current, lit, gone, onOpen, onDrag, onMenu, end, drop, naming }: {
+export function SideRow({ mark, name, under, title, depth, open, onToggle, current, lit, gone, onOpen, onDrag, onMenu, add, end, drop, naming }: {
   mark?: ReactNode;
   name: string;
   /** A small line under the name: the goal it is in. */
@@ -96,11 +126,14 @@ export function SideRow({ mark, name, under, title, depth, open, onToggle, curre
   onDrag?: DragEventHandler<HTMLElement>;
   /** Its menu, beside the button pressed: a right-click and the row's ···. */
   onMenu?(by: HTMLElement): void;
+  /** The way to put something in it, at its very end, as on a page of the notes' tree. */
+  add?: { label: string; run(by: HTMLElement): void };
   /** After the name. */
   end?: ReactNode;
   drop?: DropProps;
-  /** Its name is being written: what the field is called, and `done` with the new one, or null when it is let be. */
-  naming?: { label: string; done(name: string | null): void };
+  /** Its name is being written: what the field is called, how long it may be, and `done` with the new one, or null when it
+   * is let be. */
+  naming?: { label: string; most?: number; done(name: string | null): void };
 }) {
   const twist = onToggle && <button type="button" className="nt-tw" data-open={open || undefined} aria-expanded={!!open} onClick={onToggle} aria-label={t("shelf.unfold", { name })}><Twist /></button>;
   if (naming) return <div className="nt-node gl-row">{depth !== undefined && <span className="nt-tw-space" />}<RowName name={name} mark={mark} {...naming} /></div>;
@@ -114,6 +147,7 @@ export function SideRow({ mark, name, under, title, depth, open, onToggle, curre
       </button>
       {depth === undefined && twist}
       {onMenu && <button type="button" className="nt-add" onClick={(event) => onMenu(event.currentTarget)} aria-haspopup="menu" aria-label={t("desks.more", { name })} title={t("desks.moreShort")}><Icon name="more" /></button>}
+      {add && <button type="button" className="nt-add" onClick={(event) => add.run(event.currentTarget)} aria-haspopup="dialog" aria-label={`${add.label}: ${name}`} title={add.label}><Icon name="plus" /></button>}
     </div>
   );
 }

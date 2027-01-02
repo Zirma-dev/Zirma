@@ -64,13 +64,26 @@ export const MAIN_THREAD = "main";
 export const sameUrl = (a: string, b: string): boolean => { try { return rowUrl(new URL(a).href) === rowUrl(new URL(b).href); } catch { return a === b; } };
 export const sameItem = (a: BenchItem, b: BenchItem): boolean =>
   a.kind === "page" ? b.kind === "page" && a.page === b.page : a.kind === "web" ? b.kind === "web" && sameUrl(a.url, b.url) : b.kind === "chat" && a.id === b.id;
+/** A list with the ones named put in that order, each in a place one of them had: what is not named stays where it is. */
+export function inOrder(now: readonly string[], named: readonly string[]): string[] {
+  const wanted = [...new Set(named)].filter((one) => now.includes(one)), taken = new Set(wanted);
+  let next = 0;
+  return now.map((one) => (taken.has(one) ? wanted[next++]! : one));
+}
 /** Whether an item is the goal's without being on any list: a page of its folder, or its main thread. */
 export const isOwn = (item: BenchItem, folder: string): boolean => (item.kind === "page" ? item.page.startsWith(`${folder}/`) : item.kind === "chat" && item.id === MAIN_THREAD);
 
 /** What a goal's overview lists (docs/design/desk.md §17.7), each in the user's order: what the goal has that is not a
  * page of its folder (web pages, pages of the notes from elsewhere, conversations begun elsewhere), and what the user
  * keeps at hand ("At hand"). */
-export interface GoalItems { kept: BenchItem[]; hand: BenchItem[] }
+export interface GoalItems {
+  kept: KeptItem[]; hand: BenchItem[];
+  /** The groups the user put the links in (docs/design/desk.md §17.1), by the names they gave them, in their order, those
+   * with nothing in them too. Absent while there is none. */
+  groups?: string[];
+}
+/** One the goal has, with the group it is in, if any. Only a link's is shown. */
+export type KeptItem = BenchItem & { group?: string };
 /** The first of the two of every goal, by the goal's id (the query `goal.kept`). */
 export type GoalsKept = Record<string, BenchItem[]>;
 
@@ -143,8 +156,17 @@ export interface FoundItem { ref: string; name: string; at: string }
 /** What Zirma put on a goal, or took off it, on the user's word (given.ts): the goal and what its folder is called, the page
  * its lists are written in, and the item with its name. */
 export interface ItemPut { goal: string; folder: string; page: string | null; item: BenchItem; name: string }
-/** Where an item stood on a list: before which one, or last. */
-export interface ItemStood { item: BenchItem; before?: BenchItem }
+/** Where an item stood on a list: before which one, or last; and in which group of the goal's links. */
+export interface ItemStood { item: BenchItem; before?: BenchItem; group?: string }
+/** Where an item stands on a list now, to be put back there: in its group, before the next one in it. Null for one that is
+ * not on it. */
+export function stoodOn(list: readonly KeptItem[], item: BenchItem): ItemStood | null {
+  const alone = ({ group: _group, ...one }: KeptItem): BenchItem => one;
+  const at = list.findIndex((one) => sameItem(one, item));
+  if (at === -1) return null;
+  const { group } = list[at], next = list.slice(at + 1).find((one) => one.group === group);
+  return { item: alone(list[at]), ...(next ? { before: alone(next) } : {}), ...(group === undefined ? {} : { group }) };
+}
 export interface ItemTaken extends ItemPut { kept: ItemStood; hand?: ItemStood }
 /** What one of a goal's automations came back with (results.ts): the run, the automation's name, the conversation it is
  * in, when, and the first line of it. */
@@ -167,7 +189,7 @@ export interface GoalHands {
   doneThisWeek: number;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.todo_add", "goal.todo_mark", "goal.next_add", "goal.next_take", "goal.line", "goal.told_take"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.link_place", "goal.link_group_make", "goal.link_group_rename", "goal.link_group_order", "goal.link_group_remove", "goal.todo_add", "goal.todo_mark", "goal.next_add", "goal.next_take", "goal.line", "goal.told_take"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
 /** A web address's site as a goal keeps it for "Let Zirma read this site": its host, lower-cased, without `www.`; null
